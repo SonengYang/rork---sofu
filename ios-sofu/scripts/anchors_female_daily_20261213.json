@@ -1,0 +1,172 @@
+[
+ {
+ "id": "anchor_f_daily_01_new",
+ "anchorHash": "female_commute_linear_minimal_shirt_skirt_earthtone",
+ "gender": "female",
+ "category": "极简通勤",
+ "scene": ["通勤", "会议", "日常"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "linear",
+ "density": "minimal",
+ "colorStrategy": "analogous",
+ "materialTendency": "structured"
+ },
+ "slots": [
+ {"slot": "top", "type": "卡其色衬衫", "color": "卡其色", "fit": "微宽松"},
+ {"slot": "bottom", "type": "米白色直筒半裙", "color": "米白色", "fit": "高腰/直筒"},
+ {"slot": "shoes", "type": "米色平底单鞋", "color": "米色", "fit": "浅口"},
+ {"slot": "accessory", "type": "细腰带+丝巾+白色链条包", "color": "棕色系/白色", "fit": "精致点缀"}
+ ],
+ "tips": "卡其色衬衫配米白直筒裙，同色系高级感。领口系一条深色印花丝巾，瞬间打破单调，增加复古气质。"
+ },
+ {
+ "id": "anchor_f_daily_02",
+ "anchorHash": "female_casual_organic_minimal_polo_jeans_white",
+ "gender": "female",
+ "category": "松弛休闲",
+ "scene": ["日常", "周末", "出街"],
+ "bodyType": ["通用", "梨形"],
+ "designParams": {
+ "formality": "organic",
+ "density": "minimal",
+ "colorStrategy": "contrast",
+ "materialTendency": "soft"
+ },
+ "slots": [
+ {"slot": "top", "type": "灰色短袖针织Polo衫", "color": "灰色", "fit": "修身"},
+ {"slot": "bottom", "type": "白色高腰阔腿牛仔裤", "color": "白色", "fit": "高腰阔腿"},
+ {"slot": "shoes", "type": "黑色平底单鞋", "color": "黑色", "fit": "浅口"},
+ {"slot": "accessory", "type": "黑色细腰带+棕色腋下包", "color": "黑/棕", "fit": "中等体积"}
+ ],
+ "tips": "灰色针织衫配白色阔腿裤，干净清爽。黑色腰带与单鞋呼应，棕色包包增添秋日复古感。"
+ },
+ {
+ "id": "anchor_f_daily_03",
+ "anchorHash": "female_casual_organic_moderate_shirt_shorts_cream",
+ "gender": "female",
+ "category": "夏日利落",
+ "scene": ["通勤", "休闲", "出游"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "linear",
+ "density": "minimal",
+ "colorStrategy": "analogous",
+ "materialTendency": "structured"
+ },
+ "slots": [
+ {"slot": "top", "type": "米白无袖衬衫", "color": "米白", "fit": "合身"},
+ {"slot": "bottom", "type": "卡其色高腰西装短裤", "color": "卡其色", "fit": "A字/高腰"},
+ {"slot": "shoes", "type": "驼色麂皮乐福鞋", "color": "驼色", "fit": "平底"},
+ {"slot": "accessory", "type": "腰带+墨镜+手提包", "color": "卡其/棕色", "fit": "精致"}
+ ],
+ "tips": "无袖衬衫+高腰短裤，清凉且利落。麂皮乐福鞋增加复古感，墨镜和手提包让整体造型更完整。"
+ },
+ {
+ "id": "anchor_f_daily_04",
+ "anchorHash": "female_casual_organic_moderate_denim_denim_blue",
+ "gender": "female",
+ "category": "复古丹宁",
+ "scene": ["日常", "出游", "休闲"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "organic",
+ "density": "moderate",
+ "colorStrategy": "monochrome",
+ "materialTendency": "structured"
+ },
+ "slots": [
+ {"slot": "top", "type": "浅蓝牛仔衬衫", "color": "浅蓝色", "fit": "微宽松"},
+ {"slot": "bottom", "type": "浅蓝高腰阔腿牛仔裤", "color": "浅蓝色", "fit": "高腰阔腿"},
+ {"slot": "shoes", "type": "棕色尖头单鞋", "color": "棕色", "fit": "低跟"},
+ {"slot": "accessory", "type": "棕色麂皮斜挎包", "color": "棕色", "fit": "大体积"}
+ ],
+ "tips": "全身牛仔 (Denim on Denim) 穿法。上下同色系，用棕色鞋包做点缀，复古又时髦。"
+ },
+ {
+ "id": "anchor_f_daily_05",
+ "anchorHash": "female_casual_curved_moderate_knit_shorts_beige",
+ "gender": "female",
+ "category": "法式休闲",
+ "scene": ["周末", "逛街", "约会"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "curved",
+ "density": "moderate",
+ "colorStrategy": "analogous",
+ "materialTendency": "soft"
+ },
+ "slots": [
+ {"slot": "top", "type": "米色短袖针织衫", "color": "米色", "fit": "合身"},
+ {"slot": "bottom", "type": "浅卡其百慕大短裤", "color": "浅卡其", "fit": "直筒/高腰"},
+ {"slot": "shoes", "type": "米白色乐福鞋", "color": "米白", "fit": "平底"},
+ {"slot": "accessory", "type": "棕色细腰带+丝巾+水桶包", "color": "棕色系", "fit": "精致"}
+ ],
+ "tips": "针织衫配百慕大短裤，法式女孩的周末标配。丝巾系在包包上，精致度拉满。"
+ },
+ {
+ "id": "anchor_f_daily_06",
+ "anchorHash": "female_casual_linear_minimal_jacket_jeans_brown",
+ "gender": "female",
+ "category": "复古街头",
+ "scene": ["出街", "周末", "咖啡"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "organic",
+ "density": "moderate",
+ "colorStrategy": "contrast",
+ "materialTendency": "structured"
+ },
+ "slots": [
+ {"slot": "outer", "type": "棕色麂皮短夹克", "color": "棕色", "fit": "短款"},
+ {"slot": "top", "type": "蓝白细格纹衬衫", "color": "蓝白", "fit": "合身"},
+ {"slot": "bottom", "type": "深蓝阔腿牛仔裤", "color": "深蓝", "fit": "阔腿"},
+ {"slot": "shoes", "type": "厚底小白鞋", "color": "白色", "fit": "厚底"},
+ {"slot": "accessory", "type": "黑色腋下包+波点丝巾", "color": "黑/棕", "fit": "精致"}
+ ],
+ "tips": "麂皮夹克配格纹衬衫，复古感十足。牛仔裤卷边露出格纹内衬，细节满满。"
+ },
+ {
+ "id": "anchor_f_daily_07",
+ "anchorHash": "female_casual_curved_moderate_cardigan_pants_grey",
+ "gender": "female",
+ "category": "温柔日常",
+ "scene": ["日常", "通勤", "上课"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "curved",
+ "density": "moderate",
+ "colorStrategy": "analogous",
+ "materialTendency": "soft"
+ },
+ "slots": [
+ {"slot": "outer", "type": "米色粗花呢小香风开衫", "color": "米色", "fit": "合身"},
+ {"slot": "top", "type": "白色修身打底", "color": "白色", "fit": "修身"},
+ {"slot": "bottom", "type": "灰绿色直筒牛仔裤", "color": "灰绿", "fit": "高腰直筒"},
+ {"slot": "shoes", "type": "米色平底鞋", "color": "米色", "fit": "平底"},
+ {"slot": "accessory", "type": "棕色小方包+棒球帽", "color": "棕色系/米色", "fit": "休闲"}
+ ],
+ "tips": "小香风外套配牛仔裤，休闲与精致的平衡。棒球帽增加运动感，中和了粗花呢的正式。"
+ },
+ {
+ "id": "anchor_f_daily_08",
+ "anchorHash": "female_casual_organic_minimal_knithoodie_jeans_blue",
+ "gender": "female",
+ "category": "运动休闲",
+ "scene": ["周末", "运动", "出行"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "organic",
+ "density": "minimal",
+ "colorStrategy": "contrast",
+ "materialTendency": "soft"
+ },
+ "slots": [
+ {"slot": "top", "type": "灰色针织连帽拉链衫", "color": "灰色", "fit": "修身"},
+ {"slot": "bottom", "type": "浅蓝阔腿牛仔裤", "color": "浅蓝", "fit": "高腰阔腿"},
+ {"slot": "shoes", "type": "浅色运动鞋", "color": "米色/白色", "fit": "平底"},
+ {"slot": "accessory", "type": "黑色斜挎包+棒球帽", "color": "黑色", "fit": "休闲"}
+ ],
+ "tips": "修身针织连帽衫配阔腿裤，上紧下松极显身材。棒球帽增加运动感，周末出行首选。"
+ }
+]

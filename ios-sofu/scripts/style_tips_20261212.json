@@ -1,0 +1,160 @@
+[
+ {
+  "id": "tip_body_shape_triangle",
+  "triggerConditions": [
+   "夹克|外套",
+   "直筒"
+  ],
+  "actionTag": "FIT_BALANCE_TRIANGLE",
+  "visualLevel": "top",
+  "gender": "male",
+  "tipTexts": [
+   "你是三角身材（肩宽>胯宽），建议选合身夹克，保持下半身干净，强化肩线。",
+   "三角身材男生看过来：利用直筒裤和合身夹克平衡上下比例。",
+   "肩宽优于胯宽，穿搭上可以强化肩部线条，下半身尽量简约利落。"
+  ],
+  "imagePromptModifier": "fitted jacket, broad shoulders, straight leg pants, balanced silhouette",
+  "avoidPrompt": "tight pants, sloped shoulders, skinny fit"
+ },
+ {
+  "id": "tip_body_shape_pear",
+  "triggerConditions": [
+   "外套",
+   "直筒|裤"
+  ],
+  "actionTag": "FIT_BALANCE_PEAR",
+  "visualLevel": "top",
+  "tipTexts": [
+   "梨形身材（胯宽>肩宽），上半身多做结构感，选挺括夹克微微扩肩，下半身保持利落。",
+   "如果你胯比肩宽，建议上半身穿挺括的外套增加分量感，避免下半身过于修身。",
+   "梨形身材穿搭公式：挺括短夹克 + 直筒裤，有效平衡视觉重心。"
+  ],
+  "imagePromptModifier": "structured short jacket, shoulder padding, straight leg pants, hiding hips",
+  "avoidPrompt": "tight top, skinny jeans, wide hips emphasis"
+ },
+ {
+  "id": "tip_body_shape_h",
+  "triggerConditions": [
+   "宽松",
+   "外套|裤"
+  ],
+  "actionTag": "FIT_BALANCE_H",
+  "visualLevel": "top",
+  "tipTexts": [
+   "H型身材（肩胯宽度接近），推荐用宽松廓形外套撑出层次感，比如宽松麂皮外套。",
+   "H型身材别穿得太紧身，选宽松有骨感的面料，比如宽松外套搭配阔腿裤，能增加整体体积感。",
+   "肩胯同宽的H型身材，需要利用有厚度、有骨感的面料撑起廓形，告别单薄感。"
+  ],
+  "imagePromptModifier": "loose suede jacket, wide leg pants, thick fabric, voluminous silhouette",
+  "avoidPrompt": "skinny fit, thin fabric, tight silhouette"
+ },
+ {
+  "id": "tip_layer_sandwich",
+  "triggerConditions": [
+   "外套",
+   "毛衣|针织|打底"
+  ],
+  "actionTag": "LAYER_SANDWICH",
+  "visualLevel": "top",
+  "tipTexts": [
+   "秋冬穿搭公式：按温度选三明治叠穿。内层贴身穿德绒保暖，中间层加毛衣增温，外层用外套挡风。",
+   "天冷了不知道怎么穿？记住“三明治叠穿法”，内层贴身，中层保暖，外层防风。",
+   "温差大时，用内搭、毛衣和夹克组合成三层叠穿，既能保暖又能随时穿脱调整。"
+  ],
+  "imagePromptModifier": "sandwich layering, turtleneck inner, sweater middle, jacket outer, winter outfit",
+  "avoidPrompt": "single layer, flat outfit, thin clothing in winter"
+ },
+ {
+  "id": "tip_visual_illusion_sherman",
+  "triggerConditions": [
+   "外套",
+   "上衣"
+  ],
+  "actionTag": "ILLUSION_SHERMAN",
+  "visualLevel": "top",
+  "gender": "male",
+  "tipTexts": [
+   "利用舒曼错觉：内搭颜色深，外套颜色浅（内深外浅），能收缩视觉，让上半身更显窄。",
+   "肩宽男生优先选深色内搭，搭浅色外套，深色收缩浅色做边界，显瘦效果极佳。",
+   "想要上半身显瘦，试试内搭黑色、外套浅卡其，利用色彩边界制造视觉收缩感。"
+  ],
+  "imagePromptModifier": "dark inner shirt, light outer jacket, contrast layering, visual shrinkage",
+  "avoidPrompt": "light inner shirt, dark outer jacket, broad upper body"
+ },
+ {
+  "id": "tip_visual_illusion_muller_lyer",
+  "triggerConditions": [
+   "V领|圆领"
+  ],
+  "actionTag": "ILLUSION_MULLER_LYER",
+  "visualLevel": "top",
+  "tipTexts": [
+   "利用缪勒莱尔错觉：V领+A字下摆更高更瘦，领口打开一点，裤子留点余量。",
+   "圆领容易把视觉卡在脖子上显脸大，建议换成V领内搭，拉长颈部线条。",
+   "穿外套时，里面的衬衫领口解开一颗扣子制造V领，能引导视线向上，显高显瘦。"
+  ],
+  "imagePromptModifier": "v-neck, unbuttoned collar, elongated neckline, flared hem",
+  "avoidPrompt": "crew neck, tight collar, short neck"
+ },
+ {
+  "id": "tip_color_rule_3",
+  "triggerConditions": [
+   "上衣|连衣裙"
+  ],
+  "actionTag": "COLOR_RULE_3",
+  "visualLevel": "top",
+  "tipTexts": [
+   "全身颜色不要超过3种。同色不同材质也是增加层次感的好办法。",
+   "新手穿搭口诀：色彩不超过三种，同色系可以通过不同材质的碰撞来区分层次。",
+   "想要高级感，把身上的颜色控制在3种以内，利用面料的厚薄和反光来制造丰富度。"
+  ],
+  "imagePromptModifier": "three color rule, monochrome with texture variation, cohesive color palette",
+  "avoidPrompt": "rainbow colors, too many colors, clashing patterns"
+ },
+ {
+  "id": "tip_fabric_quality",
+  "triggerConditions": [
+   "毛衣|针织|外套"
+  ],
+  "actionTag": "FABRIC_QUALITY",
+  "visualLevel": "top",
+  "tipTexts": [
+   "秋冬高级感的核心在于面料：避雷薄透软亮，优先选厚实挺括的重磅毛圈或羊毛混纺。",
+   "面料选不对，穿搭白费。尽量避开容易显廉价的薄透面料，选择有厚度和质感的材质。",
+   "高级感穿搭往往面料先行，厚实的重磅牛仔、挺括的羊毛混纺能瞬间提升衣服的质感。"
+  ],
+  "imagePromptModifier": "heavyweight fabric, structured material, wool blend, high quality texture",
+  "avoidPrompt": "thin fabric, transparent, shiny polyester, cheap material"
+ },
+ {
+  "id": "tip_visual_balance_shoulder",
+  "triggerConditions": [
+   "夹克|外套",
+   "阔腿|直筒"
+  ],
+  "actionTag": "VISUAL_BALANCE_SHOULDER",
+  "visualLevel": "top",
+  "tipTexts": [
+   "视觉平衡法则：肩宽胯窄，就用阔腿裤去平衡；胯宽肩窄，就加强肩线设计。",
+   "想让整个人看起来挺拔，核心是肩膀平衡，通过阔腿裤或垫肩外套来弥补比例。",
+   "无论你是肩宽还是胯宽，穿搭的目的都是“肩膀平衡”，用上下装的版型来中和比例。"
+  ],
+  "imagePromptModifier": "balanced shoulder to hip ratio, wide leg pants for narrow hips, structured shoulders for wide hips",
+  "avoidPrompt": "unbalanced proportions, tight pants with broad shoulders, narrow shoulders with wide hips"
+ },
+ {
+  "id": "tip_accessory_limit_3",
+  "triggerConditions": [
+   "配饰|手表|项链"
+  ],
+  "actionTag": "ACCESSORY_LIMIT_3",
+  "visualLevel": "top",
+  "tipTexts": [
+   "配饰负责加分，不负责堆满全身。全身配饰控制在3件以内，选位置不重复、颜色呼应的款式。",
+   "穿搭做减法，配饰也一样。手表、项链、包包挑一两件点缀即可，切勿喧宾夺主。",
+   "亮点有一两个就够了。配饰控制在3件内，避免给人用力过猛的感觉。"
+  ],
+  "imagePromptModifier": "minimalist accessories, max 3 accessories, watch and simple necklace, clean look",
+  "avoidPrompt": "cluttered accessories, too much jewelry, heavy accessories"
+ }
+]

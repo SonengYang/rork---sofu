@@ -1,0 +1,418 @@
+// 用户 12-13 19:51 重发前半截原文，未改动（仅在最后截断处加注释）。
+// 截断位置：CF_F_02 的 mix_compatible 只收到 ["korean_minimal"，后面被截掉，待用户补尾巴。
+// JR_M_02 鞋子用户说明为“棕色沙漠靴”，本段里已是这个写法。
+{
+ "scene": "weekend_outing",
+ "formality_range": [2, 4],
+ "looks": [
+
+ // ========== 韩系极简 korean_minimal ==========
+ {
+ "style": "korean_minimal",
+ "gender": "female",
+ "look_id": "KM_F_01",
+ "items": {
+ "top": "白色V领针织衫",
+ "bottom": "浅蓝高腰直筒牛仔裤",
+ "shoes": "白色小白鞋",
+ "accessories": ["银色细项链"],
+ "outerwear": "浅卡其色风衣",
+ "bag": "棕色小方包"
+ },
+ "color_palette": ["白", "浅蓝", "浅卡其", "棕"],
+ "fit_type": "上修身+下高腰直筒,外披风衣增加层次",
+ "suitable_body": ["通用", "小个子"],
+ "keywords": ["韩系", "极简", "出游", "干净", "层次"],
+ "mix_compatible": ["cleanfit", "french_chic"]
+ },
+ {
+ "style": "korean_minimal",
+ "gender": "female",
+ "look_id": "KM_F_02",
+ "items": {
+ "top": "浅灰色坑条针织短袖",
+ "bottom": "米白色阔腿裤",
+ "shoes": "米色乐福鞋",
+ "accessories": ["金色细手链"],
+ "outerwear": "牛仔外套",
+ "bag": "帆布托特包"
+ },
+ "color_palette": ["浅灰", "米白", "浅蓝", "金"],
+ "fit_type": "上修身+下阔腿,上紧下松",
+ "suitable_body": ["通用", "梨形"],
+ "keywords": ["韩系", "极简", "出游", "松弛", "温柔"],
+ "mix_compatible": ["cleanfit", "unisex_minimal"]
+ },
+
+ {
+ "style": "korean_minimal",
+ "gender": "male",
+ "look_id": "KM_M_01",
+ "items": {
+ "top": "白色圆领T恤",
+ "bottom": "深蓝直筒牛仔裤",
+ "shoes": "白色小白鞋",
+ "accessories": ["银色手链"],
+ "outerwear": "浅卡其色风衣",
+ "bag": "黑色帆布斜挎包"
+ },
+ "color_palette": ["白", "深蓝", "浅卡其"],
+ "fit_type": "上修身+下直筒,外披风衣拉比例",
+ "suitable_body": ["通用"],
+ "keywords": ["韩系", "极简", "出游", "干净", "少年感"],
+ "mix_compatible": ["cleanfit"]
+ },
+ {
+ "style": "korean_minimal",
+ "gender": "male",
+ "look_id": "KM_M_02",
+ "items": {
+ "top": "米色V领针织毛衣",
+ "bottom": "黑色垂感阔腿裤",
+ "shoes": "黑色乐福鞋",
+ "accessories": ["银色项链"],
+ "outerwear": null,
+ "bag": "棕色帆布包"
+ },
+ "color_palette": ["米色", "黑", "棕"],
+ "fit_type": "上微宽松+下阔腿,慵懒松弛",
+ "suitable_body": ["通用"],
+ "keywords": ["韩系", "极简", "出游", "慵懒", "温柔"],
+ "mix_compatible": ["cleanfit", "unisex_minimal"]
+ },
+
+ {
+ "style": "korean_minimal",
+ "gender": "unisex",
+ "look_id": "KM_U_01",
+ "items": {
+ "top": "白色圆领T恤",
+ "bottom": "浅蓝直筒牛仔裤",
+ "shoes": "白色小白鞋",
+ "accessories": [],
+ "outerwear": "浅卡其色风衣",
+ "bag": "黑色帆布包"
+ },
+ "color_palette": ["白", "浅蓝", "浅卡其"],
+ "fit_type": "上修身+下直筒,外披风衣增加层次",
+ "suitable_body": ["通用"],
+ "keywords": ["韩系", "极简", "无性别", "出游", "干净"],
+ "mix_compatible": ["cleanfit", "unisex_minimal"]
+ },
+ {
+ "style": "korean_minimal",
+ "gender": "unisex",
+ "look_id": "KM_U_02",
+ "items": {
+ "top": "浅灰色坑条针织短袖",
+ "bottom": "米白色阔腿裤",
+ "shoes": "白色小白鞋",
+ "accessories": [],
+ "outerwear": "牛仔外套",
+ "bag": "帆布托特包"
+ },
+ "color_palette": ["浅灰", "米白", "浅蓝"],
+ "fit_type": "上修身+下阔腿,上紧下松",
+ "suitable_body": ["通用"],
+ "keywords": ["韩系", "极简", "无性别", "出游", "松弛"],
+ "mix_compatible": ["cleanfit", "unisex_minimal"]
+ },
+
+ // ========== 城市男孩 cityboy ==========
+ {
+ "style": "cityboy",
+ "gender": "male",
+ "look_id": "CB_M_01",
+ "items": {
+ "top": "白色oversize圆领T恤",
+ "bottom": "军绿色工装宽裤",
+ "shoes": "米色帆布鞋",
+ "accessories": ["黑色棒球帽"],
+ "outerwear": "卡其色工装夹克",
+ "bag": "黑色帆布斜挎包"
+ },
+ "color_palette": ["白", "军绿", "卡其", "黑"],
+ "fit_type": "上宽松+下宽松,工装廓形",
+ "suitable_body": ["通用"],
+ "keywords": ["cityboy", "工装", "出游", "松弛", "日系"],
+ "mix_compatible": ["japanese_retro", "unisex_minimal"]
+ },
+ {
+ "style": "cityboy",
+ "gender": "male",
+ "look_id": "CB_M_02",
+ "items": {
+ "top": "浅蓝色格纹衬衫",
+ "bottom": "米白色宽松长裤",
+ "shoes": "黑色运动鞋",
+ "accessories": ["藏蓝色棒球帽"],
+ "outerwear": "藏蓝色工装夹克",
+ "bag": "军绿色帆布双肩包"
+ },
+ "color_palette": ["浅蓝", "米白", "藏蓝", "军绿"],
+ "fit_type": "上宽松+下宽松,叠穿层次",
+ "suitable_body": ["通用"],
+ "keywords": ["cityboy", "工装", "出游", "层次", "日系"],
+ "mix_compatible": ["japanese_retro"]
+ },
+
+ {
+ "style": "cityboy",
+ "gender": "unisex",
+ "look_id": "CB_U_01",
+ "items": {
+ "top": "白色oversize圆领T恤",
+ "bottom": "军绿色工装宽裤",
+ "shoes": "米色帆布鞋",
+ "accessories": ["黑色棒球帽"],
+ "outerwear": "卡其色工装夹克",
+ "bag": "黑色帆布斜挎包"
+ },
+ "color_palette": ["白", "军绿", "卡其", "黑"],
+ "fit_type": "上宽松+下宽松,工装廓形",
+ "suitable_body": ["通用"],
+ "keywords": ["cityboy", "工装", "无性别", "出游", "松弛"],
+ "mix_compatible": ["japanese_retro", "unisex_minimal"]
+ },
+ {
+ "style": "cityboy",
+ "gender": "unisex",
+ "look_id": "CB_U_02",
+ "items": {
+ "top": "浅蓝色格纹衬衫",
+ "bottom": "米白色宽松长裤",
+ "shoes": "黑色运动鞋",
+ "accessories": ["藏蓝色棒球帽"],
+ "outerwear": "藏蓝色工装夹克",
+ "bag": "军绿色帆布双肩包"
+ },
+ "color_palette": ["浅蓝", "米白", "藏蓝", "军绿"],
+ "fit_type": "上宽松+下宽松,叠穿层次",
+ "suitable_body": ["通用"],
+ "keywords": ["cityboy", "工装", "无性别", "出游", "层次"],
+ "mix_compatible": ["japanese_retro"]
+ },
+
+ // ========== 日式复古 japanese_retro ==========
+ {
+ "style": "japanese_retro",
+ "gender": "male",
+ "look_id": "JR_M_01",
+ "items": {
+ "top": "米白色亨利领长袖T恤",
+ "bottom": "原色直筒牛仔裤",
+ "shoes": "棕色帆布鞋",
+ "accessories": ["棕色皮带"],
+ "outerwear": "深绿色工装夹克",
+ "bag": "军绿色帆布包"
+ },
+ "color_palette": ["米白", "深蓝", "深绿", "棕"],
+ "fit_type": "上合身+下直筒,复古利落",
+ "suitable_body": ["通用"],
+ "keywords": ["日式复古", "出游", "工装", "文艺", "大地色"],
+ "mix_compatible": ["cityboy", "vintage"]
+ },
+ {
+ "style": "japanese_retro",
+ "gender": "male",
+ "look_id": "JR_M_02",
+ "items": {
+ "top": "棕色格纹衬衫",
+ "bottom": "卡其色直筒休闲裤",
+ "shoes": "棕色沙漠靴",
+ "accessories": ["复古皮带"],
+ "outerwear": "驼色灯芯绒外套",
+ "bag": "棕色帆布包"
+ },
+ "color_palette": ["棕", "卡其", "驼色"],
+ "fit_type": "上合身+下直筒,复古叠穿",
+ "suitable_body": ["通用"],
+ "keywords": ["日式复古", "出游", "文艺", "大地色", "叠穿"],
+ "mix_compatible": ["vintage", "mori"]
+ },
+
+ {
+ "style": "japanese_retro",
+ "gender": "unisex",
+ "look_id": "JR_U_01",
+ "items": {
+ "top": "米白色亨利领长袖T恤",
+ "bottom": "原色直筒牛仔裤",
+ "shoes": "棕色帆布鞋",
+ "accessories": ["棕色皮带"],
+ "outerwear": "深绿色工装夹克",
+ "bag": "军绿色帆布包"
+ },
+ "color_palette": ["米白", "深蓝", "深绿", "棕"],
+ "fit_type": "上合身+下直筒,复古无性别",
+ "suitable_body": ["通用"],
+ "keywords": ["日式复古", "无性别", "出游", "工装", "大地色"],
+ "mix_compatible": ["cityboy", "vintage"]
+ },
+ {
+ "style": "japanese_retro",
+ "gender": "unisex",
+ "look_id": "JR_U_02",
+ "items": {
+ "top": "棕色格纹衬衫",
+ "bottom": "卡其色直筒休闲裤",
+ "shoes": "棕色帆布鞋",
+ "accessories": ["复古皮带"],
+ "outerwear": "驼色灯芯绒外套",
+ "bag": "棕色帆布包"
+ },
+ "color_palette": ["棕", "卡其", "驼色"],
+ "fit_type": "上合身+下直筒,复古叠穿",
+ "suitable_body": ["通用"],
+ "keywords": ["日式复古", "无性别", "出游", "文艺", "叠穿"],
+ "mix_compatible": ["vintage", "mori"]
+ },
+
+ // ========== 森系 mori ==========
+ {
+ "style": "mori",
+ "gender": "female",
+ "look_id": "MORI_F_01",
+ "items": {
+ "top": "薄荷绿棉麻衬衫",
+ "bottom": "米白色棉麻阔腿裤",
+ "shoes": "棕色木底拖鞋",
+ "accessories": ["木质耳环"],
+ "outerwear": "焦糖色牛仔马甲",
+ "bag": "草编手提包"
+ },
+ "color_palette": ["薄荷绿", "米白", "焦糖", "棕"],
+ "fit_type": "上宽松+下阔腿,自然松弛",
+ "suitable_body": ["通用", "梨形"],
+ "keywords": ["森系", "出游", "自然", "棉麻", "文艺"],
+ "mix_compatible": ["japanese_retro", "french_chic"]
+ },
+ {
+ "style": "mori",
+ "gender": "female",
+ "look_id": "MORI_F_02",
+ "items": {
+ "top": "奶杏色碎花罩衫",
+ "bottom": "浅蓝色棉麻半裙",
+ "shoes": "米色帆布鞋",
+ "accessories": ["木质手链"],
+ "outerwear": "白色针织开衫",
+ "bag": "草编手提包"
+ },
+ "color_palette": ["奶杏", "浅蓝", "白"],
+ "fit_type": "上宽松+下A字,轻盈飘逸",
+ "suitable_body": ["通用", "梨形"],
+ "keywords": ["森系", "出游", "碎花", "自然", "温柔"],
+ "mix_compatible": ["japanese_retro", "french_chic"]
+ },
+
+ {
+ "style": "mori",
+ "gender": "male",
+ "look_id": "MORI_M_01",
+ "items": {
+ "top": "浅卡其色棉麻衬衫",
+ "bottom": "深棕色棉麻直筒裤",
+ "shoes": "棕色帆布鞋",
+ "accessories": ["木质手链"],
+ "outerwear": "军绿色工装马甲",
+ "bag": "帆布包"
+ },
+ "color_palette": ["浅卡其", "深棕", "军绿"],
+ "fit_type": "上宽松+下直筒,自然舒适",
+ "suitable_body": ["通用"],
+ "keywords": ["森系", "出游", "自然", "棉麻", "文艺"],
+ "mix_compatible": ["japanese_retro"]
+ },
+ {
+ "style": "mori",
+ "gender": "male",
+ "look_id": "MORI_M_02",
+ "items": {
+ "top": "橄榄绿针织毛衣",
+ "bottom": "卡其色棉麻直筒裤",
+ "shoes": "米色帆布鞋",
+ "accessories": ["木质手链"],
+ "outerwear": null,
+ "bag": "军绿色帆布包"
+ },
+ "color_palette": ["橄榄绿", "卡其", "军绿"],
+ "fit_type": "上宽松+下直筒,自然舒适",
+ "suitable_body": ["通用"],
+ "keywords": ["森系", "出游", "自然", "棉麻", "大地色"],
+ "mix_compatible": ["japanese_retro", "korean_minimal"]
+ },
+
+ {
+ "style": "mori",
+ "gender": "unisex",
+ "look_id": "MORI_U_01",
+ "items": {
+ "top": "浅卡其色棉麻衬衫",
+ "bottom": "深棕色棉麻直筒裤",
+ "shoes": "棕色帆布鞋",
+ "accessories": ["木质手链"],
+ "outerwear": "军绿色工装马甲",
+ "bag": "帆布包"
+ },
+ "color_palette": ["浅卡其", "深棕", "军绿"],
+ "fit_type": "上宽松+下直筒,自然无性别",
+ "suitable_body": ["通用"],
+ "keywords": ["森系", "无性别", "出游", "自然", "棉麻"],
+ "mix_compatible": ["japanese_retro"]
+ },
+ {
+ "style": "mori",
+ "gender": "unisex",
+ "look_id": "MORI_U_02",
+ "items": {
+ "top": "橄榄绿针织毛衣",
+ "bottom": "卡其色棉麻直筒裤",
+ "shoes": "米色帆布鞋",
+ "accessories": ["木质手链"],
+ "outerwear": null,
+ "bag": "军绿色帆布包"
+ },
+ "color_palette": ["橄榄绿", "卡其", "军绿"],
+ "fit_type": "上宽松+下直筒,自然无性别",
+ "suitable_body": ["通用"],
+ "keywords": ["森系", "无性别", "出游", "自然", "大地色"],
+ "mix_compatible": ["japanese_retro", "korean_minimal"]
+ },
+
+ // ========== Cleanfit ==========
+ {
+ "style": "cleanfit",
+ "gender": "female",
+ "look_id": "CF_F_01",
+ "items": {
+ "top": "白色修身圆领T恤",
+ "bottom": "浅蓝高腰直筒牛仔裤",
+ "shoes": "白色小白鞋",
+ "accessories": ["银色细项链"],
+ "outerwear": "浅卡其色风衣",
+ "bag": "白色托特包"
+ },
+ "color_palette": ["白", "浅蓝", "浅卡其"],
+ "fit_type": "上修身+下高腰直筒,外披风衣",
+ "suitable_body": ["通用", "小个子"],
+ "keywords": ["cleanfit", "干净", "出游", "极简", "清爽"],
+ "mix_compatible": ["korean_minimal", "quiet_luxury"]
+ },
+ {
+ "style": "cleanfit",
+ "gender": "female",
+ "look_id": "CF_F_02",
+ "items": {
+ "top": "黑色修身针织短袖",
+ "bottom": "米白色阔腿裤",
+ "shoes": "米色乐福鞋",
+ "accessories": ["金色细项链"],
+ "outerwear": "浅灰色针织开衫",
+ "bag": "黑色小方包"
+ },
+ "color_palette": ["黑", "米白", "浅灰", "金"],
+ "fit_type": "上修身+下阔腿,上紧下松",
+ "suitable_body": ["通用", "梨形"],
+ "keywords": ["cleanfit", "干净", "出游", "极简", "高级感"],
+ "mix_compatible": ["korean_minimal   // ← 此处截断，原稿后面没收到

@@ -1,0 +1,107 @@
+[
+ {
+ "id": "anchor_m_casual_01",
+ "anchorHash": "male_casual_organic_moderate_sweater_sweatpants_blue",
+ "gender": "male",
+ "category": "轻松通勤/校园",
+ "scene": ["日常", "休闲", "周末"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "organic",
+ "density": "moderate",
+ "colorStrategy": "contrast",
+ "materialTendency": "soft"
+ },
+ "slots": [
+ {"slot": "top", "type": "深蓝半拉链毛衣", "color": "深蓝色", "fit": "微宽松"},
+ {"slot": "bottom", "type": "深灰宽松卫裤", "color": "深灰色", "fit": "宽松直筒"},
+ {"slot": "shoes", "type": "小白鞋", "color": "白色", "fit": "厚底/复古"},
+ {"slot": "accessory", "type": "黑色斜挎包", "color": "黑色", "fit": "小体积"}
+ ],
+ "tips": "半拉链毛衣自带复古纹理，搭配宽松卫裤，轻松穿出造型感。松弛但不随便。"
+ },
+ {
+ "id": "anchor_m_casual_02",
+ "anchorHash": "male_casual_curved_minimal_sweater_pants_blue",
+ "gender": "male",
+ "category": "复古质感",
+ "scene": ["日常", "出街"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "organic",
+ "density": "moderate",
+ "colorStrategy": "monochrome",
+ "materialTendency": "soft"
+ },
+ "slots": [
+ {"slot": "top", "type": "深蓝圆领麻花毛衣", "color": "深蓝色", "fit": "微宽松"},
+ {"slot": "bottom", "type": "黑色宽松弯刀裤", "color": "黑色", "fit": "宽松/有弧度"},
+ {"slot": "shoes", "type": "白色低帮运动鞋", "color": "白色", "fit": "平底"}
+ ],
+ "tips": "麻花纹理厚实保暖，质感在线。深蓝配黑，沉稳耐看，不费力的精致。"
+ },
+ {
+ "id": "anchor_m_casual_03",
+ "anchorHash": "male_casual_organic_minimal_sweater_pants_grey",
+ "gender": "male",
+ "category": "极简叠穿",
+ "scene": ["日常", "休闲", "上课"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "organic",
+ "density": "moderate",
+ "colorStrategy": "monochrome",
+ "materialTendency": "soft"
+ },
+ "slots": [
+ {"slot": "top", "type": "灰色圆领毛衣", "color": "灰色", "fit": "微宽松"},
+ {"slot": "mid", "type": "白色衬衫", "color": "白色", "fit": "领口和下摆露出"},
+ {"slot": "bottom", "type": "灰色加绒卫裤", "color": "灰色", "fit": "宽松直筒"},
+ {"slot": "shoes", "type": "白色低帮运动鞋", "color": "白色", "fit": "平底"}
+ ],
+ "tips": "同色系叠穿。衬衫露出领口和下摆，打破纯灰色的单调，越简单越耐看。"
+ },
+ {
+ "id": "anchor_m_casual_04",
+ "anchorHash": "male_casual_linear_minimal_cardigan_pants_blue",
+ "gender": "male",
+ "category": "知识分子风",
+ "scene": ["通勤", "图书馆", "约会"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "linear",
+ "density": "moderate",
+ "colorStrategy": "contrast",
+ "materialTendency": "structured"
+ },
+ "slots": [
+ {"slot": "outer", "type": "深蓝绞花开衫", "color": "深蓝色", "fit": "常规"},
+ {"slot": "top", "type": "浅蓝衬衫", "color": "浅蓝色", "fit": "合身"},
+ {"slot": "bottom", "type": "黑色宽松西裤", "color": "黑色", "fit": "垂坠"},
+ {"slot": "shoes", "type": "小白鞋", "color": "白色", "fit": "平底"},
+ {"slot": "accessory", "type": "眼镜", "color": "金属框", "fit": "细框"}
+ ],
+ "tips": "浅蓝衬衫内搭，外面套上深蓝开衫，配上一条宽松西裤。低调但有态度的知识分子日常穿搭。"
+ },
+ {
+ "id": "anchor_m_casual_05",
+ "anchorHash": "male_casual_curved_minimal_polo_jeans_black",
+ "gender": "male",
+ "category": "周末轻松出街",
+ "scene": ["周末", "日常", "休闲"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "organic",
+ "density": "minimal",
+ "colorStrategy": "contrast",
+ "materialTendency": "soft"
+ },
+ "slots": [
+ {"slot": "top", "type": "黑色绞花Polo", "color": "黑色", "fit": "微宽松"},
+ {"slot": "bottom", "type": "蓝色水洗牛仔裤", "color": "蓝色", "fit": "宽松直筒"},
+ {"slot": "shoes", "type": "黑白帆布鞋", "color": "黑白", "fit": "平底"},
+ {"slot": "accessory", "type": "斜挎包", "color": "黑色", "fit": "小体积"}
+ ],
+ "tips": "黑色绞花Polo自带复古纹理，配上水洗牛仔，经典百搭。周末出街的低调有型穿搭。"
+ }
+]

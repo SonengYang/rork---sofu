@@ -1,0 +1,104 @@
+[
+ {
+ "id": "anchor_f_office_01",
+ "anchorHash": "female_commute_curved_moderate_shirt_pants_warm",
+ "gender": "female",
+ "category": "温婉知性通勤",
+ "scene": ["通勤", "办公室", "日常"],
+ "bodyType": ["通用", "小个子"],
+ "designParams": {
+ "formality": "curved",
+ "density": "minimal",
+ "colorStrategy": "analogous",
+ "materialTendency": "soft"
+ },
+ "slots": [
+ {"slot": "top", "type": "浅蓝色衬衫", "color": "浅蓝色", "fit": "合身"},
+ {"slot": "outer", "type": "米白色针织开衫", "color": "米白色", "fit": "常规"},
+ {"slot": "bottom", "type": "黑色直筒西裤", "color": "黑色", "fit": "九分/高腰"},
+ {"slot": "shoes", "type": "黑色乐福鞋", "color": "黑色", "fit": "平底"}
+ ],
+ "tips": "衬衫加开衫的组合可拆开单穿，百元预算也能穿出体面感。小个子选高腰，微胖选V领内搭。"
+ },
+ {
+ "id": "anchor_f_interview_01",
+ "anchorHash": "female_interview_linear_minimal_shirt_pants_monochrome",
+ "gender": "female",
+ "category": "极简得体面试",
+ "scene": ["面试", "正式通勤"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "linear",
+ "density": "minimal",
+ "colorStrategy": "contrast",
+ "materialTendency": "structured"
+ },
+ "slots": [
+ {"slot": "top", "type": "白色圆领T恤/基础衬衫", "color": "白色", "fit": "合身"},
+ {"slot": "bottom", "type": "深色直筒西裤", "color": "深蓝色/黑色", "fit": "直筒"},
+ {"slot": "shoes", "type": "小白鞋/平底单鞋", "color": "白色/黑色", "fit": "不露脚趾"}
+ ],
+ "tips": "面试穿搭得体就好，不要用力过猛。干净的纯色T恤或衬衫配直筒裤，自然清爽，不喧宾夺主。"
+ },
+ {
+ "id": "anchor_f_creative_01",
+ "anchorHash": "female_creative_organic_moderate_shirt_pants_neutral",
+ "gender": "female",
+ "category": "创意岗位",
+ "scene": ["通勤", "日常", "休闲办公"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "organic",
+ "density": "moderate",
+ "colorStrategy": "analogous",
+ "materialTendency": "drapey"
+ },
+ "slots": [
+ {"slot": "top", "type": "设计感蓝色衬衫", "color": "浅蓝", "fit": "微宽松"},
+ {"slot": "bottom", "type": "白色阔腿长裤", "color": "白色", "fit": "高腰垂坠"},
+ {"slot": "shoes", "type": "方跟单鞋", "color": "米色/白色", "fit": "低跟"},
+ {"slot": "accessory", "type": "简约项链", "color": "金属色", "fit": "小体积"}
+ ],
+ "tips": "适合门店导购或设计岗。可以有点风格，但不要踩露趾凉鞋、膝盖以上短裙、过于紧身或卡通T恤的雷区。"
+ },
+ {
+ "id": "anchor_f_general_01",
+ "anchorHash": "female_commute_curved_minimal_sweater_skirt_neutral",
+ "gender": "female",
+ "category": "通用不出错",
+ "scene": ["通勤", "日常", "行政"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "curved",
+ "density": "moderate",
+ "colorStrategy": "analogous",
+ "materialTendency": "soft"
+ },
+ "slots": [
+ {"slot": "top", "type": "米黄色绞花针织衫", "color": "米黄色", "fit": "合身"},
+ {"slot": "bottom", "type": "卡其色/浅粉色半身长裙", "color": "卡其/浅粉", "fit": "A字/过膝"},
+ {"slot": "shoes", "type": "深色平底单鞋/玛丽珍", "color": "深色", "fit": "平底"}
+ ],
+ "tips": "通用不出错款。上衣颜色柔和，配过膝半裙，温柔且得体，适合行政、运营、教育岗。"
+ },
+ {
+ "id": "anchor_f_daily_01",
+ "anchorHash": "unisex_daily_organic_minimal_tshirt_jeans_light",
+ "gender": "unisex",
+ "category": "互联网/创意岗",
+ "scene": ["通勤", "日常", "互联网"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "organic",
+ "density": "minimal",
+ "colorStrategy": "contrast",
+ "materialTendency": "matte"
+ },
+ "slots": [
+ {"slot": "top", "type": "纯白T恤", "color": "白色", "fit": "合身/微宽松"},
+ {"slot": "bottom", "type": "直筒牛仔裤", "color": "浅蓝色", "fit": "直筒/挽裤脚"},
+ {"slot": "shoes", "type": "小白鞋/帆布鞋", "color": "白色", "fit": "平底"}
+ ],
+ "tips": "最简单的日常搭配。T恤配牛仔裤，裤脚挽起露出脚踝更显精神。都是衣柜里常见的衣服，不用特意买。"
+ }
+]

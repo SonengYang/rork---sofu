@@ -1,0 +1,20 @@
+{
+  "name": "web-sofu-api",
+  "main": "index.ts",
+  "compatibility_date": "2026-04-29",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "TRENDS", "class_name": "TrendDesk" },
+      { "name": "ACCOUNTS", "class_name": "AccountDesk" },
+      { "name": "VAULTS", "class_name": "VaultDesk" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["TrendDesk"] },
+    { "tag": "v2", "new_sqlite_classes": ["AccountDesk"] },
+    { "tag": "v3", "new_sqlite_classes": ["VaultDesk"] }
+  ]
+}

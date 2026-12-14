@@ -1,0 +1,174 @@
+[
+ {
+ "id": "anchor_20261212_014",
+ "anchorHash": "female_casual_linear_minimal_sweater_jeans_brown",
+ "gender": "female",
+ "category": "复古休闲",
+ "scene": ["日常", "出街"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "casual",
+ "density": "minimal",
+ "colorStrategy": "high_contrast",
+ "materialTendency": "textured"
+ },
+ "slots": [
+ {"slot": "top", "type": "撞色边毛衣", "color": "浅黄色", "fit": "宽松"},
+ {"slot": "bottom", "type": "阔腿牛仔裤", "color": "深蓝", "fit": "阔腿"},
+ {"slot": "shoes", "type": "厚底帆布鞋", "color": "米黄色", "fit": "舒适"},
+ {"slot": "accessory", "type": "贝雷帽/单肩包", "color": "棕色", "fit": "复古"}
+ ],
+ "tips": "亮黄色毛衣搭配深蓝牛仔，上亮下暗，用米黄色鞋子和棕色配饰做复古点缀。"
+ },
+ {
+ "id": "anchor_20261212_015",
+ "anchorHash": "female_casual_linear_minimal_cardigan_jeans_pink",
+ "gender": "female",
+ "category": "甜美休闲",
+ "scene": ["日常", "约会"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "casual",
+ "density": "minimal",
+ "colorStrategy": "pastel",
+ "materialTendency": "soft"
+ },
+ "slots": [
+ {"slot": "top", "type": "彩色扣开衫", "color": "浅粉色", "fit": "合身"},
+ {"slot": "bottom", "type": "阔腿牛仔裤", "color": "深蓝", "fit": "阔腿"},
+ {"slot": "shoes", "type": "厚底帆布鞋", "color": "浅粉色", "fit": "舒适"},
+ {"slot": "accessory", "type": "贝雷帽/手提包", "color": "棕色", "fit": "复古"}
+ ],
+ "tips": "粉色系毛衣与鞋子色彩呼应，利用深色牛仔压住粉色的甜腻感。"
+ },
+ {
+ "id": "anchor_20261212_016",
+ "anchorHash": "female_vintage_linear_patterned_cardigan_pants_green",
+ "gender": "female",
+ "category": "复古文艺",
+ "scene": ["日常", "出行"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "casual",
+ "density": "layered",
+ "colorStrategy": "analogous",
+ "materialTendency": "textured"
+ },
+ "slots": [
+ {"slot": "top", "type": "复古提花开衫", "color": "墨绿", "fit": "宽松"},
+ {"slot": "top", "type": "衬衫", "color": "浅灰", "fit": "合身"},
+ {"slot": "bottom", "type": "西装阔腿裤", "color": "深灰", "fit": "垂顺"},
+ {"slot": "shoes", "type": "高帮帆布鞋", "color": "墨绿", "fit": "舒适"},
+ {"slot": "accessory", "type": "棒球帽/斜挎包", "color": "黑/墨绿", "fit": "休闲"}
+ ],
+ "tips": "繁复的提花毛衣搭配基础款灰裤和灰衬衫，墨绿色鞋包呼应，复古又时髦。"
+ },
+ {
+ "id": "anchor_20261212_017",
+ "anchorHash": "female_casual_soft_textured_sweater_jeans_mint",
+ "gender": "female",
+ "category": "清新慵懒",
+ "scene": ["日常", "休闲"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "casual",
+ "density": "minimal",
+ "colorStrategy": "high_contrast",
+ "materialTendency": "fuzzy"
+ },
+ "slots": [
+ {"slot": "top", "type": "马海毛毛衣", "color": "薄荷绿", "fit": "宽松"},
+ {"slot": "bottom", "type": "微喇牛仔裤", "color": "中蓝", "fit": "修身"},
+ {"slot": "shoes", "type": "高帮帆布鞋", "color": "薄荷绿", "fit": "舒适"},
+ {"slot": "accessory", "type": "贝雷帽/手提包", "color": "棕色", "fit": "复古"}
+ ],
+ "tips": "薄荷绿毛衣与同色帆布鞋上下呼应，毛茸茸的材质增加秋冬温柔感。"
+ },
+ {
+ "id": "anchor_20261212_018",
+ "anchorHash": "female_edgy_casual_patterned_cardigan_skirt_red",
+ "gender": "female",
+ "category": "复古街头",
+ "scene": ["约会", "出街"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "casual",
+ "density": "minimal",
+ "colorStrategy": "high_contrast",
+ "materialTendency": "chunky"
+ },
+ "slots": [
+ {"slot": "top", "type": "粗棒针织开衫", "color": "正红", "fit": "宽松"},
+ {"slot": "top", "type": "内搭T恤", "color": "灰色", "fit": "合身"},
+ {"slot": "bottom", "type": "短裙", "color": "藏青", "fit": "修身"},
+ {"slot": "shoes", "type": "复古德训鞋", "color": "红色", "fit": "运动"},
+ {"slot": "accessory", "type": "棒球帽/斜挎包", "color": "红色", "fit": "街头"}
+ ],
+ "tips": "高饱和度的红色开衫与红鞋、红帽强力呼应，搭配藏青短裙中和色彩，极具视觉冲击力。"
+ },
+ {
+ "id": "anchor_20261212_019",
+ "anchorHash": "female_casual_layered_minimal_cardigan_pants_green",
+ "gender": "female",
+ "category": "日系复古",
+ "scene": ["日常", "通勤"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "casual",
+ "density": "layered",
+ "colorStrategy": "analogous",
+ "materialTendency": "thick"
+ },
+ "slots": [
+ {"slot": "top", "type": "暗纹开衫", "color": "墨绿", "fit": "宽松"},
+ {"slot": "top", "type": "格纹衬衫", "color": "蓝色系", "fit": "宽松"},
+ {"slot": "bottom", "type": "休闲阔腿裤", "color": "深咖", "fit": "宽松"},
+ {"slot": "shoes", "type": "高帮帆布鞋", "color": "墨绿", "fit": "舒适"},
+ {"slot": "accessory", "type": "棒球帽/公文包", "color": "棕色", "fit": "休闲"}
+ ],
+ "tips": "三层叠穿（开衫+衬衫），利用墨绿与深咖的暗色系碰撞，极具日系City Boy质感。"
+ },
+ {
+ "id": "anchor_20261212_020",
+ "anchorHash": "female_casual_linear_textured_sweater_jeans_navy",
+ "gender": "female",
+ "category": "秋冬慵懒",
+ "scene": ["日常", "出行"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "casual",
+ "density": "minimal",
+ "colorStrategy": "monochrome",
+ "materialTendency": "fuzzy"
+ },
+ "slots": [
+ {"slot": "top", "type": "条纹毛衣", "color": "棕咖色", "fit": "宽松"},
+ {"slot": "bottom", "type": "阔腿牛仔裤", "color": "深蓝", "fit": "阔腿"},
+ {"slot": "shoes", "type": "高帮帆布鞋", "color": "深灰", "fit": "舒适"},
+ {"slot": "accessory", "type": "贝雷帽/手提包", "color": "棕色", "fit": "复古"}
+ ],
+ "tips": "宽松的条纹毛衣搭配深蓝牛仔，注意领口漏出一点内搭，营造慵懒随性的秋冬氛围。"
+ },
+ {
+ "id": "anchor_20261212_021",
+ "anchorHash": "female_casual_layered_minimal_sweater_skirt_olive",
+ "gender": "female",
+ "category": "日系休闲",
+ "scene": ["日常", "文艺"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "casual",
+ "density": "layered",
+ "colorStrategy": "analogous",
+ "materialTendency": "chunky"
+ },
+ "slots": [
+ {"slot": "top", "type": "麻花绞花毛衣", "color": "橄榄绿", "fit": "宽松"},
+ {"slot": "top", "type": "内搭白T", "color": "白色", "fit": "长款"},
+ {"slot": "bottom", "type": "直筒长裙", "color": "黑色", "fit": "宽松"},
+ {"slot": "shoes", "type": "复古运动鞋", "color": "灰色", "fit": "运动"},
+ {"slot": "accessory", "type": "贝雷帽/斜挎包", "color": "黑色", "fit": "休闲"}
+ ],
+ "tips": "橄榄绿麻花毛衣搭配黑色长裙，内搭白T露出下摆制造层次，用灰色运动鞋增添休闲感。"
+ }
+]

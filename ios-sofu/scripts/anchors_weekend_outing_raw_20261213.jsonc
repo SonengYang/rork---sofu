@@ -1,0 +1,414 @@
+// 用户 12-13 19:27 续发原文，未改动。只收到后半截：从 CF_M_01 到 VT_U_02，共 22 条，结尾带 ] } 收尾。
+// 缺前半截：开头（场景 weekend_outing、formality_range [2,4]）以及 KM、CB、JR、MORI 全部和 CF_F_01、CF_F_02，待用户补发。
+// 另：19:25 首发那截从 JR_M_02 起丢了下划线，补发时请带下划线；JR_M_02 鞋只写“棕色”缺品类，待用户说明。
+{
+ "style": "cleanfit",
+ "gender": "male",
+ "look_id": "CF_M_01",
+ "items": {
+ "top": "白色修身圆领T恤",
+ "bottom": "深蓝直筒牛仔裤",
+ "shoes": "白色小白鞋",
+ "accessories": ["银色手链"],
+ "outerwear": "浅卡其色风衣",
+ "bag": "白色托特包"
+ },
+ "color_palette": ["白", "深蓝", "浅卡其"],
+ "fit_type": "上修身+下直筒,外披风衣拉比例",
+ "suitable_body": ["通用"],
+ "keywords": ["cleanfit", "干净", "出游", "极简", "清爽"],
+ "mix_compatible": ["korean_minimal", "quiet_luxury"]
+ },
+ {
+ "style": "cleanfit",
+ "gender": "male",
+ "look_id": "CF_M_02",
+ "items": {
+ "top": "黑色半高领修身打底衫",
+ "bottom": "黑色垂感阔腿西裤",
+ "shoes": "黑色厚底德比鞋",
+ "accessories": ["银色项链"],
+ "outerwear": "炭灰色仿麂皮短款夹克",
+ "bag": "黑色帆布斜挎包"
+ },
+ "color_palette": ["黑", "炭灰"],
+ "fit_type": "上修身+下阔腿,上短下长",
+ "suitable_body": ["通用"],
+ "keywords": ["cleanfit", "干净", "出游", "极简", "冷感"],
+ "mix_compatible": ["korean_minimal", "unisex_minimal"]
+ },
+
+ {
+ "style": "cleanfit",
+ "gender": "unisex",
+ "look_id": "CF_U_01",
+ "items": {
+ "top": "白色修身圆领T恤",
+ "bottom": "浅蓝直筒牛仔裤",
+ "shoes": "白色小白鞋",
+ "accessories": [],
+ "outerwear": "浅卡其色风衣",
+ "bag": "白色托特包"
+ },
+ "color_palette": ["白", "浅蓝", "浅卡其"],
+ "fit_type": "上修身+下直筒,外披风衣",
+ "suitable_body": ["通用"],
+ "keywords": ["cleanfit", "干净", "无性别", "出游", "清爽"],
+ "mix_compatible": ["korean_minimal", "unisex_minimal"]
+ },
+ {
+ "style": "cleanfit",
+ "gender": "unisex",
+ "look_id": "CF_U_02",
+ "items": {
+ "top": "黑色修身长袖T恤",
+ "bottom": "灰色直筒休闲裤",
+ "shoes": "黑色帆布鞋",
+ "accessories": [],
+ "outerwear": "深灰色针织开衫",
+ "bag": "黑色帆布包"
+ },
+ "color_palette": ["黑", "灰", "深灰"],
+ "fit_type": "上修身+下直筒,利落无性别",
+ "suitable_body": ["通用"],
+ "keywords": ["cleanfit", "干净", "无性别", "出游", "利落"],
+ "mix_compatible": ["korean_minimal", "unisex_minimal"]
+ },
+
+ // ========== 无性别极简 unisex_minimal ==========
+ {
+ "style": "unisex_minimal",
+ "gender": "female",
+ "look_id": "UM_F_01",
+ "items": {
+ "top": "白色宽松圆领T恤",
+ "bottom": "黑色直筒阔腿裤",
+ "shoes": "黑色帆布鞋",
+ "accessories": [],
+ "outerwear": "浅灰色oversize西装外套",
+ "bag": "黑色帆布包"
+ },
+ "color_palette": ["白", "黑", "浅灰"],
+ "fit_type": "上宽松+下阔腿,廓形极简",
+ "suitable_body": ["通用"],
+ "keywords": ["无性别", "极简", "出游", "黑白", "廓形"],
+ "mix_compatible": ["korean_minimal", "cleanfit"]
+ },
+ {
+ "style": "unisex_minimal",
+ "gender": "female",
+ "look_id": "UM_F_02",
+ "items": {
+ "top": "浅灰色oversize卫衣",
+ "bottom": "黑色直筒运动裤",
+ "shoes": "白色小白鞋",
+ "accessories": [],
+ "outerwear": "深灰色长款针织开衫",
+ "bag": null
+ },
+ "color_palette": ["浅灰", "黑", "深灰", "白"],
+ "fit_type": "上宽松+下直筒,松弛极简",
+ "suitable_body": ["通用"],
+ "keywords": ["无性别", "极简", "出游", "松弛", "灰调"],
+ "mix_compatible": ["korean_minimal", "cleanfit"]
+ },
+
+ {
+ "style": "unisex_minimal",
+ "gender": "male",
+ "look_id": "UM_M_01",
+ "items": {
+ "top": "白色宽松圆领T恤",
+ "bottom": "黑色直筒阔腿裤",
+ "shoes": "黑色帆布鞋",
+ "accessories": [],
+ "outerwear": "浅灰色oversize西装外套",
+ "bag": null
+ },
+ "color_palette": ["白", "黑", "浅灰"],
+ "fit_type": "上宽松+下阔腿,廓形极简",
+ "suitable_body": ["通用"],
+ "keywords": ["无性别", "极简", "出游", "黑白", "廓形"],
+ "mix_compatible": ["korean_minimal", "cleanfit"]
+ },
+ {
+ "style": "unisex_minimal",
+ "gender": "male",
+ "look_id": "UM_M_02",
+ "items": {
+ "top": "黑色亨利领长袖T恤",
+ "bottom": "白色垂感阔腿裤",
+ "shoes": "黑色帆布鞋",
+ "accessories": ["黑色棒球帽"],
+ "outerwear": null,
+ "bag": "棕色帆布斜挎包"
+ },
+ "color_palette": ["黑", "白", "棕"],
+ "fit_type": "上合身+下阔腿,黑白极简",
+ "suitable_body": ["通用"],
+ "keywords": ["无性别", "极简", "出游", "黑白", "松弛"],
+ "mix_compatible": ["korean_minimal", "cleanfit"]
+ },
+
+ {
+ "style": "unisex_minimal",
+ "gender": "unisex",
+ "look_id": "UM_U_01",
+ "items": {
+ "top": "白色宽松圆领T恤",
+ "bottom": "黑色直筒阔腿裤",
+ "shoes": "黑色帆布鞋",
+ "accessories": [],
+ "outerwear": "浅灰色oversize西装外套",
+ "bag": "黑色帆布包"
+ },
+ "color_palette": ["白", "黑", "浅灰"],
+ "fit_type": "上宽松+下阔腿,廓形极简",
+ "suitable_body": ["通用"],
+ "keywords": ["无性别", "极简", "出游", "黑白", "廓形"],
+ "mix_compatible": ["korean_minimal", "cleanfit"]
+ },
+ {
+ "style": "unisex_minimal",
+ "gender": "unisex",
+ "look_id": "UM_U_02",
+ "items": {
+ "top": "黑色亨利领长袖T恤",
+ "bottom": "白色垂感阔腿裤",
+ "shoes": "黑色帆布鞋",
+ "accessories": ["黑色棒球帽"],
+ "outerwear": null,
+ "bag": "棕色帆布斜挎包"
+ },
+ "color_palette": ["黑", "白", "棕"],
+ "fit_type": "上合身+下阔腿,黑白极简",
+ "suitable_body": ["通用"],
+ "keywords": ["无性别", "极简", "出游", "黑白", "松弛"],
+ "mix_compatible": ["korean_minimal", "cleanfit"]
+ },
+
+ // ========== 运动优雅 Athflow ==========
+ {
+ "style": "athflow",
+ "gender": "female",
+ "look_id": "AF_F_01",
+ "items": {
+ "top": "白色修身运动背心",
+ "bottom": "浅灰色高腰瑜伽裤",
+ "shoes": "白色运动鞋",
+ "accessories": ["白色棒球帽"],
+ "outerwear": "浅灰色oversize开衫",
+ "bag": "白色运动双肩包"
+ },
+ "color_palette": ["白", "浅灰"],
+ "fit_type": "上修身+下高腰,运动优雅",
+ "suitable_body": ["通用", "偏瘦"],
+ "keywords": ["athflow", "运动", "出游", "优雅", "松弛"],
+ "mix_compatible": ["cleanfit", "korean_sporty"]
+ },
+ {
+ "style": "athflow",
+ "gender": "female",
+ "look_id": "AF_F_02",
+ "items": {
+ "top": "黑色运动短袖T恤",
+ "bottom": "深灰色阔腿运动裤",
+ "shoes": "白色运动鞋",
+ "accessories": ["黑色棒球帽"],
+ "outerwear": "浅卡其色oversize卫衣",
+ "bag": "黑色运动双肩包"
+ },
+ "color_palette": ["黑", "深灰", "浅卡其", "白"],
+ "fit_type": "上修身+下阔腿,运动松弛",
+ "suitable_body": ["通用"],
+ "keywords": ["athflow", "运动", "出游", "松弛", "舒适"],
+ "mix_compatible": ["cleanfit", "korean_sporty"]
+ },
+
+ {
+ "style": "athflow",
+ "gender": "male",
+ "look_id": "AF_M_01",
+ "items": {
+ "top": "白色修身运动T恤",
+ "bottom": "浅灰色运动长裤",
+ "shoes": "白色运动鞋",
+ "accessories": [],
+ "outerwear": "浅灰色oversize卫衣",
+ "bag": "黑色运动双肩包"
+ },
+ "color_palette": ["白", "浅灰"],
+ "fit_type": "上修身+下直筒,运动清爽",
+ "suitable_body": ["通用"],
+ "keywords": ["athflow", "运动", "出游", "清爽", "松弛"],
+ "mix_compatible": ["cleanfit", "korean_sporty"]
+ },
+ {
+ "style": "athflow",
+ "gender": "male",
+ "look_id": "AF_M_02",
+ "items": {
+ "top": "黑色修身运动T恤",
+ "bottom": "深灰色运动长裤",
+ "shoes": "黑色运动鞋",
+ "accessories": ["黑色棒球帽"],
+ "outerwear": "浅灰色oversize开衫",
+ "bag": "黑色运动双肩包"
+ },
+ "color_palette": ["黑", "深灰", "浅灰"],
+ "fit_type": "上修身+下直筒,运动利落",
+ "suitable_body": ["通用"],
+ "keywords": ["athflow", "运动", "出游", "利落", "松弛"],
+ "mix_compatible": ["cleanfit", "korean_sporty"]
+ },
+
+ {
+ "style": "athflow",
+ "gender": "unisex",
+ "look_id": "AF_U_01",
+ "items": {
+ "top": "白色修身运动T恤",
+ "bottom": "浅灰色运动长裤",
+ "shoes": "白色运动鞋",
+ "accessories": [],
+ "outerwear": "浅灰色oversize卫衣",
+ "bag": "黑色运动双肩包"
+ },
+ "color_palette": ["白", "浅灰"],
+ "fit_type": "上修身+下直筒,运动清爽",
+ "suitable_body": ["通用"],
+ "keywords": ["athflow", "运动", "无性别", "出游", "清爽"],
+ "mix_compatible": ["cleanfit", "korean_sporty"]
+ },
+ {
+ "style": "athflow",
+ "gender": "unisex",
+ "look_id": "AF_U_02",
+ "items": {
+ "top": "黑色修身运动T恤",
+ "bottom": "深灰色运动长裤",
+ "shoes": "黑色运动鞋",
+ "accessories": ["黑色棒球帽"],
+ "outerwear": "浅灰色oversize开衫",
+ "bag": "黑色运动双肩包"
+ },
+ "color_palette": ["黑", "深灰", "浅灰"],
+ "fit_type": "上修身+下直筒,运动利落",
+ "suitable_body": ["通用"],
+ "keywords": ["athflow", "运动", "无性别", "出游", "利落"],
+ "mix_compatible": ["cleanfit", "korean_sporty"]
+ },
+
+ // ========== 复古 vintage ==========
+ {
+ "style": "vintage",
+ "gender": "female",
+ "look_id": "VT_F_01",
+ "items": {
+ "top": "棕色灯芯绒短袖衬衫",
+ "bottom": "深蓝高腰直筒牛仔裤",
+ "shoes": "棕色乐福鞋",
+ "accessories": ["复古金耳环"],
+ "outerwear": "驼色针织开衫",
+ "bag": "棕色皮质手提包"
+ },
+ "color_palette": ["棕", "深蓝", "驼色", "金"],
+ "fit_type": "上合身+下高腰直筒,复古文艺",
+ "suitable_body": ["通用", "小个子"],
+ "keywords": ["复古", "出游", "文艺", "灯芯绒", "大地色"],
+ "mix_compatible": ["japanese_retro", "french_chic"]
+ },
+ {
+ "style": "vintage",
+ "gender": "female",
+ "look_id": "VT_F_02",
+ "items": {
+ "top": "白色复古印花T恤",
+ "bottom": "棕色灯芯绒阔腿裤",
+ "shoes": "棕色帆布鞋",
+ "accessories": ["复古皮带"],
+ "outerwear": "深绿色工装夹克",
+ "bag": "军绿色帆布包"
+ },
+ "color_palette": ["白", "棕", "深绿", "军绿"],
+ "fit_type": "上修身+下阔腿,复古松弛",
+ "suitable_body": ["通用", "梨形"],
+ "keywords": ["复古", "出游", "文艺", "灯芯绒", "松弛"],
+ "mix_compatible": ["japanese_retro", "mori"]
+ },
+
+ {
+ "style": "vintage",
+ "gender": "male",
+ "look_id": "VT_M_01",
+ "items": {
+ "top": "棕色灯芯绒短袖衬衫",
+ "bottom": "原色直筒牛仔裤",
+ "shoes": "棕色沙漠靴",
+ "accessories": ["复古皮带"],
+ "outerwear": "深绿色工装夹克",
+ "bag": "军绿色帆布包"
+ },
+ "color_palette": ["棕", "深蓝", "深绿", "军绿"],
+ "fit_type": "上合身+下直筒,复古利落",
+ "suitable_body": ["通用"],
+ "keywords": ["复古", "出游", "文艺", "灯芯绒", "大地色"],
+ "mix_compatible": ["japanese_retro", "american_retro"]
+ },
+ {
+ "style": "vintage",
+ "gender": "male",
+ "look_id": "VT_M_02",
+ "items": {
+ "top": "灰色亨利领长袖T恤",
+ "bottom": "卡其色工装裤",
+ "shoes": "棕色帆布鞋",
+ "accessories": ["复古皮带"],
+ "outerwear": "驼色灯芯绒外套",
+ "bag": "棕色帆布包"
+ },
+ "color_palette": ["灰", "卡其", "驼色", "棕"],
+ "fit_type": "上合身+下直筒,复古叠穿",
+ "suitable_body": ["通用"],
+ "keywords": ["复古", "出游", "文艺", "灯芯绒", "叠穿"],
+ "mix_compatible": ["japanese_retro", "american_retro"]
+ },
+
+ {
+ "style": "vintage",
+ "gender": "unisex",
+ "look_id": "VT_U_01",
+ "items": {
+ "top": "棕色灯芯绒短袖衬衫",
+ "bottom": "原色直筒牛仔裤",
+ "shoes": "棕色帆布鞋",
+ "accessories": ["复古皮带"],
+ "outerwear": "深绿色工装夹克",
+ "bag": "军绿色帆布包"
+ },
+ "color_palette": ["棕", "深蓝", "深绿", "军绿"],
+ "fit_type": "上合身+下直筒,复古无性别",
+ "suitable_body": ["通用"],
+ "keywords": ["复古", "无性别", "出游", "文艺", "大地色"],
+ "mix_compatible": ["japanese_retro", "american_retro"]
+ },
+ {
+ "style": "vintage",
+ "gender": "unisex",
+ "look_id": "VT_U_02",
+ "items": {
+ "top": "灰色亨利领长袖T恤",
+ "bottom": "卡其色工装裤",
+ "shoes": "棕色帆布鞋",
+ "accessories": ["复古皮带"],
+ "outerwear": "驼色灯芯绒外套",
+ "bag": "棕色帆布包"
+ },
+ "color_palette": ["灰", "卡其", "驼色", "棕"],
+ "fit_type": "上合身+下直筒,复古叠穿",
+ "suitable_body": ["通用"],
+ "keywords": ["复古", "无性别", "出游", "文艺", "叠穿"],
+ "mix_compatible": ["japanese_retro", "american_retro"]
+ }
+ ]
+}

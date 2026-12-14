@@ -1,0 +1,76 @@
+// 用户 12-13 20:53 原文片段，未改动。共 4 条：SG_KM_F_01、SG_QL_F_01、SG_VT_M_01、SG_KR_M_01。
+// 无外层 scene/formality_range，片段式写法。mix 里 "mori" 按已定归一为 japanese_mori。
+[
+{
+ "style": "korean_minimal",
+ "gender": "female",
+ "look_id": "SG_KM_F_01",
+ "items": {
+ "top": "浅卡其色圆领针织毛衣",
+ "bottom": "深灰色直筒毛呢中裙",
+ "shoes": "黑色平底芭蕾鞋",
+ "accessories": ["银色极简项链"],
+ "outerwear": "黑色短款羽绒服",
+ "bag": "深灰色帆布托特包"
+ },
+ "color_palette": ["浅卡其", "深灰", "黑"],
+ "fit_type": "上合身+下直筒裙,短羽绒利落不臃肿",
+ "suitable_body": ["通用", "小个子"],
+ "keywords": ["韩系极简", "温柔", "轻社交", "干净利落"],
+ "mix_compatible": ["korean_romantic", "cleanfit"]
+},
+{
+ "style": "quiet_luxury",
+ "gender": "female",
+ "look_id": "SG_QL_F_01",
+ "items": {
+ "top": "象牙白高领羊绒衫",
+ "bottom": "深棕色垂感阔腿裤",
+ "shoes": "深棕色尖头短靴",
+ "accessories": ["金色细链手表"],
+ "outerwear": "驼色双面羊绒大衣",
+ "bag": "深棕色皮质手提包"
+ },
+ "color_palette": ["象牙白", "深棕", "驼色"],
+ "fit_type": "上合身+下阔腿,长大衣垂坠感拉满",
+ "suitable_body": ["通用"],
+ "keywords": ["静奢", "高级感", "轻社交", "低调质感"],
+ "mix_compatible": ["french_chic", "elegant"]
+},
+{
+ "style": "vintage",
+ "gender": "male",
+ "look_id": "SG_VT_M_01",
+ "items": {
+ "top": "米白色粗棒针毛衣",
+ "bottom": "深靛蓝色直筒牛仔裤",
+ "shoes": "棕色工装靴",
+ "accessories": ["棕色皮带", "复古帆布腰带"],
+ "outerwear": "驼色灯芯绒翻领外套",
+ "bag": null
+ },
+ "color_palette": ["米白", "深靛蓝", "驼色", "棕"],
+ "fit_type": "上宽松+下直筒,灯芯绒外套增加复古温度",
+ "suitable_body": ["通用"],
+ "keywords": ["复古", "粗棒针", "轻社交", "温暖感"],
+ "mix_compatible": ["japanese_retro", "mori"]
+},
+{
+ "style": "korean_romantic",
+ "gender": "male",
+ "look_id": "SG_KR_M_01",
+ "items": {
+ "top": "浅粉色圆领针织毛衣",
+ "bottom": "浅灰色直筒休闲裤",
+ "shoes": "白色低帮帆布鞋",
+ "accessories": ["银色细手链"],
+ "outerwear": "浅驼色针织长开衫",
+ "bag": "米色帆布斜挎小包"
+ },
+ "color_palette": ["浅粉", "浅灰", "浅驼", "白"],
+ "fit_type": "上合身+下直筒,长开衫增加柔和层次",
+ "suitable_body": ["通用", "偏瘦"],
+ "keywords": ["韩系浪漫", "温柔", "轻社交", "少年感"],
+ "mix_compatible": ["korean_minimal", "unisex_minimal"]
+}
+]
