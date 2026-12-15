@@ -28,8 +28,20 @@ struct StylingCandidateRanker: StylingCandidateRanking {
             }
             guard !distinctRemaining.isEmpty else { break }
             let next = distinctRemaining.max { lhs, rhs in
-                adjustedScore(lhs, selected: selected, evaluationByID: evaluationByID, request: request, weights: weights) <
-                adjustedScore(rhs, selected: selected, evaluationByID: evaluationByID, request: request, weights: weights)
+                let leftScore = adjustedScore(
+                    lhs, selected: selected, evaluationByID: evaluationByID,
+                    request: request, weights: weights
+                )
+                let rightScore = adjustedScore(
+                    rhs, selected: selected, evaluationByID: evaluationByID,
+                    request: request, weights: weights
+                )
+                if leftScore == rightScore {
+                    // Stable tie-breaking makes identical inputs produce identical
+                    // recommendation order across runs and devices.
+                    return lhs.id > rhs.id
+                }
+                return leftScore < rightScore
             }
             guard let next else { break }
             selected.append(next)
