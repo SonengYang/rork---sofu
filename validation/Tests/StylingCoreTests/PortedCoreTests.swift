@@ -1,0 +1,341 @@
+import Foundation
+import Testing
+@testable import StylingCore
+
+struct StylingCoreTests {
+    private func garment(
+        _ id: String,
+        role: StylingGarmentRole = .top,
+        fit: GarmentFitObservation = .unknown,
+        availability: GarmentAvailability = .available,
+        owned: Bool = true,
+        minTemp: Int? = nil,
+        maxTemp: Int? = nil
+    ) -> StylingGarment {
+        StylingGarment(
+            id: id,
+            name: id,
+            role: role,
+            fitObservation: fit,
+            minimumComfortTemperature: minTemp,
+            maximumComfortTemperature: maxTemp,
+            availability: availability,
+            isOwned: owned
+        )
+    }
+
+    private func request(
+        excluded: Set<String> = [],
+        commute: CommuteMode = .unknown,
+        feelsLike: Double? = nil
+    ) -> StylingRequest {
+        StylingRequest(
+            lifestyle: StylingLifestyleContext(
+                occasion: "日常",
+                commuteMode: commute,
+                weather: StylingWeather(feelsLikeCelsius: feelsLike)
+            ),
+            excludedGarmentIDs: excluded
+        )
+    }
+
+    @Test func oversizedGarmentIsAnOpportunityNotAnAutomaticRejection() {
+        let shirt = garment("shirt", fit: .tooLarge)
+        let candidate = StylingCandidate(garmentIDs: ["shirt"], styleDirection: "日常宽松")
+        let findings = StylingHardConstraintChecker.inspect(
+            candidate,
+            garments: [shirt],
+            preferences: StylingPreferenceProfile(),
+            request: request()
+        )
+
+        #expect(!findings.contains { $0.severity == .hard })
+        #expect(findings.contains { $0.code == "reinterpret_oversized_fit" && $0.severity == .advisory })
+    }
+
+    @Test func explicitUserExclusionIsHardConstraint() {
+        let candidate = StylingCandidate(garmentIDs: ["shirt"], styleDirection: "日常")
+        let findings = StylingHardConstraintChecker.inspect(
+            candidate,
+            garments: [garment("shirt")],
+            preferences: StylingPreferenceProfile(),
+            request: request(excluded: ["shirt"])
+        )
+
+        #expect(findings.contains { $0.code == "explicitly_excluded" && $0.severity == .hard })
+    }
+
+    @Test func unavailableGarmentIsRejected() {
+        let candidate = StylingCandidate(garmentIDs: ["shirt"], styleDirection: "日常")
+        let findings = StylingHardConstraintChecker.inspect(
+            candidate,
+            garments: [garment("shirt", availability: .washing)],
+            preferences: StylingPreferenceProfile(),
+            request: request()
+        )
+
+        #expect(findings.contains { $0.code == "garment_unavailable" && $0.severity == .hard })
+    }
+
+    @Test func weatherMismatchIsSoftAndCanBeSolvedByAnotherLayer() {
+        let candidate = StylingCandidate(garmentIDs: ["shirt"], styleDirection: "日常")
+        let findings = StylingHardConstraintChecker.inspect(
+            candidate,
+            garments: [garment("shirt", minTemp: 15, maxTemp: 25)],
+            preferences: StylingPreferenceProfile(),
+            request: request(feelsLike: 8)
+        )
+
+        #expect(findings.contains { $0.code == "below_comfort_temperature" && $0.severity == .soft })
+        #expect(!findings.contains { $0.severity == .hard })
+    }
+
+    @Test func missingGarmentReferenceIsRejected() {
+        let candidate = StylingCandidate(garmentIDs: ["missing"], styleDirection: "日常")
+        let findings = StylingHardConstraintChecker.inspect(
+            candidate,
+            garments: [],
+            preferences: StylingPreferenceProfile(),
+            request: request()
+        )
+
+        #expect(findings.contains { $0.code == "unknown_garment" && $0.severity == .hard })
+    }
+    @Test func generatorCreatesMoreThanOneStyleReadingForSameGarments() async throws {
+        let shirt = StylingGarment(id: "shirt", name: "宽松白衬衫", role: .top, styleCues: ["Cityboy"], fitObservation: .tooLarge)
+        let trousers = StylingGarment(id: "trousers", name: "深色直筒裤", role: .bottom, styleCues: ["Cleanfit"])
+        let shoes = StylingGarment(id: "shoes", name: "简洁运动鞋", role: .shoes)
+        let preferences = StylingPreferenceProfile(preferredStyleFamilies: ["Cityboy", "Cleanfit"])
+        let candidates = try await StylingCandidateGenerator(maximumCandidates: 80).generate(
+            garments: [shirt, trousers, shoes],
+            preferences: preferences,
+            body: nil,
+            request: request(),
+            principles: []
+        )
+
+        #expect(candidates.contains { $0.styleDirection == "Cityboy" })
+        #expect(candidates.contains { $0.styleDirection == "Cleanfit" })
+        #expect(candidates.contains { $0.transformations.contains { $0.id == "reinterpret-oversized-shirt" } })
+    }
+
+    @Test func evaluatorKeepsWeatherAndFitIssuesAsSoftFeedback() async throws {
+        let shirt = StylingGarment(
+            id: "shirt", name: "宽松白衬衫", role: .top,
+            fitObservation: .tooLarge,
+            minimumComfortTemperature: 15,
+            maximumComfortTemperature: 28
+        )
+        let candidate = StylingCandidate(
+            garmentIDs: ["shirt"],
+            styleDirection: "自然日常",
+            transformations: [StylingTransformation(
+                id: "reinterpret-oversized-shirt",
+                targetGarmentIDs: ["shirt"],
+                action: "保留宽松轮廓",
+                intendedVisualEffect: "自然宽松"
+            )]
+        )
+        let evaluation = try await StylingRuleEvaluator().evaluate(
+            candidate,
+            garments: [shirt],
+            preferences: StylingPreferenceProfile(),
+            body: nil,
+            request: request(feelsLike: 10)
+        )
+
+        #expect(evaluation.isEligible)
+        #expect(evaluation.findings.contains { $0.code == "below_comfort_temperature" && $0.severity == .soft })
+        #expect(evaluation.dimensionScores.contains { $0.dimension == .simplicity })
+    }
+
+    @Test func rankerAvoidsReturningNearIdenticalOutfits() {
+        let a = StylingCandidate(id: "a", garmentIDs: ["top", "bottom", "shoes"], styleDirection: "Cityboy")
+        let b = StylingCandidate(id: "b", garmentIDs: ["top", "bottom", "shoes", "bag"], styleDirection: "Cityboy")
+        let c = StylingCandidate(id: "c", garmentIDs: ["top2", "bottom2", "shoes2"], styleDirection: "Cleanfit")
+        let evaluations = [a, b, c].map {
+            StylingEvaluation(candidateID: $0.id, findings: [], dimensionScores: [], weightedScore: 80, confidence: 0.8, revisionSuggestions: [])
+        }
+        let ranked = StylingCandidateRanker().rank(
+            [a, b, c],
+            evaluations: evaluations,
+            request: StylingRequest(requestedLookCount: 2),
+            weights: StylingWeights()
+        )
+
+        #expect(ranked.count == 2)
+        #expect(Set(ranked.map(\.id)).count == 2)
+        #expect(ranked.contains { $0.id == "c" })
+    }
+
+    @Test func engineReturnsOnlyCandidatesThatPassHardConstraints() async throws {
+        let garments = [
+            StylingGarment(id: "top", name: "白衬衫", role: .top),
+            StylingGarment(id: "bottom", name: "黑裤子", role: .bottom),
+            StylingGarment(id: "shoes", name: "运动鞋", role: .shoes),
+            StylingGarment(id: "dirty-top", name: "待洗上衣", role: .top, availability: .dirty)
+        ]
+        let result = try await StylingEngine().recommend(
+            garments: garments,
+            preferences: StylingPreferenceProfile(),
+            request: StylingRequest(requestedLookCount: 2)
+        )
+
+        #expect(!result.candidates.isEmpty)
+        #expect(result.candidates.allSatisfy { !$0.garmentIDs.contains("dirty-top") })
+        #expect(result.candidates.count == result.evaluations.count)
+    }
+
+    @Test func repeatedlyMutedGarmentIsHardConstraint() {
+        let garment = StylingGarment(id: "shirt", name: "不想再推荐的上衣", role: .top, isMutedByUser: true)
+        let candidate = StylingCandidate(garmentIDs: ["shirt"], styleDirection: "自然日常")
+        let findings = StylingHardConstraintChecker.inspect(
+            candidate,
+            garments: [garment],
+            preferences: StylingPreferenceProfile(),
+            request: request()
+        )
+
+        #expect(findings.contains { $0.code == "muted_by_user" && $0.severity == .hard })
+    }
+
+    @Test func legacyAdapterPreservesUnknownCommuteAndWeatherInsteadOfGuessing() {
+        let input = FiveInput(
+            items: [],
+            occasion: .casual,
+            intent: .relaxed,
+            city: .unknown,
+            ctx: SixContext(occasion: .casual, intent: .relaxed, height: nil, bust: nil, waist: nil, hips: nil, coldest: nil),
+            anchors: [],
+            dateKey: "2026-12-15"
+        )
+        let request = LegacyStylingInputAdapter.request(from: input)
+
+        #expect(request.lifestyle.commuteMode == .unknown)
+        #expect(request.lifestyle.weather.feelsLikeCelsius == nil)
+        #expect(request.expression == .understated)
+    }
+
+    @Test func legacyAdapterKeepsOversizedAsFitObservationAndDoesNotInventBodyRatios() {
+        var profile = Profile()
+        profile.bodyPains = ["petite", "legs"]
+        let body = LegacyStylingInputAdapter.bodyProfile(from: profile)
+
+        #expect(body?.torsoToLegs == nil)
+        #expect(body?.confidence == 0.25)
+        #expect(body?.avoidEmphasis.contains("user_concern:petite") == true)
+    }
+
+    @Test func legacyAnchorAdapterTransfersPrinciplesButNotFixedGarmentRecipes() {
+        let anchor = InspirationAnchor(
+            id: "anchor-test",
+            anchorHash: nil,
+            gender: nil,
+            category: "日系松弛",
+            scene: ["日常"],
+            bodyType: nil,
+            designParams: ["colorStrategy": "lowContrast", "silhouette": "relaxed"],
+            slots: [AnchorSlot(slot: "top", type: "白衬衫", color: "白", fit: "oversize")],
+            tips: "保持自然层次"
+        )
+        let principles = LegacyStylingInputAdapter.principles(from: [anchor])
+
+        #expect(principles.count == 1)
+        #expect(principles[0].family == "日系松弛")
+        #expect(principles[0].colorRelationships.contains("colorStrategy:lowContrast"))
+        #expect(!principles[0].visualPrinciples.contains("白衬衫"))
+    }
+
+    @Test func lockedGarmentMustAppearInEveryGeneratedCandidate() async throws {
+        let garments = [
+            garment("locked-shirt", role: .top),
+            garment("other-shirt", role: .top),
+            garment("trousers", role: .bottom),
+            garment("shoes", role: .shoes)
+        ]
+        let lockedRequest = StylingRequest(preferredGarmentIDs: ["locked-shirt"], requestedLookCount: 3)
+        let candidates = try await StylingCandidateGenerator(maximumCandidates: 100).generate(
+            garments: garments,
+            preferences: StylingPreferenceProfile(),
+            body: nil,
+            request: lockedRequest,
+            principles: []
+        )
+
+        #expect(!candidates.isEmpty)
+        #expect(candidates.allSatisfy { $0.garmentIDs.contains("locked-shirt") })
+    }
+
+    @Test func unavailableLockedGarmentDoesNotGetSilentlyReplaced() async throws {
+        let garments = [
+            garment("locked-shirt", role: .top, availability: .washing),
+            garment("other-shirt", role: .top),
+            garment("trousers", role: .bottom)
+        ]
+        let result = try await StylingEngine().recommend(
+            garments: garments,
+            preferences: StylingPreferenceProfile(),
+            request: StylingRequest(preferredGarmentIDs: ["locked-shirt"])
+        )
+
+        #expect(result.candidates.isEmpty)
+        #expect(result.diagnostics.contains { $0.contains("指定的单品当前不可用") })
+    }
+
+    @Test func sameDayRejectedOutfitIsExcludedBeforeRanking() async throws {
+        let garments = [
+            garment("shirt", role: .top),
+            garment("trousers", role: .bottom)
+        ]
+        let request = StylingRequest(excludedOutfitSignatures: ["shirt|trousers"])
+        let result = try await StylingEngine().recommend(
+            garments: garments,
+            preferences: StylingPreferenceProfile(),
+            request: request
+        )
+
+        #expect(result.candidates.isEmpty)
+    }
+
+    @Test func legacyAdapterRecognizesExplicitOversizeAttributeWithoutGuessingFromLooseFit() {
+        let oversize = Item(
+            id: "oversize", name: "宽松衬衫", slot: .top, color: "#FFFFFF", colorName: "白",
+            tone: .neutral, isAccent: false, style: [], tags: [], formality: 2,
+            minTemp: 10, maxTemp: 28, owned: true, img: "shirt", fitExtreme: "oversize"
+        )
+        let looseOnly = Item(
+            id: "loose", name: "宽松版衬衫", slot: .top, color: "#FFFFFF", colorName: "白",
+            tone: .neutral, isAccent: false, style: [], tags: [], formality: 2,
+            minTemp: 10, maxTemp: 28, owned: true, img: "shirt", fit: "loose"
+        )
+
+        #expect(LegacyItemAdapter.project(oversize).fitObservation == .tooLarge)
+        #expect(LegacyItemAdapter.project(looseOnly).fitObservation == .unknown)
+    }
+
+    @Test func requestDecoderDefaultsNewFieldsForOlderPayloads() throws {
+        let data = Data(#"{"requestID":"legacy-request"}"#.utf8)
+        let decoded = try JSONDecoder().decode(StylingRequest.self, from: data)
+
+        #expect(decoded.requestID == "legacy-request")
+        #expect(decoded.excludedOutfitSignatures.isEmpty)
+        #expect(decoded.requestedLookCount == 3)
+    }
+
+    @Test func generatorRespectsCandidateLimitForLargerWardrobes() async throws {
+        let tops = (0..<18).map { garment("top-\($0)", role: .top) }
+        let bottoms = (0..<18).map { garment("bottom-\($0)", role: .bottom) }
+        let shoes = (0..<8).map { garment("shoe-\($0)", role: .shoes) }
+        let candidates = try await StylingCandidateGenerator(maximumCandidates: 120).generate(
+            garments: tops + bottoms + shoes,
+            preferences: StylingPreferenceProfile(preferredStyleFamilies: ["日常", "Cityboy", "Cleanfit"]),
+            body: nil,
+            request: request(),
+            principles: []
+        )
+
+        #expect(candidates.count <= 120)
+        #expect(Set(candidates.map(\.id)).count == candidates.count)
+    }
+
+}
