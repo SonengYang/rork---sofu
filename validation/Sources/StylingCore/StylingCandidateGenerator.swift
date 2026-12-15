@@ -33,15 +33,17 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         guard requiredOnePieces.count <= 1, requiredTops.count <= 1, requiredBottoms.count <= 1 else { return [] }
         guard requiredOnePieces.isEmpty || (requiredTops.isEmpty && requiredBottoms.isEmpty) else { return [] }
 
-        let onePieces = requiredOnePieces.isEmpty
+        // Rotate deterministic search order per request so the same early wardrobe
+        // records do not monopolize the candidate budget on every recommendation.
+        let onePieces = ordered(requiredOnePieces.isEmpty
             ? usable.filter { $0.role == .onePiece }
-            : requiredOnePieces
-        let tops = usable.filter { $0.role == .top }
-        let bottoms = usable.filter { $0.role == .bottom }
-        let outerwear = usable.filter { $0.role == .outerwear }
-        let shoes = usable.filter { $0.role == .shoes }
-        let bags = usable.filter { $0.role == .bag }
-        let accessories = usable.filter { $0.role == .accessory }
+            : requiredOnePieces, requestID: request.requestID)
+        let tops = ordered(usable.filter { $0.role == .top }, requestID: request.requestID)
+        let bottoms = ordered(usable.filter { $0.role == .bottom }, requestID: request.requestID)
+        let outerwear = ordered(usable.filter { $0.role == .outerwear }, requestID: request.requestID)
+        let shoes = ordered(usable.filter { $0.role == .shoes }, requestID: request.requestID)
+        let bags = ordered(usable.filter { $0.role == .bag }, requestID: request.requestID)
+        let accessories = ordered(usable.filter { $0.role == .accessory }, requestID: request.requestID)
 
         let directions = styleDirections(garments: usable, preferences: preferences, principles: principles, expression: request.expression)
         guard !directions.isEmpty else { return [] }
@@ -176,9 +178,13 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         principles: [StylePrinciple],
         expression: StyleExpression
     ) -> [String] {
+        let disliked = Set(preferences.dislikedStyleFamilies.map(normalized))
         var values: [String] = []
-        values.append(contentsOf: preferences.preferredStyleFamilies)
+        values.append(contentsOf: preferences.preferredStyleFamilies.filter {
+            !disliked.contains(normalized($0))
+        })
         let allowedPrinciples = principles.filter { principle in
+            guard !disliked.contains(normalized(principle.family)) else { return false }
             switch expression {
             case .understated: return principle.expression == .understated
             case .distinctive: return principle.expression != .experimental
@@ -187,14 +193,25 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         }
         values.append(contentsOf: allowedPrinciples.map(\.family))
         if values.isEmpty {
-            values.append(contentsOf: garments.flatMap(\.styleCues))
+            values.append(contentsOf: garments.flatMap(\.styleCues).filter {
+                !disliked.contains(normalized($0))
+            })
         }
-        if values.isEmpty { values = ["自然日常"] }
+        if values.isEmpty {
+            // Do not silently fall back to a style the user explicitly dislikes.
+            values = disliked.contains(normalized("自然日常")) ? [] : ["自然日常"]
+        }
         var seen = Set<String>()
         return values.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             .filter { seen.insert(normalized($0)).inserted }
             .prefix(6)
             .map { $0 }
+    }
+
+    private func ordered(_ garments: [StylingGarment], requestID: String) -> [StylingGarment] {
+        garments.sorted {
+            stableID("\(requestID)|\($0.id)") < stableID("\(requestID)|\($1.id)")
+        }
     }
 
     private func normalized(_ value: String) -> String {
