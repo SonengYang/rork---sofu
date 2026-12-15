@@ -103,9 +103,11 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
             let locked = requiredExtras.filter { $0.role == role }
             if !locked.isEmpty { return locked.map(Optional.some) }
             let available = Array(pool.prefix(limit)).map(Optional.some)
-            // Footwear is included whenever the wardrobe has usable footwear;
-            // outerwear, bags and accessories remain optional styling choices.
-            if role == .shoes { return available.isEmpty ? [nil] : available }
+            // Footwear is normally preferred when available, but it is not a
+            // mandatory ingredient in every look. The evaluator can decide whether
+            // a shoe-free candidate is appropriate for the user's intent/context.
+            // A user-locked shoe remains mandatory through requiredExtras above.
+            if role == .shoes { return available.isEmpty ? [nil] : available + [nil] }
             return [nil] + available
         }
         let outerOptions = options(for: .outerwear, from: outerwear, limit: 6)
