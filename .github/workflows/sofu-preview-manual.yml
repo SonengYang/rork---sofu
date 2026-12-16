@@ -1,0 +1,24 @@
+name: Sofu preview simulator (manual)
+'on':
+  workflow_dispatch:
+    inputs:
+      preview_sha:
+        description: Full 40-character commit on preview/sofu-styling-ios
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  simulator:
+    if: github.ref == 'refs/heads/preview/sofu-styling-ios' && inputs.preview_sha == github.sha
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check exact Debug candidate on one installed iPhone simulator
+        env:
+          PREVIEW_SHA: ${{ inputs.preview_sha }}
+        run: python3 ios-sofu/scripts/validate_preview.py "$PREVIEW_SHA"

@@ -1,5 +1,12 @@
 import SwiftUI
 
+#if DEBUG && SOFU_OFFLINE_TEST_HOST
+// Unit tests need the application module, without onboarding, account or sync tasks.
+@main
+struct OfflineTestHost: App {
+    var body: some Scene { WindowGroup { Color.clear } }
+}
+#else
 @main
 struct SofuApp: App {
     @State private var store: SofuStore
@@ -29,3 +36,4 @@ struct SofuApp: App {
         }
     }
 }
+#endif
