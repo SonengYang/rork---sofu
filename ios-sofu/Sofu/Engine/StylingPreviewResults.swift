@@ -4,6 +4,10 @@ struct StylingPreviewResults {
     struct Look {
         let ids: [String]
         let reasons: [String]
+
+        func title(number: Int, shoeIDs: Set<String>) -> String {
+            shoeIDs.isDisjoint(with: ids) ? "第 \(number) 组 · 部分搭配 · 未含鞋" : "第 \(number) 套"
+        }
     }
     let looks: [Look]
     let emptyMessage: String

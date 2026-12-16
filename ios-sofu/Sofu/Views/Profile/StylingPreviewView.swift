@@ -15,6 +15,7 @@ extension StylingPreviewResults {
 struct StylingPreviewView: View {
     @Environment(SofuStore.self) private var store
     @State private var context = ""
+    @State private var shoeIDs: Set<String> = []
     @State private var names: [String: String] = [:]
     @State private var legacy: StylingPreviewResults?
     @State private var shadow: StylingPreviewResults?
@@ -47,7 +48,7 @@ struct StylingPreviewView: View {
                 ForEach(result.looks.indices, id: \.self) { index in
                     let look = result.looks[index]
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("第 \(index + 1) 套").font(.caption.bold()).foregroundStyle(Palette.green)
+                        Text(look.title(number: index + 1, shoeIDs: shoeIDs)).font(.caption.bold()).foregroundStyle(Palette.green)
                         Text(look.ids.map { names[$0] ?? "未找到的单品" }.joined(separator: " · "))
                             .font(.body.weight(.medium))
                         ForEach(look.reasons.indices, id: \.self) { i in
@@ -86,6 +87,7 @@ struct StylingPreviewView: View {
         let profile = store.state.profile
         let personalizationEnabled = store.state.personalization
         let noGuidance = store.state.noGuidance
+        shoeIDs = Set(input.items.filter { $0.slot == .shoes }.map(\.id))
         names = Dictionary(input.items.map { ($0.id, $0.name.isEmpty ? "未命名单品" : $0.name) },
                            uniquingKeysWith: { first, _ in first })
         context = "\(input.dateKey) · \(input.occasion.rawValue) · 衣橱 \(input.items.count) 件"
