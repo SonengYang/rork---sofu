@@ -101,4 +101,52 @@ struct TechniqueAdviceTests {
         #expect(unavailable.candidates.isEmpty)
         #expect(tips(unavailable).isEmpty)
     }
+
+    #if DEBUG
+    @Test func guidanceIsIndependentOfLearningAndSafety() async throws {
+        var input = fixture()
+        input.lockedItemId = nil
+        input.commuteMode = "骑行"
+        input.items[1].legLength = "floor"
+        input.items[0].fit = "loose"
+        input.items[1].silhouette = "straight"
+        input.anchors[0].designParams["fitType"] = "上宽松+下直筒"
+        let tags = StyleTagSet(styles: ["通勤"], colors: [], fits: [])
+        let profile = Profile(preferredStyleTags: [StyleTagEvidence(tags: tags)])
+        let runner = LegacyStylingShadowRunner()
+        let form = StylingPreviewResults.FormStyle("通勤", choices: [("knowledge", ["通勤"])])
+        for learning in [true, false] {
+            let guided = try await runner.run(input: input, profile: profile, personalizationEnabled: learning)
+            let quiet = try await runner.run(input: input, profile: profile, personalizationEnabled: learning, noGuidance: true)
+            let original = try #require(guided.evaluations.first)
+            #expect(original.revisionSuggestions.filter { $0.hasPrefix("可选") }.count == 2)
+            var expected = guided
+            expected.evaluations[0].revisionSuggestions.removeAll { $0.hasPrefix("可选") }
+            #expect(quiet == expected)
+            let score = try #require(quiet.evaluations.first?.dimensionScores.first { $0.dimension == .personalStyle })
+            #expect(score.score == (learning ? 94 : 75))
+            let shown = StylingPreviewResults.shadow(quiet, formStyle: form, noGuidance: true).looks.flatMap(\.reasons)
+            #expect(shown.contains { $0.contains("骑行") })
+            #expect(shown.contains { $0.contains("当前表单") })
+            #expect(!shown.contains { $0.contains("可选") })
+            #expect(StylingPreviewResults.shadow(guided).looks.flatMap(\.reasons).contains { $0.contains("同色异质") })
+        }
+    }
+
+    @Test func quietPreviewDoesNotResurfaceOversizeAdvice() async throws {
+        var input = fixture()
+        input.items[0].fitFeedback = "large"
+        input.anchors = []
+        let result = try await LegacyStylingShadowRunner().run(input: input, profile: Profile(), noGuidance: true)
+        let preview = StylingPreviewResults.shadow(result, noGuidance: true)
+        let look = try #require(preview.looks.first)
+        #expect(!look.reasons.isEmpty)
+        #expect(StylingPreviewResults.shadow(result).looks.flatMap(\.reasons).contains { $0.contains("宽松轮廓") })
+        #expect(!look.reasons.contains { $0.contains("宽松轮廓") })
+        input.items[2].name = "高跟鞋"
+        let trip = StylingPreviewResults.trip(input, mode: "步行", length: "1小时以上", outdoor: nil)
+        let travel = preview.withTripAdvice(trip, items: input.items)
+        #expect(travel.looks.flatMap(\.reasons).contains { $0.contains("累脚") })
+    }
+    #endif
 }

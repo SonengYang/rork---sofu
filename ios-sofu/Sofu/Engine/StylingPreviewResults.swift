@@ -58,7 +58,7 @@ struct StylingPreviewResults {
         }
     }
 
-    static func shadow(_ result: StylingEngineResult, formStyle: FormStyle? = nil) -> Self {
+    static func shadow(_ result: StylingEngineResult, formStyle: FormStyle? = nil, noGuidance: Bool = false) -> Self {
         let looks = result.candidates.prefix(3).map { candidate -> Look in
             let evaluation = result.evaluations.first { $0.candidateID == candidate.id }
             var reasons = evaluation?.findings.filter { $0.severity == .soft }.map(\.message) ?? []
@@ -66,7 +66,7 @@ struct StylingPreviewResults {
             if let mobility = evaluation?.findings.first(where: { $0.code == "check_mobility_and_hem_safety" }) {
                 reasons.append(mobility.message)
             }
-            if let technique = evaluation?.revisionSuggestions.first(where: { $0.hasPrefix("可选") }) {
+            if !noGuidance, let technique = evaluation?.revisionSuggestions.first(where: { $0.hasPrefix("可选") }) {
                 reasons.append(technique)
             }
             if let dimension = result.explanationDimension,
@@ -77,7 +77,10 @@ struct StylingPreviewResults {
                !harmony.explanation.isEmpty {
                 reasons.append(harmony.explanation)
             }
-            if !candidate.explanation.isEmpty { reasons.append(candidate.explanation) }
+            // The generator also provides styling instructions for oversized items.
+            if !candidate.explanation.isEmpty && (!noGuidance || candidate.transformations.isEmpty) {
+                reasons.append(candidate.explanation)
+            }
             if let formStyle, !formStyle.principleIDs.isDisjoint(with: candidate.principleIDs) {
                 let note = "这套参考的风格包含当前表单里的「\(formStyle.label)」。"
                 // Preserve existing advice, including mobility and travel reminders.

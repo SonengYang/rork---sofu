@@ -14,6 +14,7 @@ struct LegacyStylingShadowRunner: Sendable {
         profile: Profile,
         styleTrack: StyleTrack? = nil,
         personalizationEnabled: Bool = true,
+        noGuidance: Bool = false,
         requestedLookCount: Int = 3
     ) async throws -> StylingEngineResult {
         let garments = LegacyStylingInputAdapter.garments(from: input)
@@ -36,7 +37,10 @@ struct LegacyStylingShadowRunner: Sendable {
             request: request,
             principles: principles
         )
-        LegacyTechniqueAdvice.annotate(&result, garments: garments, principles: principles)
+        // Guidance is independent of learned preferences and never affects ranking.
+        if !noGuidance {
+            LegacyTechniqueAdvice.annotate(&result, garments: garments, principles: principles)
+        }
         return result
     }
 }

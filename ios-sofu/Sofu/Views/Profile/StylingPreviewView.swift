@@ -85,6 +85,7 @@ struct StylingPreviewView: View {
         }
         let profile = store.state.profile
         let personalizationEnabled = store.state.personalization
+        let noGuidance = store.state.noGuidance
         names = Dictionary(input.items.map { ($0.id, $0.name.isEmpty ? "未命名单品" : $0.name) },
                            uniquingKeysWith: { first, _ in first })
         context = "\(input.dateKey) · \(input.occasion.rawValue) · 衣橱 \(input.items.count) 件"
@@ -105,10 +106,11 @@ struct StylingPreviewView: View {
         legacy = StylingPreviewResults.legacy(run).withTripAdvice(travel, items: input.items)
         do {
             let result = try await LegacyStylingShadowRunner().run(
-                input: input, profile: profile, personalizationEnabled: personalizationEnabled
+                input: input, profile: profile, personalizationEnabled: personalizationEnabled, noGuidance: noGuidance
             )
             guard !Task.isCancelled else { return }
-            shadow = StylingPreviewResults.shadow(result, formStyle: formStyle).withTripAdvice(travel, items: input.items)
+            shadow = StylingPreviewResults.shadow(result, formStyle: formStyle, noGuidance: noGuidance)
+                .withTripAdvice(travel, items: input.items)
         } catch {
             guard !Task.isCancelled else { return }
             shadow = StylingPreviewResults(looks: [], emptyMessage: "新引擎计算失败，可返回后重新打开。")
