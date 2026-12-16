@@ -111,7 +111,7 @@ enum LegacyStylingInputAdapter {
     static func principles(from anchors: [InspirationAnchor]) -> [StylePrinciple] {
         anchors.map { anchor in
             let params = anchor.designParams
-            let silhouette = values(for: ["silhouette", "proportion", "shape", "formality"], in: params)
+            let silhouette = values(for: ["silhouette", "proportion", "shape", "fitType", "formality"], in: params)
             let colors = values(for: ["colorStrategy", "palette", "color", "contrast"], in: params)
             let materials = values(for: ["material", "texture", "fabric", "finish"], in: params)
             let general = params.keys.sorted().compactMap { key -> String? in

@@ -1,0 +1,111 @@
+import Testing
+@testable import StylingCore
+
+struct AnchorExpressionTests {
+    private func fixture() -> FiveInput {
+        func item(_ id: String, _ slot: Slot) -> Item {
+            Item(id: id, name: id, slot: slot, color: "#233344", colorName: "藏蓝",
+                 tone: .cool, isAccent: false, style: [], tags: [], formality: 3,
+                 minTemp: 15, maxTemp: 26, owned: true, img: id)
+        }
+        var shirt = item("shirt", .top)
+        shirt.fit = "loose"
+        var knit = item("knit", .top)
+        knit.fit = "loose"
+        knit.fitFeedback = "fit"
+        var pants = item("pants", .bottom)
+        pants.silhouette = "straight"
+        // Actual fitType of anchor_km_u_01, with an intentionally absent slot recipe.
+        let anchor = InspirationAnchor(id: "principle", category: "韩系极简",
+            designParams: ["fitType": "上宽松+下直筒,松弛不垮"],
+            slots: [.init(slot: "top", type: "衣橱没有的外套", color: "", fit: "")], tips: "")
+        return FiveInput(items: [shirt, knit, pants, item("shoe", .shoes)],
+            occasion: .commute, intent: nil,
+            city: City(sky: "晴", feelsLike: 22, humidity: nil, wind: 1, isUnknown: false),
+            ctx: SixContext(occasion: .commute, intent: nil, height: nil, bust: nil,
+                            waist: nil, hips: nil, coldest: 22),
+            anchors: [anchor], dateKey: "2026-05-18", lockedItemId: "pants")
+    }
+
+    private func advice(_ result: StylingEngineResult) -> [String] {
+        result.evaluations.flatMap(\.revisionSuggestions).filter { $0.hasPrefix("可选 · 上宽松、下直筒") }
+    }
+
+    @Test(arguments: ["韩系极简", "日系复古"])
+    func principleCanUseEitherTopWithoutInferringSize(family: String) async throws {
+        var input = fixture()
+        input.anchors[0].category = family
+        let runner = LegacyStylingShadowRunner()
+        let result = try await runner.run(input: input, profile: Profile())
+        #expect(Set(result.candidates.map(\.signature)) == ["pants|shirt|shoe", "knit|pants|shoe"])
+        #expect(result.candidates.allSatisfy { $0.transformations.isEmpty })
+        #expect(advice(result).count == 2)
+        #expect(advice(result).allSatisfy { !$0.contains("偏大") })
+        #if DEBUG
+        #expect(StylingPreviewResults.shadow(result).looks.allSatisfy { $0.reasons.contains { $0.contains("上宽松、下直筒") } })
+        #endif
+        input.anchors[0].designParams = [:]
+        let control = try await runner.run(input: input, profile: Profile())
+        #expect(advice(control).isEmpty)
+        #expect(control.candidates == result.candidates)
+        #expect(control.evaluations.map(\.weightedScore) == result.evaluations.map(\.weightedScore))
+    }
+
+    @Test func proportionTransfersWithoutRequiringTheAnchorStyleLabel() async throws {
+        let input = fixture()
+        let garments = LegacyItemAdapter.project(input.items)
+        let principles = LegacyStylingInputAdapter.principles(from: input.anchors)
+        var result = try await StylingEngine().recommend(
+            garments: garments, preferences: StylingPreferenceProfile(preferredStyleFamilies: ["日常"]),
+            request: StylingRequest(requestID: "different-label", preferredGarmentIDs: ["shirt"],
+                                    requestedLookCount: 1))
+        try #require(result.candidates.first?.styleDirection == "日常")
+        LegacyTechniqueAdvice.annotate(&result, garments: garments, principles: principles)
+        #expect(advice(result).count == 1)
+        #expect(result.candidates.first?.styleDirection == "日常")
+    }
+
+    @Test func unsupportedOrConflictingFactsOnlySuppressAdvice() async throws {
+        let changes: [(inout FiveInput) -> Void] = [
+            { $0.items[0].fit = nil },
+            { $0.items[0].fit = "slim" },
+            { $0.items[0].fitFeedback = "small" },
+            { $0.items[2].silhouette = nil },
+            { $0.items[2].silhouette = "a" },
+            { $0.items[2].fitFeedback = "small" },
+            { $0.anchors[0].designParams["fitType"] = "上宽松+下直筒裙,仅限裙装" },
+            { $0.anchors = [] }
+        ]
+        for change in changes {
+            var input = fixture()
+            input.lockedItemId = "shirt"
+            change(&input)
+            let result = try await LegacyStylingShadowRunner().run(input: input, profile: Profile())
+            #expect(result.candidates.map(\.signature) == ["pants|shirt|shoe"])
+            #expect(advice(result).isEmpty)
+        }
+    }
+
+    @Test func fixedRequestPreservesColorAdviceAndHardExclusions() async throws {
+        var input = fixture()
+        input.anchors[0].designParams["colorStrategy"] = "monochrome"
+        input.items[0].materialFeel = "glossy"
+        input.items[2].materialFeel = "matte"
+        input.excluding = [["knit", "pants", "shoe"]]
+        let garments = LegacyItemAdapter.project(input.items)
+        let principles = LegacyStylingInputAdapter.principles(from: input.anchors)
+        var request = LegacyStylingInputAdapter.request(from: input)
+        request.requestID = "fixed-anchor"
+        let engine = StylingEngine()
+        var result = try await engine.recommend(garments: garments, preferences: StylingPreferenceProfile(),
+                                                request: request, principles: principles)
+        LegacyTechniqueAdvice.annotate(&result, garments: garments, principles: principles)
+        #expect(result.candidates.map(\.signature) == ["pants|shirt|shoe"])
+        #expect(advice(result).count == 1)
+        #expect(result.evaluations.flatMap(\.revisionSuggestions).contains { $0.contains("同色异质") })
+        var replay = try await engine.recommend(garments: Array(garments.reversed()), preferences: StylingPreferenceProfile(),
+                                                request: request, principles: principles)
+        for _ in 0..<2 { LegacyTechniqueAdvice.annotate(&replay, garments: garments, principles: principles) }
+        #expect(replay == result)
+    }
+}
