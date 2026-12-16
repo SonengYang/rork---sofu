@@ -126,6 +126,21 @@ struct SmallClosetTests {
         #expect(StylingPreviewResults.shadow(empty).emptyMessage.contains("已跳过"))
     }
 
+    @Test func legacyDressAndFiledJumpsuitRemainStandaloneFoundations() async throws {
+        var input = fixture()
+        // The older dress has only the top slot and onepiece tag. The jumpsuit
+        // uses the persisted fields written by Item.setKind(.jumpsuit).
+        input.items[0].kind = nil
+        input.items[1].id = "jumpsuit"
+        input.items[1].name = "连体裤"
+        input.items[1].kind = "jumpsuit"
+        for id in ["linen", "jumpsuit"] {
+            input.lockedItemId = id
+            let result = try await check(input)
+            #expect(result.candidates.map(\.signature) == ["flats|" + id])
+        }
+    }
+
     @Test func staleDressTagCannotTurnExtrasIntoAnOutfit() async throws {
         var input = fixture()
         var bag = input.items[0]

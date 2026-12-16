@@ -17,9 +17,15 @@
 | 排序与复用 | `StylingCandidateRanker` 按评分和主体变化排序，近期重复只计一次。换鞋包不等于换裙，同鞋仍可配不同裙 | `firstChoiceUsesOnlyTheExplainedRepeatCost`、`changingShoesOrBagDoesNotCountAsChangingTheDress`、`dressesShareShoesAndSkipOnlyTheExactLook` |
 | 锚点与技巧 | `LegacyStylingInputAdapter.principles` 提取表达，`LegacyTechniqueAdvice` 按证据追加可选技巧，不强制某件衣服或改标签 | `principleCanUseEitherTopWithoutInferringSize`、`textureAdviceTransfersAcrossStyleLabelsWithoutRelabelingTheLook` |
 
+## 连身衣与部分搭配检查点
+
+- 源码核对覆盖 `GarmentRecognizer` 的识别约定、`SlotRules.classify` 和手动编辑的 `Item.setKind`。虽然连体裤归入裤类、连衣裙归入裙类，`GarmentKind.slot` 对两者都返回 `.top`，并由 `setKind` 写入 `onepiece`。
+- `Item.isOnePiece` 只读标签。旧存档经 `SlotRules.normalize` 和 `GarmentKind.infer(keepSlot: true)` 不会自动修正矛盾槽位。未找到将其他槽位定义为合法连身衣的路径。不能据此保证所有旧记录都正确，也不按名字猜测或重写存档。
+- 独立包的 `legacyDressAndFiledJumpsuitRemainStandaloneFoundations` 使用上述存储字段，分别锁定无细分类的旧连衣裙和有细分类的连体裤。`staleDressTagCannotTurnExtrasIntoAnOutfit` 检查鞋包残留标签、锁定鞋洗护、缺下装和缺鞋。这些合成输入不执行真实识别或迁移。
+
 ## 旧数据回归的证据范围
 
-本检查点继承 `fd6adfe`。以下证据分开计数，避免把提取片段和宿主测试混在一起。
+旧数据修复截至 `fd6adfe`，本次候选继承 `5d92465`。以下证据分开计数，避免把提取片段和宿主测试混在一起。
 
 | 来源 | 固定样例与判据 |
 | --- | --- |
