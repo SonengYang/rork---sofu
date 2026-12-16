@@ -18,6 +18,8 @@ SUITES = {
         "previewLabelsPartialLookAndPreservesTravelAdvice",
         "commute",
         "previewLeavesStoreAndSaveQueueUntouched",
+        "previewRejectsFallbackWeatherAndKeepsSameDayShift",
+        "recentHistoryOmitsOnlySeparatelyDecidedAccessories",
         "previewLearningOffIgnoresPhotoTags",
         "explicitLockOverridesItemSkipButNotDirtyStatus",
         "previewDistinguishesSkippedLookFromMissingPieces",
@@ -27,6 +29,7 @@ SUITES = {
     ],
     "WeatherForecastDecodingTests": [
         "knownAndUnrecognizedCodesRemainDistinct",
+        "snowAndThunderstormsStayAlignedAcrossMissingCodes",
         "missingOrShortCodesDoNotDropTemperatureForecasts",
     ],
     "DailySkipTests": ["skipIsLocalToOnePlanAndSurvivesEmptyResults", "skipAllowsSameShoesWithAnotherTop"],

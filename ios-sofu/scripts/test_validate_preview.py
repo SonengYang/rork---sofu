@@ -25,6 +25,7 @@ class PreviewGuardTests(unittest.TestCase):
                                "backfillUsesSwappedItemAndNeverRestoresMissingReplacement"],
             "WeatherForecastDecodingTests": [
                 "knownAndUnrecognizedCodesRemainDistinct",
+                "snowAndThunderstormsStayAlignedAcrossMissingCodes",
                 "missingOrShortCodesDoNotDropTemperatureForecasts",
             ],
             "StylingCoreTests": [
@@ -38,6 +39,8 @@ class PreviewGuardTests(unittest.TestCase):
                 "previewForwardsTravelToBothEnginesWithoutMutatingHistory",
                 "previewUsesDailyWeatherEvidence",
                 "previewLeavesStoreAndSaveQueueUntouched",
+                "previewRejectsFallbackWeatherAndKeepsSameDayShift",
+                "recentHistoryOmitsOnlySeparatelyDecidedAccessories",
                 "reopeningPreviewKeepsRequestLooksAndReasonsStable",
                 "previewLearningOffIgnoresPhotoTags",
                 "explicitLockOverridesItemSkipButNotDirtyStatus",
@@ -71,6 +74,9 @@ class PreviewGuardTests(unittest.TestCase):
                     with self.assertRaisesRegex(SystemExit, method):
                         verify_tests(self.report)
                     children.insert(index, dict(child, result="Skipped"))
+                    with self.assertRaisesRegex(SystemExit, method):
+                        verify_tests(self.report)
+                    children[index] = dict(child, result="Failed")
                     with self.assertRaisesRegex(SystemExit, method):
                         verify_tests(self.report)
                     children[index] = {"name": method + "Extra()", "result": "Passed"}

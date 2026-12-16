@@ -21,6 +21,8 @@ MARKERS = {
     },
     "SofuTests/RecommendationComparisonTests.swift": {
         "func previewLeavesStoreAndSaveQueueUntouched(": "host",
+        "func previewRejectsFallbackWeatherAndKeepsSameDayShift(": "host",
+        "func recentHistoryOmitsOnlySeparatelyDecidedAccessories(": "host",
         "func quietPreviewKeepsSafetyAndFormEvidence(": "debug",
     },
 }
