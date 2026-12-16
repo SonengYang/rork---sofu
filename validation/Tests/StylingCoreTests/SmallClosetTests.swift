@@ -3,6 +3,41 @@ import Testing
 @testable import StylingCore
 
 struct SmallClosetTests {
+    @Test func rejectedDressKeepsPinnedShoesUntilTheyBecomeUnavailable() async throws {
+        var input = fixture()
+        input.lockedItemId = "flats"
+        input.excluding = [["flats", "linen"]]
+        input.items.append(Item(id: "bag", name: "手提包", slot: .bag, color: "#223344",
+                                colorName: "藏蓝", tone: .cool, isAccent: false, style: [], tags: [],
+                                formality: 3, minTemp: 15, maxTemp: 28, owned: true, img: "bag"))
+
+        // A bag-only change is a fallback, not a second new dress.
+        let next = try await check(input)
+        #expect(next.candidates.count == 2)
+        #expect(next.candidates.first?.garmentIDs.contains("knit") == true)
+        #expect(next.candidates.last?.signature == "bag|flats|linen")
+        #expect(next.candidates.allSatisfy { $0.garmentIDs.contains("flats") })
+
+        // Exhaust every exact combination with the pin. Never omit the shoes to evade a skip.
+        input.excluding.formUnion([["bag", "flats", "linen"], ["flats", "knit"], ["bag", "flats", "knit"]])
+        let exhausted = try await check(input)
+        #expect(exhausted.candidates.isEmpty)
+        #expect(StylingPreviewResults.shadow(exhausted).emptyMessage.contains("已跳过"))
+
+        let shoe = try #require(input.items.firstIndex { $0.id == "flats" })
+        input.items[shoe].laundry = true
+        let unavailable = try await check(input)
+        #expect(unavailable.candidates.isEmpty)
+        #expect(StylingPreviewResults.shadow(unavailable).emptyMessage.contains("洗护"))
+
+        // With the pin explicitly removed, the existing partial-look path is valid again.
+        input.lockedItemId = nil
+        let partial = try await check(input)
+        let looks = StylingPreviewResults.shadow(partial).looks
+        #expect(looks.count == 2)
+        #expect(looks.allSatisfy { $0.title(number: 1, shoeIDs: ["flats", "stored"]).contains("未含鞋") })
+    }
+
     @Test func changingShoesOrBagDoesNotCountAsChangingTheDress() async throws {
         var input = fixture()
         var second = try #require(input.items.first { $0.id == "flats" })
