@@ -20,30 +20,50 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          xcodebuild -version
           project=(-project ios-sofu/Sofu.xcodeproj -scheme Sofu)
-          destinations="$RUNNER_TEMP/destinations.txt"
-          xcodebuild "${project[@]}" -showdestinations | tee "$destinations"
-          udid=$(python3 - "$destinations" <<'PY'
-          import re, sys
-          choices = []
-          for line in open(sys.argv[1]):
-              if "Ineligible destinations" in line:
-                  break
-              fields = dict(re.findall(r"(\w+):\s*([^,}]+)", line))
-              if fields.get("platform") != "iOS Simulator" or not fields.get("name", "").startswith("iPhone"):
+          # Verified simulator SDK pairs on macos-15-arm64/20261207.0585.
+          for pair in 16.4:18.5 26.3:26.2 26.1.1:26.1 26.0.1:26.0; do
+            export DEVELOPER_DIR="/Applications/Xcode_${pair%:*}.app/Contents/Developer"
+            [[ -d "$DEVELOPER_DIR" ]] || continue
+            xcodebuild -version
+            sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+            [[ "$sdk" == "${pair#*:}" ]] || continue
+            udid=$(python3 - "$sdk" <<'PY'
+          import json, subprocess, sys
+          def sim(*args):
+              return subprocess.check_output(["xcrun", "simctl", *args], text=True).strip()
+
+          data = json.loads(sim("list", "--json"))
+          phones = {t["identifier"] for t in data["devicetypes"] if t["name"].startswith("iPhone")}
+          print("iPhone types:", sorted(phones), file=sys.stderr)
+          matches = []
+          for r in data["runtimes"]:
+              rid = r["identifier"]
+              if ".iOS-" not in rid:
                   continue
-              version = fields.get("OS", "").strip()
-              uid = fields.get("id", "").strip()
-              if re.fullmatch(r"\d+(\.\d+)*", version) and re.fullmatch(r"[0-9a-fA-F-]{36}", uid):
-                  parts = tuple(map(int, version.split(".")))
-                  if parts[0] >= 18:
-                      choices.append((parts, uid))
-          if not choices:
-              sys.exit("::error::No eligible iPhone simulator with iOS 18+ for Sofu")
-          print(max(choices)[1])
+              devices = [d for d in data["devices"].get(rid, []) if d["isAvailable"]
+                         and d.get("deviceTypeIdentifier") in phones]
+              print(rid, r["isAvailable"], r.get("availabilityError", ""),
+                    [d["udid"] for d in devices], file=sys.stderr)
+              if r["isAvailable"] and ".".join(r["version"].split(".")[:2]) == sys.argv[1]:
+                  matches.append((rid, devices))
+          for rid, devices in matches:
+              if devices:
+                  print(devices[0]["udid"])
+                  sys.exit(0)
+          model = "com.apple.CoreSimulator.SimDeviceType.iPhone-16"
+          if matches and model in phones:
+              print(sim("create", "Sofu CI", model, matches[0][0]))
           PY
-          )
-          echo "Selected iPhone simulator $udid"
-          xcodebuild "${project[@]}" -destination "platform=iOS Simulator,id=$udid" \
-            build test -only-testing:SofuTests
+            )
+            [[ -n "$udid" ]] || continue
+            destination=(-destination "platform=iOS Simulator,id=$udid" -destination-timeout 30)
+            echo "Checking $udid with SDK $sdk"
+            if xcodebuild "${project[@]}" "${destination[@]}" -showBuildSettings >/dev/null; then
+              xcodebuild "${project[@]}" "${destination[@]}" build test -only-testing:SofuTests
+              exit 0
+            fi
+            xcodebuild "${project[@]}" -showdestinations
+          done
+          echo "::error::No verified iPhone destination for Sofu on installed SDK/runtime pairs"
+          exit 1
