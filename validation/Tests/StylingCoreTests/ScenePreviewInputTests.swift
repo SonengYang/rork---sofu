@@ -304,5 +304,41 @@ struct ScenePreviewInputTests {
         #expect(!result.diagnostics.contains { $0.contains("已跳过") })
         #expect(result.evaluations.first?.isEligible == true)
     }
+
+    @Test func tripRangesAffectOnlyConfirmedComfortContext() async throws {
+        var base = fixture(nil, length: nil)
+        base.items[2].name = "黑色高跟鞋"
+        base.wornPenalty = ["shoe": 2]
+        let short = StylingPreviewResults.sceneInput(base, mode: "地铁公交", length: "20分钟内")
+        let long = StylingPreviewResults.sceneInput(base, mode: "地铁公交", length: "1小时以上")
+        #expect(short.wornPenalty["shoe"] == 2)
+        #expect(long.wornPenalty["shoe"] == 6)
+        #expect(base.wornPenalty["shoe"] == 2)
+        let runner = LegacyStylingShadowRunner()
+        let control = try await runner.run(input: short, profile: Profile())
+        let result = try await runner.run(input: long, profile: Profile())
+        #expect(result == control)
+        #expect(result.candidates.map(\.signature) == ["pants|shirt|shoe"])
+        #expect(LegacyStylingInputAdapter.request(from: long).lifestyle.expectedOutdoorExposureMinutes == nil)
+        let preview = StylingPreviewResults.shadow(result)
+        func warns(_ mode: String?, _ length: String?, _ outdoor: String?) -> Bool {
+            let trip = StylingPreviewResults.trip(base, mode: mode, length: length, outdoor: outdoor)
+            return preview.withTripAdvice(trip, items: base.items).looks.flatMap(\.reasons).contains { $0.contains("累脚") }
+        }
+        #expect(warns("地铁公交", "1小时以上", nil))
+        #expect(warns("步行", "1小时以上", "基本在室内"))
+        #expect(warns(nil, nil, "3小时以上"))
+        #expect(!warns("开车", "1小时以上", nil))
+        #expect(!warns("步行", "20分钟内", nil))
+        #expect(!warns("步行", "20–60分钟", "1–3小时"))
+        #expect(!warns(nil, nil, nil))
+        let unknown = StylingPreviewResults.trip(base, mode: "其他", length: "很久", outdoor: "不确定")
+        #expect(unknown.mode == nil && unknown.length == nil && unknown.outdoor == nil)
+        base.occasion = .casual
+        #expect(!warns("步行", "1小时以上", "3小时以上"))
+        base.occasion = .commute
+        base.items[2].name = "黑色鞋"
+        #expect(!warns("步行", "1小时以上", nil))
+    }
     #endif
 }

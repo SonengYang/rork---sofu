@@ -8,6 +8,41 @@ struct StylingPreviewResults {
     let looks: [Look]
     let emptyMessage: String
 
+    // Saved ranges describe a usual trip, not measured outdoor exposure.
+    static func trip(_ base: FiveInput, mode: String?, length: String?, outdoor: String?) -> TravelAdvisor.Context {
+        TravelAdvisor.Context(
+            mode: mode.flatMap { TravelAdvisor.modes.contains($0) ? $0 : nil },
+            length: length.flatMap { base.occasion == .commute && TravelAdvisor.lengths.contains($0) ? $0 : nil },
+            outdoor: outdoor.flatMap { base.occasion == .commute && TravelAdvisor.outdoors.contains($0) ? $0 : nil },
+            humidity: base.city.humidity, sky: base.city.sky, warmest: base.city.warmest
+        )
+    }
+
+    static func sceneInput(_ base: FiveInput, mode: String?, length: String? = nil, outdoor: String? = nil) -> FiveInput {
+        sceneInput(base, travel: trip(base, mode: mode, length: length, outdoor: outdoor))
+    }
+
+    static func sceneInput(_ base: FiveInput, travel: TravelAdvisor.Context) -> FiveInput {
+        var input = base
+        input.commuteMode = travel.mode
+        for (id, penalty) in TravelAdvisor.penalties(input.items.filter(\.inRecPool), travel) {
+            input.wornPenalty[id, default: 0] += penalty
+        }
+        return input
+    }
+
+    // V10 uses wornPenalty for ordering. Both previews can show this advice
+    // without modifying the shadow engine's score or assuming time spent walking.
+    func withTripAdvice(_ travel: TravelAdvisor.Context, items: [Item]) -> Self {
+        guard travel.muchWalking, !travel.bike else { return self }
+        let heels = Set(items.filter { $0.inRecPool && TravelAdvisor.isHeel($0) }.map(\.id))
+        let note = "按已保存的行程，如果要走较多路，高跟鞋可能累脚，可以备双平底鞋。"
+        return Self(looks: looks.map { look in
+            guard !heels.isDisjoint(with: look.ids) else { return look }
+            return Look(ids: look.ids, reasons: Array(look.reasons.prefix(1)) + [note])
+        }, emptyMessage: emptyMessage)
+    }
+
     static func shadow(_ result: StylingEngineResult) -> Self {
         let looks = result.candidates.prefix(3).map { candidate -> Look in
             let evaluation = result.evaluations.first { $0.candidateID == candidate.id }

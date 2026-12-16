@@ -2,20 +2,6 @@
 import SwiftUI
 
 extension StylingPreviewResults {
-    // Start from fiveInput's wear penalties, before V10 adds travel adjustments.
-    // Both engines see the same mode and weather. Time ranges are not exact minutes.
-    static func sceneInput(_ base: FiveInput, mode: String?) -> FiveInput {
-        var input = base
-        input.commuteMode = mode.flatMap { TravelAdvisor.modes.contains($0) ? $0 : nil }
-        let travel = TravelAdvisor.Context(mode: input.commuteMode, length: nil, outdoor: nil,
-                                           humidity: input.city.humidity, sky: input.city.sky,
-                                           warmest: input.city.warmest)
-        for (id, penalty) in TravelAdvisor.penalties(input.items.filter(\.inRecPool), travel) {
-            input.wornPenalty[id, default: 0] += penalty
-        }
-        return input
-    }
-
     static func legacy(_ run: FiveRun) -> Self {
         let looks = run.looks.prefix(3).map { look in
             Look(ids: look.items.map(\.id), reasons: [FivePipeline.ruleReason(look, belowBar: run.belowBar)])
@@ -84,7 +70,9 @@ struct StylingPreviewView: View {
         let plan = saved ?? DayPlan(date: key, occasion: SofuStore.autoOccasion(for: key), baseItemIds: [])
         var snapshot = store.fiveInput(plan)
         snapshot.lockedItemId = plan.lockedItemId
-        let input = StylingPreviewResults.sceneInput(snapshot, mode: store.state.commuteMode)
+        let travel = StylingPreviewResults.trip(snapshot, mode: store.state.commuteMode,
+                                               length: store.state.commuteLength, outdoor: store.state.outdoorTime)
+        let input = StylingPreviewResults.sceneInput(snapshot, travel: travel)
         let profile = store.state.profile
         let personalizationEnabled = store.state.personalization
         names = Dictionary(input.items.map { ($0.id, $0.name.isEmpty ? "未命名单品" : $0.name) },
@@ -92,6 +80,8 @@ struct StylingPreviewView: View {
         context = "\(input.dateKey) · \(input.occasion.rawValue) · 衣橱 \(input.items.count) 件"
         if saved == nil { context += "（默认场景）" }
         if let mode = input.commuteMode { context += "\n出行 · " + mode }
+        if let length = travel.length { context += "\n已保存路程 · " + length }
+        if let outdoor = travel.outdoor { context += "\n已保存户外时间 · " + outdoor }
         if let id = input.lockedItemId { context += "\n锁定 · " + (names[id] ?? "单品已不在衣橱") }
         guard !input.items.isEmpty else {
             let empty = StylingPreviewResults(looks: [], emptyMessage: "衣橱为空，请先添加单品。")
@@ -101,13 +91,13 @@ struct StylingPreviewView: View {
         }
         let run = await Task.detached(priority: .userInitiated) { FivePipeline.run(input) }.value
         guard !Task.isCancelled else { return }
-        legacy = .legacy(run)
+        legacy = StylingPreviewResults.legacy(run).withTripAdvice(travel, items: input.items)
         do {
             let result = try await LegacyStylingShadowRunner().run(
                 input: input, profile: profile, personalizationEnabled: personalizationEnabled
             )
             guard !Task.isCancelled else { return }
-            shadow = .shadow(result)
+            shadow = StylingPreviewResults.shadow(result).withTripAdvice(travel, items: input.items)
         } catch {
             guard !Task.isCancelled else { return }
             shadow = StylingPreviewResults(looks: [], emptyMessage: "新引擎计算失败，可返回后重新打开。")

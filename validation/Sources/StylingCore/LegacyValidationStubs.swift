@@ -9,6 +9,8 @@ struct Item: Sendable {
     var formality: Int; var minTemp: Int; var maxTemp: Int; var owned: Bool; var img: String
     var fit: String? = nil; var fitFeedback: String? = nil; var styleName: String? = nil; var kind: String? = nil
     var fabric: String? = nil; var material: String? = nil; var materialFeel: String? = nil
+    var thickness: String? = nil
+    var inRecPool: Bool { owned && status == .clean }
     var warmth: Int? = nil; var color2: String? = nil; var seasons: String? = nil; var occasions: String? = nil
     var legLength: String? = nil; var coatLength: String? = nil; var length: String? = nil
     var silhouette: String? = nil; var fitExtreme: String? = nil; var userDisliked: Bool? = nil
@@ -19,7 +21,9 @@ struct Item: Sendable {
 }
 enum Occasion: String { case commute = "通勤", casual = "休闲", interview = "面试", client = "见客户", business = "商务正装", date = "约会", party = "聚会", wedding = "婚礼" }
 enum DayIntent: String { case sharp = "干练", relaxed = "松弛", gentle = "温柔", lively = "有精神", lowkey = "低调", bold = "出挑" }
+enum Stylist { static func isSkirt(_ i: Item) -> Bool { i.isOnePiece || i.name.contains("裙") } }
 struct City {
+    var warmest: Int { feelsLike }
     var sky: String; var feelsLike: Int; var humidity: Int?; var wind: Int; var isUnknown: Bool
     static let unknown = City(sky: "", feelsLike: 0, humidity: nil, wind: 0, isUnknown: true)
 }
@@ -29,6 +33,7 @@ struct FiveInput {
     var anchors: [InspirationAnchor]; var dateKey: String; var excluding: Set<[String]> = []; var salt = 0; var recentOutfits: Set<[String]> = []
     var isMale = false; var styleGroup: String? = nil; var lockedItemId: String? = nil; var avoid: Set<String> = []
     var occasionText: String? = nil; var styleTrack: StyleTrack? = nil
+    var wornPenalty: [String: Double] = [:]
     var commuteMode: String? = nil
 }
 struct Profile { var bodyPains: [String]? = nil; var preferredStyleTags: [StyleTagEvidence]? = nil }
