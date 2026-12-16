@@ -240,10 +240,14 @@ extension SofuStore {
         var history = WearHistory()
         guard let date = DateKey.date(key), DateKey.string(date) == key else { return history }
         let cutoff = DateKey.string(DateKey.add(-30, to: date))
+        // Count civil dates even when yesterday began at 01:00 and today at 00:00.
+        let calendar = Calendar(identifier: .gregorian)
+        guard let planDay = calendar.ordinality(of: .day, in: .era, for: date) else { return history }
         func age(_ day: String) -> Int? {
             guard day >= cutoff, day < key, let value = DateKey.date(day),
                   DateKey.string(value) == day else { return nil }
-            return Calendar.current.dateComponents([.day], from: value, to: date).day
+            guard let priorDay = calendar.ordinality(of: .day, in: .era, for: value) else { return nil }
+            return planDay - priorDay
         }
         for (day, plan) in plans where plan.worn || plan.picked == true {
             guard plan.date == day, let days = age(day) else { continue }

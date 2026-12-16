@@ -1,5 +1,6 @@
 """Run the dated history fixture against extracted methods, not the iOS Store."""
 from pathlib import Path
+import os
 import shutil
 import subprocess
 import tempfile
@@ -38,6 +39,28 @@ final class SofuStore {
 """
 
 
+# Cairo skipped 00:00 on 2026-04-24. Set TZ only for this test process.
+DST_CASE = "midnightGapKeepsThePlanAndPreviousWear"
+DST_TEST = """
+    @Test func midnightGapKeepsThePlanAndPreviousWear() throws {
+        let clock = ISO8601DateFormatter()
+        let evening = try #require(clock.date(from: "2026-04-23T18:00:00Z"))
+        #expect(Calendar.current.component(.hour, from: evening) == 20)
+        let next = try #require(Calendar.current.date(byAdding: .day, value: 1, to: evening))
+        let key = DateKey.string(next)
+        #expect(key == "2026-04-24")
+        let first = DateKey.date(key)
+        #expect(first == clock.date(from: "2026-04-23T22:00:00Z"))
+        #expect(DateKey.date("2026-02-30") == nil)
+        for (plan, worn) in [(key, "2026-04-23"), ("2026-04-25", key)] {
+            let history = SofuStore.wearAdjust(key: plan, plans: [:],
+                logs: [WearLog(date: worn, itemIds: ["shirt"])], mainIds: { $0 })
+            #expect(history.recentPenalties == ["shirt": 5])
+        }
+    }
+"""
+
+
 def main():
     store = IOS / "Sofu/Store"
     source = (store / "SofuStore+V10.swift").read_text()
@@ -52,6 +75,7 @@ def main():
         date.removeprefix("nonisolated "),  # Swift 6.1 lacks type-level nonisolated.
         declaration((IOS / "Sofu/Models/Models.swift").read_text(), "struct WearLog:"),
         "struct ExtractedHistoryTests {",
+        DST_TEST,
         declaration(tests, f"    @Test func {CASE}("),
         "}",
     ])
@@ -63,11 +87,12 @@ def main():
         cases.mkdir(parents=True)
         (cases / "History.swift").write_text(probe)
         result = subprocess.run(["swift", "test", "--package-path", temp],
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                                env={**os.environ, "TZ": "Africa/Cairo"}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         print(result.stdout)
         result.check_returncode()
-        if f"Test {CASE}() passed" not in result.stdout:
-            raise SystemExit(f"Missing passing Swift test: {CASE}")
+        for case in (CASE, DST_CASE):
+            if f"Test {case}() passed" not in result.stdout:
+                raise SystemExit(f"Missing passing Swift test: {case}")
         print("PASS extracted history only (synthetic Store, no iOS build)")
 
 

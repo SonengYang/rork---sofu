@@ -50,7 +50,20 @@ nonisolated enum DateKey {
     }()
 
     static func string(_ date: Date) -> String { formatter.string(from: date) }
-    static func date(_ key: String) -> Date? { formatter.date(from: key) }
+    static func date(_ key: String) -> Date? {
+        if let date = formatter.date(from: key) { return date }
+        // Some time zones advance at midnight. Recover only a real local day
+        // whose first valid instant round-trips to the exact persisted key.
+        guard key.utf8.count == 10 else { return nil }
+        let parts = key.split(separator: "-")
+        guard parts.count == 3, let year = Int(parts[0]), let month = Int(parts[1]),
+              let day = Int(parts[2]), (1...9999).contains(year), (1...12).contains(month),
+              (1...31).contains(day) else { return nil }
+        let calendar = Calendar(identifier: .gregorian)
+        guard let noon = calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12)),
+              string(noon) == key else { return nil }
+        return calendar.startOfDay(for: noon)
+    }
 
     static var tomorrow: Date { Calendar.current.date(byAdding: .day, value: 1, to: .now) ?? .now }
     static var today: Date { Calendar.current.startOfDay(for: .now) }
