@@ -52,7 +52,7 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         var seen = Set<String>()
 
         // Dresses/one-piece looks.
-        for piece in onePieces {
+        for piece in onePieces where requiredTops.isEmpty && requiredBottoms.isEmpty {
             appendVariants(
                 base: [piece], outerwear: outerwear, shoes: shoes, bags: bags,
                 accessories: accessories, requiredExtras: requiredExtras,
@@ -99,15 +99,13 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
     ) {
         let startingCount = results.count
         let perBaseLimit = 12
+        guard results.count < maximumCandidates else { return }
         func options(for role: StylingGarmentRole, from pool: [StylingGarment], limit: Int) -> [StylingGarment?] {
             let locked = requiredExtras.filter { $0.role == role }
             if !locked.isEmpty { return locked.map(Optional.some) }
             let available = Array(pool.prefix(limit)).map(Optional.some)
-            // Footwear is normally preferred when available, but it is not a
-            // mandatory ingredient in every look. The evaluator can decide whether
-            // a shoe-free candidate is appropriate for the user's intent/context.
-            // A user-locked shoe remains mandatory through requiredExtras above.
-            if role == .shoes { return available.isEmpty ? [nil] : available + [nil] }
+            // Daily outfits include available footwear. Partial styling requires an explicit request mode.
+            if role == .shoes { return available.isEmpty ? [nil] : available }
             return [nil] + available
         }
         let outerOptions = options(for: .outerwear, from: outerwear, limit: 6)
