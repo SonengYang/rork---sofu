@@ -134,6 +134,52 @@ struct SmallClosetTests {
         }
     }
 
+    @Test func retroDressKeepsStyleAndWarmthWithLockedTote() async throws {
+        var input = fixture()
+        input.items.removeAll { !["linen", "flats"].contains($0.id) }
+        input.items[0].kind = "dress"
+        input.items[0].style = ["复古"]
+        input.items[1].kind = "flats"
+        input.items[1].minTemp = 5
+        input.city = City(forDate: input.dateKey, sky: "晴", feelsLike: 6, humidity: nil, wind: 2, isUnknown: false)
+        input.ctx.coldest = 6
+        var bag = input.items[1]
+        bag.id = "bag"
+        bag.name = "托特包"
+        bag.slot = .bag
+        bag.kind = "tote"
+        var coat = bag
+        coat.id = "coat"
+        coat.name = "羊毛大衣"
+        coat.kind = "coat"
+        coat.slot = .outer
+        coat.fabric = "羊毛"
+        coat.warmth = 4
+        coat.minTemp = 0
+        coat.maxTemp = 12
+        let garments = LegacyItemAdapter.project(input.items + [bag, coat])
+        #expect(garments.map(\.role) == [.onePiece, .shoes, .bag, .outerwear])
+        #expect(garments.last?.fabric == "羊毛")
+        #expect(garments.last?.warmthLevel == 4)
+        let expected = [["flats|linen"], ["bag|flats|linen"],
+                        ["bag|coat|flats|linen", "bag|flats|linen"]]
+        for (step, signatures) in expected.enumerated() {
+            if step == 1 {
+                input.items.append(bag)
+                input.lockedItemId = bag.id
+            }
+            if step == 2 { input.items.append(coat) }
+            let result = try await check(input)
+            #expect(result.candidates.map(\.signature) == signatures)
+            for (look, score) in zip(result.candidates, result.evaluations) {
+                #expect(score.dimensionScores.first { $0.dimension == .lifestyleFit }?.score == 79)
+                #expect(look.styleDirection == "复古")
+                #expect(score.dimensionScores.first { $0.dimension == .simplicity }?.score == 87)
+                #expect(score.findings.contains { $0.code == "below_comfort_temperature" && $0.affectedGarmentIDs == ["linen"] })
+            }
+        }
+    }
+
     @Test func dressesShareShoesAndSkipOnlyTheExactLook() async throws {
         var input = fixture()
         let first = try await check(input)
