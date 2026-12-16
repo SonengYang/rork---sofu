@@ -173,6 +173,49 @@ struct ScenePreviewInputTests {
         }
     }
 
+    @Test func cyclingUsesRecordedSkirtHemWithoutGuessingFromFabricOrFit() async throws {
+        var base = fixture(nil, length: "full")
+        base.lockedItemId = nil
+        base.city.sky = "晴"
+        base.items[0].name = "棉衬衫"
+        base.items[0].materialFeel = "挺括"
+        base.items[1].name = "直筒裤"
+        base.items[2].name = "平底鞋"
+        var skirt = base.items[1]
+        skirt.id = "skirt"
+        skirt.name = "藏蓝半身裙"
+        skirt.kind = "longSkirt"
+        skirt.legLength = nil
+        skirt.length = "floor"
+        skirt.fitFeedback = "fit"
+        base.items.append(skirt)
+        skirt.id = "unknown"
+        skirt.name = "灰蓝半身裙"
+        skirt.length = nil
+        skirt.materialFeel = "垂坠"
+        base.items.append(skirt)
+        let projected = LegacyItemAdapter.project(base.items[3])
+        #expect(projected.fitObservation == .comfortable)
+        #expect(projected.materialFeel == nil && projected.fabric == nil)
+        func scores(_ mode: String) async throws -> [String: Double] {
+            var input = base
+            input.commuteMode = mode
+            let result = try await LegacyStylingShadowRunner().run(input: input, profile: Profile())
+            var scores: [String: Double] = [:]
+            for look in result.candidates {
+                let evaluation = try #require(result.evaluations.first { $0.candidateID == look.id })
+                #expect(evaluation.isEligible)
+                let bottom = try #require(look.garmentIDs.first { !["shirt", "shoe"].contains($0) })
+                scores[bottom] = try #require(evaluation.dimensionScores.first { $0.dimension == .practicality }).score
+            }
+            return scores
+        }
+        let driving = try await scores("开车")
+        let cycling = try await scores("骑行")
+        #expect(driving == ["pants": 88, "skirt": 88, "unknown": 88])
+        #expect(cycling == ["pants": 88, "skirt": 66, "unknown": 88])
+    }
+
     @Test func cyclingIsAdvisoryAndOnlyRecordedFloorLengthChangesPracticality() async throws {
         let runner = LegacyStylingShadowRunner()
         func evaluate(_ mode: String?, length: String?) async throws -> Double {

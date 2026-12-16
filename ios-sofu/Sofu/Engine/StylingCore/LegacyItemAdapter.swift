@@ -39,7 +39,9 @@ enum LegacyItemAdapter {
 
         let length: String?
         switch role {
-        case .bottom: length = item.legLength
+        // ItemAttrs records trouser length in legLength and skirt hems in length.
+        // Use only a recorded value, never infer a floor hem from a style label.
+        case .bottom: length = item.legLength ?? item.length
         case .outerwear: length = item.coatLength
         case .top, .onePiece: length = item.length
         case .shoes, .bag, .accessory: length = item.length
