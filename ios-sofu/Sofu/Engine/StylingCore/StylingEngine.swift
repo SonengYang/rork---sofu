@@ -28,6 +28,7 @@ struct StylingEngine: Sendable {
         request: StylingRequest,
         principles: [StylePrinciple] = []
     ) async throws -> StylingEngineResult {
+        try Task.checkCancellation()
         let search = try await generator.generateWithFeedback(
             garments: garments,
             preferences: preferences,
@@ -36,6 +37,7 @@ struct StylingEngine: Sendable {
             principles: principles
         )
 
+        try Task.checkCancellation()
         var generated = search.candidates
         var evaluations: [StylingEvaluation] = []
         evaluations.reserveCapacity(generated.count)
@@ -52,6 +54,7 @@ struct StylingEngine: Sendable {
             Dictionary(garments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         }
         func evaluate(_ candidate: StylingCandidate) async throws -> StylingEvaluation {
+            try Task.checkCancellation()
             if let rules, let index {
                 return rules.evaluate(candidate, byID: index, preferences: preferences,
                                       body: body, request: request, weights: effectiveWeights)
@@ -76,6 +79,7 @@ struct StylingEngine: Sendable {
             generated.append(reserve)
         }
 
+        try Task.checkCancellation()
         var effectiveRanker = ranker
         if var standard = ranker as? StylingCandidateRanker {
             standard.reusableGarmentIDs = Set(garments.filter {
@@ -93,6 +97,7 @@ struct StylingEngine: Sendable {
             evaluations: evaluations,
             request: request
         ).prefix(search.candidates.count))
+        try Task.checkCancellation()
         let selectedIDs = Set(ranked.map(\.id))
         let rankedEvaluations = ranked.compactMap { candidate in
             evaluations.first { $0.candidateID == candidate.id }
