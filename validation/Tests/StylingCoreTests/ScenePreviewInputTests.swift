@@ -3,6 +3,29 @@ import Testing
 @testable import StylingCore
 
 struct ScenePreviewInputTests {
+    @Test func freeTextDoesNotEraseTheRecordedInterview() async throws {
+        var input = fixture(nil)
+        input.occasion = .interview
+        input.ctx.occasion = .interview
+        let runner = LegacyStylingShadowRunner()
+        let baseline = try await runner.run(input: input, profile: Profile())
+        let expected = try #require(baseline.evaluations.first?.dimensionScores.first { $0.dimension == .occasionFit })
+        for text in ["下午两点去面试", "   "] {
+            input.occasionText = text
+            let request = LegacyStylingInputAdapter.request(from: input)
+            #expect(request.lifestyle.occasion == "面试")
+            if text == "下午两点去面试" { #expect(request.lifestyle.userNotes == text) }
+            let result = try await runner.run(input: input, profile: Profile())
+            #expect(result.candidates.map(\.signature) == baseline.candidates.map(\.signature))
+            #expect(result.evaluations.first?.dimensionScores.first { $0.dimension == .occasionFit } == expected)
+        }
+        input.occasion = .casual
+        for label in ["运动", "户外", "逛街", "旅行", "聚会"] {
+            input.occasionText = label
+            #expect(LegacyStylingInputAdapter.request(from: input).lifestyle.occasion == label)
+        }
+    }
+
     @Test func olderRequestsKeepExactHistory() throws {
         let data = Data(#"{"recentOutfitSignatures":["pants|shirt|shoe"]}"#.utf8)
         let request = try JSONDecoder().decode(StylingRequest.self, from: data)

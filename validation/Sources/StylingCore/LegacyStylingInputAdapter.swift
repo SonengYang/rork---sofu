@@ -86,6 +86,10 @@ enum LegacyStylingInputAdapter {
         let recentSignatures = Set(input.recentOutfits.map { $0.sorted().joined(separator: "|") })
         let rejectedSignatures = Set(input.excluding.map { $0.sorted().joined(separator: "|") })
 
+        // V10 stores purpose labels here, V11 also stores the original sentence.
+        // Keep prose in notes without replacing the plan's structured occasion.
+        let label = input.occasionText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let isLabel = Occasion(rawValue: label) != nil || ["运动", "户外", "逛街", "旅行"].contains(label)
         let notes = [input.intent?.rawValue, input.occasionText]
             .compactMap { $0 }
             .filter { !$0.isEmpty }
@@ -95,7 +99,7 @@ enum LegacyStylingInputAdapter {
             requestID: rotationSeed(input),
             userIntent: notes.isEmpty ? nil : notes,
             lifestyle: StylingLifestyleContext(
-                occasion: input.occasionText ?? input.occasion.rawValue,
+                occasion: isLabel ? label : input.occasion.rawValue,
                 venue: nil,
                 commuteMode: commuteMode(input.commuteMode),
                 activityLevel: .unknown,
