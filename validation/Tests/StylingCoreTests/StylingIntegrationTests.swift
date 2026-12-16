@@ -17,6 +17,32 @@ struct StylingIntegrationTests {
         )
     }
 
+    @Test func pinnedShirtDoesNotEstablishStylePreference() async throws {
+        var input = fixture()
+        input.excluding = []
+        input.items[0].fitFeedback = nil
+        input.intent = .bold
+        input.ctx.intent = .bold
+        var jeans = input.items[1]
+        jeans.id = "jeans"
+        jeans.name = "直筒牛仔裤"
+        jeans.style = ["复古"]
+        input.items.append(jeans)
+        let runner = LegacyStylingShadowRunner()
+        let pinned = try await runner.run(input: input, profile: Profile())
+        #expect(pinned.candidates.count == 2)
+        #expect(pinned.candidates.allSatisfy { $0.garmentIDs.contains("shirt") && $0.expression == .distinctive })
+        #expect(Set(pinned.candidates.map(\.styleDirection)).count == 2)
+        input.lockedItemId = nil
+        let control = try await runner.run(input: input, profile: Profile())
+        for (look, evaluation) in zip(pinned.candidates, pinned.evaluations) {
+            let other = try #require(control.candidates.first { $0.signature == look.signature })
+            let baseline = try #require(control.evaluations.first { $0.candidateID == other.id })
+            let style = try #require(evaluation.dimensionScores.first { $0.dimension == .personalStyle })
+            #expect(style == baseline.dimensionScores.first { $0.dimension == .personalStyle })
+        }
+    }
+
     @Test func sharedShoesAllowDifferentOutfits() async throws {
         var input = fixture()
         input.excluding = []

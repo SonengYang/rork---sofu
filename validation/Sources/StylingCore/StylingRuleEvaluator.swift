@@ -21,7 +21,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         )
 
         let scores: [StylingDimensionScore] = [
-            score(.personalStyle, personalStyle(candidate, garments: selected, preferences: preferences, request: request)),
+            score(.personalStyle, personalStyle(candidate, garments: selected, preferences: preferences)),
             score(.visualHarmony, visualHarmony(selected)),
             score(.materialHarmony, materialHarmony(selected)),
             score(.proportion, proportion(candidate, garments: selected, body: body)),
@@ -91,18 +91,14 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
     private func personalStyle(
         _ candidate: StylingCandidate,
         garments: [StylingGarment],
-        preferences: StylingPreferenceProfile,
-        request: StylingRequest
+        preferences: StylingPreferenceProfile
     ) -> (Double, String, Double) {
         let preferred = preferences.preferredStyleFamilies.map(normalized)
         let disliked = preferences.dislikedStyleFamilies.map(normalized)
         let direction = normalized(candidate.styleDirection)
         if disliked.contains(direction) { return (25, "该风格方向与用户明确表达的不喜欢偏好冲突。", 0.9) }
-        if !request.preferredGarmentIDs.isDisjoint(with: Set(candidate.garmentIDs)) {
-            return (98, "优先使用了用户本次指定的单品。", 0.95)
-        }
         guard !preferences.preferredStyleFamilies.isEmpty else {
-            return (75, "没有足够的明确风格偏好，先采用自然、克制的日常表达。", 0.35)
+            return (75, "没有足够的个人风格偏好信息，按中性分评估。", 0.35)
         }
         if preferred.contains(direction) { return (94, "造型方向符合用户偏好的风格。", 0.9) }
         let cueMatches = garments.flatMap(\.styleCues).filter { cue in preferred.contains(normalized(cue)) }.count
