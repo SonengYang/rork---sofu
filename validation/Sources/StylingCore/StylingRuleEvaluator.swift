@@ -95,14 +95,49 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
     }
 
     private func visualHarmony(_ garments: [StylingGarment]) -> (Double, String, Double) {
-        let colors = garments.compactMap { $0.colorFamily?.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-        guard colors.count >= 2 else { return (76, "可识别的颜色信息有限，不对未知颜色作负面判断。", 0.35) }
-        let unique = Set(colors.map(normalized))
+        let colors = garments.compactMap { garment -> (hue: Double, saturation: Double)? in
+            guard let hex = garment.colorHex else { return nil }
+            let raw = hex.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "#", with: "")
+            guard raw.count == 6, let rgb = UInt32(raw, radix: 16) else { return nil }
+            let r = Double((rgb >> 16) & 255) / 255
+            let g = Double((rgb >> 8) & 255) / 255
+            let b = Double(rgb & 255) / 255
+            let high = max(r, max(g, b)), low = min(r, min(g, b))
+            let delta = high - low
+            guard delta > 0, high > 0 else { return (0, 0) }
+            let h: Double
+            if high == r { h = (g - b) / delta }
+            else if high == g { h = (b - r) / delta + 2 }
+            else { h = (r - g) / delta + 4 }
+            return ((h * 60 + 360).truncatingRemainder(dividingBy: 360), delta / high)
+        }
+        guard colors.count >= 2 else { return (76, "颜色资料不足，保留中性评价。", 0.35) }
+        let chromatic = colors.filter { $0.saturation >= 0.22 }
+        var result = 84.0
+        var notes: [String] = []
+        if chromatic.count <= 1 {
+            result += 5
+            notes.append("中性色或单一色彩重点形成清晰关系")
+        }
+        if chromatic.count >= 2 {
+            var relationships: [Double] = []
+            for i in chromatic.indices {
+                for j in chromatic.indices where j > i {
+                    let a = chromatic[i], b = chromatic[j]
+                    let raw = abs(a.hue - b.hue)
+                    let distance = min(raw, 360 - raw)
+                    if distance <= 45 { relationships.append(5) }
+                    else if distance >= 150 { relationships.append(2) }
+                    else if a.saturation > 0.65 && b.saturation > 0.65 { relationships.append(-8) }
+                    else { relationships.append(0) }
+                }
+            }
+            result += relationships.reduce(0, +) / Double(max(1, relationships.count))
+            notes.append("参考色相距离与饱和度关系，而非仅计算颜色数量")
+        }
         let accents = garments.filter(\.isAccent).count
-        if unique.count <= 3 && accents <= 1 { return (88, "色彩数量克制，整体容易保持协调。", 0.65) }
-        if unique.count <= 5 { return (76, "色彩有一定变化，建议检查视觉重点是否清晰。", 0.5) }
-        return (65, "颜色种类较多，可以尝试减少一个非必要色彩。", 0.45)
+        if accents > 1 { result -= Double(accents - 1) * 3 }
+        return (clamp(result), notes.joined(separator: "；"), 0.55)
     }
 
     private func proportion(
