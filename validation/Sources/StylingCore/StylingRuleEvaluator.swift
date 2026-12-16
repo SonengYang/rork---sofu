@@ -177,8 +177,11 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         return (clamp(result), notes.joined(separator: "；"), body.confidence)
     }
 
+    // Every deduction below records the corresponding practical limitation.
+    static let weatherBaseline = 88.0
+
     private func lifestyleFit(_ garments: [StylingGarment], context: StylingLifestyleContext) -> (Double, String, Double) {
-        var result = 88.0
+        var result = Self.weatherBaseline
         var notes: [String] = []
         if let temperature = context.weather.feelsLikeCelsius {
             for garment in garments {

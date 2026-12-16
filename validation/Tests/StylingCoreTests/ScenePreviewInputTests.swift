@@ -222,11 +222,17 @@ struct ScenePreviewInputTests {
         func score(_ sky: String) async throws -> Double {
             var input = fixture(nil, length: nil)
             input.items[1].colorName = "白色"
+            input.items[1].color = "#FFFFFF"
             input.city.sky = sky
             let result = try await runner.run(input: input, profile: Profile())
             #expect(result.candidates.map(\.signature) == ["pants|shirt|shoe"])
             let evaluation = try #require(result.evaluations.first)
             #expect(evaluation.isEligible)
+            for quiet in [false, true] {
+                let preview = StylingPreviewResults.shadow(result, noGuidance: quiet)
+                let look = try #require(preview.looks.first)
+                #expect(look.reasons.contains { $0.contains("泥水") } == (sky == "雷阵雨"))
+            }
             return try #require(evaluation.dimensionScores.first { $0.dimension == .lifestyleFit }).score
         }
         let clear = try await score("晴")

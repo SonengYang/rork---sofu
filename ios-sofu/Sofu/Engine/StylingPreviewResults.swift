@@ -148,6 +148,14 @@ struct StylingPreviewResults {
             if !candidate.explanation.isEmpty && (!noGuidance || candidate.transformations.isEmpty) {
                 reasons.append(candidate.explanation)
             }
+            // Travel advice can replace the second line. Preserve evaluated weather
+            // limitations on the first, even when optional guidance is disabled.
+            if let fit = evaluation?.dimensionScores.first(where: { $0.dimension == .lifestyleFit }),
+               fit.score < StylingRuleEvaluator.weatherBaseline, !fit.explanation.isEmpty,
+               reasons.first != fit.explanation {
+                reasons.removeAll { $0 == fit.explanation }
+                if reasons.isEmpty { reasons.append(fit.explanation) } else { reasons[0] += " " + fit.explanation }
+            }
             if let formStyle, !formStyle.principleIDs.isDisjoint(with: candidate.principleIDs) {
                 let note = "这套参考的风格包含当前表单里的「\(formStyle.label)」。"
                 // Preserve existing advice, including mobility and travel reminders.
