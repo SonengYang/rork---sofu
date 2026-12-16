@@ -5,16 +5,18 @@ import Foundation
 enum LegacyTechniqueAdvice {
     static func annotate(_ result: inout StylingEngineResult, garments: [StylingGarment],
                          principles: [StylePrinciple]) {
-        let monochrome = Set(principles.filter { $0.colorRelationships.contains("colorStrategy:monochrome") }.map(\.id))
+        // Transfer the color relationship without assigning the anchor's family
+        // or claiming that the candidate used its recipe.
+        let monochrome = principles.contains { $0.colorRelationships.contains("colorStrategy:monochrome") }
         let texture = FlairTechniques.all.first { $0.group == "质感" && $0.name == "同色异质" }
-        // Share only the recorded proportion across families. Do not copy the
+        // Share the recorded proportion across families. Do not copy the
         // anchor's slot recipe, style label or free-form text after the comma.
         let looseOverStraight = principles.contains { principle in
             principle.silhouetteRelationships.contains { relationship in
                 relationship.prefix { $0 != "," && $0 != "，" } == "fitType:上宽松+下直筒"
             }
         }
-        guard looseOverStraight || !monochrome.isEmpty else { return }
+        guard looseOverStraight || monochrome else { return }
 
         let byID = Dictionary(garments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for candidate in result.candidates {
@@ -30,7 +32,7 @@ enum LegacyTechniqueAdvice {
             else { continue }
 
             var suggestions = result.evaluations[index].revisionSuggestions
-            if !monochrome.isDisjoint(with: candidate.principleIDs), let technique = texture,
+            if monochrome, let technique = texture,
                sameRecordedColor(top, bottom),
                let upper = top.materialFeel, let lower = bottom.materialFeel,
                Set([upper, lower]) == ["glossy", "matte"] {

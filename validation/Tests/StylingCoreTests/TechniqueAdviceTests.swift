@@ -2,6 +2,32 @@ import Testing
 @testable import StylingCore
 
 struct TechniqueAdviceTests {
+    @Test func textureAdviceTransfersAcrossStyleLabelsWithoutRelabelingTheLook() async throws {
+        var input = fixture()
+        let tags = StyleTagSet(styles: ["日常"], colors: [], fits: [])
+        let profile = Profile(preferredStyleTags: [StyleTagEvidence(tags: tags)])
+        let runner = LegacyStylingShadowRunner()
+        let guided = try await runner.run(input: input, profile: profile)
+        let look = try #require(guided.candidates.first)
+        try #require(look.styleDirection == "日常")
+        #expect(!look.principleIDs.contains("knowledge"))
+        #expect(look.garmentIDs.contains("shirt"))
+        #expect(tips(guided).count == 1)
+        let quiet = try await runner.run(input: input, profile: profile, noGuidance: true)
+        #expect(tips(quiet).isEmpty)
+        #expect(quiet.candidates == guided.candidates)
+        #expect(quiet.evaluations.map(\.weightedScore) == guided.evaluations.map(\.weightedScore))
+        #if DEBUG
+        let form = StylingPreviewResults.FormStyle("通勤", choices: [("knowledge", ["通勤"])])
+        let reasons = StylingPreviewResults.shadow(guided, formStyle: form).looks.flatMap(\.reasons)
+        #expect(reasons.contains { $0.contains("同色异质") })
+        #expect(!reasons.contains { $0.contains("当前表单") })
+        #endif
+        input.items[1].materialFeel = nil
+        let unknown = try await runner.run(input: input, profile: profile)
+        #expect(tips(unknown).isEmpty)
+    }
+
     private func fixture() -> FiveInput {
         func item(_ id: String, _ slot: Slot, _ feel: String?) -> Item {
             Item(id: id, name: id, slot: slot, color: "#233344", colorName: "藏蓝",
