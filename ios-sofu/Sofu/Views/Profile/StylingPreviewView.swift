@@ -2,6 +2,20 @@
 import SwiftUI
 
 extension StylingPreviewResults {
+    // Start from fiveInput's wear penalties, before V10 adds travel adjustments.
+    // Both engines see the same mode and weather. Time ranges are not exact minutes.
+    static func sceneInput(_ base: FiveInput, mode: String?) -> FiveInput {
+        var input = base
+        input.commuteMode = mode.flatMap { TravelAdvisor.modes.contains($0) ? $0 : nil }
+        let travel = TravelAdvisor.Context(mode: input.commuteMode, length: nil, outdoor: nil,
+                                           humidity: input.city.humidity, sky: input.city.sky,
+                                           warmest: input.city.warmest)
+        for (id, penalty) in TravelAdvisor.penalties(input.items.filter(\.inRecPool), travel) {
+            input.wornPenalty[id, default: 0] += penalty
+        }
+        return input
+    }
+
     static func legacy(_ run: FiveRun) -> Self {
         let looks = run.looks.prefix(3).map { look in
             Look(ids: look.items.map(\.id), reasons: [FivePipeline.ruleReason(look, belowBar: run.belowBar)])
@@ -70,12 +84,13 @@ struct StylingPreviewView: View {
         let plan = saved ?? DayPlan(date: key, occasion: SofuStore.autoOccasion(for: key), baseItemIds: [])
         var snapshot = store.fiveInput(plan)
         snapshot.lockedItemId = plan.lockedItemId
-        let input = snapshot
+        let input = StylingPreviewResults.sceneInput(snapshot, mode: store.state.commuteMode)
         let profile = store.state.profile
         names = Dictionary(input.items.map { ($0.id, $0.name.isEmpty ? "未命名单品" : $0.name) },
                            uniquingKeysWith: { first, _ in first })
         context = "\(input.dateKey) · \(input.occasion.rawValue) · 衣橱 \(input.items.count) 件"
         if saved == nil { context += "（默认场景）" }
+        if let mode = input.commuteMode { context += "\n出行 · " + mode }
         if let id = input.lockedItemId { context += "\n锁定 · " + (names[id] ?? "单品已不在衣橱") }
         guard !input.items.isEmpty else {
             let empty = StylingPreviewResults(looks: [], emptyMessage: "衣橱为空，请先添加单品。")

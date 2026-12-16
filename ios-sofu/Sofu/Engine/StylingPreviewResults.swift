@@ -12,6 +12,10 @@ struct StylingPreviewResults {
         let looks = result.candidates.prefix(3).map { candidate -> Look in
             let evaluation = result.evaluations.first { $0.candidateID == candidate.id }
             var reasons = evaluation?.findings.filter { $0.severity == .soft }.map(\.message) ?? []
+            // A bottom and an outer layer can both carry the same mobility reminder.
+            if let mobility = evaluation?.findings.first(where: { $0.code == "check_mobility_and_hem_safety" }) {
+                reasons.append(mobility.message)
+            }
             if let technique = evaluation?.revisionSuggestions.first(where: { $0.hasPrefix("可选") }) {
                 reasons.append(technique)
             }

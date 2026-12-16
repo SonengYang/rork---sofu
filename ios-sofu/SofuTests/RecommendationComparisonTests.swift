@@ -32,6 +32,23 @@ struct RecommendationComparisonTests {
         }
     }
 
+    #if DEBUG
+    @Test func previewForwardsTravelToBothEnginesWithoutMutatingHistory() {
+        let heels = Seed.item("heels", "黑色高跟鞋", .shoes, "#222222", "黑色", .neutral, f: 3, temp: 15...28)
+        let city = City(name: "上海", district: "徐汇", low: 19, high: 25, sky: "晴", wind: 2)
+        let ctx = SixContext(occasion: .commute, intent: nil, height: nil, bust: nil, waist: nil, hips: nil, coldest: 19)
+        let base = FiveInput(items: [heels], occasion: .commute, intent: nil, city: city, ctx: ctx,
+                             anchors: [], dateKey: "2026-05-18", wornPenalty: ["heels": 2])
+        let cycling = StylingPreviewResults.sceneInput(base, mode: "骑行")
+        #expect(cycling.wornPenalty["heels"] == 7)
+        #expect(LegacyStylingInputAdapter.request(from: cycling).lifestyle.commuteMode == .cycling)
+        #expect(base.wornPenalty["heels"] == 2)
+        let unknown = StylingPreviewResults.sceneInput(base, mode: "未选择")
+        #expect(unknown.wornPenalty == base.wornPenalty)
+        #expect(LegacyStylingInputAdapter.request(from: unknown).lifestyle.commuteMode == .unknown)
+    }
+    #endif
+
     @Test(arguments: [false, true])
     func commute(lockShirt: Bool) async throws {
         let items = [

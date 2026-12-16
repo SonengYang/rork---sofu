@@ -29,6 +29,7 @@ struct FiveInput {
     var anchors: [InspirationAnchor]; var dateKey: String; var excluding: Set<[String]> = []; var recentOutfits: Set<[String]> = []
     var isMale = false; var styleGroup: String? = nil; var lockedItemId: String? = nil; var avoid: Set<String> = []
     var occasionText: String? = nil; var styleTrack: StyleTrack? = nil
+    var commuteMode: String? = nil
 }
 struct Profile { var bodyPains: [String]? = nil; var preferredStyleTags: [StyleTagEvidence]? = nil }
 struct StyleTagSet { var styles: [String]; var colors: [String]; var fits: [String] }

@@ -38,6 +38,8 @@ nonisolated struct FiveInput: Sendable {
     var styleTrack: StyleTrack? = nil
     /// 12-13 五改：降级层级。0 正常；1 只放宽风格保场景正式度；2 再放宽正式度/禁忌硬过滤保保暖温度（只在内部递进）。
     var degrade = 0
+    /// 原始出行选择，仅供对照快照转发；未选择时保持未知。
+    var commuteMode: String? = nil
 }
 
 nonisolated struct FiveLook: Sendable, Hashable {

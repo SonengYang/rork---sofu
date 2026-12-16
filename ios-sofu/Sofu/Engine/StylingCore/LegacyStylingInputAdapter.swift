@@ -3,6 +3,17 @@ import Foundation
 /// Converts the existing app's daily recommendation context into the new styling vocabulary.
 /// This is a one-way adapter: persisted legacy models remain unchanged during migration.
 enum LegacyStylingInputAdapter {
+    // Exact values from TravelAdvisor.modes. An occasion alone says nothing about transport.
+    static func commuteMode(_ mode: String?) -> CommuteMode {
+        switch mode {
+        case "步行": return .walking
+        case "地铁公交": return .publicTransit
+        case "开车": return .driving
+        case "骑行": return .cycling
+        default: return .unknown
+        }
+    }
+
     static func request(
         from input: FiveInput,
         city: City? = nil,
@@ -50,7 +61,7 @@ enum LegacyStylingInputAdapter {
             lifestyle: StylingLifestyleContext(
                 occasion: input.occasionText ?? input.occasion.rawValue,
                 venue: nil,
-                commuteMode: .unknown,
+                commuteMode: commuteMode(input.commuteMode),
                 activityLevel: .unknown,
                 expectedOutdoorExposureMinutes: nil,
                 weather: weather,
