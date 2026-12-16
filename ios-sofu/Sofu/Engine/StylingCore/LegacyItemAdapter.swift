@@ -49,13 +49,9 @@ enum LegacyItemAdapter {
         case .shoes, .bag, .accessory: length = item.length
         }
 
+        // Item.kind is a GarmentKind inventory key, never a style direction.
         var cues = item.style
         if let styleName = item.styleName, !styleName.isEmpty { cues.append(styleName) }
-        // Bag kinds such as "tote" identify inventory categories. Accessories
-        // have no GarmentKind, even if an older record retains a stale value.
-        if role != .bag && role != .accessory, let kind = item.kind, !kind.isEmpty {
-            cues.append(kind)
-        }
 
         return StylingGarment(
             id: item.id,

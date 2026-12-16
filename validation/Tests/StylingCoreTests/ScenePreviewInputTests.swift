@@ -63,6 +63,38 @@ struct ScenePreviewInputTests {
         #expect(request.recentOutfitSignatures == ["pants|shirt|shoe"])
     }
 
+    @Test func inventoryKindsDoNotBecomeRankedStyleDirections() async throws {
+        let runner = LegacyStylingShadowRunner()
+        for (index, kind) in ["shirt", "trousers", "flats", "coat"].enumerated() {
+            var input = fixture(nil, length: nil)
+            input.lockedItemId = nil
+            input.items[2].name = "平底鞋"
+            if index == 3 {
+                var coat = input.items[0]
+                coat.id = "coat"
+                coat.name = "羊毛大衣"
+                coat.slot = .outer
+                coat.warmth = 4
+                coat.fabric = "羊毛"
+                input.items.append(coat)
+            }
+            if index >= 2 { input.lockedItemId = input.items[index].id }
+            let baseline = try await runner.run(input: input, profile: Profile())
+            input.items[index].kind = kind
+            let ranked = try await runner.run(input: input, profile: Profile())
+            let first = try #require(ranked.candidates.first)
+            #expect(first.garmentIDs.contains(input.items[index].id))
+            #expect(first.styleDirection == "自然日常")
+            #expect(ranked == baseline)
+
+            input.items[index].style = ["复古"]
+            let tagged = try await runner.run(input: input, profile: Profile())
+            #expect(tagged.candidates.first?.styleDirection == "复古")
+            input.items[index].styleName = "经典款"
+            #expect(Set(LegacyItemAdapter.project(input.items[index]).styleCues) == ["复古", "经典款"])
+        }
+    }
+
     @Test func bagCategoryDoesNotSupplyAStyleDirection() async throws {
         var input = fixture(nil, length: nil)
         input.lockedItemId = nil
