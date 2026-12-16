@@ -494,6 +494,33 @@ struct ScenePreviewInputTests {
         #expect(result.evaluations.first?.isEligible == true)
     }
 
+    @Test func duplicateShoeCannotChangeTheDisplayedPairsTravelAdvice() async throws {
+        var base = fixture(nil, length: nil)
+        base.items[2].name = "黑色平底鞋"
+        base.lockedItemId = "shoe"
+        base.wornPenalty = ["shoe": 2]
+        var stale = base.items[2]
+        stale.name = "黑色高跟鞋"
+        base.items.append(stale)
+        let trip = StylingPreviewResults.trip(base, mode: "地铁公交", length: "1小时以上", outdoor: nil)
+        let runner = LegacyStylingShadowRunner()
+        for dirty in [false, true] {
+            base.items[2].inHamper = dirty
+            let input = StylingPreviewResults.sceneInput(base, travel: trip)
+            #expect(input.items.map(\.name) == ["shirt", "pants", "黑色平底鞋"])
+            #expect(input.wornPenalty["shoe"] == 2)
+            #expect(base.items.count == 4)
+            let result = try await runner.run(input: input, profile: Profile())
+            if dirty {
+                #expect(result.candidates.isEmpty)
+            } else {
+                #expect(result.candidates.map(\.signature) == ["pants|shirt|shoe"])
+                let preview = StylingPreviewResults.shadow(result).withTripAdvice(trip, items: input.items)
+                #expect(!preview.looks.flatMap(\.reasons).contains { $0.contains("累脚") })
+            }
+        }
+    }
+
     @Test func tripRangesAffectOnlyConfirmedComfortContext() async throws {
         var base = fixture(nil, length: nil)
         base.items[2].name = "黑色高跟鞋"

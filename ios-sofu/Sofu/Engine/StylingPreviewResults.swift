@@ -91,6 +91,10 @@ struct StylingPreviewResults {
 
     static func sceneInput(_ base: FiveInput, travel: TravelAdvisor.Context) -> FiveInput {
         var input = base
+        // Match SofuStore.itemsById and the preview labels before filtering for
+        // availability, so a duplicate cannot supply another item's travel penalty.
+        var seen = Set<String>()
+        input.items = base.items.filter { seen.insert($0.id).inserted }
         input.commuteMode = travel.mode
         for (id, penalty) in TravelAdvisor.penalties(input.items.filter(\.inRecPool), travel) {
             input.wornPenalty[id, default: 0] += penalty
