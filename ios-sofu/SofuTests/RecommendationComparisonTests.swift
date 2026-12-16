@@ -35,6 +35,39 @@ struct RecommendationComparisonTests {
 
     #if DEBUG
     #if SOFU_OFFLINE_TEST_HOST
+    @Test func sparseWardrobeUsesOnlyPriorHistory() async throws {
+        func item(_ id: String, _ slot: Slot) -> Item {
+            Item(id: id, name: id, slot: slot, color: "#223344", colorName: "藏蓝",
+                 tone: .cool, isAccent: false, style: [], tags: [], formality: 3,
+                 minTemp: 12, maxTemp: 27, owned: true, img: id)
+        }
+        var state = AppState()
+        state.items = [item("worn", .top), item("picked", .top), item("unknown", .top),
+                       item("pants", .bottom), item("shoe", .shoes)]
+        state.items[0].inHamper = true
+        state.logs = [WearLog(date: "2026-05-17", itemIds: ["worn", "pants", "shoe"])]
+        var choices = V8State()
+        choices.outfits = ["2026-05-16": "pants,picked,shoe", "2026-05-19": "pants,shoe,unknown"]
+        state.v8 = choices
+        let store = SofuStore(previewFixture: state)
+        let (recent, penalties) = store.wearInputs(key: "2026-05-18")
+        #expect(recent == [["pants", "shoe", "worn"], ["pants", "picked", "shoe"]])
+        #expect(penalties == ["worn": 5, "pants": 5, "shoe": 5])
+        var input = FiveInput(items: state.items, occasion: .commute, intent: nil, city: .unknown,
+                              ctx: SixContext(occasion: .commute, intent: nil, height: nil, bust: nil,
+                                              waist: nil, hips: nil, coldest: nil),
+                              anchors: [], dateKey: "2026-05-18")
+        input.recentOutfits = recent
+        input.wornPenalty = penalties
+        let result = try await LegacyStylingShadowRunner().run(input: input, profile: Profile())
+        #expect(result.candidates.map(\.signature) == ["pants|shoe|unknown", "pants|picked|shoe"])
+        let diversity = result.evaluations.compactMap { $0.dimensionScores.first { $0.dimension == .diversity }?.score }
+        #expect(diversity == [75, 0])
+        input.avoid = ["unknown"]
+        let fallback = try await LegacyStylingShadowRunner().run(input: input, profile: Profile())
+        #expect(fallback.candidates.map(\.signature) == ["pants|picked|shoe"])
+    }
+
     @Test func recentHistoryOmitsOnlySeparatelyDecidedAccessories() {
         let (base, _) = commuteFixture(lockShirt: false)
         var state = AppState()

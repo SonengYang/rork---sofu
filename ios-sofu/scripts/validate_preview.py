@@ -21,6 +21,7 @@ SUITES = {
         "mismatchedPlanCannotRejectAnotherDatesOutfit",
         "previewRejectsFallbackWeatherAndKeepsSameDayShift",
         "recentHistoryOmitsOnlySeparatelyDecidedAccessories",
+        "sparseWardrobeUsesOnlyPriorHistory",
         "previewLearningOffIgnoresPhotoTags",
         "explicitLockOverridesItemSkipButNotDirtyStatus",
         "previewDistinguishesSkippedLookFromMissingPieces",

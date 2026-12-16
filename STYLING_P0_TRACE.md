@@ -1,6 +1,6 @@
 # Sofu P0 推荐对照核验记录
 
-本检查点继承 `29b49ab857934dc5ca239345c4fdb88a68448005`，只补验收记录。正式推荐仍用旧入口。当前没有 iOS 构建或装机结论。
+初版检查点 `d90b828` 之后，`wearInputs` 已按请求日期筛选历史选择。未来选中的方案不计为近期重复，仅选中不产生穿着罚分。正式推荐仍用旧入口。当前没有 iOS 构建或装机结论。
 
 ## 从首页计划到对照结果
 
@@ -28,5 +28,5 @@
 ## 验收边界
 
 - 离线复核可在干净仓库执行 `python3 -B validation/scripts/offline_gate.py --expect-sha "$(git rev-parse HEAD)" --swift --weather`。复核指定版本时请把动态值换成已核实的完整提交号。
-- 获授权后才在 Mac 按[试用单](STYLING_ACCEPTANCE.md)运行手动模拟器脚本。以 `ios-sofu/scripts/validate_preview.py` 的 `SUITES` 为准，5 组共 22 个必过方法均待运行。重点包括 `commute`、`previewLeavesStoreAndSaveQueueUntouched`、`mismatchedPlanCannotRejectAnotherDatesOutfit`。脚本自检只验证结果识别。
+- 获授权后才在 Mac 按[试用单](STYLING_ACCEPTANCE.md)运行手动模拟器脚本。以 `ios-sofu/scripts/validate_preview.py` 的 `SUITES` 为准，当前 5 组共 23 个必过方法（含新增的稀疏历史回归）均待运行。重点包括 `commute`、`previewLeavesStoreAndSaveQueueUntouched`、`mismatchedPlanCannotRejectAnotherDatesOutfit`。脚本自检只验证结果识别。
 - 再用不带离线宿主标记的普通 Debug 复核上面三项、20:00 与午夜的计划切换、手动换裤后返回首页、快速退出重开与本地图片。核对穿着、偏好、日历和原计划未因打开对照改变。真机显示和试穿体验需另行获准装机后确认。

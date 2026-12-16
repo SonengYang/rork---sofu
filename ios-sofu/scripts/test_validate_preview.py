@@ -42,6 +42,7 @@ class PreviewGuardTests(unittest.TestCase):
                 "mismatchedPlanCannotRejectAnotherDatesOutfit",
                 "previewRejectsFallbackWeatherAndKeepsSameDayShift",
                 "recentHistoryOmitsOnlySeparatelyDecidedAccessories",
+                "sparseWardrobeUsesOnlyPriorHistory",
                 "reopeningPreviewKeepsRequestLooksAndReasonsStable",
                 "previewLearningOffIgnoresPhotoTags",
                 "explicitLockOverridesItemSkipButNotDirtyStatus",

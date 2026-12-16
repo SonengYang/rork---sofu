@@ -53,7 +53,7 @@ Linux 仅验证独立逻辑、引用过滤和条件分支。图片解码、无�
 | `python3 -B ios-sofu/scripts/test_validate_preview.py` | 核对套件和方法，模拟结果检查漏跑、跳过、失败和近似名称。 |
 
 
-获准后，在有兼容 Xcode 和 iPhone 模拟器的 Mac 上检出指定的完整 SHA，确认工作树干净，从仓库根目录运行 `python3 ios-sofu/scripts/validate_preview.py <已核对的40位SHA>`。脚本运行 5 个测试套件并核对 22 个必过方法，包括错日计划保护、手动换裤后的只读检查、跨日天气与同日体感调整、旧历史配饰分类、雪与雷阵雨解码。离线宿主带 `SOFU_OFFLINE_TEST_HOST`，显示空白属于预期。现有手动工作流锁定首版预览分支，不能代验本提交。
+获准后，在有兼容 Xcode 和 iPhone 模拟器的 Mac 上检出指定的完整 SHA，确认工作树干净，从仓库根目录运行 `python3 ios-sofu/scripts/validate_preview.py <已核对的40位SHA>`。脚本运行 5 个测试套件并核对 23 个必过方法，包括稀疏穿着历史、错日计划保护、手动换裤后的只读检查、跨日天气与同日体感调整、旧历史配饰分类、雪与雷阵雨解码。离线宿主带 `SOFU_OFFLINE_TEST_HOST`，显示空白属于预期。现有手动工作流锁定首版预览分支，不能代验本提交。
 
 独立 Swift 包另测小衣橱和 324 件衣橱。iOS 的 44 件生成预算用例只检查候选上限。两者都不能证明真机速度或搭配好看。
 

@@ -228,17 +228,14 @@ extension SofuStore {
         let mainIds: ([String]) -> [String] = { ids in
             ids.filter { id in self.itemsById[id].map { !Jewelry.isDecided($0) } ?? true }
         }
-        let history = Self.wearAdjust(key: key, plans: state.plans, logs: state.logs, mainIds: mainIds)
-        var sets = history.recentOutfits
-        for sig in recentOutfitSignatures {
-            let ids = mainIds(sig)
-            if !ids.isEmpty { sets.insert(ids.sorted()) }
-        }
+        let history = Self.wearAdjust(key: key, plans: state.plans, logs: state.logs,
+                                      selections: v8.outfits, mainIds: mainIds)
         // 日志缺失不能证明当天没穿。当前没有逐日未穿证据，不给闲置加分。
-        return (sets, history.recentPenalties)
+        return (history.recentOutfits, history.recentPenalties)
     }
 
     nonisolated static func wearAdjust(key: String, plans: [String: DayPlan], logs: [WearLog],
+                                       selections: [String: String] = [:],
                                        mainIds: ([String]) -> [String]) -> WearHistory {
         var history = WearHistory()
         guard let date = DateKey.date(key), DateKey.string(date) == key else { return history }
@@ -252,6 +249,13 @@ extension SofuStore {
             guard let days = age(day) else { continue }
             // 原方案与换装后的日志可能不同，分别保留整套，不能拼成一套。
             history.record(.selected, ids: mainIds(plan.baseItemIds), daysAgo: days)
+        }
+        // Use the requested plan date for archived choices too. A later pick is
+        // not a past outfit, and a pick alone is never evidence of wear.
+        for (day, signature) in selections {
+            guard let days = age(day), days <= 14 else { continue }
+            let ids = signature.split(separator: ",").map(String.init)
+            history.record(.selected, ids: mainIds(ids), daysAgo: days)
         }
         for log in logs {
             guard let days = age(log.date) else { continue }
