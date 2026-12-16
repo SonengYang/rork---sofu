@@ -3,6 +3,49 @@ import Testing
 @testable import StylingCore
 
 struct SmallClosetTests {
+    @Test func changingShoesOrBagDoesNotCountAsChangingTheDress() async throws {
+        var input = fixture()
+        var second = try #require(input.items.first { $0.id == "flats" })
+        second.id = "sandals"
+        input.items.append(second)
+        var bag = second
+        bag.id = "bag"
+        bag.slot = .bag
+        input.items.append(bag)
+        let baseline = try await check(input)
+        let original = try #require(baseline.candidates.first)
+        let dress = try #require(original.garmentIDs.first { ["linen", "knit"].contains($0) })
+        let other = dress == "linen" ? "knit" : "linen"
+        input.excluding = [[dress, "missing"]]
+        let uncertain = try await check(input)
+        #expect(uncertain.candidates == baseline.candidates)
+        input.excluding = [original.garmentIDs.sorted()]
+        let next = try await check(input)
+        #expect(next.candidates.first?.garmentIDs.contains(other) == true)
+        #expect(next.candidates.count == 2)
+        #expect(!next.candidates.contains { $0.signature == original.signature })
+
+        var unavailable = input
+        let index = try #require(unavailable.items.firstIndex { $0.id == other })
+        unavailable.items[index].laundry = true
+        let fallback = try await check(unavailable)
+        #expect(fallback.candidates.count == 1)
+        #expect(fallback.candidates.first?.garmentIDs.contains(dress) == true)
+        #expect(fallback.candidates.first?.signature != original.signature)
+
+        input.lockedItemId = dress
+        let limited = try await check(input)
+        #expect(limited.candidates.count == 1)
+        #expect(limited.candidates.first?.garmentIDs.contains(dress) == true)
+        #expect(limited.candidates.first?.signature != original.signature)
+
+        input.lockedItemId = nil
+        input.excluding = []
+        input.dateKey = "2026-05-19"
+        let tomorrow = try await check(input)
+        #expect(tomorrow.candidates.first?.signature == original.signature)
+    }
+
     private func fixture() -> FiveInput {
         func item(_ id: String, _ name: String, _ slot: Slot, dress: Bool = false) -> Item {
             Item(id: id, name: name, slot: slot, color: "#223344", colorName: "藏蓝",

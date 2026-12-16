@@ -61,6 +61,11 @@ struct StylingEngine: Sendable {
             standard.reusableGarmentIDs = Set(garments.filter {
                 [.shoes, .bag, .accessory].contains($0.role)
             }.map(\.id)).union(request.preferredGarmentIDs)
+            if !request.excludedOutfitSignatures.isEmpty {
+                standard.rolesByID = Dictionary(grouping: garments, by: \.id).compactMapValues {
+                    $0.count == 1 ? $0.first?.role : nil
+                }
+            }
             effectiveRanker = standard
         }
         let ranked = effectiveRanker.rank(
