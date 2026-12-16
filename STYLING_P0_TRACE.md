@@ -31,7 +31,7 @@
 | --- | --- |
 | 独立 Swift 包 | `WearHistoryTests` 核对仅选中、确认穿着和缺失历史。仅选中保留整套参考，只有确认穿着产生单品罚分，日志空白不能证明闲置。 |
 | 独立 Swift 包 | `duplicateShoeCannotChangeTheDisplayedPairsTravelAdvice` 核对 `sceneInput` 按 Store 顺序保留首条同 ID 记录。平底鞋在前时，后面的高跟鞋不能把罚分从 2 改为 6，也不能触发累脚提示。首条已脏且锁定时不能借后条绕过限制。原数组仍有四条。 |
-| 此前 Linux 临时提取验证 | `862fbd1` 与 `c460ad2` 的定向探针提取 `wearInputs`、`wearAdjust`，配合合成模型运行。对 5 月 18 日请求，19 日的选择及误存于 17 日的 19 日计划均不计入过去，17 日的实际穿着仍有效。15 日的历史含已删除包，不能缩成今天三件套的重复。固定样例的两套多样性分为 75、0。临时探针未纳入离线命令。 |
+| Linux 提取验证 | `python3 -B validation/scripts/check-wear-history.py` 直接提取 `wearInputs`、`wearAdjust`，配合合成模型运行。对 5 月 18 日请求，19 日的选择及误存于 17 日的 19 日计划均不计入过去，17 日的实际穿着仍有效。15 日的历史含已删除包，不能缩成今天三件套的重复。固定样例的两套多样性分为 75、0。单独运行，不计入完整独立包或 iOS 测试数量。 |
 | iOS 待运行 | `RecommendationComparisonTests.sparseWardrobeUsesOnlyPriorHistory` 在真实 Store 测试宿主复核以上历史和跳过首选后的备选。重复鞋 ID 的独立包回归不在 23 个 iOS 方法内，实际页面另验。 |
 
 ## 三项联测试穿（普通 Debug 待验）
