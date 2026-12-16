@@ -46,12 +46,22 @@ struct RecommendationComparisonTests {
                        item("pants", .bottom), item("shoe", .shoes)]
         state.items[0].inHamper = true
         state.logs = [WearLog(date: "2026-05-17", itemIds: ["worn", "pants", "shoe"])]
+        // A stale dictionary key must not backdate a future selection. Keep a
+        // genuine older signature intact even if its bag has since been removed.
+        var stale = DayPlan(date: "2026-05-19", occasion: .commute, baseItemIds: ["unknown", "pants", "shoe"])
+        stale.picked = true
+        state.plans["2026-05-17"] = stale
+        var earlier = stale
+        earlier.date = "2026-05-15"
+        earlier.baseItemIds.append("removedBag")
+        state.plans[earlier.date] = earlier
         var choices = V8State()
         choices.outfits = ["2026-05-16": "pants,picked,shoe", "2026-05-19": "pants,shoe,unknown"]
         state.v8 = choices
         let store = SofuStore(previewFixture: state)
         let (recent, penalties) = store.wearInputs(key: "2026-05-18")
-        #expect(recent == [["pants", "shoe", "worn"], ["pants", "picked", "shoe"]])
+        #expect(recent == [["pants", "shoe", "worn"], ["pants", "picked", "shoe"],
+                           ["pants", "removedBag", "shoe", "unknown"]])
         #expect(penalties == ["worn": 5, "pants": 5, "shoe": 5])
         var input = FiveInput(items: state.items, occasion: .commute, intent: nil, city: .unknown,
                               ctx: SixContext(occasion: .commute, intent: nil, height: nil, bust: nil,

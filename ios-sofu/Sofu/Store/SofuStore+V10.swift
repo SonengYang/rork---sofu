@@ -246,7 +246,7 @@ extension SofuStore {
             return Calendar.current.dateComponents([.day], from: value, to: date).day
         }
         for (day, plan) in plans where plan.worn || plan.picked == true {
-            guard let days = age(day) else { continue }
+            guard plan.date == day, let days = age(day) else { continue }
             // 原方案与换装后的日志可能不同，分别保留整套，不能拼成一套。
             history.record(.selected, ids: mainIds(plan.baseItemIds), daysAgo: days)
         }
