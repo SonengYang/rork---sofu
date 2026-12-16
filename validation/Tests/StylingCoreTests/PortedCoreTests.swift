@@ -361,4 +361,30 @@ struct StylingCoreTests {
         #expect(today.candidates.isEmpty)
         #expect(tomorrow.candidates.contains { $0.signature == signature })
     }
+
+    @Test func evaluatorScoresMaterialHarmonySeparatelyFromColor() async throws {
+        let shirt = StylingGarment(id: "shirt", name: "挺括衬衫", role: .top, fabric: "棉", materialFeel: "挺括")
+        let trousers = StylingGarment(id: "trousers", name: "垂坠长裤", role: .bottom, fabric: "粘胶", materialFeel: "垂坠")
+        let candidate = StylingCandidate(garmentIDs: ["shirt", "trousers"], styleDirection: "日常")
+        let result = try await StylingRuleEvaluator().evaluate(
+            candidate, garments: [shirt, trousers],
+            preferences: StylingPreferenceProfile(), body: nil, request: request()
+        )
+        #expect(result.dimensionScores.contains { $0.dimension == .materialHarmony })
+        #expect(result.dimensionScores.contains { $0.dimension == .visualHarmony })
+    }
+
+    @Test func accessoriesDoNotDominateOccasionFormality() async throws {
+        let shirt = StylingGarment(id: "shirt", name: "衬衫", role: .top, formality: 3)
+        let trousers = StylingGarment(id: "trousers", name: "长裤", role: .bottom, formality: 3)
+        let bag = StylingGarment(id: "bag", name: "正式手提包", role: .bag, formality: 5)
+        let candidate = StylingCandidate(garmentIDs: ["shirt", "trousers", "bag"], styleDirection: "通勤")
+        let result = try await StylingRuleEvaluator().evaluate(
+            candidate, garments: [shirt, trousers, bag],
+            preferences: StylingPreferenceProfile(), body: nil, request: request()
+        )
+        let score = result.dimensionScores.first { $0.dimension == .occasionFit }
+        #expect(score != nil)
+        #expect((score?.score ?? 0) > 80)
+    }
 }
