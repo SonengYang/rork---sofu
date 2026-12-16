@@ -223,55 +223,41 @@ extension SofuStore {
         return nil
     }
 
-    /// 近 14 天穿过的整套（罚分用）和单品降权/冷门加分。只算真正穿过或选定过的日子（只生成没穿的不算），
-    /// 同一天穿着记录和存档合并，不重复扣。生成、局部重配共用。
+    /// 选过的整套仍参与去重。只有穿着日志影响单品近期罚分。
     func wearInputs(key: String) -> (Set<[String]>, [String: Double]) {
         let mainIds: ([String]) -> [String] = { ids in
             ids.filter { id in self.itemsById[id].map { !Jewelry.isDecided($0) } ?? true }
         }
-        let keyDate = DateKey.date(key) ?? .now
-        let cutoffDay = DateKey.string(keyDate.addingTimeInterval(-14 * 86_400))
-        var wornDays: [String: Set<String>] = [:]
-        for (d, p) in state.plans where d >= cutoffDay && d < key && (p.worn || p.picked == true) && !p.baseItemIds.isEmpty {
-            wornDays[d, default: []].formUnion(mainIds(p.baseItemIds))
-        }
-        for log in state.logs where log.date >= cutoffDay && log.date < key {
-            wornDays[log.date, default: []].formUnion(mainIds(log.itemIds))
-        }
-        let pen = Self.wearAdjust(wornDays: wornDays, keyDate: keyDate, items: state.items.filter { $0.inRecPool },
-                                  timesWorn: { self.timesWorn($0) }, lastWorn: { self.lastWorn($0) })
-        var sets: Set<[String]> = []
-        for (_, ids) in wornDays where !ids.isEmpty { sets.insert(ids.sorted()) }
+        let history = Self.wearAdjust(key: key, plans: state.plans, logs: state.logs, mainIds: mainIds)
+        var sets = history.recentOutfits
         for sig in recentOutfitSignatures {
             let ids = mainIds(sig)
             if !ids.isEmpty { sets.insert(ids.sorted()) }
         }
-        return (sets, pen)
+        // 日志缺失不能证明当天没穿。当前没有逐日未穿证据，不给闲置加分。
+        return (sets, history.recentPenalties)
     }
 
-    /// 衣橱利用率：近 14 天穿过的单品降权（≤3 天 5 分、≤7 天 3.5、其余 2，封顶 8）；
-    /// 久未穿的加分（从没穿过且入库满 7 天 2.5、超过 30 天没穿 2、15–30 天 1），用负值表示加分。
-    /// 只调排序，75 分门槛和场合硬约束由管线保证（加分不会让低于门槛的变体压过过线的）。
-    nonisolated static func wearAdjust(wornDays: [String: Set<String>], keyDate: Date, items: [Item],
-                                       timesWorn: (String) -> Int, lastWorn: (String) -> String?) -> [String: Double] {
-        var out: [String: Double] = [:]
-        let cal = Calendar.current
-        func days(_ d: String) -> Int { cal.dateComponents([.day], from: DateKey.date(d) ?? keyDate, to: keyDate).day ?? 0 }
-        for (d, ids) in wornDays {
-            let n = days(d)
-            let w: Double = n <= 3 ? 5 : (n <= 7 ? 3.5 : 2)
-            for id in ids { out[id] = min(8, (out[id] ?? 0) + w) }
+    nonisolated static func wearAdjust(key: String, plans: [String: DayPlan], logs: [WearLog],
+                                       mainIds: ([String]) -> [String]) -> WearHistory {
+        var history = WearHistory()
+        guard let date = DateKey.date(key), DateKey.string(date) == key else { return history }
+        let cutoff = DateKey.string(DateKey.add(-30, to: date))
+        func age(_ day: String) -> Int? {
+            guard day >= cutoff, day < key, let value = DateKey.date(day),
+                  DateKey.string(value) == day else { return nil }
+            return Calendar.current.dateComponents([.day], from: value, to: date).day
         }
-        for i in items where i.slot != .acc && out[i.id] == nil {
-            if timesWorn(i.id) == 0 {
-                let age = i.addedDate.map(days) ?? 30
-                if age >= 7 { out[i.id] = -2.5 }
-            } else if let last = lastWorn(i.id) {
-                let n = days(last)
-                if n > 30 { out[i.id] = -2 } else if n >= 15 { out[i.id] = -1 }
-            }
+        for (day, plan) in plans where plan.worn || plan.picked == true {
+            guard let days = age(day) else { continue }
+            // 原方案与换装后的日志可能不同，分别保留整套，不能拼成一套。
+            history.record(.selected, ids: mainIds(plan.baseItemIds), daysAgo: days)
         }
-        return out
+        for log in logs {
+            guard let days = age(log.date) else { continue }
+            history.record(.worn, ids: mainIds(log.itemIds), daysAgo: days)
+        }
+        return history
     }
 
     // MARK: Step 2 换单品（针对某套方案）

@@ -2299,18 +2299,17 @@ struct FlowAuditTests {
         #expect(TryOnDetail.packLines(items, pack: pack).contains { $0.lowercased().contains("socks") })
     }
 
-    @Test func wearAdjustRecentAndCold() {
-        let key = "2026-12-12"
-        let keyDate = DateKey.date(key)!
-        var old = mk("old", "灰色毛衣", .top); old.addedDate = "2026-10-01"
-        var fresh = mk("new", "新衬衫", .top); fresh.addedDate = "2026-12-11"
-        let worn = mk("worn", "黑裤", .bottom)
-        let out = SofuStore.wearAdjust(wornDays: ["2026-12-10": ["worn"]], keyDate: keyDate, items: [old, fresh, worn],
-                                       timesWorn: { $0 == "worn" ? 1 : 0 }, lastWorn: { $0 == "worn" ? "2026-12-10" : nil })
-        #expect(out["worn"] == 5)
-        #expect(out["old"] == -2.5)
-        #expect(out["new"] == nil)
+    @Test func wearAdjustKeepsSelectionSeparateFromConfirmedWear() {
+        let day = "2026-12-10"
+        var plan = DayPlan(date: day, occasion: .casual, baseItemIds: ["picked", "pants"])
+        plan.picked = true
+        let log = WearLog(date: day, itemIds: ["worn", "pants"])
+        let history = SofuStore.wearAdjust(key: "2026-12-12", plans: [day: plan],
+                                            logs: [log, log], mainIds: { $0 })
+        #expect(history.recentOutfits == [["pants", "picked"], ["pants", "worn"]])
+        #expect(history.recentPenalties == ["worn": 5, "pants": 5])
     }
+
 }
 
 // MARK: - 12-13 三级联动、每日推荐、出行考量
