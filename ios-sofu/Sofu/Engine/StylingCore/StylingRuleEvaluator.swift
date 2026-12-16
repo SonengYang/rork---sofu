@@ -294,7 +294,10 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         var result = 90.0
         if count > 4 { result -= Double(count - 4) * 7 }
         if accessoryCount > 1 { result -= Double(accessoryCount - 1) * 8 }
-        if count <= 2 { result -= 3 }
+        // Optional layers and finishing pieces cannot lift the existing
+        // two-piece ceiling. Keep stronger clutter deductions without stacking.
+        let baseCount = garments.filter { ![.outerwear, .bag, .accessory].contains($0.role) }.count
+        if baseCount <= 2 { result = min(result, 87) }
         return (clamp(result), "不因增加配饰或叠穿而自动加分，优先保留必要元素。", 0.65)
     }
 

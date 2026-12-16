@@ -110,6 +110,30 @@ struct SmallClosetTests {
         return result
     }
 
+    @Test func optionalPiecesCannotRaiseSimplicityByCountAlone() async throws {
+        var input = fixture()
+        input.items.removeAll { !["linen", "flats"].contains($0.id) }
+        let plain = try await check(input)
+        let baseline = try #require(plain.evaluations.first)
+        for slot in [Slot.bag, .acc, .outer] {
+            var extra = input.items[1]
+            extra.id = "extra"
+            extra.name = slot == .bag ? "手提包" : (slot == .outer ? "外套" : "手表")
+            extra.slot = slot
+            var variant = input
+            variant.items.append(extra)
+            variant.lockedItemId = extra.id
+            let result = try await check(variant)
+            #expect(result.candidates.map(\.signature) == ["extra|flats|linen"])
+            let evaluated = try #require(result.evaluations.first)
+            for dimension in [StylingScoreDimension.simplicity, .wardrobeDiscovery, .proportion] {
+                let before = try #require(baseline.dimensionScores.first { $0.dimension == dimension })
+                let after = try #require(evaluated.dimensionScores.first { $0.dimension == dimension })
+                #expect(after.score == before.score)
+            }
+        }
+    }
+
     @Test func dressesShareShoesAndSkipOnlyTheExactLook() async throws {
         var input = fixture()
         let first = try await check(input)
