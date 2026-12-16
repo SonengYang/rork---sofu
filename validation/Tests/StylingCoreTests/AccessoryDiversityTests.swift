@@ -52,11 +52,10 @@ struct AccessoryDiversityTests {
         }
         let ranker = StylingCandidateRanker(reusableGarmentIDs: ["flats", "boots"])
         for variants in [[plain, better], [better, plain]] {
-            let selected = ranker.rank(variants, evaluations: scores, request: StylingRequest(requestID: "shoes"),
-                                       weights: StylingWeights())
+            let selected = ranker.rank(variants, evaluations: scores, request: StylingRequest(requestID: "shoes"))
             #expect(selected == [better])
             let skip = StylingRequest(requestID: "shoes", excludedOutfitSignatures: [better.signature])
-            #expect(ranker.rank(variants, evaluations: scores, request: skip, weights: StylingWeights()) == [plain])
+            #expect(ranker.rank(variants, evaluations: scores, request: skip) == [plain])
         }
     }
 

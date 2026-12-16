@@ -159,8 +159,7 @@ struct StylingCoreTests {
         let ranked = StylingCandidateRanker().rank(
             [a, b, c],
             evaluations: evaluations,
-            request: StylingRequest(requestedLookCount: 2),
-            weights: StylingWeights()
+            request: StylingRequest(requestedLookCount: 2)
         )
 
         #expect(ranked.count == 2)
@@ -348,7 +347,7 @@ struct StylingCoreTests {
         }
         let ranked = StylingCandidateRanker(reusableGarmentIDs: ["shoe", "shoe2"]).rank(
             [c, b, a], evaluations: evaluations,
-            request: StylingRequest(requestedLookCount: 2), weights: StylingWeights()
+            request: StylingRequest(requestedLookCount: 2)
         )
         #expect(ranked.map(\.id) == ["a", "b"])
     }

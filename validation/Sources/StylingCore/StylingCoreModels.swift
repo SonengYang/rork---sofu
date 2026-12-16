@@ -473,4 +473,6 @@ struct StylingEngineResult: Codable, Hashable, Sendable {
     var evaluations: [StylingEvaluation]
     var diagnostics: [String]
     var usedFallback: Bool
+    /// Custom scoring emphasis for explanations. Nil preserves the standard preview.
+    var explanationDimension: StylingScoreDimension? = nil
 }

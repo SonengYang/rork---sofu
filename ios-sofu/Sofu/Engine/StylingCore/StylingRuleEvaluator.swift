@@ -8,7 +8,8 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         garments: [StylingGarment],
         preferences: StylingPreferenceProfile,
         body: BodyProportionProfile?,
-        request: StylingRequest
+        request: StylingRequest,
+        weights: StylingWeights = StylingWeights()
     ) async throws -> StylingEvaluation {
         let byID = Dictionary(garments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let selected = candidate.garmentIDs.compactMap { byID[$0] }
@@ -32,10 +33,10 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             score(.diversity, request.recentOutfitSignatures.contains(candidate.signature) ? (0, "与近期记录的整套单品完全相同，多样性分为 0，仍可推荐。", 0.9) : (75, "与近期搭配记录没有完全重复。", 0.55))
         ]
 
-        let weights = StylingWeights().values
-        let totalWeight = scores.reduce(0.0) { $0 + (weights[$1.dimension] ?? 0) }
+        let values = weights.values
+        let totalWeight = scores.reduce(0.0) { $0 + (values[$1.dimension] ?? 0) }
         let weighted = totalWeight > 0
-            ? scores.reduce(0.0) { $0 + $1.score * (weights[$1.dimension] ?? 0) } / totalWeight
+            ? scores.reduce(0.0) { $0 + $1.score * (values[$1.dimension] ?? 0) } / totalWeight
             : scores.map(\.score).reduce(0, +) / Double(max(1, scores.count))
 
         var suggestions: [String] = []

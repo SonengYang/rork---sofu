@@ -159,8 +159,7 @@ struct StylingCoreTests {
         let ranked = StylingCandidateRanker().rank(
             [a, b, c],
             evaluations: evaluations,
-            request: StylingRequest(requestedLookCount: 2),
-            weights: StylingWeights()
+            request: StylingRequest(requestedLookCount: 2)
         )
 
         #expect(ranked.count == 2)

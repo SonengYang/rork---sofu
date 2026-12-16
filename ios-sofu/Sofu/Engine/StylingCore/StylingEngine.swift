@@ -38,20 +38,21 @@ struct StylingEngine: Sendable {
 
         var evaluations: [StylingEvaluation] = []
         evaluations.reserveCapacity(generated.count)
-        let totalWeight = StylingScoreDimension.allCases.reduce(0.0) { $0 + (weights.values[$1] ?? 0) }
+        let defaults = StylingWeights()
+        let effectiveWeights = weights.values.values.contains { $0 > 0 } ? weights : defaults
+        // Stable declaration order breaks equal-weight ties.
+        let emphasis = effectiveWeights == defaults ? nil : StylingScoreDimension.allCases.max {
+            (effectiveWeights.values[$0] ?? 0) < (effectiveWeights.values[$1] ?? 0)
+        }
         for candidate in generated {
-            var evaluation = try await evaluator.evaluate(
+            let evaluation = try await evaluator.evaluate(
                 candidate,
                 garments: garments,
                 preferences: preferences,
                 body: body,
-                request: request
+                request: request,
+                weights: effectiveWeights
             )
-            if totalWeight > 0 {
-                evaluation.weightedScore = evaluation.hasHardViolation ? 0 : evaluation.dimensionScores.reduce(0) {
-                    $0 + $1.score * (weights.values[$1.dimension] ?? 0)
-                } / totalWeight
-            }
             evaluations.append(evaluation)
         }
 
@@ -65,8 +66,7 @@ struct StylingEngine: Sendable {
         let ranked = effectiveRanker.rank(
             generated,
             evaluations: evaluations,
-            request: request,
-            weights: weights
+            request: request
         )
         let selectedIDs = Set(ranked.map(\.id))
         let rankedEvaluations = ranked.compactMap { candidate in
@@ -97,7 +97,8 @@ struct StylingEngine: Sendable {
             candidates: ranked,
             evaluations: rankedEvaluations,
             diagnostics: diagnostics,
-            usedFallback: false
+            usedFallback: false,
+            explanationDimension: emphasis
         )
     }
 }

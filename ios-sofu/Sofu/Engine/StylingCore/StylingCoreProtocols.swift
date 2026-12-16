@@ -19,7 +19,8 @@ protocol StylingCandidateEvaluating: Sendable {
         garments: [StylingGarment],
         preferences: StylingPreferenceProfile,
         body: BodyProportionProfile?,
-        request: StylingRequest
+        request: StylingRequest,
+        weights: StylingWeights
     ) async throws -> StylingEvaluation
 }
 
@@ -28,7 +29,6 @@ protocol StylingCandidateRanking: Sendable {
     func rank(
         _ candidates: [StylingCandidate],
         evaluations: [StylingEvaluation],
-        request: StylingRequest,
-        weights: StylingWeights
+        request: StylingRequest
     ) -> [StylingCandidate]
 }

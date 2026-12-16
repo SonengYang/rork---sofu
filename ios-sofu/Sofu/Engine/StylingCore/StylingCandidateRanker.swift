@@ -9,8 +9,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
     func rank(
         _ candidates: [StylingCandidate],
         evaluations: [StylingEvaluation],
-        request: StylingRequest,
-        weights: StylingWeights
+        request: StylingRequest
     ) -> [StylingCandidate] {
         let evaluationByID = Dictionary(evaluations.map { ($0.candidateID, $0) }, uniquingKeysWith: { first, _ in first })
         let eligible = candidates.filter {

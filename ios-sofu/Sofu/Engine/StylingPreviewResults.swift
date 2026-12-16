@@ -19,7 +19,11 @@ struct StylingPreviewResults {
             if let technique = evaluation?.revisionSuggestions.first(where: { $0.hasPrefix("可选") }) {
                 reasons.append(technique)
             }
-            if let harmony = evaluation?.dimensionScores.first(where: { $0.dimension == .visualHarmony }),
+            if let dimension = result.explanationDimension,
+               let basis = evaluation?.dimensionScores.first(where: { $0.dimension == dimension }),
+               !basis.explanation.isEmpty {
+                reasons.insert(basis.explanation, at: 0)
+            } else if let harmony = evaluation?.dimensionScores.first(where: { $0.dimension == .visualHarmony }),
                !harmony.explanation.isEmpty {
                 reasons.append(harmony.explanation)
             }
