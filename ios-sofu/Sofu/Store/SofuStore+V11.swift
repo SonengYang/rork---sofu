@@ -514,7 +514,7 @@ extension SofuStore {
         p.favoriteItemId = nil
         p.pack = nil
         p.source = "input"
-        p.rejected = nil
+        // 同日改写需求时仍保留已换掉的整套。
         state.plans[key] = p
         let ck = curationKey(p)
         for k in Set([oldKey, ck]) { resetCuration(k) }

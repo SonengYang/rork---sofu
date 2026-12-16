@@ -213,12 +213,10 @@ struct ScoringContext {
     var rule: OccasionRule
     var profile: Profile?
     var taste: TasteProfile?
-    /// 记过的穿着 + 换掉的搭配次数。
+    /// 实际穿着记录数。
     var feedbackCount: Int = 0
     /// "a|b" (sorted ids) → times worn together.
     var pairWorn: [String: Int] = [:]
-    /// "a|b" → times in an outfit the user swapped away.
-    var pairRejected: [String: Int] = [:]
     /// id → days since last worn; missing = never worn.
     var daysSinceWorn: [String: Int] = [:]
     var weights: ScoringWeights = .standard
@@ -230,10 +228,9 @@ struct ScoringContext {
 
     static func pairKey(_ a: String, _ b: String) -> String { a < b ? "\(a)|\(b)" : "\(b)|\(a)" }
 
-    /// Builds the feedback tables from wear logs and swapped-away outfits.
-    static func feedback(logs: [WearLog], rejected: [[String]], date: Date) -> (worn: [String: Int], rejected: [String: Int], since: [String: Int]) {
+    /// Builds the feedback tables from wear logs only.
+    static func feedback(logs: [WearLog], date: Date) -> (worn: [String: Int], since: [String: Int]) {
         var worn: [String: Int] = [:]
-        var rej: [String: Int] = [:]
         var last: [String: Date] = [:]
         for log in logs {
             let ids = log.itemIds
@@ -244,15 +241,10 @@ struct ScoringContext {
                 for id in ids where (last[id] ?? .distantPast) < d { last[id] = d }
             }
         }
-        for ids in rejected {
-            for i in ids.indices {
-                for j in ids.indices where j > i { rej[pairKey(ids[i], ids[j]), default: 0] += 1 }
-            }
-        }
         let cal = Calendar.current
         var since: [String: Int] = [:]
         for (id, d) in last { since[id] = max(0, cal.dateComponents([.day], from: d, to: date).day ?? 0) }
-        return (worn, rej, since)
+        return (worn, since)
     }
 }
 
@@ -630,9 +622,8 @@ final class OutfitScorer {
             for j in parts.indices where j > i {
                 let key = ScoringContext.pairKey(parts[i].id, parts[j].id)
                 let worn = Double(ctx.pairWorn[key] ?? 0)
-                let rej = Double(ctx.pairRejected[key] ?? 0)
                 if worn > 0 { together += 1 }
-                pairSum += 0.6 + min(0.4, 0.13 * worn) - min(0.5, 0.25 * rej)
+                pairSum += 0.6 + min(0.4, 0.13 * worn)
                 pairs += 1
             }
         }
