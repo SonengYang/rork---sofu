@@ -296,7 +296,7 @@ struct StylingCoreTests {
         #expect(result.candidates.isEmpty)
     }
 
-    @Test func legacyAdapterRecognizesExplicitOversizeAttributeWithoutGuessingFromLooseFit() {
+    @Test func legacyAdapterSeparatesDesignFromPersonalFitFeedback() {
         let oversize = Item(
             id: "oversize", name: "宽松衬衫", slot: .top, color: "#FFFFFF", colorName: "白",
             tone: .neutral, isAccent: false, style: [], tags: [], formality: 2,
@@ -308,7 +308,21 @@ struct StylingCoreTests {
             minTemp: 10, maxTemp: 28, owned: true, img: "shirt", fit: "loose"
         )
 
-        #expect(LegacyItemAdapter.project(oversize).fitObservation == .tooLarge)
+        #expect(LegacyItemAdapter.project(oversize).fit == "oversize")
+        #expect(LegacyItemAdapter.project(oversize).fitObservation == .unknown)
+        var item = oversize
+        item.fitExtreme = "oversized"
+        item.fitFeedback = "unknown"
+        #expect(LegacyItemAdapter.project(item).fitObservation == .unknown)
+        item.fitFeedback = "large"
+        #expect(LegacyItemAdapter.project(item).fitObservation == .tooLarge)
+        item.fitFeedback = "fit"
+        #expect(LegacyItemAdapter.project(item).fitObservation == .comfortable)
+        item.fitFeedback = "small"
+        #expect(LegacyItemAdapter.project(item).fitObservation == .tooSmall)
+        item.fitFeedback = nil
+        item.fitExtreme = nil
+        #expect(LegacyItemAdapter.project(item).fitObservation == .unknown)
         #expect(LegacyItemAdapter.project(looseOnly).fitObservation == .unknown)
     }
 

@@ -32,10 +32,9 @@ enum LegacyItemAdapter {
         case "fit": fitObservation = .comfortable
         case "large": fitObservation = .tooLarge
         default:
-            // fitExtreme is an AI/user-confirmed garment attribute in the legacy schema.
-            // Do not infer "too large" from the generic fit="loose" value.
-            let extreme = item.fitExtreme?.lowercased()
-            fitObservation = (extreme == "oversize" || extreme == "oversized") ? .tooLarge : .unknown
+            // ItemReviewForm records the garment's cut, not how it fits the wearer.
+            // Preserve that design in fit below, independently of purchase feedback.
+            fitObservation = .unknown
         }
 
         let length: String?

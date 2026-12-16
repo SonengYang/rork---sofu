@@ -139,4 +139,29 @@ struct AnchorExpressionTests {
         #expect(next.candidates.first?.signature != result.candidates.first?.signature)
     }
     #endif
+
+    @Test func oversizeDesignDoesNotInventWearerFeedback() async throws {
+        var input = fixture()
+        let runner = LegacyStylingShadowRunner()
+        let loose = try await runner.run(input: input, profile: Profile())
+        // ItemReviewForm.setFit records both fields for the Oversize choice.
+        input.items[0].fitExtreme = "oversize"
+        let design = try await runner.run(input: input, profile: Profile())
+        #expect(design == loose)
+        #expect(advice(design).count == 2)
+        #expect(design.candidates.allSatisfy { $0.transformations.isEmpty })
+        let quiet = try await runner.run(input: input, profile: Profile(), noGuidance: true)
+        #expect(quiet.candidates == design.candidates)
+        #expect(advice(quiet).isEmpty)
+
+        input.items[0].fitFeedback = "large"
+        let reported = try await runner.run(input: input, profile: Profile())
+        #expect(Set(reported.candidates.map(\.signature)) == ["pants|shirt|shoe", "knit|pants|shoe"])
+        let shirt = try #require(reported.candidates.first { $0.garmentIDs.contains("shirt") })
+        #expect(shirt.transformations.map(\.targetGarmentIDs) == [["shirt"]])
+        #expect(reported.evaluations.allSatisfy { $0.isEligible })
+        input.items[0].inHamper = true
+        let dirty = try await runner.run(input: input, profile: Profile())
+        #expect(dirty.candidates.map(\.signature) == ["knit|pants|shoe"])
+    }
 }
