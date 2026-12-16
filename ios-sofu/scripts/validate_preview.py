@@ -11,8 +11,13 @@ import time
 SUITES = {
     "RecommendationComparisonTests": [
         "commute",
+        "reopeningPreviewKeepsRequestLooksAndReasonsStable",
         "previewForwardsTravelToBothEnginesWithoutMutatingHistory",
         "previewUsesDailyWeatherEvidence",
+    ],
+    "WeatherForecastDecodingTests": [
+        "knownAndUnrecognizedCodesRemainDistinct",
+        "missingOrShortCodesDoNotDropTemperatureForecasts",
     ],
     "DailySkipTests": ["skipIsLocalToOnePlanAndSurvivesEmptyResults", "skipAllowsSameShoesWithAnotherTop"],
     "FlowAuditTests": ["wearAdjustKeepsSelectionSeparateFromConfirmedWear",
@@ -44,7 +49,7 @@ def verify_tests(report):
         if node.get("result") == "Passed":
             for suite, methods in SUITES.items():
                 for method in methods:
-                    if suite in path and method in path:
+                    if re.search(rf"\b{suite}\b", path) and re.search(rf"\b{method}\b", path):
                         passed.add((suite, method))
         for child in node.get("children", []):
             visit(child, path)

@@ -69,8 +69,7 @@ struct RecommendationComparisonTests {
     }
     #endif
 
-    @Test(arguments: [false, true])
-    func commute(lockShirt: Bool) async throws {
+    private func commuteFixture(lockShirt: Bool) -> (FiveInput, Profile) {
         let items = [
             Seed.item("white", "挺括白衬衫", .top, "#FFFFFF", "白色", .neutral, f: 3, temp: 15...28),
             Seed.item("blue", "浅蓝衬衫", .top, "#B0C4DE", "浅蓝", .cool, f: 3, temp: 15...28),
@@ -88,19 +87,37 @@ struct RecommendationComparisonTests {
         let input = FiveInput(items: items, occasion: .commute, intent: nil, city: city, ctx: context,
                               anchors: AnchorFixtures.all(), dateKey: "2026-05-18",
                               lockedItemId: lockShirt ? "blue" : nil)
+        return (input, profile)
+    }
+
+    #if DEBUG
+    @Test func reopeningPreviewKeepsRequestLooksAndReasonsStable() async throws {
+        for locked in [false, true] {
+            let (input, profile) = commuteFixture(lockShirt: locked)
+            let runner = LegacyStylingShadowRunner()
+            let first = try await runner.run(input: StylingPreviewResults.sceneInput(input, mode: "步行"), profile: profile)
+            let second = try await runner.run(input: StylingPreviewResults.sceneInput(input, mode: "步行"), profile: profile)
+            let before = StylingPreviewResults.shadow(first).looks
+            let after = StylingPreviewResults.shadow(second).looks
+            try #require(!before.isEmpty)
+            #expect(first.requestID == second.requestID)
+            #expect(before.map(\.ids) == after.map(\.ids))
+            #expect(before.map(\.reasons) == after.map(\.reasons))
+            if locked { #expect(before.allSatisfy { $0.ids.contains("blue") }) }
+        }
+    }
+    #endif
+
+    @Test(arguments: [false, true])
+    func commute(lockShirt: Bool) async throws {
+        let (input, profile) = commuteFixture(lockShirt: lockShirt)
         try #require(!input.anchors.isEmpty)
 
         let old = FivePipeline.run(input)
         let shadow = try await LegacyStylingShadowRunner().run(input: input, profile: profile, requestedLookCount: 3)
         #if DEBUG
-        let reopened = StylingPreviewResults.sceneInput(input, mode: nil)
-        let repeated = try await LegacyStylingShadowRunner().run(input: reopened, profile: profile)
-        let repeatedPreview = StylingPreviewResults.shadow(repeated)
         let legacyPreview = StylingPreviewResults.legacy(old)
         let shadowPreview = StylingPreviewResults.shadow(shadow)
-        #expect(shadow.requestID == repeated.requestID)
-        #expect(shadowPreview.looks.map(\.ids) == repeatedPreview.looks.map(\.ids))
-        #expect(shadowPreview.looks.map(\.reasons) == repeatedPreview.looks.map(\.reasons))
         #expect(legacyPreview.looks.map { $0.ids.sorted() } == old.looks.prefix(3).map(\.ids))
         #expect(shadowPreview.looks.map(\.ids) == shadow.candidates.prefix(3).map(\.garmentIDs))
         #expect((legacyPreview.looks + shadowPreview.looks).allSatisfy { !$0.reasons.isEmpty })

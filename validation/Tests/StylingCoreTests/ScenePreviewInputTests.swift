@@ -177,6 +177,16 @@ struct ScenePreviewInputTests {
         #expect(automatic.candidates.isEmpty)
     }
 
+    @Test func explicitLockNeverMakesAnUnownedItemAvailable() async throws {
+        var input = fixture(nil)
+        input.items[1].owned = false
+        input.items[1].userDisliked = true
+        input.avoid = ["pants"]
+        let result = try await LegacyStylingShadowRunner().run(input: input, profile: Profile())
+        #expect(result.candidates.isEmpty)
+        #expect(result.evaluations.isEmpty)
+    }
+
     @Test func explicitLockDoesNotOverrideAvailabilityOrRejectedOutfit() async throws {
         var input = fixture(nil)
         input.items[1].userDisliked = true
