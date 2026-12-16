@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 import unittest
 
-from validate_preview import SUITES, verify_tests
+from validate_preview import SUITES, destination, verify_tests
 
 
 class PreviewGuardTests(unittest.TestCase):
@@ -14,6 +14,30 @@ class PreviewGuardTests(unittest.TestCase):
                 for method in methods
             ]} for suite, methods in SUITES.items()
         ]}
+
+    def test_destination_ignores_malformed_uuid_like_identifier(self):
+        valid = "12345678-abcd-1234-abcd-123456789abc"
+        malformed = "aaaaaaaaaa-bbbb-cccc-dd-eeeeeeeeeeee"
+        output = (
+            "Available destinations for the Sofu scheme:\n"
+            f"{{ platform:iOS Simulator, id:{valid}, OS:26.9, name:iPhone 17 }}\n"
+            f"{{ platform:iOS Simulator, id:{malformed}, OS:26.10, name:iPhone 17 }}\n"
+        )
+        self.assertEqual(destination(output), valid)
+
+    def test_destination_chooses_latest_eligible_iphone_numerically(self):
+        older = "12345678-abcd-1234-abcd-123456789abc"
+        recent = "12345678-abcd-1234-abcd-123456789abd"
+        other = "12345678-abcd-1234-abcd-123456789abe"
+        output = (
+            "Available destinations for the Sofu scheme:\n"
+            f"{{ platform:iOS Simulator, id:{older}, OS:26.9, name:iPhone 17 }}\n"
+            f"{{ platform:iOS Simulator, id:{recent}, OS:26.10, name:iPhone 17 }}\n"
+            f"{{ platform:iOS Simulator, id:{other}, OS:99, name:iPad }}\n"
+            "Ineligible destinations for the Sofu scheme:\n"
+            f"{{ platform:iOS Simulator, id:{other}, OS:99, name:iPhone 17 }}\n"
+        )
+        self.assertEqual(destination(output), recent)
 
     def test_complete_report(self):
         verify_tests(self.report)

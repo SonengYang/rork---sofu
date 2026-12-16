@@ -52,7 +52,7 @@ def destination(output):
         version = fields.get("OS", "").strip()
         if (fields.get("platform", "").strip() == "iOS Simulator"
                 and fields.get("name", "").strip().startswith("iPhone")
-                and re.fullmatch(r"[0-9A-Fa-f-]{36}", uid)
+                and re.fullmatch(r"[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}", uid)
                 and re.fullmatch(r"\d+(\.\d+)*", version)):
             phones.append((tuple(map(int, version.split("."))), uid))
     return max(phones)[1] if phones else None
