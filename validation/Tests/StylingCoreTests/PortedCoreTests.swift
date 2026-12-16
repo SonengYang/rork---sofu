@@ -338,4 +338,27 @@ struct StylingCoreTests {
         #expect(Set(candidates.map(\.id)).count == candidates.count)
     }
 
+
+    @Test func reusableShoesDoNotPenalizeDistinctOutfits() {
+        let a = StylingCandidate(id: "a", garmentIDs: ["top1", "bottom1", "shoe"], styleDirection: "日常")
+        let b = StylingCandidate(id: "b", garmentIDs: ["top2", "bottom2", "shoe"], styleDirection: "日常")
+        let c = StylingCandidate(id: "c", garmentIDs: ["top3", "bottom3", "shoe2"], styleDirection: "日常")
+        let evaluations = [a, b, c].map {
+            StylingEvaluation(candidateID: $0.id, findings: [], dimensionScores: [], weightedScore: 80, confidence: 0.8, revisionSuggestions: [])
+        }
+        let ranked = StylingCandidateRanker(reusableGarmentIDs: ["shoe", "shoe2"]).rank(
+            [c, b, a], evaluations: evaluations,
+            request: StylingRequest(requestedLookCount: 2), weights: StylingWeights()
+        )
+        #expect(ranked.map(\.id) == ["a", "b"])
+    }
+
+    @Test func skippedOutfitCanReturnOnAnotherDay() async throws {
+        let garments = [garment("shirt"), garment("trousers", role: .bottom), garment("shoe", role: .shoes)]
+        let signature = "shirt|shoe|trousers"
+        let today = try await StylingEngine().recommend(garments: garments, preferences: StylingPreferenceProfile(), request: StylingRequest(excludedOutfitSignatures: [signature]))
+        let tomorrow = try await StylingEngine().recommend(garments: garments, preferences: StylingPreferenceProfile(), request: StylingRequest(recentOutfitSignatures: [signature]))
+        #expect(today.candidates.isEmpty)
+        #expect(tomorrow.candidates.contains { $0.signature == signature })
+    }
 }
