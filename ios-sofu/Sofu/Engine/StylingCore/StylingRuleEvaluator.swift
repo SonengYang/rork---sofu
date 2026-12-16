@@ -22,7 +22,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         let scores: [StylingDimensionScore] = [
             score(.personalStyle, personalStyle(candidate, garments: selected, preferences: preferences, request: request)),
             score(.visualHarmony, visualHarmony(selected)),
-            score(.visualHarmony, materialHarmony(selected)),
+            score(.materialHarmony, materialHarmony(selected)),
             score(.proportion, proportion(candidate, garments: selected, body: body)),
             score(.lifestyleFit, lifestyleFit(selected, context: request.lifestyle)),
             score(.occasionFit, occasionFit(selected, occasion: request.lifestyle.occasion)),
