@@ -73,12 +73,23 @@ struct StylingPreviewView: View {
         let travel = StylingPreviewResults.trip(snapshot, mode: store.state.commuteMode,
                                                length: store.state.commuteLength, outdoor: store.state.outdoorTime)
         let input = StylingPreviewResults.sceneInput(snapshot, travel: travel)
+        // The dropdown persists across dates. Describe the current form only,
+        // never a previous plan or an intent inferred from occasion text.
+        let formStyle: StylingPreviewResults.FormStyle?
+        if saved != nil, plan.date == key, !plan.worn, store.canDress, !store.needsColdStart,
+           let selection = store.state.tomorrowStyle {
+            let pool = DressChain.pool(input.anchors, isMale: input.isMale)
+            formStyle = .init(selection, choices: pool.map { (id: $0.id, tags: $0.styleTags) })
+        } else {
+            formStyle = nil
+        }
         let profile = store.state.profile
         let personalizationEnabled = store.state.personalization
         names = Dictionary(input.items.map { ($0.id, $0.name.isEmpty ? "未命名单品" : $0.name) },
                            uniquingKeysWith: { first, _ in first })
         context = "\(input.dateKey) · \(input.occasion.rawValue) · 衣橱 \(input.items.count) 件"
         if saved == nil { context += "（默认场景）" }
+        if let formStyle { context += "\n当前表单风格 · " + formStyle.label }
         if let mode = input.commuteMode { context += "\n出行 · " + mode }
         if let length = travel.length { context += "\n已保存路程 · " + length }
         if let outdoor = travel.outdoor { context += "\n已保存户外时间 · " + outdoor }
@@ -97,7 +108,7 @@ struct StylingPreviewView: View {
                 input: input, profile: profile, personalizationEnabled: personalizationEnabled
             )
             guard !Task.isCancelled else { return }
-            shadow = StylingPreviewResults.shadow(result).withTripAdvice(travel, items: input.items)
+            shadow = StylingPreviewResults.shadow(result, formStyle: formStyle).withTripAdvice(travel, items: input.items)
         } catch {
             guard !Task.isCancelled else { return }
             shadow = StylingPreviewResults(looks: [], emptyMessage: "新引擎计算失败，可返回后重新打开。")

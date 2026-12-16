@@ -43,7 +43,22 @@ struct StylingPreviewResults {
         }, emptyMessage: emptyMessage)
     }
 
-    static func shadow(_ result: StylingEngineResult) -> Self {
+    // Only accept tags from the active form's selectable anchors. FiveInput.styleGroup
+    // can also come from parsed text and cannot establish a deliberate selection.
+    struct FormStyle {
+        let label: String
+        let principleIDs: Set<String>
+
+        init?(_ selection: String?, choices: [(id: String, tags: [String])]) {
+            guard let selection, !selection.isEmpty else { return nil }
+            let ids = Set(choices.filter { $0.tags.contains(selection) }.map(\.id))
+            guard !ids.isEmpty else { return nil }
+            label = selection
+            principleIDs = ids
+        }
+    }
+
+    static func shadow(_ result: StylingEngineResult, formStyle: FormStyle? = nil) -> Self {
         let looks = result.candidates.prefix(3).map { candidate -> Look in
             let evaluation = result.evaluations.first { $0.candidateID == candidate.id }
             var reasons = evaluation?.findings.filter { $0.severity == .soft }.map(\.message) ?? []
@@ -63,6 +78,11 @@ struct StylingPreviewResults {
                 reasons.append(harmony.explanation)
             }
             if !candidate.explanation.isEmpty { reasons.append(candidate.explanation) }
+            if let formStyle, !formStyle.principleIDs.isDisjoint(with: candidate.principleIDs) {
+                let note = "这套参考的风格包含当前表单里的「\(formStyle.label)」。"
+                // Preserve existing advice, including mobility and travel reminders.
+                if reasons.isEmpty { reasons.append(note) } else { reasons[0] += " " + note }
+            }
             return Look(ids: candidate.garmentIDs, reasons: Array(reasons.prefix(2)))
         }
         return Self(looks: looks, emptyMessage: result.diagnostics.first(where: { !$0.isEmpty })

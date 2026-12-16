@@ -108,4 +108,35 @@ struct AnchorExpressionTests {
         for _ in 0..<2 { LegacyTechniqueAdvice.annotate(&replay, garments: garments, principles: principles) }
         #expect(replay == result)
     }
+
+    #if DEBUG
+    @Test func currentFormStyleExplainsOnlyLinkedDirections() async throws {
+        var input = fixture()
+        input.styleGroup = "复古" // May be inferred. Never treat it as a form selection.
+        input.anchors.append(InspirationAnchor(id: "other", category: "复古", designParams: [:], slots: [], tips: ""))
+        let choices = [(id: "principle", tags: ["韩系", "极简"]), (id: "other", tags: ["复古"])]
+        let runner = LegacyStylingShadowRunner()
+        let result = try await runner.run(input: input, profile: Profile(), personalizationEnabled: false)
+        let plain = StylingPreviewResults.shadow(result)
+        #expect(plain.looks.count == 2)
+        #expect(!plain.looks.flatMap(\.reasons).contains { $0.contains("当前表单") })
+        #expect(StylingPreviewResults.FormStyle(nil, choices: choices) == nil)
+        #expect(StylingPreviewResults.FormStyle("极", choices: choices) == nil)
+        for (label, id) in [("极简", "principle"), ("复古", "other")] {
+            let style = try #require(StylingPreviewResults.FormStyle(label, choices: choices))
+            let preview = StylingPreviewResults.shadow(result, formStyle: style)
+            #expect(preview.looks.map(\.ids) == plain.looks.map(\.ids))
+            #expect(preview.looks.allSatisfy { $0.ids.contains("pants") })
+            #expect(result.candidates.contains { $0.principleIDs.contains(id) })
+            for (look, candidate) in zip(preview.looks, result.candidates) {
+                let linked = look.reasons.contains { $0.contains("当前表单") && $0.contains(label) }
+                #expect(linked == candidate.principleIDs.contains(id))
+            }
+        }
+        input.excluding = [try #require(result.candidates.first).garmentIDs]
+        let next = try await runner.run(input: input, profile: Profile(), personalizationEnabled: false)
+        #expect(next.candidates.count == 1)
+        #expect(next.candidates.first?.signature != result.candidates.first?.signature)
+    }
+    #endif
 }
