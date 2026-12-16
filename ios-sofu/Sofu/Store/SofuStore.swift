@@ -330,7 +330,10 @@ final class SofuStore {
     }
 
     func items(_ dayPlan: DayPlan, baseOnly: Bool = false) -> [Item] {
-        let map = itemsById
+        Self.resolvedItems(dayPlan, map: itemsById, baseOnly: baseOnly)
+    }
+
+    private static func resolvedItems(_ dayPlan: DayPlan, map: [String: Item], baseOnly: Bool = false) -> [Item] {
         var result = dayPlan.baseItemIds.compactMap { map[$0] }
         guard !baseOnly else { return result }
         for (slotRaw, id) in dayPlan.overrides {
@@ -437,10 +440,20 @@ final class SofuStore {
     private func syncWornPlans() {
         for (key, plan) in state.plans where plan.worn && key <= todayKey {
             guard !state.logs.contains(where: { $0.date == key }) else { continue }
-            let worn = plan.baseItemIds.compactMap { itemsById[$0] }
-            guard !worn.isEmpty else { continue }
-            state.logs.append(WearLog(date: key, itemIds: worn.map(\.id), unchanged: plan.overrides.isEmpty))
+            if let log = Self.backfilledWearLog(plan, on: key, map: itemsById) {
+                state.logs.append(log)
+            }
         }
+    }
+
+    static func backfilledWearLog(_ plan: DayPlan, on key: String, map: [String: Item]) -> WearLog? {
+        // A missing swap must not silently turn into a wear event for the original item.
+        guard plan.worn, plan.date == key, plan.overrides.allSatisfy({ slot, id in
+            map[id]?.slot.rawValue == slot
+        }) else { return nil }
+        let ids = resolvedItems(plan, map: map).map(\.id)
+        guard !ids.isEmpty, Set(plan.overrides.values).isSubset(of: Set(ids)) else { return nil }
+        return WearLog(date: key, itemIds: ids, unchanged: plan.overrides.isEmpty)
     }
 
     /// One piece the user especially wants to wear: it replaces the same slot in the plan.

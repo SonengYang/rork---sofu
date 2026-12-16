@@ -2299,6 +2299,24 @@ struct FlowAuditTests {
         #expect(TryOnDetail.packLines(items, pack: pack).contains { $0.lowercased().contains("socks") })
     }
 
+    @Test func backfillUsesSwappedItemAndNeverRestoresMissingReplacement() throws {
+        let day = "2026-12-10"
+        var plan = DayPlan(date: day, occasion: .casual, baseItemIds: ["base", "pants"])
+        let map = ["base": mk("base", "白衬衫", .top), "swap": mk("swap", "蓝衬衫", .top),
+                   "pants": mk("pants", "西裤", .bottom)]
+        #expect(SofuStore.backfilledWearLog(plan, on: day, map: map) == nil)
+        plan.worn = true
+        #expect(SofuStore.backfilledWearLog(plan, on: day, map: map)?.unchanged == true)
+        plan.overrides[Slot.top.rawValue] = "swap"
+        let log = try #require(SofuStore.backfilledWearLog(plan, on: day, map: map))
+        #expect(log.itemIds.sorted() == ["pants", "swap"])
+        #expect(!log.unchanged)
+        let history = SofuStore.wearAdjust(key: "2026-12-11", plans: [day: plan], logs: [log], mainIds: { $0 })
+        #expect(history.recentPenalties == ["swap": 5, "pants": 5])
+        plan.overrides[Slot.top.rawValue] = "deleted"
+        #expect(SofuStore.backfilledWearLog(plan, on: day, map: map) == nil)
+    }
+
     @Test func wearAdjustKeepsSelectionSeparateFromConfirmedWear() {
         let day = "2026-12-10"
         var plan = DayPlan(date: day, occasion: .casual, baseItemIds: ["picked", "pants"])
