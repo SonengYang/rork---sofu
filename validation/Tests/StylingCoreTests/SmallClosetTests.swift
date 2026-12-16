@@ -166,6 +166,20 @@ struct SmallClosetTests {
         let after = try scores(rain)
         #expect(before == ["flats|linen": 88, "flats|knit|pants": 88])
         #expect(after == ["flats|linen": 88, "flats|knit|pants": 83])
+
+        input.excluding = [["flats", "linen"]]
+        let skipped = try await check(input)
+        #expect(skipped.candidates.map(\.signature) == ["flats|knit|pants"])
+        let names = Dictionary(uniqueKeysWithValues: input.items.map { ($0.id, $0.name) })
+        for (scene, result) in [("天气未知", unknown), ("小雨", rain), ("小雨，跳过亚麻裙整套", skipped)] {
+            let fit = try scores(result)
+            let preview = StylingPreviewResults.shadow(result)
+            for (index, look) in preview.looks.enumerated() {
+                let items = try look.ids.map { try #require(names[$0]) }.joined(separator: "＋")
+                let score = try #require(fit[result.candidates[index].signature])
+                print("| \(scene) | \(index + 1) | \(items) | \(score) | \(look.reasons.joined(separator: " ")) |")
+            }
+        }
     }
 }
 #endif
