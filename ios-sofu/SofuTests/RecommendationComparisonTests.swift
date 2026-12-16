@@ -91,6 +91,66 @@ struct RecommendationComparisonTests {
     }
 
     #if DEBUG
+    @Test func previewLearningOffIgnoresPhotoTags() async throws {
+        let (base, neutral) = commuteFixture(lockShirt: false)
+        let input = StylingPreviewResults.sceneInput(base, mode: nil)
+        var learned = neutral
+        let tags = StyleTagSet(styles: ["复古"], colors: ["红"], fits: ["宽松"])
+        learned.preferredStyleTags = [StyleTagEvidence(date: input.dateKey, source: "photo", scene: "work", tags: tags)]
+        let old = StylingPreviewResults.legacy(FivePipeline.run(input))
+        try #require(!old.looks.isEmpty)
+        let runner = LegacyStylingShadowRunner()
+        let control = try await runner.run(input: input, profile: neutral)
+        let off = try await runner.run(input: input, profile: learned, personalizationEnabled: false)
+        try #require(!off.candidates.isEmpty)
+        #expect(off == control)
+        #expect(LegacyStylingInputAdapter.preferences(profile: learned).preferredStyleFamilies.contains("复古"))
+        #expect(LegacyStylingInputAdapter.preferences(profile: learned, personalizationEnabled: false) == StylingPreferenceProfile())
+    }
+
+    @Test func explicitLockOverridesItemSkipButNotDirtyStatus() async throws {
+        let (base, profile) = commuteFixture(lockShirt: true)
+        var input = StylingPreviewResults.sceneInput(base, mode: nil)
+        let index = try #require(input.items.firstIndex { $0.id == "blue" })
+        input.avoid = ["blue"]
+        input.items[index].userDisliked = true
+        let old = StylingPreviewResults.legacy(FivePipeline.run(input))
+        let runner = LegacyStylingShadowRunner()
+        let clean = try await runner.run(input: input, profile: profile)
+        let newLooks = StylingPreviewResults.shadow(clean).looks
+        try #require(!old.looks.isEmpty && !newLooks.isEmpty)
+        #expect((old.looks + newLooks).allSatisfy { $0.ids.contains("blue") })
+        #expect(input.avoid.contains("blue"))
+        #expect(input.items[index].userDisliked == true)
+
+        input.items[index].inHamper = true
+        let dirty = try await runner.run(input: input, profile: profile)
+        let preview = StylingPreviewResults.shadow(dirty)
+        #expect(preview.looks.isEmpty)
+        #expect(preview.emptyMessage.contains("待洗"))
+    }
+
+    @Test func previewDistinguishesSkippedLookFromMissingPieces() async throws {
+        let (base, profile) = commuteFixture(lockShirt: true)
+        var input = StylingPreviewResults.sceneInput(base, mode: nil)
+        input.items = input.items.filter { ["blue", "black", "heels"].contains($0.id) }
+        let runner = LegacyStylingShadowRunner()
+        let initial = try await runner.run(input: input, profile: profile)
+        let only = try #require(initial.candidates.first)
+        #expect(only.signature == "black|blue|heels")
+        input.excluding = [only.garmentIDs.sorted()]
+        let skipped = try await runner.run(input: input, profile: profile)
+        #expect(skipped.candidates.isEmpty)
+        #expect(StylingPreviewResults.shadow(skipped).emptyMessage.contains("已跳过"))
+
+        input.items.removeAll { $0.id == "black" }
+        let incomplete = try await runner.run(input: input, profile: profile)
+        let preview = StylingPreviewResults.shadow(incomplete)
+        #expect(preview.looks.isEmpty)
+        #expect(preview.emptyMessage.contains("上装和下装"))
+        #expect(!preview.emptyMessage.contains("已跳过"))
+    }
+
     @Test func reopeningPreviewKeepsRequestLooksAndReasonsStable() async throws {
         for locked in [false, true] {
             let (input, profile) = commuteFixture(lockShirt: locked)

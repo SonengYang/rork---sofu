@@ -11,6 +11,9 @@ import time
 SUITES = {
     "RecommendationComparisonTests": [
         "commute",
+        "previewLearningOffIgnoresPhotoTags",
+        "explicitLockOverridesItemSkipButNotDirtyStatus",
+        "previewDistinguishesSkippedLookFromMissingPieces",
         "reopeningPreviewKeepsRequestLooksAndReasonsStable",
         "previewForwardsTravelToBothEnginesWithoutMutatingHistory",
         "previewUsesDailyWeatherEvidence",

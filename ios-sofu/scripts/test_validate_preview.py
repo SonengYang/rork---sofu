@@ -22,7 +22,13 @@ class PreviewGuardTests(unittest.TestCase):
                 "knownAndUnrecognizedCodesRemainDistinct",
                 "missingOrShortCodesDoNotDropTemperatureForecasts",
             ],
-            "RecommendationComparisonTests": ["reopeningPreviewKeepsRequestLooksAndReasonsStable"],
+            "RecommendationComparisonTests": [
+                "commute",
+                "reopeningPreviewKeepsRequestLooksAndReasonsStable",
+                "previewLearningOffIgnoresPhotoTags",
+                "explicitLockOverridesItemSkipButNotDirtyStatus",
+                "previewDistinguishesSkippedLookFromMissingPieces",
+            ],
         }
         for suite, methods in required.items():
             self.assertTrue(set(methods).issubset(SUITES[suite]))
