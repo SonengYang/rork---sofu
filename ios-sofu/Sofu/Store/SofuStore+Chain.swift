@@ -27,11 +27,19 @@ extension SofuStore {
         let chosen = chainOccasion
         let preferred = Self.autoOccasion(for: key)
         let tried = triedAnchorIds
-        let sig = [key, group ?? "*", chosen?.rawValue ?? "-", preferred.rawValue, isMale ? "m" : "f", String(anchors.count),
-                   anchors.map(\.id).joined(separator: ","),
-                   "\(city.coldest)/\(city.warmest)/\(city.sky)",
-                   state.items.map { "\($0.id):\($0.status.rawValue):\($0.userDisliked == true)" }.joined(separator: ","),
-                   tried.sorted().joined(separator: ",")].joined(separator: "|")
+        let contextFields: [String] = [
+            key, group ?? "*", chosen?.rawValue ?? "-", preferred.rawValue,
+            isMale ? "m" : "f", String(anchors.count)
+        ]
+        let anchorIDs: String = anchors.map(\.id).joined(separator: ",")
+        let weatherField: String = "\(city.coldest)/\(city.warmest)/\(city.sky)"
+        let itemFields: [String] = state.items.map { item in
+            "\(item.id):\(item.status.rawValue):\(item.userDisliked == true)"
+        }
+        let itemsField: String = itemFields.joined(separator: ",")
+        let triedField: String = tried.sorted().joined(separator: ",")
+        let fields: [String] = contextFields + [anchorIDs, weatherField, itemsField, triedField]
+        let sig: String = fields.joined(separator: "|")
         if let c = Self.styleCache, c.sig == sig { return (c.ok, c.value) }
         var ctx: [Occasion: SixContext] = [:]
         for o in Occasion.allCases { ctx[o] = sixContext(occasion: o, intent: nil) }
