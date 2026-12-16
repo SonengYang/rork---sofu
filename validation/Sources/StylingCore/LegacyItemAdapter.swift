@@ -5,7 +5,9 @@ import Foundation
 enum LegacyItemAdapter {
     static func project(_ item: Item) -> StylingGarment {
         let role: StylingGarmentRole
-        if item.isOnePiece {
+        // GarmentKind files dresses and jumpsuits in .top. A stale tag on
+        // another slot cannot supply a clothing foundation.
+        if item.slot == .top && item.isOnePiece {
             role = .onePiece
         } else {
             switch item.slot {

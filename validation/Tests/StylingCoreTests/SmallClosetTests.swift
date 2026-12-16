@@ -126,6 +126,43 @@ struct SmallClosetTests {
         #expect(StylingPreviewResults.shadow(empty).emptyMessage.contains("已跳过"))
     }
 
+    @Test func staleDressTagCannotTurnExtrasIntoAnOutfit() async throws {
+        var input = fixture()
+        var bag = input.items[0]
+        bag.slot = .bag
+        bag.id = "bag"
+        bag.name = "手提包"
+        var flats = input.items[2]
+        flats.tags = ["onepiece"]
+        input.items = [bag, flats]
+        input.lockedItemId = "flats"
+        let extras = try await check(input)
+        #expect(extras.candidates.isEmpty)
+        #expect(StylingPreviewResults.shadow(extras).emptyMessage.contains("上装和下装"))
+
+        input.items[1].laundry = true
+        let unavailable = try await check(input)
+        #expect(unavailable.candidates.isEmpty)
+        #expect(StylingPreviewResults.shadow(unavailable).emptyMessage.contains("洗护"))
+
+        input.lockedItemId = "bag"
+        var top = fixture().items[1]
+        top.tags = []
+        top.name = "针织上衣"
+        input.items.append(top)
+        let missingBottom = try await check(input)
+        #expect(missingBottom.candidates.isEmpty)
+        var bottom = top
+        bottom.id = "pants"
+        bottom.slot = .bottom
+        bottom.name = "长裤"
+        input.items.append(bottom)
+        let partial = try await check(input)
+        #expect(partial.candidates.map(\.signature) == ["bag|knit|pants"])
+        let look = try #require(StylingPreviewResults.shadow(partial).looks.first)
+        #expect(look.title(number: 1, shoeIDs: ["flats"]).contains("未含鞋"))
+    }
+
     @Test func previewLabelsOnlyLooksWithoutFootwearAsPartial() async throws {
         var input = fixture()
         let shoes = Set(input.items.filter { $0.slot == .shoes }.map(\.id))
