@@ -3,6 +3,36 @@ import Testing
 @testable import StylingCore
 
 struct ScenePreviewInputTests {
+    @Test func rejectionBelongsToTheLocalPlanEvenAcrossMidnight() async throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(secondsFromGMT: 8 * 3600))
+        let before = try #require(calendar.date(from: DateComponents(year: 2026, month: 5, day: 18, hour: 23, minute: 59)))
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.timeZone = calendar.timeZone
+        format.dateFormat = "yyyy-MM-dd"
+        let today = format.string(from: before)
+        let tomorrow = format.string(from: before.addingTimeInterval(120))
+        var rejected = fixture(nil)
+        rejected.dateKey = today
+        rejected.excluding = [["pants", "shirt", "shoe"]]
+        let runner = LegacyStylingShadowRunner()
+        func signatures(_ key: String, saved: FiveInput, mute: Bool = false) async throws -> [String] {
+            let plan = StylingPreviewResults.matchingPlan(in: [key: saved], for: key, date: \.dateKey)
+            var input = fixture(nil)
+            input.dateKey = key
+            input.excluding = plan?.excluding ?? []
+            input.items[0].userDisliked = mute
+            let result = try await runner.run(input: input, profile: Profile())
+            return result.candidates.map(\.signature)
+        }
+        #expect(try await signatures(today, saved: rejected).isEmpty)
+        #expect(try await signatures(tomorrow, saved: rejected) == ["pants|shirt|shoe"])
+        #expect(try await signatures(tomorrow, saved: rejected, mute: true).isEmpty)
+        rejected.dateKey = tomorrow
+        #expect(try await signatures(tomorrow, saved: rejected).isEmpty)
+    }
+
     @Test func freeTextDoesNotEraseTheRecordedInterview() async throws {
         var input = fixture(nil)
         input.occasion = .interview

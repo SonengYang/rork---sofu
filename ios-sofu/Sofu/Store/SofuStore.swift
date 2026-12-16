@@ -294,8 +294,15 @@ final class SofuStore {
     // MARK: Morning and evening (one outfit a day)
 
     /// After 20:00 the home page shows tomorrow's outfit; past midnight it becomes today's without redrawing.
-    var eveningMode: Bool { Calendar.current.component(.hour, from: .now) >= 20 }
-    var displayKey: String { eveningMode ? DateKey.string(DateKey.tomorrow) : todayKey }
+    private static let eveningStartHour = 20
+    var eveningMode: Bool { Calendar.current.component(.hour, from: .now) >= Self.eveningStartHour }
+    var displayKey: String {
+        // Read the clock once so midnight cannot advance an evening plan twice.
+        let now = Date.now
+        let calendar = Calendar.current
+        let offset = calendar.component(.hour, from: now) >= Self.eveningStartHour ? 1 : 0
+        return DateKey.string(calendar.date(byAdding: .day, value: offset, to: now) ?? now)
+    }
     var displayDate: Date { DateKey.date(displayKey) ?? today }
     var displayCity: City { weather(on: displayKey) ?? city }
 
@@ -533,21 +540,22 @@ final class SofuStore {
 
     /// 重新推荐只排除当前日期的整套，不推断风格或单品偏好。
     func rejectToday() {
-        guard var plan = state.plans[displayKey], !plan.worn else { return }
-        let current = items()
+        let key = displayKey
+        guard var plan = state.plans[key], plan.date == key, !plan.worn else { return }
+        let current = items(plan)
         let sig = Stylist.signature(current.map(\.id), items: itemsById)
         plan.recordSkip(sig)
         let rejected = plan.rejected ?? []
-        noteRedo(displayKey)
+        noteRedo(key)
         let rec = stylist.recommend(plan.occasion, excluding: rejected).itemIds
-        let skip = Set(v11.skipped[displayKey] ?? [])
+        let skip = Set(v11.skipped[key] ?? [])
         let (deco, pack) = decorated(rec.compactMap { itemsById[$0] }.filter { Self.usable($0, skip: skip) }, plan: plan)
         plan.baseItemIds = deco.map(\.id)
         plan.pack = pack
         plan.overrides = [:]
         plan.favoriteItemId = nil
         plan.picked = false
-        state.plans[displayKey] = plan
+        state.plans[key] = plan
         state.curations[curationKey(plan)] = nil
         state.choiceSets[curationKey(plan)] = nil
         curateFailed.remove(curationKey(plan))

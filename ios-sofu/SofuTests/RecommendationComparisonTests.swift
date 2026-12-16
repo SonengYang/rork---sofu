@@ -90,6 +90,28 @@ struct RecommendationComparisonTests {
         #expect(preview.travel.rain && preview.travel.humid)
     }
 
+    @Test func mismatchedPlanCannotRejectAnotherDatesOutfit() {
+        let (base, _) = commuteFixture(lockShirt: true)
+        let key = SofuStore(previewFixture: AppState()).displayKey
+        var state = AppState()
+        state.items = base.items
+        state.profile.gender = "male"
+        let ids = ["blue", "black", "heels"]
+        var stale = DayPlan(date: "2000-01-01", occasion: .commute, baseItemIds: ids)
+        stale.recordSkip(ids)
+        stale.lockedItemId = "blue"
+        state.plans[key] = stale
+        let store = SofuStore(previewFixture: state)
+        let preview = StylingPreviewSnapshot(store: store)
+        #expect(preview.isDefault)
+        #expect(preview.input.dateKey == key)
+        #expect(preview.input.excluding.isEmpty)
+        #expect(preview.input.lockedItemId == nil)
+        store.rejectToday()
+        #expect(store.state.plans[key]?.rejected == stale.rejected)
+        #expect(store.state.plans[key]?.baseItemIds == ids)
+    }
+
     @Test func previewLeavesStoreAndSaveQueueUntouched() async throws {
         let (base, _) = commuteFixture(lockShirt: true)
         let clock = SofuStore(previewFixture: AppState())

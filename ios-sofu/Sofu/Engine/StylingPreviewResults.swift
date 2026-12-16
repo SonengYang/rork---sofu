@@ -1,6 +1,12 @@
 #if DEBUG
 /// Read-only display data. Keep candidate order and match reasons by ID, never by position.
 struct StylingPreviewResults {
+    static func matchingPlan<Plan>(in plans: [String: Plan], for key: String,
+                                   date: KeyPath<Plan, String>) -> Plan? {
+        guard let plan = plans[key], plan[keyPath: date] == key else { return nil }
+        return plan
+    }
+
     // Keep local references separate from links. A camera file is a leaf name
     // in Documents; a bare asset name is resolved only from the app bundle.
     static func localThumbnailReferences(_ references: [String]) -> [String] {

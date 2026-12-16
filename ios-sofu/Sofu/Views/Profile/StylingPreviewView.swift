@@ -26,7 +26,7 @@ struct StylingPreviewSnapshot {
 
     init(store: SofuStore) {
         let key = store.displayKey
-        let saved = store.state.plans[key]
+        let saved = StylingPreviewResults.matchingPlan(in: store.state.plans, for: key, date: \.date)
         isDefault = saved == nil
         let plan = saved ?? DayPlan(date: key, occasion: SofuStore.autoOccasion(for: key), baseItemIds: [])
         var snapshot = StylingPreviewResults.datedInput(store.fiveInput(plan))
@@ -38,7 +38,7 @@ struct StylingPreviewSnapshot {
         // The dropdown persists across dates. Describe the current form only,
         // never a previous plan or an intent inferred from occasion text.
         self.input = input
-        if saved != nil, plan.date == key, !plan.worn, store.canDress, !store.needsColdStart,
+        if saved != nil, !plan.worn, store.canDress, !store.needsColdStart,
            let selection = store.state.tomorrowStyle {
             let pool = DressChain.pool(input.anchors, isMale: input.isMale)
             formStyle = .init(selection, choices: pool.map { (id: $0.id, tags: $0.styleTags) })
