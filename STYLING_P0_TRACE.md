@@ -2,12 +2,24 @@
 
 初版检查点 `d90b828` 之后，`wearInputs` 已按请求日期筛选历史选择。未来选中的方案不计为近期重复，仅选中不产生穿着罚分。正式推荐仍用旧入口。当前没有 iOS 构建或装机结论。
 
+## 第六版性能与取消边界
+
+`96c9c8c` 的 Linux 独立包合成衣橱测量，每档正序、逆序各一次。以下为近似毫秒数，含临时计数开销，不能推算 iPhone 页面延迟。
+
+| 可用件数 | 候选 | 评分与硬检查建索引次数 | 改前 ms | 改后 ms |
+|---|---|---|---|---|
+| 20 | 312 | 624 → 1 | 36–38 | 28 |
+| 100 | 900 | 1800 → 1 | 201–213 | 113 |
+| 400 | 900 | 1800 → 1 | 574–642 | 202–209 |
+
+资格与分数摘要、前三套顺序一致。`usableWardrobesKeepStableFirstScreen` 检查数量和逆序稳定性，不设时间门槛。独立测试覆盖逐套评分取消和旧任务取消传播。两个 Store 调用仍走默认关闭取消检查的 `FivePipeline.run(input)`。新增待验 `legacyCancellationIsPreviewOnly` 使用已取消的任务对照真实旧入口和预览入口，页面关闭与重开仍须手测。
+
 ## 自 `0fdd316` 至 `7567dc2` 的离线证据
 
 - 日期历史和天气共用 Swift 声明提取工具。核对干净提交后运行 `python3 -B validation/scripts/offline_gate.py --expect-sha <完整提交SHA> --swift --weather`，再单独运行 `python3 -B validation/scripts/check-wear-history.py`。天气使用固定 JSON，历史使用下表中的合成模型，两者均未启动 App。
 - `SmallClosetTests` 检查受天气限制的白裤排第一时仍保留提醒，去掉冲突的适用性描述。锁定只约束选件，`pinnedShirtDoesNotEstablishStylePreference` 对照相同组合的个人风格分、置信度和解释。
 - `pinnedShirtRespectsAppStyleTrackThreshold` 验证权重 0.19 和 0.20 对应个人风格分 75 和 94。只修正了独立包替身的阈值和同分顺序，App 已有该阈值。
-- 源码审查见 `toggleWear`、`learn` 和 `rejectToday`。普通换套记录当日排除和次数，不产生风格负偏好。关闭学习与雨天锁定的临时合成检查未执行真实 Store 写入，也不计入下方 23 个待验 iOS 方法。
+- 源码审查见 `toggleWear`、`learn` 和 `rejectToday`。普通换套记录当日排除和次数，不产生风格负偏好。关闭学习与雨天锁定的临时合成检查未执行真实 Store 写入，也不计入下方 24 个待验 iOS 方法。
 
 ## 从首页计划到对照结果
 
@@ -39,7 +51,7 @@
 | 独立 Swift 包 | `WearHistoryTests` 核对仅选中、确认穿着和缺失历史。仅选中保留整套参考，只有确认穿着产生单品罚分，日志空白不能证明闲置。 |
 | 独立 Swift 包 | `duplicateShoeCannotChangeTheDisplayedPairsTravelAdvice` 核对 `sceneInput` 按 Store 顺序保留首条同 ID 记录。平底鞋在前时，后面的高跟鞋不能把罚分从 2 改为 6，也不能触发累脚提示。首条已脏且锁定时不能借后条绕过限制。原数组仍有四条。 |
 | Linux 提取验证 | `python3 -B validation/scripts/check-wear-history.py` 直接提取 `wearInputs`、`wearAdjust`，配合合成模型运行。对 5 月 18 日请求，19 日的选择及误存于 17 日的 19 日计划均不计入过去，17 日的实际穿着仍有效。15 日的历史含已删除包，不能缩成今天三件套的重复。固定样例的两套多样性分为 75、0。单独运行，不计入完整独立包或 iOS 测试数量。 |
-| iOS 待运行 | `RecommendationComparisonTests.sparseWardrobeUsesOnlyPriorHistory` 在真实 Store 测试宿主复核以上历史和跳过首选后的备选。重复鞋 ID 的独立包回归不在 23 个 iOS 方法内，实际页面另验。 |
+| iOS 待运行 | `RecommendationComparisonTests.sparseWardrobeUsesOnlyPriorHistory` 在真实 Store 测试宿主复核以上历史和跳过首选后的备选。重复鞋 ID 的独立包回归不在 24 个 iOS 方法内，实际页面另验。 |
 
 ## 三项联测试穿（普通 Debug 待验）
 
@@ -52,5 +64,5 @@
 ## 验收边界
 
 - 离线复核可在干净仓库执行 `python3 -B validation/scripts/offline_gate.py --expect-sha "$(git rev-parse HEAD)" --swift --weather`。复核指定版本时请把动态值换成已核实的完整提交号。
-- 获授权后才在 Mac 按[试用单](STYLING_ACCEPTANCE.md)运行手动模拟器脚本。以 `ios-sofu/scripts/validate_preview.py` 的 `SUITES` 为准，当前 5 组共 23 个必过方法（含新增的稀疏历史回归）均待运行。重点包括 `commute`、`previewLeavesStoreAndSaveQueueUntouched`、`mismatchedPlanCannotRejectAnotherDatesOutfit`。脚本自检只验证结果识别。
+- 获授权后才在 Mac 按[试用单](STYLING_ACCEPTANCE.md)运行手动模拟器脚本。以 `ios-sofu/scripts/validate_preview.py` 的 `SUITES` 为准，当前 5 组共 24 个必过方法（含新增的稀疏历史回归）均待运行。重点包括 `commute`、`previewLeavesStoreAndSaveQueueUntouched`、`mismatchedPlanCannotRejectAnotherDatesOutfit`。脚本自检只验证结果识别。
 - 再用不带离线宿主标记的普通 Debug 复核上面三项、20:00 与午夜的计划切换、手动换裤后返回首页、快速退出重开与本地图片。核对穿着、偏好、日历和原计划未因打开对照改变。真机显示和试穿体验需另行获准装机后确认。

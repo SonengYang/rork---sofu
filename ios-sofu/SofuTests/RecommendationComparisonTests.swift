@@ -285,6 +285,23 @@ struct RecommendationComparisonTests {
     }
 
     #if DEBUG
+    @Test func legacyCancellationIsPreviewOnly() async {
+        let (input, _) = commuteFixture(lockShirt: false)
+        let (baseline, cancelled, ordinary) = await Task.detached {
+            let baseline = FivePipeline.run(input)
+            withUnsafeCurrentTask { $0?.cancel() }
+            return (baseline, FivePipeline.run(input, cancelWithPreview: true), FivePipeline.run(input))
+        }.value
+        #expect(!baseline.log.isEmpty)
+        #expect(cancelled.looks.isEmpty)
+        #expect(cancelled.log.isEmpty)
+        #expect(!ordinary.log.isEmpty)
+        let expected = baseline.looks.map { $0.items.map(\.id) }
+        let actual = ordinary.looks.map { $0.items.map(\.id) }
+        #expect(actual == expected)
+        #expect(ordinary.belowBar == baseline.belowBar)
+    }
+
     @Test func previewLearningOffIgnoresPhotoTags() async throws {
         let (base, neutral) = commuteFixture(lockShirt: false)
         let input = StylingPreviewResults.sceneInput(base, mode: nil)

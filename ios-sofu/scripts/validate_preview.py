@@ -26,6 +26,7 @@ SUITES = {
         "explicitLockOverridesItemSkipButNotDirtyStatus",
         "previewDistinguishesSkippedLookFromMissingPieces",
         "reopeningPreviewKeepsRequestLooksAndReasonsStable",
+        "legacyCancellationIsPreviewOnly",
         "previewForwardsTravelToBothEnginesWithoutMutatingHistory",
         "previewUsesDailyWeatherEvidence",
     ],

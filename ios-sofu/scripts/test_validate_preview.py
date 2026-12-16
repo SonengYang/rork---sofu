@@ -44,6 +44,7 @@ class PreviewGuardTests(unittest.TestCase):
                 "recentHistoryOmitsOnlySeparatelyDecidedAccessories",
                 "sparseWardrobeUsesOnlyPriorHistory",
                 "reopeningPreviewKeepsRequestLooksAndReasonsStable",
+                "legacyCancellationIsPreviewOnly",
                 "previewLearningOffIgnoresPhotoTags",
                 "explicitLockOverridesItemSkipButNotDirtyStatus",
                 "previewDistinguishesSkippedLookFromMissingPieces",
