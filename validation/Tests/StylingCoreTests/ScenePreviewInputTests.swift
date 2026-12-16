@@ -157,4 +157,38 @@ struct ScenePreviewInputTests {
         #expect(!next.candidates.isEmpty)
         #expect(!next.candidates.contains { $0.signature == rejected.signature })
     }
+
+    @Test func explicitLockTemporarilyOverridesOnlyItemSkipAndMute() async throws {
+        var input = fixture(nil)
+        input.avoid = ["pants"]
+        input.items[1].userDisliked = true
+        let runner = LegacyStylingShadowRunner()
+
+        let request = LegacyStylingInputAdapter.request(from: input)
+        #expect(!request.excludedGarmentIDs.contains("pants"))
+        let locked = try await runner.run(input: input, profile: Profile())
+        #expect(locked.candidates.map(\.signature) == ["pants|shirt|shoe"])
+        #expect(input.items[1].userDisliked == true)
+        #expect(input.avoid == ["pants"])
+
+        input.lockedItemId = nil
+        #expect(LegacyStylingInputAdapter.request(from: input).excludedGarmentIDs.contains("pants"))
+        let automatic = try await runner.run(input: input, profile: Profile())
+        #expect(automatic.candidates.isEmpty)
+    }
+
+    @Test func explicitLockDoesNotOverrideAvailabilityOrRejectedOutfit() async throws {
+        var input = fixture(nil)
+        input.items[1].userDisliked = true
+        input.items[1].inHamper = true
+        let runner = LegacyStylingShadowRunner()
+
+        let unavailable = try await runner.run(input: input, profile: Profile())
+        #expect(unavailable.candidates.isEmpty)
+
+        input.items[1].inHamper = nil
+        input.excluding = [["shoe", "pants", "shirt"]]
+        let rejected = try await runner.run(input: input, profile: Profile())
+        #expect(rejected.candidates.isEmpty)
+    }
 }

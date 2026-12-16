@@ -42,6 +42,18 @@ enum LegacyStylingInputAdapter {
         return StylingCandidateGenerator.stableID(frame(fields))
     }
 
+    // An explicit lock applies only to this request. Keep the stored item mute,
+    // ownership and availability intact; the generator still enforces the latter two.
+    static func garments(from input: FiveInput) -> [StylingGarment] {
+        LegacyItemAdapter.project(input.items).map { projected in
+            var garment = projected
+            if garment.id == input.lockedItemId {
+                garment.isMutedByUser = false
+            }
+            return garment
+        }
+    }
+
     static func request(
         from input: FiveInput,
         city: City? = nil,
@@ -70,7 +82,7 @@ enum LegacyStylingInputAdapter {
             preferredIDs.insert(locked)
         }
 
-        let excludedIDs = input.avoid
+        let excludedIDs = input.avoid.subtracting(preferredIDs)
         let recentSignatures = Set(input.recentOutfits.map { $0.sorted().joined(separator: "|") })
         let rejectedSignatures = Set(input.excluding.map { $0.sorted().joined(separator: "|") })
 

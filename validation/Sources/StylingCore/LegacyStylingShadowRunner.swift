@@ -15,7 +15,7 @@ struct LegacyStylingShadowRunner: Sendable {
         styleTrack: StyleTrack? = nil,
         requestedLookCount: Int = 3
     ) async throws -> StylingEngineResult {
-        let garments = LegacyItemAdapter.project(input.items)
+        let garments = LegacyStylingInputAdapter.garments(from: input)
         let preferences = LegacyStylingInputAdapter.preferences(
             profile: profile,
             track: styleTrack ?? input.styleTrack
