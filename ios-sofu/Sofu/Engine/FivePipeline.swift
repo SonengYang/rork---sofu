@@ -692,6 +692,14 @@ nonisolated enum FivePipeline {
     }
 
     static func run(_ input: FiveInput) -> FiveRun {
+        run(input, cancelWithPreview: false)
+    }
+
+    // Only the read-only preview opts in. Finish each synchronous mapping batch
+    // before checking the Swift task again, never publish partially mapped looks.
+    static func run(_ input: FiveInput, cancelWithPreview: Bool) -> FiveRun {
+        func cancelled() -> FiveRun { FiveRun(looks: [], belowBar: false, log: []) }
+        if cancelWithPreview && Task.isCancelled { return cancelled() }
         var log: [String] = []
         let rule = OccasionBook.rule(input.occasion)
         log.append("① 场景：\(input.occasion.rawValue)（正式度 \(rule.formality)），意图：\(input.intent?.rawValue ?? "未选")，体感 \(input.city.isUnknown ? "未知" : "\(input.city.coldest)–\(input.city.warmest)°")")
@@ -752,8 +760,10 @@ nonisolated enum FivePipeline {
         // 已经挑满时后面 score≤0 的锚点不可能进结果，不再逐条试穿。
         // 每条锚点的试穿互不依赖，分层并行算好，再按原顺序逐条收，日志和结果与串行一致。
         let cut = usable.firstIndex { $0.score <= 0 } ?? usable.count
+        if cancelWithPreview && Task.isCancelled { return cancelled() }
         var mapped = parallelMap(Array(usable[..<cut]), pool: pool, input: mapInput)
         for (ri, r) in usable.enumerated() {
+            if cancelWithPreview && Task.isCancelled { return cancelled() }
             if ri == cut {
                 let (p, b) = select(looks)
                 if !b, p.count >= 3 {
@@ -761,6 +771,7 @@ nonisolated enum FivePipeline {
                     break
                 }
                 mapped += parallelMap(Array(usable[cut...]), pool: pool, input: mapInput)
+                if cancelWithPreview && Task.isCancelled { return cancelled() }
             }
             let (look, note) = mapped[ri]
             log.append("④ \(r.anchor.style)：\(note)")
@@ -785,6 +796,7 @@ nonisolated enum FivePipeline {
                                                 dateKey: input.dateKey, limit: extra.count, style: input.styleTrack, locked: lockedForRank)
             var more = looks
             for r in extraRanked {
+                if cancelWithPreview && Task.isCancelled { return cancelled() }
                 let (look, note) = map(r.anchor, pool: pool, input: relaxInput)
                 log.append("④' \(r.anchor.style)（保目的）：\(note)")
                 if var look { look.fit = r.score; look.styleRelaxed = true; more.append(look) }

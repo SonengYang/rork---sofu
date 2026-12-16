@@ -6,6 +6,25 @@ import Testing
 struct PreviewProgressTests {
     typealias Results = StylingPreviewResults
 
+    @Test func closingComparisonCancelsDetachedLegacyWorker() async {
+        let (started, signal) = AsyncStream<Void>.makeStream()
+        let (gate, release) = AsyncStream<Void>.makeStream()
+        let worker = Task.detached {
+            for await _ in gate {}
+            return Task.isCancelled
+        }
+        let comparison = Task { @MainActor in
+            signal.finish()
+            return await Results.awaitLegacy(worker)
+        }
+        // The same actor cannot resume this test until awaitLegacy suspends.
+        for await _ in started {}
+        comparison.cancel()
+        release.finish()
+        #expect(await comparison.value)
+    }
+
+
     @Test(arguments: [true, false])
     func fasterSidePublishesFirst(slowLegacy: Bool) async {
         let (gate, release) = AsyncStream<Void>.makeStream()

@@ -1,6 +1,14 @@
 #if DEBUG
 /// Read-only display data. Keep candidate order and match reasons by ID, never by position.
 struct StylingPreviewResults {
+    @MainActor static func awaitLegacy<Value: Sendable>(_ worker: Task<Value, Never>) async -> Value {
+        await withTaskCancellationHandler {
+            await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
+    }
+
     static func matchingPlan<Plan>(in plans: [String: Plan], for key: String,
                                    date: KeyPath<Plan, String>) -> Plan? {
         guard let plan = plans[key], plan[keyPath: date] == key else { return nil }

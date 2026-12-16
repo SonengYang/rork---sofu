@@ -52,7 +52,11 @@ struct StylingPreviewSnapshot {
 
     func legacy() async -> StylingPreviewResults {
         let input = self.input
-        let run = await Task.detached(priority: .userInitiated) { FivePipeline.run(input) }.value
+        let worker = Task.detached(priority: .userInitiated) {
+            FivePipeline.run(input, cancelWithPreview: true)
+        }
+        let run = await StylingPreviewResults.awaitLegacy(worker)
+        guard !Task.isCancelled else { return .init(looks: [], emptyMessage: "") }
         return StylingPreviewResults.legacy(run).withTripAdvice(travel, items: input.items)
     }
 
