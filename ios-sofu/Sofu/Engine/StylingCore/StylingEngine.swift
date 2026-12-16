@@ -55,7 +55,14 @@ struct StylingEngine: Sendable {
             evaluations.append(evaluation)
         }
 
-        let ranked = ranker.rank(
+        var effectiveRanker = ranker
+        if var standard = ranker as? StylingCandidateRanker {
+            standard.reusableGarmentIDs = Set(garments.filter {
+                [.shoes, .bag, .accessory].contains($0.role)
+            }.map(\.id)).union(request.preferredGarmentIDs)
+            effectiveRanker = standard
+        }
+        let ranked = effectiveRanker.rank(
             generated,
             evaluations: evaluations,
             request: request,
@@ -80,7 +87,7 @@ struct StylingEngine: Sendable {
         }
         if generated.isEmpty && diagnostics.isEmpty { diagnostics.append("当前衣橱中没有足够的可用单品组成搭配。") }
         if !generated.isEmpty && ranked.isEmpty { diagnostics.append("候选均未通过硬性约束，未输出不安全或不可用的搭配。") }
-        if generated.count < request.requestedLookCount {
+        if ranked.count < request.requestedLookCount {
             diagnostics.append("可用候选少于请求数量；系统不会为了凑数输出低质量搭配。")
         }
         if !selectedIDs.isEmpty { diagnostics.append("本次由新版确定性造型引擎生成；尚未调用 AI 视觉评价。") }
