@@ -4,7 +4,8 @@ import Foundation
 /// It avoids returning near-identical looks as the three daily recommendations.
 struct StylingCandidateRanker: StylingCandidateRanking {
     var overlapPenalty: Double = 0.22
-    var recentRepeatPenalty: Double = 35
+    var recentRepeatPenalty: Double = 12
+    var reusableGarmentIDs: Set<String> = []
 
     func rank(
         _ candidates: [StylingCandidate],
@@ -15,7 +16,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         let evaluationByID = Dictionary(evaluations.map { ($0.candidateID, $0) }, uniquingKeysWith: { first, _ in first })
         let eligible = candidates.filter {
             guard let evaluation = evaluationByID[$0.id] else { return false }
-            return evaluation.isEligible
+            return evaluation.isEligible && !request.excludedOutfitSignatures.contains($0.signature)
         }
         var remaining = eligible
         var selected: [StylingCandidate] = []
@@ -69,9 +70,9 @@ struct StylingCandidateRanker: StylingCandidateRanking {
     }
 
     private func overlapRatio(_ lhs: [String], _ rhs: [String]) -> Double {
-        let a = Set(lhs)
-        let b = Set(rhs)
-        guard !a.isEmpty || !b.isEmpty else { return 1 }
+        let a = Set(lhs).subtracting(reusableGarmentIDs)
+        let b = Set(rhs).subtracting(reusableGarmentIDs)
+        guard !a.isEmpty || !b.isEmpty else { return 0 }
         return Double(a.intersection(b).count) / Double(max(1, a.union(b).count))
     }
 
