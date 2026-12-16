@@ -406,6 +406,7 @@ struct StylingConstraintFinding: Codable, Hashable, Sendable, Identifiable {
 enum StylingScoreDimension: String, Codable, CaseIterable, Sendable {
     case personalStyle
     case visualHarmony
+    case materialHarmony
     case proportion
     case lifestyleFit
     case occasionFit
@@ -449,7 +450,8 @@ struct StylingWeights: Codable, Hashable, Sendable {
 
     init(values: [StylingScoreDimension: Double] = [
         .personalStyle: 0.22,
-        .visualHarmony: 0.20,
+        .visualHarmony: 0.17,
+        .materialHarmony: 0.08,
         .proportion: 0.12,
         .lifestyleFit: 0.14,
         .occasionFit: 0.10,
