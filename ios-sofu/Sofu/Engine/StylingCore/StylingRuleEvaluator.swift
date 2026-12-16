@@ -166,7 +166,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         }
         var result = 78.0
         var notes: [String] = ["身体比例数据只作为轻度参考；在缺少统一比例策略标签时，不擅自推断身材问题。"]
-        if garments.contains(where: { $0.fitObservation == .tooLarge }) {
+        if garments.contains(where: { $0.canReinterpretOversizedFit }) {
             if candidate.transformations.contains(where: { $0.id.hasPrefix("reinterpret-oversized") }) {
                 result += 5
                 notes.append("偏大单品有可尝试的宽松造型处理方向")
@@ -273,7 +273,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
     }
 
     private func wardrobeDiscovery(_ candidate: StylingCandidate, garments: [StylingGarment]) -> (Double, String, Double) {
-        let oversizedCount = garments.filter { $0.fitObservation == .tooLarge }.count
+        let oversizedCount = garments.filter { $0.canReinterpretOversizedFit }.count
         if oversizedCount > 0 && !candidate.transformations.isEmpty {
             return (91, "尝试让原本偏大的单品以新的风格关系重新进入日常衣橱。", 0.7)
         }

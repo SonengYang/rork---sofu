@@ -196,7 +196,7 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
                     continue
                 }
                 let transformations = selected.compactMap { garment -> StylingTransformation? in
-                    guard garment.fitObservation == .tooLarge else { return nil }
+                    guard garment.canReinterpretOversizedFit else { return nil }
                     return StylingTransformation(
                         id: "reinterpret-oversized-\(garment.id)",
                         targetGarmentIDs: [garment.id],

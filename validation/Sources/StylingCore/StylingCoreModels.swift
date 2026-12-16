@@ -71,6 +71,16 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
     var silhouette: String?
     var fit: String?
     var fitObservation: GarmentFitObservation
+
+    // A size report about footwear or accessories is not a clothing silhouette.
+    var canReinterpretOversizedFit: Bool {
+        guard fitObservation == .tooLarge else { return false }
+        switch role {
+        case .top, .bottom, .onePiece, .outerwear: return true
+        case .shoes, .bag, .accessory: return false
+        }
+    }
+
     var length: String?
     var fabric: String?
     var materialFeel: String?

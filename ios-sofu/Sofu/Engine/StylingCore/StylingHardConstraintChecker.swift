@@ -95,13 +95,21 @@ enum StylingHardConstraintChecker {
             }
 
             // A too-large item is not rejected: it may be intentionally styled as oversized.
-            if garment.fitObservation == .tooLarge {
+            if garment.canReinterpretOversizedFit {
                 findings.append(finding(
                     severity: .advisory,
                     code: "reinterpret_oversized_fit",
                     message: "这件衣物偏大，可以评估是否转化为有意的宽松廓形。",
                     garmentIDs: [id],
                     resolvable: true
+                ))
+            } else if garment.fitObservation == .tooLarge {
+                findings.append(finding(
+                    severity: .advisory,
+                    code: "reported_large_fit",
+                    message: "这件单品曾被反馈偏大。",
+                    garmentIDs: [id],
+                    resolvable: false
                 ))
             }
 

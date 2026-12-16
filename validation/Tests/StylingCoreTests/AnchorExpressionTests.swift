@@ -140,6 +140,40 @@ struct AnchorExpressionTests {
     }
     #endif
 
+    @Test func largeShoesCannotEarnOversizeStylingCredit() async throws {
+        var input = fixture()
+        input.items[0].fitExtreme = "oversize"
+        input.items[2].legLength = "floor"
+        input.commuteMode = "骑行"
+        input.city.feelsLike = 12
+        let runner = LegacyStylingShadowRunner()
+        let baseline = try await runner.run(input: input, profile: Profile())
+        input.items[3].fitFeedback = "large"
+        let large = try await runner.run(input: input, profile: Profile())
+        #expect(LegacyItemAdapter.project(input.items[3]).fitObservation == .tooLarge)
+        #expect(large.candidates.count == 2)
+        #expect(large.candidates == baseline.candidates)
+        #expect(large.evaluations.map(\.weightedScore) == baseline.evaluations.map(\.weightedScore))
+        for evaluation in large.evaluations {
+            #expect(evaluation.isEligible)
+            let codes = evaluation.findings.map(\.code)
+            #expect(!codes.contains("reinterpret_oversized_fit"))
+            #expect(codes.contains("reported_large_fit"))
+            #expect(codes.contains("check_mobility_and_hem_safety"))
+            #expect(codes.contains("below_comfort_temperature"))
+        }
+        input.items[0].fitFeedback = "large"
+        let mixed = try await runner.run(input: input, profile: Profile())
+        let shirt = try #require(mixed.candidates.first { $0.garmentIDs.contains("shirt") })
+        #expect(shirt.transformations.flatMap(\.targetGarmentIDs) == ["shirt"])
+        input.items[3].fitFeedback = "small"
+        let small = try await runner.run(input: input, profile: Profile())
+        #expect(small.evaluations.count == 2)
+        #expect(small.evaluations.allSatisfy { $0.isEligible && $0.findings.contains {
+            $0.code == "check_tight_fit_comfort" && $0.affectedGarmentIDs == ["shoe"]
+        } })
+    }
+
     @Test func oversizeDesignDoesNotInventWearerFeedback() async throws {
         var input = fixture()
         let runner = LegacyStylingShadowRunner()
