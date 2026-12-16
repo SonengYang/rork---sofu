@@ -12,6 +12,7 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         request: StylingRequest,
         principles: [StylePrinciple]
     ) async throws -> [StylingCandidate] {
+        guard maximumCandidates > 0 else { return [] }
         let usable = garments.filter {
             $0.isOwned && $0.availability == .available && !$0.isMutedByUser &&
             !request.excludedGarmentIDs.contains($0.id) &&
@@ -51,32 +52,34 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         var results: [StylingCandidate] = []
         var seen = Set<String>()
 
-        // Dresses/one-piece looks.
-        for piece in onePieces where requiredTops.isEmpty && requiredBottoms.isEmpty {
-            appendVariants(
-                base: [piece], outerwear: outerwear, shoes: shoes, bags: bags,
-                accessories: accessories, requiredExtras: requiredExtras,
-                directions: directions, principles: principles,
-                preferences: preferences, request: request, into: &results, seen: &seen
-            )
-            if results.count >= maximumCandidates { return results }
-        }
-
-        // Separate top + bottom looks. This is a search space, not a fixed styling recipe:
-        // every role is optional except the minimum outfit foundation.
+        // Interleave foundations and traverse separates diagonally, so neither
+        // dresses nor the first top monopolize a bounded candidate budget.
+        let pieces = requiredTops.isEmpty && requiredBottoms.isEmpty ? onePieces : []
         let topChoices = requiredTops.isEmpty ? tops : requiredTops
         let bottomChoices = requiredBottoms.isEmpty ? bottoms : requiredBottoms
-        if requiredOnePieces.isEmpty {
-            for top in topChoices {
-                for bottom in bottomChoices {
-                    appendVariants(
-                        base: [top, bottom], outerwear: outerwear, shoes: shoes, bags: bags,
-                        accessories: accessories, requiredExtras: requiredExtras,
-                        directions: directions, principles: principles,
-                        preferences: preferences, request: request, into: &results, seen: &seen
-                    )
-                    if results.count >= maximumCandidates { return results }
-                }
+        let pairCount = requiredOnePieces.isEmpty ? topChoices.count * bottomChoices.count : 0
+        var pieceIndex = 0
+        var pairIndex = 0
+        while pieceIndex < pieces.count || pairIndex < pairCount {
+            var bases: [[StylingGarment]] = []
+            if pieceIndex < pieces.count {
+                bases.append([pieces[pieceIndex]])
+                pieceIndex += 1
+            }
+            if pairIndex < pairCount {
+                let topIndex = pairIndex % topChoices.count
+                let bottomIndex = (pairIndex / topChoices.count + topIndex) % bottomChoices.count
+                bases.append([topChoices[topIndex], bottomChoices[bottomIndex]])
+                pairIndex += 1
+            }
+            for base in bases {
+                appendVariants(
+                    base: base, outerwear: outerwear, shoes: shoes, bags: bags,
+                    accessories: accessories, requiredExtras: requiredExtras,
+                    directions: directions, principles: principles,
+                    preferences: preferences, request: request, into: &results, seen: &seen
+                )
+                if results.count >= maximumCandidates { return results }
             }
         }
 
