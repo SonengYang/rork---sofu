@@ -51,7 +51,11 @@ enum LegacyItemAdapter {
 
         var cues = item.style
         if let styleName = item.styleName, !styleName.isEmpty { cues.append(styleName) }
-        if let kind = item.kind, !kind.isEmpty { cues.append(kind) }
+        // Bag kinds such as "tote" identify inventory categories. Accessories
+        // have no GarmentKind, even if an older record retains a stale value.
+        if role != .bag && role != .accessory, let kind = item.kind, !kind.isEmpty {
+            cues.append(kind)
+        }
 
         return StylingGarment(
             id: item.id,

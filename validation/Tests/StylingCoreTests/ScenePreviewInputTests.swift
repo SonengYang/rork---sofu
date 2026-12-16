@@ -63,6 +63,45 @@ struct ScenePreviewInputTests {
         #expect(request.recentOutfitSignatures == ["pants|shirt|shoe"])
     }
 
+    @Test func bagCategoryDoesNotSupplyAStyleDirection() async throws {
+        var input = fixture(nil, length: nil)
+        input.lockedItemId = nil
+        let runner = LegacyStylingShadowRunner()
+        let plain = try await runner.run(input: input, profile: Profile())
+        let direction = try #require(plain.candidates.first?.styleDirection)
+        var bag = input.items[0]
+        bag.id = "bag"
+        bag.name = "托特包"
+        bag.slot = .bag
+        bag.kind = "tote"
+        input.items.append(bag)
+        let optional = try await runner.run(input: input, profile: Profile())
+        #expect(optional.candidates.map(\.styleDirection) == [direction])
+        for (slot, tag, name) in [(Slot.bag, "tote", "托特包"), (.acc, "belt", "腰带"), (.acc, "jewelry", "耳环")] {
+            var extra = bag
+            extra.slot = slot
+            extra.id = tag
+            extra.name = name
+            extra.kind = slot == .bag ? tag : nil
+            extra.tags = slot == .acc ? [tag] : []
+            extra.decidedAccessory = tag == "jewelry"
+            #expect(LegacyItemAdapter.project(extra).role == (slot == .bag ? .bag : .accessory))
+            var locked = input
+            locked.items[3] = extra
+            locked.lockedItemId = tag
+            let result = try await runner.run(input: locked, profile: Profile())
+            let look = try #require(result.candidates.first)
+            #expect(Set(look.garmentIDs) == ["pants", "shirt", "shoe", tag])
+            #expect(look.styleDirection == direction)
+            #expect(result.evaluations.first?.dimensionScores.first { $0.dimension == .personalStyle }?.score == 75)
+            locked.items.removeFirst()
+            let incomplete = try await runner.run(input: locked, profile: Profile())
+            #expect(incomplete.candidates.isEmpty)
+        }
+        bag.style = ["复古"]
+        #expect(LegacyItemAdapter.project(bag).styleCues == ["复古"])
+    }
+
     @Test func legacyHistoryComparesOnlyRecordedPieces() async throws {
         var base = fixture(nil)
         var earrings = base.items[0]
