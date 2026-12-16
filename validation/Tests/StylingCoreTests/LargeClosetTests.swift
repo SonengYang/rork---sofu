@@ -22,6 +22,30 @@ private actor RecordedSearch: StylingCandidateGenerating {
 }
 
 struct LargeClosetTests {
+
+    @Test func usableWardrobesKeepStableFirstScreen() async throws {
+        let roles: [StylingGarmentRole] = [.top, .top, .top, .bottom, .bottom, .onePiece,
+                                          .outerwear, .shoes, .bag, .accessory]
+        for count in [20, 100, 400] {
+            let items = (0..<count).map { i in
+                StylingGarment(id: "item-\(i)", name: "单品\(i)", role: roles[i % roles.count])
+            }
+            let request = StylingRequest(requestID: "mixed-usable", requestedLookCount: 3)
+            let search = RecordedSearch(StylingCandidateGenerator())
+            let engine = StylingEngine(generator: search)
+            var baseline: StylingEngineResult?
+            for wardrobe in [items, Array(items.reversed())] {
+                let result = try await engine.recommend(garments: wardrobe, preferences: .init(), request: request)
+                let raw = await search.candidates
+                #expect(raw.count == (count == 20 ? 312 : 900))
+                #expect(Set(raw.map(\.signature)).count == raw.count)
+                #expect(result.candidates.count == 3)
+                #expect(result.evaluations.allSatisfy { $0.isEligible })
+                if let baseline { #expect(result == baseline) }
+                baseline = result
+            }
+        }
+    }
     private func fixture() -> FiveInput {
         func item(_ id: String, _ slot: Slot) -> Item {
             Item(id: id, name: id, slot: slot, color: "#24364A", colorName: "藏蓝",

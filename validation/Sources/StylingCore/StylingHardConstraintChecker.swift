@@ -10,6 +10,15 @@ enum StylingHardConstraintChecker {
         request: StylingRequest
     ) -> [StylingConstraintFinding] {
         let byID = Dictionary(garments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return inspect(candidate, byID: byID, preferences: preferences, request: request)
+    }
+
+    static func inspect(
+        _ candidate: StylingCandidate,
+        byID: [String: StylingGarment],
+        preferences: StylingPreferenceProfile,
+        request: StylingRequest
+    ) -> [StylingConstraintFinding] {
         var findings: [StylingConstraintFinding] = []
 
         if !request.preferredGarmentIDs.isSubset(of: Set(candidate.garmentIDs)) {

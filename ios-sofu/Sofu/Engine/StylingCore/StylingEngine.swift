@@ -45,8 +45,18 @@ struct StylingEngine: Sendable {
         let emphasis = effectiveWeights == defaults ? nil : StylingScoreDimension.allCases.max {
             (effectiveWeights.values[$0] ?? 0) < (effectiveWeights.values[$1] ?? 0)
         }
+        // Reuse one request-local index for scoring and hard checks. Custom
+        // evaluators still receive the original wardrobe in its original order.
+        let rules = evaluator as? StylingRuleEvaluator
+        let index = rules.map { _ in
+            Dictionary(garments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        }
         func evaluate(_ candidate: StylingCandidate) async throws -> StylingEvaluation {
-            try await evaluator.evaluate(
+            if let rules, let index {
+                return rules.evaluate(candidate, byID: index, preferences: preferences,
+                                      body: body, request: request, weights: effectiveWeights)
+            }
+            return try await evaluator.evaluate(
                 candidate,
                 garments: garments,
                 preferences: preferences,

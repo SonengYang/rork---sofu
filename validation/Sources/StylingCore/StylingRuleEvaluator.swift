@@ -12,10 +12,22 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         weights: StylingWeights = StylingWeights()
     ) async throws -> StylingEvaluation {
         let byID = Dictionary(garments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return evaluate(candidate, byID: byID, preferences: preferences, body: body,
+                        request: request, weights: weights)
+    }
+
+    func evaluate(
+        _ candidate: StylingCandidate,
+        byID: [String: StylingGarment],
+        preferences: StylingPreferenceProfile,
+        body: BodyProportionProfile?,
+        request: StylingRequest,
+        weights: StylingWeights
+    ) -> StylingEvaluation {
         let selected = candidate.garmentIDs.compactMap { byID[$0] }
         let findings = StylingHardConstraintChecker.inspect(
             candidate,
-            garments: garments,
+            byID: byID,
             preferences: preferences,
             request: request
         )
