@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Sofu
 
@@ -33,6 +34,61 @@ struct RecommendationComparisonTests {
     }
 
     #if DEBUG
+    #if SOFU_OFFLINE_TEST_HOST
+    @Test func previewLeavesStoreAndSaveQueueUntouched() async throws {
+        let (base, _) = commuteFixture(lockShirt: true)
+        let clock = SofuStore(previewFixture: AppState())
+        let key = clock.displayKey
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        for hasPlan in [false, true] {
+            var state = AppState()
+            state.items = base.items
+            state.profile.gender = "male" // Avoid reading the separate period settings.
+            state.personalization = false
+            state.noGuidance = true
+            state.commuteMode = "步行"
+            state.commuteLength = "1小时以上"
+            var city = base.city
+            city.forDate = key
+            state.forecast = [city]
+            let ids = ["blue", "black", "heels"]
+            state.logs = [WearLog(date: "2025-01-01", itemIds: ids)]
+            state.journal = [JournalEntry(id: "fixture", date: "2025-01-01", img: "fixture")]
+            if hasPlan {
+                var plan = DayPlan(date: key, occasion: .commute, baseItemIds: ids)
+                plan.lockedItemId = "blue"
+                plan.recordSkip(["black", "heels", "white"])
+                plan.picked = true
+                state.plans[key] = plan
+                let choice = Curation(ids: ids, reason: "已选方案", finishing: [], byAI: false)
+                let choiceKey = clock.curationKey(plan)
+                state.curations[choiceKey] = choice
+                state.choiceSets[choiceKey] = [choice]
+            }
+            let store = SofuStore(previewFixture: state)
+            let before = try encoder.encode(store.state)
+            for _ in 0..<2 {
+                let snapshot = StylingPreviewSnapshot(store: store)
+                #expect(snapshot.isDefault == !hasPlan)
+                #expect(snapshot.input.dateKey == key)
+                #expect(snapshot.input.lockedItemId == (hasPlan ? "blue" : nil))
+                #expect(snapshot.input.excluding.contains(["black", "heels", "white"]) == hasPlan)
+                #expect(!snapshot.personalizationEnabled && snapshot.noGuidance)
+                let old = await snapshot.legacy()
+                #expect(!old.looks.isEmpty || !old.emptyMessage.isEmpty)
+                let shadow = try await snapshot.shadow()
+                try #require(!shadow.looks.isEmpty)
+                if hasPlan { #expect(shadow.looks.allSatisfy { $0.ids.contains("blue") }) }
+                let after = try encoder.encode(store.state)
+                #expect(before == after)
+                #expect(store.previewSaveAttempts == 0)
+                #expect(store.curatingKey == nil && store.stylingKey == nil)
+            }
+        }
+    }
+    #endif
+
     @Test func previewUsesDailyWeatherEvidence() {
         let ctx = SixContext(occasion: .commute, intent: nil, height: nil, bust: nil, waist: nil, hips: nil, coldest: 19)
         var city = City(name: "上海", district: "徐汇", low: 19, high: 25, sky: "晴", wind: 2)

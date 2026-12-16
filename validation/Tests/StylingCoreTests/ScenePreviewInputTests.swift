@@ -340,5 +340,32 @@ struct ScenePreviewInputTests {
         base.items[2].name = "黑色鞋"
         #expect(!warns("步行", "1小时以上", nil))
     }
+
+    @Test func repeatedPreviewStartsFromUnmodifiedDailyInputs() async throws {
+        var base = fixture(nil)
+        base.items[1].userDisliked = true
+        base.items[2].name = "高跟鞋"
+        base.avoid = ["pants"]
+        base.excluding = [["old", "shirt", "shoe"]]
+        base.recentOutfits = [["pants", "shirt", "shoe"]]
+        base.wornPenalty = ["shoe": 2]
+        let profile = Profile(preferredStyleTags: [.init(tags: .init(styles: ["复古"], colors: [], fits: []))])
+        let runner = LegacyStylingShadowRunner()
+        for _ in 0..<2 {
+            let trip = StylingPreviewResults.trip(base, mode: "步行", length: "1小时以上", outdoor: nil)
+            let input = StylingPreviewResults.sceneInput(base, travel: trip)
+            #expect(input.wornPenalty["shoe"] == 6)
+            let result = try await runner.run(input: input, profile: profile, personalizationEnabled: false, noGuidance: true)
+            let preview = StylingPreviewResults.shadow(result, noGuidance: true).withTripAdvice(trip, items: input.items)
+            #expect(preview.looks.first?.ids.sorted() == ["pants", "shirt", "shoe"])
+            #expect(preview.looks.flatMap(\.reasons).contains { $0.contains("累脚") })
+            #expect(base.wornPenalty == ["shoe": 2])
+            #expect(base.commuteMode == nil)
+            #expect(base.avoid == ["pants"] && base.items[1].userDisliked == true)
+            #expect(base.excluding == [["old", "shirt", "shoe"]])
+            #expect(base.recentOutfits == [["pants", "shirt", "shoe"]])
+            #expect(profile.preferredStyleTags?.first?.tags.styles == ["复古"])
+        }
+    }
     #endif
 }

@@ -24,6 +24,7 @@ class PreviewGuardTests(unittest.TestCase):
             ],
             "RecommendationComparisonTests": [
                 "commute",
+                "previewLeavesStoreAndSaveQueueUntouched",
                 "reopeningPreviewKeepsRequestLooksAndReasonsStable",
                 "previewLearningOffIgnoresPhotoTags",
                 "explicitLockOverridesItemSkipButNotDirtyStatus",

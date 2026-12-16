@@ -49,6 +49,16 @@ final class SofuStore {
         URL.documentsDirectory.appending(path: "sofu-state.backup.json")
     }
 
+    #if DEBUG && SOFU_OFFLINE_TEST_HOST
+    // A synthetic store must never load, migrate or overwrite the device's state.
+    @ObservationIgnored private(set) var previewSaveAttempts: Int? = nil
+
+    init(previewFixture: AppState) {
+        state = previewFixture
+        previewSaveAttempts = 0
+    }
+    #endif
+
     init() {
         if let data = try? Data(contentsOf: Self.fileURL),
            let decoded = try? JSONDecoder().decode(AppState.self, from: data) {
@@ -103,6 +113,12 @@ final class SofuStore {
     /// A burst of changes (a batch of 20 pieces, a re-plan) is written once at the end of the run-loop turn,
     /// not once per change: with a hundred pieces each write is a large JSON file.
     private func scheduleSave() {
+        #if DEBUG && SOFU_OFFLINE_TEST_HOST
+        if let count = previewSaveAttempts {
+            previewSaveAttempts = count + 1
+            return
+        }
+        #endif
         guard !savePending else { return }
         savePending = true
         DispatchQueue.main.async { [weak self] in
@@ -112,6 +128,12 @@ final class SofuStore {
     }
 
     func save() {
+        #if DEBUG && SOFU_OFFLINE_TEST_HOST
+        if let count = previewSaveAttempts {
+            previewSaveAttempts = count + 1
+            return
+        }
+        #endif
         savePending = false
         guard let data = try? JSONEncoder().encode(state) else { return }
         try? data.write(to: Self.fileURL, options: .atomic)
