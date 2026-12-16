@@ -22,6 +22,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         let scores: [StylingDimensionScore] = [
             score(.personalStyle, personalStyle(candidate, garments: selected, preferences: preferences, request: request)),
             score(.visualHarmony, visualHarmony(selected)),
+            score(.visualHarmony, materialHarmony(selected)),
             score(.proportion, proportion(candidate, garments: selected, body: body)),
             score(.lifestyleFit, lifestyleFit(selected, context: request.lifestyle)),
             score(.occasionFit, occasionFit(selected, occasion: request.lifestyle.occasion)),
@@ -185,10 +186,50 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         return (clamp(result), notes.isEmpty ? "没有发现明显的天气适配问题。" : notes.joined(separator: "；"), context.weather.feelsLikeCelsius == nil ? 0.4 : 0.75)
     }
 
+    /// Material is a supporting styling signal, never a mandatory matching rule.
+    /// Unknown or ambiguous fabric labels are ignored rather than guessed.
+    private func materialHarmony(_ garments: [StylingGarment]) -> (Double, String, Double) {
+        let profiles = garments.compactMap { garment -> String? in
+            let raw = [garment.materialFeel, garment.fabric].compactMap { $0 }.joined(separator: " ")
+                .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard !raw.isEmpty else { return nil }
+            if ["挺括", "硬挺", "结构感", "crisp", "structured"].contains(where: raw.contains) { return "structured" }
+            if ["柔软", "垂坠", "飘逸", "soft", "drapey", "fluid"].contains(where: raw.contains) { return "fluid" }
+            if ["粗糙", "肌理", "纹理", "textured", "rough"].contains(where: raw.contains) { return "textured" }
+            if ["光滑", "细腻", "smooth", "sleek"].contains(where: raw.contains) { return "smooth" }
+            return nil
+        }
+        guard profiles.count >= 2 else {
+            return (75, "面料触感信息不足，不对未知材质作负面判断。", 0.3)
+        }
+        let unique = Set(profiles)
+        if unique.count == 1 {
+            return (82, "面料触感方向统一，整体容易形成连贯表达。", 0.55)
+        }
+        if unique.count == 2 {
+            return (86, "不同面料触感形成适度层次；仍需结合实际厚薄与垂坠效果。", 0.45)
+        }
+        return (78, "面料触感变化较多，建议检查视觉重点是否清晰。", 0.35)
+    }
+
     private func occasionFit(_ garments: [StylingGarment], occasion: String) -> (Double, String, Double) {
-        let values = garments.compactMap(\.formality)
-        guard !values.isEmpty else { return (72, "单品正式程度资料不足，保持中性评价。", 0.3) }
-        let average = Double(values.reduce(0, +)) / Double(values.count)
+        // Shoes and accessories complete the look but should not dominate the
+        // formality estimate. The main clothing pieces carry most of the signal.
+        let weighted = garments.compactMap { garment -> (Double, Double)? in
+            guard let value = garment.formality else { return nil }
+            let weight: Double
+            switch garment.role {
+            case .top, .bottom, .onePiece: weight = 1.0
+            case .outerwear: weight = 0.8
+            case .shoes: weight = 0.45
+            case .bag: weight = 0.25
+            case .accessory: weight = 0.15
+            }
+            return (Double(value), weight)
+        }
+        guard !weighted.isEmpty else { return (72, "单品正式程度资料不足，保持中性评价。", 0.3) }
+        let totalWeight = weighted.reduce(0.0) { $0 + $1.1 }
+        let average = weighted.reduce(0.0) { $0 + $1.0 * $1.1 } / totalWeight
         let target: Double
         switch occasion {
         case "通勤", "见客户": target = 3.0
@@ -198,7 +239,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         default: target = 2.5
         }
         let distance = abs(average - target)
-        return (clamp(96 - distance * 15), "整体正式程度与当前场合的匹配程度。", 0.55)
+        return (clamp(96 - distance * 15), "以主要衣物为主评估正式程度，鞋包配饰作为辅助参考。", 0.6)
     }
 
     private func practicality(_ garments: [StylingGarment], context: StylingLifestyleContext) -> (Double, String, Double) {
