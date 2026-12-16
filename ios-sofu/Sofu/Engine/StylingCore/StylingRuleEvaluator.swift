@@ -29,7 +29,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             score(.practicality, practicality(selected, context: request.lifestyle)),
             score(.wardrobeDiscovery, wardrobeDiscovery(candidate, garments: selected)),
             score(.simplicity, simplicity(selected)),
-            score(.diversity, request.recentOutfitSignatures.contains(candidate.signature) ? (0, "最近已经推荐过这套组合。", 0.9) : (75, "与近期搭配记录没有完全重复。", 0.55))
+            score(.diversity, request.recentOutfitSignatures.contains(candidate.signature) ? (0, "与近期记录的整套单品完全相同，多样性分为 0，仍可推荐。", 0.9) : (75, "与近期搭配记录没有完全重复。", 0.55))
         ]
 
         let weights = StylingWeights().values

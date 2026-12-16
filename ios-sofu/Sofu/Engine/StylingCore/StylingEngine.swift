@@ -38,6 +38,7 @@ struct StylingEngine: Sendable {
 
         var evaluations: [StylingEvaluation] = []
         evaluations.reserveCapacity(generated.count)
+        let totalWeight = StylingScoreDimension.allCases.reduce(0.0) { $0 + (weights.values[$1] ?? 0) }
         for candidate in generated {
             var evaluation = try await evaluator.evaluate(
                 candidate,
@@ -46,7 +47,6 @@ struct StylingEngine: Sendable {
                 body: body,
                 request: request
             )
-            let totalWeight = weights.values.values.reduce(0, +)
             if totalWeight > 0 {
                 evaluation.weightedScore = evaluation.hasHardViolation ? 0 : evaluation.dimensionScores.reduce(0) {
                     $0 + $1.score * (weights.values[$1.dimension] ?? 0)

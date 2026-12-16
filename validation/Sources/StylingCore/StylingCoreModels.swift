@@ -461,7 +461,8 @@ struct StylingWeights: Codable, Hashable, Sendable {
         .diversity: 0.02
     ]) {
         let positive = values.mapValues { max(0, $0) }
-        let total = positive.values.reduce(0, +)
+        // Dictionary order varies across processes. Sum in declaration order.
+        let total = StylingScoreDimension.allCases.reduce(0.0) { $0 + (positive[$1] ?? 0) }
         self.values = total > 0 ? positive.mapValues { $0 / total } : [:]
     }
 }

@@ -4,7 +4,6 @@ import Foundation
 /// It avoids returning near-identical looks as the three daily recommendations.
 struct StylingCandidateRanker: StylingCandidateRanking {
     var overlapPenalty: Double = 0.22
-    var recentRepeatPenalty: Double = 12
     var reusableGarmentIDs: Set<String> = []
 
     func rank(
@@ -30,12 +29,10 @@ struct StylingCandidateRanker: StylingCandidateRanking {
             guard !distinctRemaining.isEmpty else { break }
             let next = distinctRemaining.max { lhs, rhs in
                 let leftScore = adjustedScore(
-                    lhs, selected: selected, evaluationByID: evaluationByID,
-                    request: request, weights: weights
+                    lhs, selected: selected, evaluationByID: evaluationByID
                 )
                 let rightScore = adjustedScore(
-                    rhs, selected: selected, evaluationByID: evaluationByID,
-                    request: request, weights: weights
+                    rhs, selected: selected, evaluationByID: evaluationByID
                 )
                 if leftScore == rightScore {
                     // Stable tie-breaking makes identical inputs produce identical
@@ -54,19 +51,16 @@ struct StylingCandidateRanker: StylingCandidateRanking {
     private func adjustedScore(
         _ candidate: StylingCandidate,
         selected: [StylingCandidate],
-        evaluationByID: [String: StylingEvaluation],
-        request: StylingRequest,
-        weights: StylingWeights
+        evaluationByID: [String: StylingEvaluation]
     ) -> Double {
         guard let evaluation = evaluationByID[candidate.id] else { return -.infinity }
-        // The evaluator/engine owns score aggregation. The ranker only adjusts
-        // that canonical score for recency and diversity, avoiding duplicate formulas.
+        // Recent outfits already affect the diversity dimension. Only compare
+        // against looks selected within this batch here.
         let base = evaluation.weightedScore
-        let repeatPenalty = request.recentOutfitSignatures.contains(candidate.signature) ? recentRepeatPenalty : 0
         let similarityPenalty = selected.map { overlapRatio(candidate.garmentIDs, $0.garmentIDs) }
             .max().map { $0 * overlapPenalty * 100 } ?? 0
         let sameDirectionPenalty = selected.contains { normalized($0.styleDirection) == normalized(candidate.styleDirection) } ? 4.0 : 0.0
-        return base - repeatPenalty - similarityPenalty - sameDirectionPenalty
+        return base - similarityPenalty - sameDirectionPenalty
     }
 
     private func overlapRatio(_ lhs: [String], _ rhs: [String]) -> Double {
