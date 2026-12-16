@@ -39,6 +39,7 @@ class PreviewGuardTests(unittest.TestCase):
                 "previewForwardsTravelToBothEnginesWithoutMutatingHistory",
                 "previewUsesDailyWeatherEvidence",
                 "previewLeavesStoreAndSaveQueueUntouched",
+                "mismatchedPlanCannotRejectAnotherDatesOutfit",
                 "previewRejectsFallbackWeatherAndKeepsSameDayShift",
                 "recentHistoryOmitsOnlySeparatelyDecidedAccessories",
                 "reopeningPreviewKeepsRequestLooksAndReasonsStable",

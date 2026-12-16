@@ -18,6 +18,7 @@ SUITES = {
         "previewLabelsPartialLookAndPreservesTravelAdvice",
         "commute",
         "previewLeavesStoreAndSaveQueueUntouched",
+        "mismatchedPlanCannotRejectAnotherDatesOutfit",
         "previewRejectsFallbackWeatherAndKeepsSameDayShift",
         "recentHistoryOmitsOnlySeparatelyDecidedAccessories",
         "previewLearningOffIgnoresPhotoTags",

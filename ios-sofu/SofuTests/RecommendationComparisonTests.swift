@@ -135,6 +135,7 @@ struct RecommendationComparisonTests {
             if hasPlan {
                 var plan = DayPlan(date: key, occasion: .commute, baseItemIds: ids)
                 plan.lockedItemId = "blue"
+                plan.overrides[Slot.bottom.rawValue] = "khaki"
                 plan.recordSkip(["black", "heels", "white"])
                 plan.picked = true
                 state.plans[key] = plan
@@ -151,12 +152,24 @@ struct RecommendationComparisonTests {
                 #expect(snapshot.input.dateKey == key)
                 #expect(snapshot.input.lockedItemId == (hasPlan ? "blue" : nil))
                 #expect(snapshot.input.excluding.contains(["black", "heels", "white"]) == hasPlan)
+                if hasPlan {
+                    // rejectToday signs the displayed outfit, including manual swaps.
+                    // Merely comparing must neither reject it nor undo the swap.
+                    let displayed = Stylist.signature(store.items().map(\.id), items: store.itemsById)
+                    #expect(displayed == ["blue", "heels", "khaki"])
+                    #expect(!snapshot.input.excluding.contains(displayed))
+                    #expect(snapshot.input.excluding.count == 1)
+                }
                 #expect(!snapshot.personalizationEnabled && snapshot.noGuidance)
                 let old = await snapshot.legacy()
                 #expect(!old.looks.isEmpty || !old.emptyMessage.isEmpty)
                 let shadow = try await snapshot.shadow()
                 try #require(!shadow.looks.isEmpty)
                 if hasPlan { #expect(shadow.looks.allSatisfy { $0.ids.contains("blue") }) }
+                if hasPlan {
+                    #expect(store.items().map(\.id).sorted() == ["blue", "heels", "khaki"])
+                    #expect(store.items(baseOnly: true).map(\.id).sorted() == ids.sorted())
+                }
                 let after = try encoder.encode(store.state)
                 #expect(before == after)
                 #expect(store.previewSaveAttempts == 0)
