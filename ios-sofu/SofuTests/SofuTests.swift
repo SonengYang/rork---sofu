@@ -3297,3 +3297,33 @@ struct AnchorBatchSocialGatheringRound4_20261213Tests {
         #expect(AnchorParser.parse("银色袖扣")?.family == .acc)
     }
 }
+
+@MainActor
+struct WeatherForecastDecodingTests {
+    private func forecast(_ weatherField: String) throws -> [City] {
+        let payload = """
+        {"daily":{"time":["2026-12-16","2026-12-17","2026-12-18","2026-12-19","2026-12-20"],
+        "temperature_2m_min":[9,10,11,12,13],"temperature_2m_max":[16,17,18,19,20],
+        "wind_speed_10m_max":[3,3,3,3,3]\(weatherField)}}
+        """
+        return try WeatherService.decodeForecastDays(
+            Data(payload.utf8), lat: 0, lon: 0, name: "示例", district: ""
+        )
+    }
+
+    @Test func knownAndUnrecognizedCodesRemainDistinct() throws {
+        let result = try forecast(",\"weather_code\":[0,2,61,255,null]")
+        #expect(result.map(\.sky) == ["晴", "多云", "小雨", "天气未知", "天气未知"])
+        #expect(result.map(\.high) == [16, 17, 18, 19, 20])
+        #expect(result.allSatisfy { !$0.isUnknown })
+        #expect(WeatherService.symbol("天气未知") == "questionmark.circle")
+    }
+
+    @Test func missingOrShortCodesDoNotDropTemperatureForecasts() throws {
+        let missing = try forecast("")
+        let shortened = try forecast(",\"weather_code\":[3]")
+        #expect(missing.map(\.sky) == Array(repeating: "天气未知", count: 5))
+        #expect(shortened.map(\.sky) == ["阴", "天气未知", "天气未知", "天气未知", "天气未知"])
+        #expect(shortened.last?.high == 20)
+    }
+}

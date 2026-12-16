@@ -90,7 +90,7 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
             var time: [String]
             var temperature_2m_max: [Double]
             var temperature_2m_min: [Double]
-            var weather_code: [Int]
+            var weather_code: [Int?]?
             var wind_speed_10m_max: [Double]
             var apparent_temperature_max: [Double?]?
             var apparent_temperature_min: [Double?]?
@@ -123,20 +123,26 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
 
     /// Every day Open-Meteo forecasts (16), today first.
     static func forecastDays(lat: Double, lon: Double, name: String, district: String) async throws -> [City] {
-        let f = try await fetch(lat: lat, lon: lon)
+        let data = try await fetch(lat: lat, lon: lon)
+        return try decodeForecastDays(data, lat: lat, lon: lon, name: name, district: district)
+    }
+
+    /// Also used by offline regression tests with the provider's JSON payload.
+    static func decodeForecastDays(_ data: Data, lat: Double, lon: Double, name: String, district: String) throws -> [City] {
+        let f = try JSONDecoder().decode(Forecast.self, from: data)
         let n = [f.daily.time.count, f.daily.temperature_2m_min.count, f.daily.temperature_2m_max.count,
-                 f.daily.weather_code.count, f.daily.wind_speed_10m_max.count].min() ?? 0
+                 f.daily.wind_speed_10m_max.count].min() ?? 0
         return (0..<n).map { city(f, i: $0, lat: lat, lon: lon, name: name, district: district) }
     }
 
-    private static func fetch(lat: Double, lon: Double) async throws -> Forecast {
+    private static func fetch(lat: Double, lon: Double) async throws -> Data {
         let urlString = "https://api.open-meteo.com/v1/forecast?latitude=\(lat)&longitude=\(lon)"
             + "&daily=temperature_2m_max,temperature_2m_min,weather_code,wind_speed_10m_max,apparent_temperature_max,apparent_temperature_min"
             + "&hourly=apparent_temperature,relative_humidity_2m&current=temperature_2m,apparent_temperature,weather_code"
             + "&timezone=auto&forecast_days=16"
         guard let url = URL(string: urlString) else { throw URLError(.badURL) }
         let (data, _) = try await URLSession.shared.data(from: url)
-        return try JSONDecoder().decode(Forecast.self, from: data)
+        return data
     }
 
     /// Day `i` of a forecast. Feels-like low/high cover 7:00–21:00, the hours people are out.
@@ -145,7 +151,7 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
         var c = City(name: name, district: district,
                      low: Int(f.daily.temperature_2m_min[i].rounded()),
                      high: Int(f.daily.temperature_2m_max[i].rounded()),
-                     sky: sky(f.daily.weather_code[i]),
+                     sky: sky(f.daily.weather_code?[safe: i] ?? nil),
                      wind: beaufort(f.daily.wind_speed_10m_max[i]),
                      lat: lat, lon: lon, forDate: day)
         if let h = f.hourly {
@@ -186,6 +192,7 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
         case "小雪", "中雪", "大雪": "cloud.snow"
         case "雷阵雨": "cloud.bolt.rain"
         case "": "location.slash"
+        case "天气未知": "questionmark.circle"
         default: "cloud.sun"
         }
     }
@@ -193,15 +200,13 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
     /// Forecast for `date` at a coordinate.
     static func forecast(lat: Double, lon: Double, name: String, district: String,
                          date: Date = .now) async throws -> City {
-        let f = try await fetch(lat: lat, lon: lon)
+        let data = try await fetch(lat: lat, lon: lon)
+        let f = try JSONDecoder().decode(Forecast.self, from: data)
         let key = DateKey.string(date)
         guard let i = f.daily.time.firstIndex(of: key) else { throw URLError(.cannotParseResponse) }
-        guard i < f.daily.weather_code.count, i < f.daily.temperature_2m_min.count,
+        guard i < f.daily.temperature_2m_min.count,
               i < f.daily.temperature_2m_max.count, i < f.daily.wind_speed_10m_max.count
         else { throw URLError(.cannotParseResponse) }
-        #if DEBUG
-        print("weather_loaded \(name) \(key) code=\(f.daily.weather_code[i])")
-        #endif
         return city(f, i: i, lat: lat, lon: lon, name: name, district: district)
     }
 
@@ -215,8 +220,9 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
         return try? await forecast(lat: hit.latitude, lon: hit.longitude, name: hit.name, district: "", date: date)
     }
 
-    static func sky(_ code: Int) -> String {
-        switch code {
+    static func sky(_ code: Int?) -> String {
+        guard let code else { return "天气未知" }
+        return switch code {
         case 0: "晴"
         case 1, 2: "多云"
         case 3: "阴"
@@ -230,7 +236,7 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
         case 73: "中雪"
         case 75, 77, 86: "大雪"
         case 95, 96, 99: "雷阵雨"
-        default: "多云"
+        default: "天气未知"
         }
     }
 
