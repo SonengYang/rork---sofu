@@ -8,6 +8,7 @@ import sys
 import tempfile
 import time
 
+TARGET = "SofuTests"
 SUITES = {
     "StylingCoreTests": [
         "legacyAdapterSeparatesDesignFromPersonalFitFeedback",
@@ -60,20 +61,33 @@ def destination(output):
 def verify_tests(report):
     passed = set()
 
-    def visit(node, path):
+    def visit(node, in_target=False, suite=None):
         if node.get("result") == "Skipped":
             return
-        path += "/" + node.get("name", "") + "/" + node.get("nodeIdentifier", "")
-        if node.get("result") == "Passed":
-            for suite, methods in SUITES.items():
-                for method in methods:
-                    if re.search(rf"\b{suite}\b", path) and re.search(rf"\b{method}\b", path):
-                        passed.add((suite, method))
+        name = node.get("name", "")
+        kind = node.get("nodeType", "").lower()
+        # xcresulttool can put the target on the bundle and use relative
+        # Suite/method identifiers below it. Never borrow a sibling's target.
+        if kind.endswith("test bundle"):
+            if name.removesuffix(".xctest") != TARGET:
+                return
+            in_target, suite = True, None
+        if kind == "test suite" or (not kind and name in SUITES):
+            suite = name
+        if node.get("result") == "Passed" and kind in ("", "test case"):
+            parts = node.get("nodeIdentifier", "").split("/")
+            if len(parts) == 3 and parts[0] == TARGET:
+                in_target, parts = True, parts[1:]
+            if in_target and len(parts) in (1, 2):
+                owner = parts[0] if len(parts) == 2 else suite
+                method = (parts[-1] or name).split("(", 1)[0]
+                if owner in SUITES and method in SUITES[owner]:
+                    passed.add((owner, method))
         for child in node.get("children", []):
-            visit(child, path)
+            visit(child, in_target, suite)
 
     for root in report["testNodes"]:
-        visit(root, "")
+        visit(root)
     missing = [f"{suite}/{method}" for suite, methods in SUITES.items()
                for method in methods if (suite, method) not in passed]
     if missing:
@@ -120,7 +134,7 @@ def main(sha):
     run("xcodebuild", *project, "-destination", "platform=iOS Simulator,id=" + uid,
         "-destination-timeout", "45", "-parallel-testing-enabled", "NO",
         "-derivedDataPath", str(directory / "DerivedData"), "-resultBundlePath", str(results),
-        *["-only-testing:SofuTests/" + suite for suite in SUITES],
+        *[f"-only-testing:{TARGET}/{suite}" for suite in SUITES],
         "CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO",
         "SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG SOFU_OFFLINE_TEST_HOST", "test")
     report = run("xcrun", "xcresulttool", "get", "test-results", "tests", "--path", str(results), capture=True)

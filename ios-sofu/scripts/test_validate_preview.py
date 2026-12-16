@@ -18,6 +18,46 @@ class PreviewGuardTests(unittest.TestCase):
     def test_complete_report(self):
         verify_tests(self.report)
 
+    def test_same_method_in_another_bundle_cannot_replace_a_skip(self):
+        suite = self.report["testNodes"][0]
+        method = suite["children"][0]
+        identifier = method["nodeIdentifier"].removeprefix("SofuTests/")
+        method["result"] = "Skipped"
+
+        def bundle(name):
+            return {"nodeType": "Unit test bundle", "name": name, "children": [
+                {"nodeType": "Test Suite", "name": suite["name"], "children": [
+                    {"nodeType": "Test Case", "nodeIdentifier": identifier, "result": "Passed"}
+                ]}
+            ]}
+
+        self.report["testNodes"].append(bundle("OtherTests"))
+        with self.assertRaisesRegex(SystemExit, identifier.split("/")[-1][:-2]):
+            verify_tests(self.report)
+        self.report["testNodes"][-1] = bundle("SofuTests")
+        verify_tests(self.report)
+
+    def test_wrong_target_in_qualified_identifier_cannot_pass(self):
+        method = self.report["testNodes"][0]["children"][0]
+        method["nodeIdentifier"] = method["nodeIdentifier"].replace("SofuTests/", "OtherTests/")
+        with self.assertRaisesRegex(SystemExit, "StylingCoreTests"):
+            verify_tests(self.report)
+
+    def test_bundle_relative_methods_require_the_selected_target(self):
+        suites = self.report["testNodes"]
+        for suite in suites:
+            suite["nodeType"] = "Test Suite"
+            for child in suite["children"]:
+                identifier = child["nodeIdentifier"].removeprefix("SofuTests/")
+                child.update(nodeType="Test Case", nodeIdentifier=identifier.replace(
+                    "commute()", "commute(lockShirt:)"))
+        with self.assertRaisesRegex(SystemExit, "StylingCoreTests"):
+            verify_tests(self.report)
+        self.report = {"testNodes": [{"nodeType": "Test Plan", "children": [
+            {"nodeType": "Unit test bundle", "name": "SofuTests", "children": suites}
+        ]}]}
+        verify_tests(self.report)
+
     def test_required_coverage(self):
         required = {
             "DailySkipTests": ["skipIsLocalToOnePlanAndSurvivesEmptyResults", "skipAllowsSameShoesWithAnotherTop"],
@@ -50,8 +90,9 @@ class PreviewGuardTests(unittest.TestCase):
                 "previewDistinguishesSkippedLookFromMissingPieces",
             ],
         }
+        self.assertEqual(set(required), set(SUITES))
         for suite, methods in required.items():
-            self.assertTrue(set(methods).issubset(SUITES[suite]))
+            self.assertCountEqual(methods, SUITES[suite])
 
     def test_methods_belong_to_expected_ios_suites(self):
         root = Path(__file__).resolve().parents[1] / "SofuTests"
