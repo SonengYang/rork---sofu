@@ -1,6 +1,19 @@
 #if DEBUG
 /// Read-only display data. Keep candidate order and match reasons by ID, never by position.
 struct StylingPreviewResults {
+    // fiveInput may fall back to the display city's weather. Keep a matching
+    // day's already-adjusted temperatures, never apply the personal shift twice.
+    static func datedInput(_ base: FiveInput) -> FiveInput {
+        var input = base
+        if base.dateKey.isEmpty || base.city.forDate != base.dateKey || base.city.isUnknown {
+            input.city = .unknown
+            input.acc?.sunny = false
+            input.acc?.warmest = nil
+        }
+        input.ctx.coldest = input.city.isUnknown ? nil : input.city.coldest
+        return input
+    }
+
     @MainActor
     static func compare(
         legacy: @MainActor @Sendable () async -> Self,

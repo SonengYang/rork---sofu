@@ -35,6 +35,41 @@ struct RecommendationComparisonTests {
 
     #if DEBUG
     #if SOFU_OFFLINE_TEST_HOST
+    @Test func previewRejectsFallbackWeatherAndKeepsSameDayShift() {
+        let (base, _) = commuteFixture(lockShirt: false)
+        let key = SofuStore(previewFixture: AppState()).displayKey
+        var state = AppState()
+        state.profile.gender = "male"
+        state.plans[key] = DayPlan(date: key, occasion: .commute, baseItemIds: [])
+        var city = base.city
+        city.sky = "小雨"
+        city.humidity = 88
+        for date in ["2000-01-01", nil] {
+            city.forDate = date
+            state.liveCity = city
+            let store = SofuStore(previewFixture: state)
+            #expect(store.displayCity.sky == "小雨")
+            let preview = StylingPreviewSnapshot(store: store)
+            #expect(preview.input.city.isUnknown)
+            #expect(preview.input.ctx.coldest == nil)
+            #expect(preview.input.acc?.warmest == nil)
+            #expect(!preview.travel.rain && !preview.travel.humid)
+            #expect(LegacyStylingInputAdapter.request(from: preview.input).lifestyle.weather.isRaining == nil)
+        }
+        city.forDate = key
+        state.forecast = [city]
+        var settings = V11State()
+        settings.todayInput[key] = TodayInput(text: "", occasion: .commute, intent: nil,
+                                              styleGroup: nil, tempShift: -3, byAI: false)
+        state.v11 = settings
+        let preview = StylingPreviewSnapshot(store: SofuStore(previewFixture: state))
+        #expect(preview.input.city.coldest == city.coldest - 3)
+        #expect(preview.input.ctx.coldest == city.coldest - 3)
+        #expect(preview.input.acc?.warmest == city.warmest - 3)
+        #expect(preview.travel.warmest == city.warmest - 3)
+        #expect(preview.travel.rain && preview.travel.humid)
+    }
+
     @Test func previewLeavesStoreAndSaveQueueUntouched() async throws {
         let (base, _) = commuteFixture(lockShirt: true)
         let clock = SofuStore(previewFixture: AppState())

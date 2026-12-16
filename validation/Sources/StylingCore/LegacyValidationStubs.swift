@@ -23,12 +23,16 @@ enum Occasion: String { case commute = "通勤", casual = "休闲", interview = 
 enum DayIntent: String { case sharp = "干练", relaxed = "松弛", gentle = "温柔", lively = "有精神", lowkey = "低调", bold = "出挑" }
 enum Stylist { static func isSkirt(_ i: Item) -> Bool { i.isOnePiece || i.name.contains("裙") } }
 struct City {
+    var forDate: String? = nil
+    var coldest: Int { feelsLike }
     var warmest: Int { feelsLike }
     var sky: String; var feelsLike: Int; var humidity: Int?; var wind: Int; var isUnknown: Bool
     static let unknown = City(sky: "", feelsLike: 0, humidity: nil, wind: 0, isUnknown: true)
 }
 struct SixContext { var occasion: Occasion; var intent: DayIntent?; var height: Int?; var bust: Int?; var waist: Int?; var hips: Int?; var coldest: Int? }
+struct AccContext { var sunny: Bool; var warmest: Int? }
 struct FiveInput {
+    var acc: AccContext? = nil
     var items: [Item]; var occasion: Occasion; var intent: DayIntent?; var city: City; var ctx: SixContext
     var anchors: [InspirationAnchor]; var dateKey: String; var excluding: Set<[String]> = []; var salt = 0; var recentOutfits: Set<[String]> = []
     var isMale = false; var styleGroup: String? = nil; var lockedItemId: String? = nil; var avoid: Set<String> = []

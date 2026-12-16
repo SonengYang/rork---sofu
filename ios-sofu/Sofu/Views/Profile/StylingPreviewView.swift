@@ -28,7 +28,7 @@ struct StylingPreviewSnapshot {
         let saved = store.state.plans[key]
         isDefault = saved == nil
         let plan = saved ?? DayPlan(date: key, occasion: SofuStore.autoOccasion(for: key), baseItemIds: [])
-        var snapshot = store.fiveInput(plan)
+        var snapshot = StylingPreviewResults.datedInput(store.fiveInput(plan))
         snapshot.lockedItemId = plan.lockedItemId
         let travel = StylingPreviewResults.trip(snapshot, mode: store.state.commuteMode,
                                                length: store.state.commuteLength, outdoor: store.state.outdoorTime)

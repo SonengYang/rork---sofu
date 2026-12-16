@@ -2,6 +2,36 @@ import Testing
 @testable import StylingCore
 
 struct ScenePreviewInputTests {
+    #if DEBUG
+    @Test func previewRequiresWeatherForThePlanDay() {
+        var base = fixture("步行")
+        base.dateKey = "2026-05-19"
+        base.acc = AccContext(sunny: true, warmest: 28)
+        for date in ["2026-05-18", nil, "2026-05-19"] {
+            base.city.forDate = date
+            let input = StylingPreviewResults.datedInput(base)
+            let travel = StylingPreviewResults.trip(input, mode: "步行", length: nil, outdoor: nil)
+            let weather = LegacyStylingInputAdapter.request(from: input).lifestyle.weather
+            if date == base.dateKey {
+                #expect(weather.isRaining == true)
+                #expect(weather.feelsLikeCelsius == 21)
+                #expect(input.ctx.coldest == 21)
+                #expect(travel.rain && travel.humid)
+            } else {
+                #expect(input.city.isUnknown)
+                #expect(input.ctx.coldest == nil)
+                #expect(input.acc?.sunny == false)
+                #expect(input.acc?.warmest == nil)
+                #expect(weather.isRaining == nil)
+                #expect(weather.feelsLikeCelsius == nil)
+                #expect(weather.humidityPercent == nil)
+                #expect(!travel.rain && !travel.humid)
+            }
+        }
+        #expect(base.city.sky == "小雨")
+    }
+    #endif
+
     private func fixture(_ mode: String?, length: String? = "floor") -> FiveInput {
         func item(_ id: String, _ slot: Slot) -> Item {
             Item(id: id, name: id, slot: slot, color: "#223344", colorName: "藏蓝",
