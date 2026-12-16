@@ -181,7 +181,7 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
                 let candidateSignature = signature + "::" + normalized(styleDirection)
                 guard seen.insert(candidateSignature).inserted else { continue }
                 let candidate = StylingCandidate(
-                    id: stableID(candidateSignature),
+                    id: Self.stableID(candidateSignature),
                     garmentIDs: ids,
                     styleDirection: styleDirection,
                     expression: request.expression,
@@ -236,7 +236,7 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
 
     private func ordered(_ garments: [StylingGarment], requestID: String) -> [StylingGarment] {
         garments.sorted {
-            stableID("\(requestID)|\($0.id)") < stableID("\(requestID)|\($1.id)")
+            Self.stableID("\(requestID)|\($0.id)") < Self.stableID("\(requestID)|\($1.id)")
         }
     }
 
@@ -244,7 +244,7 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
-    private func stableID(_ value: String) -> String {
+    static func stableID(_ value: String) -> String {
         // Stable FNV-1a identifier; avoids random IDs changing between repeated requests.
         var hash: UInt64 = 14695981039346656037
         for byte in value.utf8 {

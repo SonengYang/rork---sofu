@@ -25,6 +25,23 @@ enum LegacyStylingInputAdapter {
         }
     }
 
+    // Rotation seed only, never a cache key. Keep the plan's local business day
+    // verbatim. Weather, item attributes and preferences still flow into scoring.
+    private static func rotationSeed(_ input: FiveInput) -> String {
+        // Frame variable-length fields so user text cannot collide with ID boundaries.
+        func frame(_ values: [String]) -> String {
+            values.map { "\($0.utf8.count):\($0)" }.joined()
+        }
+        let rejected = input.excluding.map { frame($0.sorted()) }.sorted()
+        let fields = [
+            input.dateKey, input.occasion.rawValue, input.occasionText ?? "",
+            input.intent?.rawValue ?? "", commuteMode(input.commuteMode).rawValue,
+            input.lockedItemId ?? "", String(input.salt),
+            frame(input.items.map(\.id).sorted()), frame(input.avoid.sorted()), frame(rejected)
+        ]
+        return StylingCandidateGenerator.stableID(frame(fields))
+    }
+
     static func request(
         from input: FiveInput,
         city: City? = nil,
@@ -63,6 +80,7 @@ enum LegacyStylingInputAdapter {
             .joined(separator: "；")
 
         return StylingRequest(
+            requestID: rotationSeed(input),
             userIntent: notes.isEmpty ? nil : notes,
             lifestyle: StylingLifestyleContext(
                 occasion: input.occasionText ?? input.occasion.rawValue,

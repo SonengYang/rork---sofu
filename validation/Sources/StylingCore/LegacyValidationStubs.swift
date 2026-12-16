@@ -26,7 +26,7 @@ struct City {
 struct SixContext { var occasion: Occasion; var intent: DayIntent?; var height: Int?; var bust: Int?; var waist: Int?; var hips: Int?; var coldest: Int? }
 struct FiveInput {
     var items: [Item]; var occasion: Occasion; var intent: DayIntent?; var city: City; var ctx: SixContext
-    var anchors: [InspirationAnchor]; var dateKey: String; var excluding: Set<[String]> = []; var recentOutfits: Set<[String]> = []
+    var anchors: [InspirationAnchor]; var dateKey: String; var excluding: Set<[String]> = []; var salt = 0; var recentOutfits: Set<[String]> = []
     var isMale = false; var styleGroup: String? = nil; var lockedItemId: String? = nil; var avoid: Set<String> = []
     var occasionText: String? = nil; var styleTrack: StyleTrack? = nil
     var commuteMode: String? = nil

@@ -97,4 +97,64 @@ struct ScenePreviewInputTests {
         #expect(unknown == clear)
         #expect(rain == clear - 5)
     }
+
+    @Test func rotationTracksPlanChangesAndIgnoresSetOrdering() {
+        var base = fixture("步行")
+        base.excluding = [["a", "b"], ["c", "d"]]
+        base.avoid = ["e", "f"]
+        func key(_ input: FiveInput) -> String {
+            LegacyStylingInputAdapter.request(from: input).requestID
+        }
+        var reordered = base
+        reordered.excluding = [["d", "c"], ["b", "a"]]
+        reordered.avoid = ["f", "e"]
+        #expect(key(reordered) == key(base))
+        let changes: [(inout FiveInput) -> Void] = [
+            { $0.dateKey = "2026-05-19" }, { $0.occasion = .casual },
+            { $0.commuteMode = "骑行" }, { $0.lockedItemId = "shirt" },
+            { $0.salt += 1 }, { $0.items.removeLast() },
+            { $0.excluding = [["a", "c"], ["b", "d"]] }, { $0.avoid = [] }
+        ]
+        for change in changes {
+            var changed = base
+            change(&changed)
+            #expect(key(changed) != key(base))
+        }
+    }
+
+    @Test func repeatablePreview() async throws {
+        var input = fixture("步行")
+        let shoe = input.items.removeLast()
+        for n in 1...3 {
+            var top = input.items[0]
+            top.id = "top-\(n)"
+            input.items.append(top)
+        }
+        for n in 0..<45 {
+            var copy = shoe
+            copy.id = "shoe-\(n)"
+            input.items.append(copy)
+        }
+        let runner = LegacyStylingShadowRunner()
+        let first = try await runner.run(input: input, profile: Profile())
+        input.items.reverse()
+        let second = try await runner.run(input: input, profile: Profile())
+        #expect(first.requestID == "8521844e95bd3a6e")
+        #expect(first.candidates.map(\.signature) == [
+            "pants|shoe-34|top-1", "pants|shoe-39|top-2", "pants|shoe-21|top-3"
+        ])
+        #expect(first.requestID == second.requestID)
+        #expect(first.candidates.map(\.signature) == second.candidates.map(\.signature))
+        #if DEBUG
+        let looks = StylingPreviewResults.shadow(first).looks
+        #expect(looks.count == 3)
+        #expect(looks.map(\.reasons) == StylingPreviewResults.shadow(second).looks.map(\.reasons))
+        #endif
+        let rejected = try #require(first.candidates.first)
+        input.excluding.insert(rejected.garmentIDs)
+        let next = try await runner.run(input: input, profile: Profile())
+        #expect(next.requestID != first.requestID)
+        #expect(!next.candidates.isEmpty)
+        #expect(!next.candidates.contains { $0.signature == rejected.signature })
+    }
 }
