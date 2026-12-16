@@ -3319,11 +3319,22 @@ struct WeatherForecastDecodingTests {
         #expect(WeatherService.symbol("天气未知") == "questionmark.circle")
     }
 
+    @Test func snowAndThunderstormsStayAlignedAcrossMissingCodes() throws {
+        let days = try forecast(#","weather_code":[71,null,75,95,99]"#)
+        #expect(days.map(\.sky) == ["小雪", "天气未知", "大雪", "雷阵雨", "雷阵雨"])
+        #expect(days.map(\.low) == [9, 10, 11, 12, 13])
+        #expect(days.map(\.high) == [16, 17, 18, 19, 20])
+        #expect(days.last?.forDate == "2026-12-20")
+    }
+
     @Test func missingOrShortCodesDoNotDropTemperatureForecasts() throws {
         let missing = try forecast("")
         let shortened = try forecast(",\"weather_code\":[3]")
         #expect(missing.map(\.sky) == Array(repeating: "天气未知", count: 5))
         #expect(shortened.map(\.sky) == ["阴", "天气未知", "天气未知", "天气未知", "天气未知"])
-        #expect(shortened.last?.high == 20)
+        for days in [missing, shortened] {
+            #expect(days.map(\.low) == [9, 10, 11, 12, 13])
+            #expect(days.map(\.high) == [16, 17, 18, 19, 20])
+        }
     }
 }
