@@ -58,6 +58,17 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         let topChoices = requiredTops.isEmpty ? tops : requiredTops
         let bottomChoices = requiredBottoms.isEmpty ? bottoms : requiredBottoms
         let pairCount = requiredOnePieces.isEmpty ? topChoices.count * bottomChoices.count : 0
+        // Give each foundation a turn before spending the remaining budget on variants.
+        // Only retain productive bases, bounded by maximumCandidates.
+        var pending: [(base: [StylingGarment], offset: Int)] = []
+        func expand(_ base: [StylingGarment], offset: Int, limit: Int) {
+            appendVariants(
+                base: base, offset: offset, limit: limit, outerwear: outerwear, shoes: shoes, bags: bags,
+                accessories: accessories, requiredExtras: requiredExtras,
+                directions: directions, principles: principles,
+                request: request, into: &results, seen: &seen
+            )
+        }
         var pieceIndex = 0
         var pairIndex = 0
         while pieceIndex < pieces.count || pairIndex < pairCount {
@@ -73,21 +84,25 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
                 pairIndex += 1
             }
             for base in bases {
-                appendVariants(
-                    base: base, outerwear: outerwear, shoes: shoes, bags: bags,
-                    accessories: accessories, requiredExtras: requiredExtras,
-                    directions: directions, principles: principles,
-                    preferences: preferences, request: request, into: &results, seen: &seen
-                )
+                let offset = results.count
+                expand(base, offset: offset, limit: 1)
+                if results.count > offset { pending.append((base, offset)) }
                 if results.count >= maximumCandidates { return results }
             }
         }
 
+        for entry in pending {
+            // The first pass already emitted one of the twelve variants per base.
+            expand(entry.base, offset: entry.offset, limit: 11)
+            if results.count >= maximumCandidates { break }
+        }
         return results
     }
 
     private func appendVariants(
         base: [StylingGarment],
+        offset: Int,
+        limit: Int,
         outerwear: [StylingGarment],
         shoes: [StylingGarment],
         bags: [StylingGarment],
@@ -95,13 +110,11 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         requiredExtras: [StylingGarment],
         directions: [String],
         principles: [StylePrinciple],
-        preferences: StylingPreferenceProfile,
         request: StylingRequest,
         into results: inout [StylingCandidate],
         seen: inout Set<String>
     ) {
         let startingCount = results.count
-        let perBaseLimit = 12
         guard results.count < maximumCandidates else { return }
         func options(for role: StylingGarmentRole, from pool: [StylingGarment], limit: Int) -> [StylingGarment?] {
             let locked = requiredExtras.filter { $0.role == role }
@@ -118,59 +131,69 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         let bagOptions = options(for: .bag, from: bags, limit: 8)
         let accessoryOptions = options(for: .accessory, from: accessories, limit: 8)
 
-        for outer in outerOptions {
-            for shoe in shoeOptions {
-                for bag in bagOptions {
-                    for accessory in accessoryOptions {
-                        var selected = base
-                        if let outer { selected.append(outer) }
-                        if let shoe { selected.append(shoe) }
-                        if let bag { selected.append(bag) }
-                        if let accessory { selected.append(accessory) }
-                        guard selected.count <= 6 else { continue }
-                        guard request.preferredGarmentIDs.isSubset(of: Set(selected.map(\.id))) else { continue }
-                        let ids = selected.map(\.id).sorted()
-                        guard Set(ids).count == ids.count else { continue }
-                        let signature = ids.joined(separator: "|")
-                        guard !request.excludedOutfitSignatures.contains(signature) else { continue }
-                        let transformations = selected.compactMap { garment -> StylingTransformation? in
-                            guard garment.fitObservation == .tooLarge else { return nil }
-                            return StylingTransformation(
-                                id: "reinterpret-oversized-\(garment.id)",
-                                targetGarmentIDs: [garment.id],
-                                action: "尝试有意保留宽松轮廓，并通过袖口、衣摆或下装比例整理整体造型",
-                                intendedVisualEffect: "让偏大的版型成为自然、协调的风格表达",
-                                conditions: ["活动舒适", "符合用户偏好", "整体比例协调"],
-                                cautions: ["不强制塞衣角或卷袖", "若穿着不舒适则不采用"],
-                                confidence: 0.65
-                            )
-                        }
-
-                        // Keep several plausible style readings for the same garments.
-                        // An item is not permanently assigned to one style family.
-                        for styleDirection in directions.prefix(3) {
-                            let principleIDs = principles
-                                .filter { normalized($0.family) == normalized(styleDirection) }
-                                .map(\.id)
-                            let candidateSignature = signature + "::" + normalized(styleDirection)
-                            guard seen.insert(candidateSignature).inserted else { continue }
-                            let candidate = StylingCandidate(
-                                id: stableID(candidateSignature),
-                                garmentIDs: ids,
-                                styleDirection: styleDirection,
-                                expression: request.expression,
-                                transformations: transformations,
-                                principleIDs: principleIDs,
-                                explanation: transformations.isEmpty
-                                    ? "以现有衣物建立自然、适合当前生活情境的搭配。"
-                                    : "尝试把原本偏大的单品转化为有意的宽松轮廓，同时保持日常可穿性。",
-                                generationSource: "wardrobe_search"
-                            )
-                            results.append(candidate)
-                                if results.count >= maximumCandidates || results.count - startingCount >= perBaseLimit { return }
-                        }
-                    }
+        // Mixed-radix traversal. Rotate each slot by the lower digits so early
+        // variants change multiple slots, while every combination remains reachable.
+        let count = shoeOptions.count * outerOptions.count * bagOptions.count * accessoryOptions.count
+        let styleCount = min(3, directions.count)
+        for pass in 0..<styleCount {
+            for index in 0..<count {
+                var stride = 1
+                func pick(_ choices: [StylingGarment?]) -> StylingGarment? {
+                    let digit = (index / stride) % choices.count
+                    let rotation = (index % stride) + offset
+                    stride *= choices.count
+                    return choices[(digit + rotation) % choices.count]
                 }
+                let shoe = pick(shoeOptions)
+                let outer = pick(outerOptions)
+                let bag = pick(bagOptions)
+                let accessory = pick(accessoryOptions)
+                var selected = base
+                if let outer { selected.append(outer) }
+                if let shoe { selected.append(shoe) }
+                if let bag { selected.append(bag) }
+                if let accessory { selected.append(accessory) }
+                guard selected.count <= 6 else { continue }
+                guard request.preferredGarmentIDs.isSubset(of: Set(selected.map(\.id))) else { continue }
+                let ids = selected.map(\.id).sorted()
+                guard Set(ids).count == ids.count else { continue }
+                let signature = ids.joined(separator: "|")
+                guard !request.excludedOutfitSignatures.contains(signature) else { continue }
+                let transformations = selected.compactMap { garment -> StylingTransformation? in
+                    guard garment.fitObservation == .tooLarge else { return nil }
+                    return StylingTransformation(
+                        id: "reinterpret-oversized-\(garment.id)",
+                        targetGarmentIDs: [garment.id],
+                        action: "尝试有意保留宽松轮廓，并通过袖口、衣摆或下装比例整理整体造型",
+                        intendedVisualEffect: "让偏大的版型成为自然、协调的风格表达",
+                        conditions: ["活动舒适", "符合用户偏好", "整体比例协调"],
+                        cautions: ["不强制塞衣角或卷袖", "若穿着不舒适则不采用"],
+                        confidence: 0.65
+                    )
+                }
+
+
+                // Try different garment sets before revisiting one under another style.
+                let styleDirection = directions[(offset + index + pass) % styleCount]
+                let principleIDs = principles
+                    .filter { normalized($0.family) == normalized(styleDirection) }
+                    .map(\.id)
+                let candidateSignature = signature + "::" + normalized(styleDirection)
+                guard seen.insert(candidateSignature).inserted else { continue }
+                let candidate = StylingCandidate(
+                    id: stableID(candidateSignature),
+                    garmentIDs: ids,
+                    styleDirection: styleDirection,
+                    expression: request.expression,
+                    transformations: transformations,
+                    principleIDs: principleIDs,
+                    explanation: transformations.isEmpty
+                        ? "以现有衣物建立自然、适合当前生活情境的搭配。"
+                        : "尝试把原本偏大的单品转化为有意的宽松轮廓，同时保持日常可穿性。",
+                    generationSource: "wardrobe_search"
+                )
+                results.append(candidate)
+                if results.count >= maximumCandidates || results.count - startingCount >= limit { return }
             }
         }
     }
