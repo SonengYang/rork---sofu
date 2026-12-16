@@ -2,6 +2,13 @@
 
 初版检查点 `d90b828` 之后，`wearInputs` 已按请求日期筛选历史选择。未来选中的方案不计为近期重复，仅选中不产生穿着罚分。正式推荐仍用旧入口。当前没有 iOS 构建或装机结论。
 
+## 自 `0fdd316` 至 `7567dc2` 的离线证据
+
+- 日期历史和天气共用 Swift 声明提取工具。核对干净提交后运行 `python3 -B validation/scripts/offline_gate.py --expect-sha <完整提交SHA> --swift --weather`，再单独运行 `python3 -B validation/scripts/check-wear-history.py`。天气使用固定 JSON，历史使用下表中的合成模型，两者均未启动 App。
+- `SmallClosetTests` 检查受天气限制的白裤排第一时仍保留提醒，去掉冲突的适用性描述。锁定只约束选件，`pinnedShirtDoesNotEstablishStylePreference` 对照相同组合的个人风格分、置信度和解释。
+- `pinnedShirtRespectsAppStyleTrackThreshold` 验证权重 0.19 和 0.20 对应个人风格分 75 和 94。只修正了独立包替身的阈值和同分顺序，App 已有该阈值。
+- 源码审查见 `toggleWear`、`learn` 和 `rejectToday`。普通换套记录当日排除和次数，不产生风格负偏好。关闭学习与雨天锁定的临时合成检查未执行真实 Store 写入，也不计入下方 23 个待验 iOS 方法。
+
 ## 从首页计划到对照结果
 
 **App 源码审查**　普通 Debug 的「我的 → 推荐对照」打开 `StylingPreviewView`。主线程上的 `StylingPreviewSnapshot` 取 `SofuStore.displayKey`，核对计划日期后调用 `fiveInput`，保留锁定、出行和同日天气。旧侧调用 `FivePipeline.run`，新侧调用 `LegacyStylingShadowRunner.run`，共用一次快照。旧侧不执行正式流程后续兜底。比较的是输入与约束，两侧无需给出相同搭配。四种条件编译检查只核对入口，未对 SwiftUI 和 Store 做 Apple SDK 类型检查。
