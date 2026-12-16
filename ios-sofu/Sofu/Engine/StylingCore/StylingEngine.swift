@@ -28,7 +28,7 @@ struct StylingEngine: Sendable {
         request: StylingRequest,
         principles: [StylePrinciple] = []
     ) async throws -> StylingEngineResult {
-        let (generated, emptyReason) = try await generator.generateWithFeedback(
+        let search = try await generator.generateWithFeedback(
             garments: garments,
             preferences: preferences,
             body: body,
@@ -36,6 +36,7 @@ struct StylingEngine: Sendable {
             principles: principles
         )
 
+        var generated = search.candidates
         var evaluations: [StylingEvaluation] = []
         evaluations.reserveCapacity(generated.count)
         let defaults = StylingWeights()
@@ -44,8 +45,8 @@ struct StylingEngine: Sendable {
         let emphasis = effectiveWeights == defaults ? nil : StylingScoreDimension.allCases.max {
             (effectiveWeights.values[$0] ?? 0) < (effectiveWeights.values[$1] ?? 0)
         }
-        for candidate in generated {
-            let evaluation = try await evaluator.evaluate(
+        func evaluate(_ candidate: StylingCandidate) async throws -> StylingEvaluation {
+            try await evaluator.evaluate(
                 candidate,
                 garments: garments,
                 preferences: preferences,
@@ -53,7 +54,16 @@ struct StylingEngine: Sendable {
                 request: request,
                 weights: effectiveWeights
             )
-            evaluations.append(evaluation)
+        }
+        for candidate in generated {
+            evaluations.append(try await evaluate(candidate))
+        }
+        // Only the final slot was contested. Let the normal ranker compare
+        // both scores if the replacement has a constraint or comfort issue.
+        if let reserve = search.reserve, let last = evaluations.last,
+           !last.isEligible || last.findings.contains(where: { $0.severity == .soft }) {
+            evaluations.append(try await evaluate(reserve))
+            generated.append(reserve)
         }
 
         var effectiveRanker = ranker
@@ -68,11 +78,11 @@ struct StylingEngine: Sendable {
             }
             effectiveRanker = standard
         }
-        let ranked = effectiveRanker.rank(
+        let ranked = Array(effectiveRanker.rank(
             generated,
             evaluations: evaluations,
             request: request
-        )
+        ).prefix(search.candidates.count))
         let selectedIDs = Set(ranked.map(\.id))
         let rankedEvaluations = ranked.compactMap { candidate in
             evaluations.first { $0.candidateID == candidate.id }
@@ -91,7 +101,7 @@ struct StylingEngine: Sendable {
             }
         }
         if generated.isEmpty && diagnostics.isEmpty {
-            diagnostics.append(emptyReason ?? "暂时没有找到合适的搭配，可以调整搭配条件后再试。")
+            diagnostics.append(search.emptyReason ?? "暂时没有找到合适的搭配，可以调整搭配条件后再试。")
         }
         if !generated.isEmpty && ranked.isEmpty && diagnostics.isEmpty {
             diagnostics.append("暂时没有符合当前条件的搭配，可以换一件单品再试。")

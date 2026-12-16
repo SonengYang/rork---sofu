@@ -13,7 +13,7 @@ private actor RecordedSearch: StylingCandidateGenerating {
     func generateWithFeedback(
         garments: [StylingGarment], preferences: StylingPreferenceProfile,
         body: BodyProportionProfile?, request: StylingRequest, principles: [StylePrinciple]
-    ) async throws -> (candidates: [StylingCandidate], emptyReason: String?) {
+    ) async throws -> StylingSearchResult {
         let batch = try await generator.generateWithFeedback(
             garments: garments, preferences: preferences, body: body, request: request, principles: principles)
         candidates = batch.candidates

@@ -1,5 +1,12 @@
 import Foundation
 
+/// The last slot may have one displaced alternative, pending evaluation.
+struct StylingSearchResult: Sendable {
+    let candidates: [StylingCandidate]
+    var emptyReason: String? = nil
+    var reserve: StylingCandidate? = nil
+}
+
 /// Candidate generation is intentionally separate from evaluation.
 /// Anchors, wardrobe search and AI ideation can all implement this protocol.
 protocol StylingCandidateGenerating: Sendable {
@@ -9,7 +16,7 @@ protocol StylingCandidateGenerating: Sendable {
         body: BodyProportionProfile?,
         request: StylingRequest,
         principles: [StylePrinciple]
-    ) async throws -> (candidates: [StylingCandidate], emptyReason: String?)
+    ) async throws -> StylingSearchResult
 }
 
 extension StylingCandidateGenerating {

@@ -11,8 +11,8 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         body: BodyProportionProfile?,
         request: StylingRequest,
         principles: [StylePrinciple]
-    ) async throws -> (candidates: [StylingCandidate], emptyReason: String?) {
-        guard maximumCandidates > 0 else { return ([], nil) }
+    ) async throws -> StylingSearchResult {
+        guard maximumCandidates > 0 else { return StylingSearchResult(candidates: []) }
         let usable = garments.filter {
             $0.isOwned && $0.availability == .available && !$0.isMutedByUser &&
             !request.excludedGarmentIDs.contains($0.id) &&
@@ -22,7 +22,7 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         // A locked/preferred item is a user instruction, not a ranking hint.
         // If it cannot be used today, return no candidates rather than silently ignoring it.
         let usableByID = Dictionary(usable.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        guard request.preferredGarmentIDs.allSatisfy({ usableByID[$0] != nil }) else { return ([], nil) }
+        guard request.preferredGarmentIDs.allSatisfy({ usableByID[$0] != nil }) else { return StylingSearchResult(candidates: []) }
         let required = request.preferredGarmentIDs.compactMap { usableByID[$0] }
         let requiredOnePieces = required.filter { $0.role == .onePiece }
         let requiredTops = required.filter { $0.role == .top }
@@ -31,8 +31,8 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
 
         // A one-piece garment cannot be combined with a separately locked top/bottom
         // foundation in this first version. Do not invent an impossible outfit structure.
-        guard requiredOnePieces.count <= 1, requiredTops.count <= 1, requiredBottoms.count <= 1 else { return ([], nil) }
-        guard requiredOnePieces.isEmpty || (requiredTops.isEmpty && requiredBottoms.isEmpty) else { return ([], nil) }
+        guard requiredOnePieces.count <= 1, requiredTops.count <= 1, requiredBottoms.count <= 1 else { return StylingSearchResult(candidates: []) }
+        guard requiredOnePieces.isEmpty || (requiredTops.isEmpty && requiredBottoms.isEmpty) else { return StylingSearchResult(candidates: []) }
 
         // Rotate deterministic search order per request so the same early wardrobe
         // records do not monopolize the candidate budget on every recommendation.
@@ -47,7 +47,7 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         let accessories = ordered(usable.filter { $0.role == .accessory }, requestID: request.requestID)
 
         let directions = styleDirections(garments: usable, preferences: preferences, principles: principles, expression: request.expression)
-        guard !directions.isEmpty else { return ([], nil) }
+        guard !directions.isEmpty else { return StylingSearchResult(candidates: []) }
 
         var results: [StylingCandidate] = []
         var seen = Set<String>()
@@ -61,7 +61,7 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         // Give each foundation a turn before spending the remaining budget on variants.
         // Only retain productive bases, bounded by maximumCandidates.
         guard !pieces.isEmpty || pairCount > 0 else {
-            return ([], "当前条件下凑不齐一套。请检查可用的上装和下装，或连身单品。")
+            return StylingSearchResult(candidates: [], emptyReason: "当前条件下凑不齐一套。请检查可用的上装和下装，或连身单品。")
         }
         var encounteredSkip = false
         var pending: [(base: [StylingGarment], offset: Int)] = []
@@ -100,6 +100,10 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
                 pairIndex += 1
             }
             for base in bases {
+                // Once a reserve exists, bags and shoes cannot change a known
+                // skipped foundation. Outerwear can, so still search those cases.
+                if fallback != nil, outerwear.isEmpty,
+                   let body = identity.clothing(base.map(\.id)), skipped.contains(body) { continue }
                 let offset = results.count
                 expand(base, offset: offset, limit: 1)
                 guard results.count > offset else { continue }
@@ -109,22 +113,22 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
                 }
                 guard !request.excludedOutfitSignatures.isEmpty,
                       fallback == nil ? results.allSatisfy(repeats) : repeats(results[offset])
-                else { return (results, nil) }
+                else { return StylingSearchResult(candidates: results, reserve: fallback) }
                 let variant = results.removeLast()
                 if fallback == nil { fallback = variant }
             }
         }
 
-        if let fallback { return (results + [fallback], nil) }
+        if let fallback { return StylingSearchResult(candidates: results + [fallback]) }
         for entry in pending {
             // The first pass already emitted one of the twelve variants per base.
             expand(entry.base, offset: entry.offset, limit: 11)
             if results.count >= maximumCandidates { break }
         }
         if results.isEmpty && encounteredSkip {
-            return ([], "这次找到的组合当天已跳过。可以换一件单品再试。")
+            return StylingSearchResult(candidates: [], emptyReason: "这次找到的组合当天已跳过。可以换一件单品再试。")
         }
-        return (results, nil)
+        return StylingSearchResult(candidates: results)
     }
 
     private func appendVariants(

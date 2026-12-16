@@ -2,6 +2,37 @@ import Testing
 @testable import StylingCore
 
 struct SearchBudgetTests {
+    @Test func tinyBudgetKeepsPracticalFallbackUntilEvaluation() async throws {
+        let dresses = group(.onePiece, count: 48)
+        let shoes = group(.shoes, count: 2)
+        let bags = group(.bag, count: 3)
+        let pin: Set<String> = ["shoes-0"]
+        let ordered = try await search(dresses + shoes, limit: dresses.count, locked: pin)
+        let ids = ordered.compactMap { $0.garmentIDs.first { $0.hasPrefix("onePiece-") } }
+        try #require(ids.count == dresses.count)
+        let skipped = Set(ids.prefix(44).map { $0 + "|shoes-0" })
+        let request = StylingRequest(requestID: "fixed", lifestyle: .init(occasion: "通勤"),
+                                     preferredGarmentIDs: pin, excludedOutfitSignatures: skipped)
+        let engine = StylingEngine(generator: StylingCandidateGenerator(maximumCandidates: 1))
+        func run(_ items: [StylingGarment]) async throws -> StylingEngineResult {
+            try await engine.recommend(garments: items, preferences: .init(), request: request)
+        }
+        var wardrobe = dresses + shoes + bags
+        let fresh = try await run(wardrobe)
+        #expect(fresh.candidates.first?.signature == ids[44] + "|shoes-0")
+        for index in wardrobe.indices where ids.suffix(4).contains(wardrobe[index].id) {
+            wardrobe[index].fitObservation = .tooSmall
+            wardrobe[index].formality = 1
+        }
+        let result = try await run(wardrobe)
+        let reversed = try await run(Array(wardrobe.reversed()))
+        #expect(result == reversed)
+        #expect(result.candidates.count == 1)
+        #expect(result.candidates.first?.garmentIDs.contains(ids[0]) == true)
+        #expect(result.candidates.first?.garmentIDs.contains("shoes-0") == true)
+        #expect(result.evaluations.first?.findings.contains { $0.severity == .soft } == false)
+    }
+
     @Test func bagVariantsCannotCrowdOutEveryFreshDress() async throws {
         let items = group(.onePiece, count: 3) + group(.shoes, count: 1) + group(.bag, count: 1)
         let pin: Set<String> = ["shoes-0"]
