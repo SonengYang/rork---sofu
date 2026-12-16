@@ -115,8 +115,14 @@ enum LegacyStylingInputAdapter {
     static func preferences(
         profile: Profile,
         track: StyleTrack? = nil,
+        personalizationEnabled: Bool = true,
         explicitlyAvoidedGarmentIDs: Set<String> = []
     ) -> StylingPreferenceProfile {
+        // Photo evidence may remain on Profile after learning is switched off.
+        // Guidance controls suggestions separately, not permission to use learned taste.
+        guard personalizationEnabled else {
+            return StylingPreferenceProfile(explicitlyAvoidedGarmentIDs: explicitlyAvoidedGarmentIDs)
+        }
         let trackStyles = track.map { StyleTrack.top($0.styles, 5) } ?? []
         let evidenceStyles = (profile.preferredStyleTags ?? []).flatMap { $0.tags.styles }
         let styleFamilies = uniquePreservingOrder(trackStyles + evidenceStyles)

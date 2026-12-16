@@ -201,4 +201,58 @@ struct ScenePreviewInputTests {
         let rejected = try await runner.run(input: input, profile: Profile())
         #expect(rejected.candidates.isEmpty)
     }
+
+    @Test func personalizationOffIgnoresStoredPhotoEvidence() async throws {
+        var input = fixture(nil)
+        input.lockedItemId = nil
+        input.intent = .bold
+        let tags = StyleTagSet(styles: ["复古"], colors: ["红"], fits: ["宽松"])
+        var profile = Profile(bodyPains: ["肩部"], preferredStyleTags: [StyleTagEvidence(tags: tags)])
+        let runner = LegacyStylingShadowRunner()
+        let on = try await runner.run(input: input, profile: profile, personalizationEnabled: true)
+        #expect(on.candidates.first?.styleDirection == "复古")
+        let off = try await runner.run(input: input, profile: profile, personalizationEnabled: false)
+        #expect(off.candidates.first?.expression == .distinctive)
+        #expect(profile.preferredStyleTags?.first?.tags.styles == ["复古"])
+        let track = StyleTrack(styles: ["运动": 1], colors: ["白": 1], fits: ["修身": 1])
+        let disabled = LegacyStylingInputAdapter.preferences(
+            profile: profile, track: track, personalizationEnabled: false, explicitlyAvoidedGarmentIDs: ["avoid"])
+        #expect(disabled == StylingPreferenceProfile(explicitlyAvoidedGarmentIDs: ["avoid"]))
+        let override = try await runner.run(input: input, profile: profile, styleTrack: track, personalizationEnabled: false)
+        #expect(override == off)
+        input.styleTrack = track
+        let cached = try await runner.run(input: input, profile: profile, personalizationEnabled: false)
+        #expect(cached == off)
+        input.styleTrack = nil
+        profile.preferredStyleTags = nil
+        let neutral = try await runner.run(input: input, profile: profile)
+        #expect(!off.candidates.isEmpty)
+        #expect(off.candidates.map(\.styleDirection) == neutral.candidates.map(\.styleDirection))
+        #expect(off == neutral)
+    }
+
+    @Test func learningOffStillHonorsExplicitConstraints() async throws {
+        var input = fixture("步行")
+        let runner = LegacyStylingShadowRunner()
+        var spare = input.items[1]
+        spare.id = "spare"
+        input.items.append(spare)
+        func signatures(_ snapshot: FiveInput) async throws -> [String] {
+            let result = try await runner.run(input: snapshot, profile: Profile(), personalizationEnabled: false)
+            return result.candidates.map(\.signature)
+        }
+        let locked = try await signatures(input)
+        #expect(locked == ["pants|shirt|shoe"])
+        input.excluding = [["shirt", "pants", "shoe"]]
+        let rejected = try await signatures(input)
+        #expect(rejected.isEmpty)
+        input.excluding = []
+        input.avoid = ["shirt"]
+        let skipped = try await signatures(input)
+        #expect(skipped.isEmpty)
+        input.avoid = []
+        input.items[1].inHamper = true
+        let dirty = try await signatures(input)
+        #expect(dirty.isEmpty)
+    }
 }

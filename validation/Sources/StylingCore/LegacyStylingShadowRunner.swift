@@ -13,12 +13,14 @@ struct LegacyStylingShadowRunner: Sendable {
         input: FiveInput,
         profile: Profile,
         styleTrack: StyleTrack? = nil,
+        personalizationEnabled: Bool = true,
         requestedLookCount: Int = 3
     ) async throws -> StylingEngineResult {
         let garments = LegacyStylingInputAdapter.garments(from: input)
         let preferences = LegacyStylingInputAdapter.preferences(
             profile: profile,
-            track: styleTrack ?? input.styleTrack
+            track: styleTrack ?? input.styleTrack,
+            personalizationEnabled: personalizationEnabled
         )
         let body = LegacyStylingInputAdapter.bodyProfile(from: profile)
         let request = LegacyStylingInputAdapter.request(

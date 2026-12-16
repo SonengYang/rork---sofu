@@ -86,6 +86,7 @@ struct StylingPreviewView: View {
         snapshot.lockedItemId = plan.lockedItemId
         let input = StylingPreviewResults.sceneInput(snapshot, mode: store.state.commuteMode)
         let profile = store.state.profile
+        let personalizationEnabled = store.state.personalization
         names = Dictionary(input.items.map { ($0.id, $0.name.isEmpty ? "未命名单品" : $0.name) },
                            uniquingKeysWith: { first, _ in first })
         context = "\(input.dateKey) · \(input.occasion.rawValue) · 衣橱 \(input.items.count) 件"
@@ -102,7 +103,9 @@ struct StylingPreviewView: View {
         guard !Task.isCancelled else { return }
         legacy = .legacy(run)
         do {
-            let result = try await LegacyStylingShadowRunner().run(input: input, profile: profile)
+            let result = try await LegacyStylingShadowRunner().run(
+                input: input, profile: profile, personalizationEnabled: personalizationEnabled
+            )
             guard !Task.isCancelled else { return }
             shadow = .shadow(result)
         } catch {
