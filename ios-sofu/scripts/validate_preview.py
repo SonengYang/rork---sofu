@@ -9,7 +9,13 @@ import tempfile
 import time
 
 SUITES = {
+    "StylingCoreTests": [
+        "legacyAdapterSeparatesDesignFromPersonalFitFeedback",
+        "generatorRespectsCandidateLimitForLargerWardrobes",
+    ],
     "RecommendationComparisonTests": [
+        "quietPreviewKeepsSafetyAndFormEvidence",
+        "previewLabelsPartialLookAndPreservesTravelAdvice",
         "commute",
         "previewLeavesStoreAndSaveQueueUntouched",
         "previewLearningOffIgnoresPhotoTags",
@@ -49,6 +55,8 @@ def verify_tests(report):
     passed = set()
 
     def visit(node, path):
+        if node.get("result") == "Skipped":
+            return
         path += "/" + node.get("name", "") + "/" + node.get("nodeIdentifier", "")
         if node.get("result") == "Passed":
             for suite, methods in SUITES.items():

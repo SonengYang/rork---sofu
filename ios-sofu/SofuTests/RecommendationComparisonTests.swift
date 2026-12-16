@@ -212,6 +212,57 @@ struct RecommendationComparisonTests {
         #expect(!preview.emptyMessage.contains("已跳过"))
     }
 
+    @Test func quietPreviewKeepsSafetyAndFormEvidence() async throws {
+        let (base, profile) = commuteFixture(lockShirt: true)
+        var input = StylingPreviewResults.sceneInput(base, mode: "骑行")
+        let anchor = try #require(input.anchors.first { $0.designParams["colorStrategy"] == "monochrome" })
+        let tag = try #require(anchor.styleTags.first)
+        input.anchors = [anchor]
+        input.items = input.items.filter { ["blue", "black", "heels"].contains($0.id) }
+        let shirt = try #require(input.items.firstIndex { $0.id == "blue" })
+        let pants = try #require(input.items.firstIndex { $0.id == "black" })
+        let bottom = input.items[pants]
+        input.items[shirt].name = "黑色衬衫"
+        input.items[shirt].color = bottom.color
+        input.items[shirt].colorName = bottom.colorName
+        input.items[shirt].materialFeel = "glossy"
+        input.items[pants].materialFeel = "matte"
+        input.items[pants].legLength = "floor"
+        let style = try #require(StylingPreviewResults.FormStyle(tag, choices: [(anchor.id, anchor.styleTags)]))
+        let runner = LegacyStylingShadowRunner()
+        let guided = try await runner.run(input: input, profile: profile)
+        let quiet = try await runner.run(input: input, profile: profile, noGuidance: true)
+        let before = StylingPreviewResults.shadow(guided).looks.flatMap(\.reasons)
+        let after = StylingPreviewResults.shadow(quiet, formStyle: style, noGuidance: true).looks.flatMap(\.reasons)
+        #expect(before.contains { $0.contains("同色异质") })
+        #expect(!after.contains { $0.contains("可选") })
+        #expect(after.contains { $0.contains("骑行") })
+        #expect(after.contains { $0.contains("当前表单") && $0.contains(tag) })
+        #expect(quiet.candidates == guided.candidates)
+        #expect(quiet.evaluations.map(\.weightedScore) == guided.evaluations.map(\.weightedScore))
+    }
+
+    @Test func previewLabelsPartialLookAndPreservesTravelAdvice() async throws {
+        let (base, profile) = commuteFixture(lockShirt: true)
+        var input = base
+        input.items = input.items.filter { ["blue", "black", "heels"].contains($0.id) }
+        let shoe = try #require(input.items.firstIndex { $0.slot == .shoes })
+        input.items[shoe].name = "黑色高跟鞋"
+        let trip = StylingPreviewResults.trip(input, mode: "地铁公交", length: "1小时以上", outdoor: nil)
+        let runner = LegacyStylingShadowRunner()
+        let full = try await runner.run(input: StylingPreviewResults.sceneInput(input, travel: trip), profile: profile)
+        let preview = StylingPreviewResults.shadow(full).withTripAdvice(trip, items: input.items)
+        let look = try #require(preview.looks.first)
+        #expect(look.title(number: 1, shoeIDs: ["heels"]) == "第 1 套")
+        #expect(look.reasons.contains { $0.contains("累脚") })
+        input.items[shoe].laundry = true
+        let partial = try await runner.run(input: StylingPreviewResults.sceneInput(input, travel: trip), profile: profile)
+        let other = StylingPreviewResults.shadow(partial).withTripAdvice(trip, items: input.items)
+        let remaining = try #require(other.looks.first)
+        #expect(remaining.title(number: 1, shoeIDs: ["heels"]).contains("未含鞋"))
+        #expect(!remaining.reasons.contains { $0.contains("累脚") })
+    }
+
     @Test func reopeningPreviewKeepsRequestLooksAndReasonsStable() async throws {
         for locked in [false, true] {
             let (input, profile) = commuteFixture(lockShirt: locked)

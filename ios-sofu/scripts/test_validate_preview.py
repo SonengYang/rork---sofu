@@ -1,4 +1,6 @@
 """Exercise the result guard with synthetic xcresult nodes, without invoking Xcode."""
+from pathlib import Path
+import re
 import unittest
 
 from validate_preview import SUITES, verify_tests
@@ -18,12 +20,23 @@ class PreviewGuardTests(unittest.TestCase):
 
     def test_required_coverage(self):
         required = {
+            "DailySkipTests": ["skipIsLocalToOnePlanAndSurvivesEmptyResults", "skipAllowsSameShoesWithAnotherTop"],
+            "FlowAuditTests": ["wearAdjustKeepsSelectionSeparateFromConfirmedWear",
+                               "backfillUsesSwappedItemAndNeverRestoresMissingReplacement"],
             "WeatherForecastDecodingTests": [
                 "knownAndUnrecognizedCodesRemainDistinct",
                 "missingOrShortCodesDoNotDropTemperatureForecasts",
             ],
+            "StylingCoreTests": [
+                "legacyAdapterSeparatesDesignFromPersonalFitFeedback",
+                "generatorRespectsCandidateLimitForLargerWardrobes",
+            ],
             "RecommendationComparisonTests": [
+                "quietPreviewKeepsSafetyAndFormEvidence",
+                "previewLabelsPartialLookAndPreservesTravelAdvice",
                 "commute",
+                "previewForwardsTravelToBothEnginesWithoutMutatingHistory",
+                "previewUsesDailyWeatherEvidence",
                 "previewLeavesStoreAndSaveQueueUntouched",
                 "reopeningPreviewKeepsRequestLooksAndReasonsStable",
                 "previewLearningOffIgnoresPhotoTags",
@@ -33,6 +46,20 @@ class PreviewGuardTests(unittest.TestCase):
         }
         for suite, methods in required.items():
             self.assertTrue(set(methods).issubset(SUITES[suite]))
+
+    def test_methods_belong_to_expected_ios_suites(self):
+        root = Path(__file__).resolve().parents[1] / "SofuTests"
+        sources = "\n".join(path.read_text() for path in root.rglob("*.swift"))
+        for suite, methods in SUITES.items():
+            body = re.search(rf"^struct {suite}\b.*?^\}}", sources, re.M | re.S)
+            self.assertIsNotNone(body, suite)
+            for method in methods:
+                self.assertRegex(body.group(), rf"\bfunc\s+{method}\(")
+
+    def test_skipped_parent_cannot_supply_a_pass(self):
+        self.report["testNodes"][0]["result"] = "Skipped"
+        with self.assertRaisesRegex(SystemExit, "StylingCoreTests"):
+            verify_tests(self.report)
 
     def test_missing_skipped_or_similarly_named_test_cannot_pass(self):
         for suite in self.report["testNodes"]:
