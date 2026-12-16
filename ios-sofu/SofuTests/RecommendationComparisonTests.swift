@@ -33,6 +33,26 @@ struct RecommendationComparisonTests {
     }
 
     #if DEBUG
+    @Test func previewUsesDailyWeatherEvidence() {
+        let ctx = SixContext(occasion: .commute, intent: nil, height: nil, bust: nil, waist: nil, hips: nil, coldest: 19)
+        var city = City(name: "上海", district: "徐汇", low: 19, high: 25, sky: "晴", wind: 2)
+        city.humidity = 79
+        let cases: [(String, Bool?)] = [
+            (WeatherService.sky(95), true), (WeatherService.sky(61), true),
+            (WeatherService.sky(0), false), ("雷电", nil), ("", nil)
+        ]
+        for (sky, rain) in cases {
+            city.sky = sky
+            city.nowSky = rain == true ? "晴" : "小雨"
+            let base = FiveInput(items: [], occasion: .commute, intent: nil, city: city, ctx: ctx,
+                                 anchors: [], dateKey: "2026-05-18")
+            let input = StylingPreviewResults.sceneInput(base, mode: "步行")
+            let weather = LegacyStylingInputAdapter.request(from: input).lifestyle.weather
+            #expect(weather.isRaining == rain)
+            #expect(weather.humidityPercent == 79)
+        }
+    }
+
     @Test func previewForwardsTravelToBothEnginesWithoutMutatingHistory() {
         let heels = Seed.item("heels", "黑色高跟鞋", .shoes, "#222222", "黑色", .neutral, f: 3, temp: 15...28)
         let city = City(name: "上海", district: "徐汇", low: 19, high: 25, sky: "晴", wind: 2)

@@ -9,7 +9,11 @@ import tempfile
 import time
 
 SUITES = {
-    "RecommendationComparisonTests": ["commute"],
+    "RecommendationComparisonTests": [
+        "commute",
+        "previewForwardsTravelToBothEnginesWithoutMutatingHistory",
+        "previewUsesDailyWeatherEvidence",
+    ],
     "DailySkipTests": ["skipIsLocalToOnePlanAndSurvivesEmptyResults", "skipAllowsSameShoesWithAnotherTop"],
     "FlowAuditTests": ["wearAdjustKeepsSelectionSeparateFromConfirmedWear",
                        "backfillUsesSwappedItemAndNeverRestoresMissingReplacement"],

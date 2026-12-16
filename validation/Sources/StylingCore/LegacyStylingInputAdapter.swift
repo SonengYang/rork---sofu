@@ -14,23 +14,29 @@ enum LegacyStylingInputAdapter {
         }
     }
 
+    // WeatherService.sky describes the forecast day, not a live observation.
+    // Lightning alone and unrecognized descriptions provide no rain evidence.
+    private static func dailyRain(_ city: City) -> Bool? {
+        guard !city.isUnknown else { return nil }
+        switch city.sky.trimmingCharacters(in: .whitespacesAndNewlines) {
+        case "毛毛雨", "小雨", "中雨", "大雨", "冻雨", "雷阵雨", "阵雨", "暴雨", "雨": return true
+        case "晴", "多云", "阴", "雾", "小雪", "中雪", "大雪": return false
+        default: return nil
+        }
+    }
+
     static func request(
         from input: FiveInput,
         city: City? = nil,
         requestedLookCount: Int = 3
     ) -> StylingRequest {
         let weatherCity = city ?? input.city
-        let rainWords = ["雨", "阵雨", "雷", "暴雨", "小雨", "中雨"]
-        let isRaining: Bool? = weatherCity.isUnknown
-            ? nil
-            : rainWords.contains(where: weatherCity.sky.contains)
-
         let weather = StylingWeather(
             feelsLikeCelsius: weatherCity.isUnknown ? nil : Double(weatherCity.feelsLike),
-            humidityPercent: weatherCity.humidity.map(Double.init),
+            humidityPercent: weatherCity.humidity.flatMap { (0...100).contains($0) ? Double($0) : nil },
             precipitationProbability: nil,
             windSpeedKPH: nil, // City.wind is a Beaufort scale value, not km/h.
-            isRaining: isRaining
+            isRaining: dailyRain(weatherCity)
         )
 
         let expression: StyleExpression
