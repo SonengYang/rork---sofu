@@ -261,6 +261,9 @@ struct StylingRequest: Codable, Hashable, Sendable {
     var preferredGarmentIDs: Set<String>
     var excludedGarmentIDs: Set<String>
     var recentOutfitSignatures: Set<String>
+    /// Only for recent history recorded without separately selected accessories.
+    /// Exact full signatures remain the default for core callers and daily skips.
+    var recentHistoryOmittedIDs: Set<String>
     /// Same-day rejected combinations are excluded completely; recently worn looks are only penalized.
     var excludedOutfitSignatures: Set<String>
     var requestedLookCount: Int
@@ -273,6 +276,7 @@ struct StylingRequest: Codable, Hashable, Sendable {
         preferredGarmentIDs: Set<String> = [],
         excludedGarmentIDs: Set<String> = [],
         recentOutfitSignatures: Set<String> = [],
+        recentHistoryOmittedIDs: Set<String> = [],
         excludedOutfitSignatures: Set<String> = [],
         requestedLookCount: Int = 3
     ) {
@@ -283,12 +287,14 @@ struct StylingRequest: Codable, Hashable, Sendable {
         self.preferredGarmentIDs = preferredGarmentIDs
         self.excludedGarmentIDs = excludedGarmentIDs
         self.recentOutfitSignatures = recentOutfitSignatures
+        self.recentHistoryOmittedIDs = recentHistoryOmittedIDs
         self.excludedOutfitSignatures = excludedOutfitSignatures
         self.requestedLookCount = min(5, max(1, requestedLookCount))
     }
 
     private enum CodingKeys: String, CodingKey {
         case requestID, userIntent, lifestyle, expression, preferredGarmentIDs
+        case recentHistoryOmittedIDs
         case excludedGarmentIDs, recentOutfitSignatures, excludedOutfitSignatures, requestedLookCount
     }
 
@@ -304,6 +310,7 @@ struct StylingRequest: Codable, Hashable, Sendable {
             preferredGarmentIDs: try container.decodeIfPresent(Set<String>.self, forKey: .preferredGarmentIDs) ?? [],
             excludedGarmentIDs: try container.decodeIfPresent(Set<String>.self, forKey: .excludedGarmentIDs) ?? [],
             recentOutfitSignatures: try container.decodeIfPresent(Set<String>.self, forKey: .recentOutfitSignatures) ?? [],
+            recentHistoryOmittedIDs: try container.decodeIfPresent(Set<String>.self, forKey: .recentHistoryOmittedIDs) ?? [],
             excludedOutfitSignatures: try container.decodeIfPresent(Set<String>.self, forKey: .excludedOutfitSignatures) ?? [],
             requestedLookCount: try container.decodeIfPresent(Int.self, forKey: .requestedLookCount) ?? 3
         )

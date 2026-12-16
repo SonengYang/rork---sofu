@@ -35,6 +35,26 @@ struct RecommendationComparisonTests {
 
     #if DEBUG
     #if SOFU_OFFLINE_TEST_HOST
+    @Test func recentHistoryOmitsOnlySeparatelyDecidedAccessories() {
+        let (base, _) = commuteFixture(lockShirt: false)
+        var state = AppState()
+        state.items = base.items + [
+            Seed.item("ear", "耳环", .acc, "#FFFFFF", "白", .neutral, f: 3, temp: 0...35),
+            Seed.item("belt", "皮带", .acc, "#222222", "黑", .neutral, f: 3, temp: 0...35)
+        ]
+        let full = ["blue", "black", "heels", "ear", "belt", "bag"]
+        state.logs = [WearLog(date: "2026-05-17", itemIds: full)]
+        let store = SofuStore(previewFixture: state)
+        var input = base
+        input.items = state.items
+        input.recentOutfits = store.wearInputs(key: base.dateKey).0
+        input.excluding = [full.sorted()]
+        let request = LegacyStylingInputAdapter.request(from: input)
+        #expect(request.recentHistoryOmittedIDs == ["ear"])
+        #expect(request.recentOutfitSignatures.contains("bag|belt|black|blue|heels"))
+        #expect(request.excludedOutfitSignatures == [full.sorted().joined(separator: "|")])
+    }
+
     @Test func previewRejectsFallbackWeatherAndKeepsSameDayShift() {
         let (base, _) = commuteFixture(lockShirt: false)
         let key = SofuStore(previewFixture: AppState()).displayKey

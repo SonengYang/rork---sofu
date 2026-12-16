@@ -1,7 +1,64 @@
+import Foundation
 import Testing
 @testable import StylingCore
 
 struct ScenePreviewInputTests {
+    @Test func olderRequestsKeepExactHistory() throws {
+        let data = Data(#"{"recentOutfitSignatures":["pants|shirt|shoe"]}"#.utf8)
+        let request = try JSONDecoder().decode(StylingRequest.self, from: data)
+        #expect(request.recentHistoryOmittedIDs.isEmpty)
+        #expect(request.recentOutfitSignatures == ["pants|shirt|shoe"])
+    }
+
+    @Test func legacyHistoryComparesOnlyRecordedPieces() async throws {
+        var base = fixture(nil)
+        var earrings = base.items[0]
+        earrings.id = "ear"
+        earrings.name = "耳环"
+        earrings.slot = .acc
+        earrings.decidedAccessory = true
+        base.items.append(earrings)
+        base.lockedItemId = earrings.id
+        let main = ["pants", "shirt", "shoe"]
+        let full = (main + ["ear"]).sorted()
+        let runner = LegacyStylingShadowRunner()
+        let plain = try await runner.run(input: base, profile: Profile())
+        let look = try #require(plain.candidates.first)
+        #expect(look.garmentIDs.sorted() == full)
+        let before = try #require(plain.evaluations.first)
+        base.recentOutfits = [main]
+        let repeated = try await runner.run(input: base, profile: Profile())
+        let after = try #require(repeated.evaluations.first)
+        let diversity = try #require(after.dimensionScores.first { $0.dimension == .diversity })
+        #expect(diversity.score == 0)
+        #expect(diversity.explanation.contains("主件"))
+        #expect(after.isEligible)
+        let cost = 75 * (try #require(StylingWeights().values[.diversity]))
+        #expect(abs(before.weightedScore - after.weightedScore - cost) < 1e-10)
+
+        let garments = LegacyStylingInputAdapter.garments(from: base)
+        func exact(_ ids: [String]) async throws -> Double {
+            let request = StylingRequest(recentOutfitSignatures: [ids.joined(separator: "|")])
+            let result = try await StylingRuleEvaluator().evaluate(look, garments: garments,
+                preferences: .init(), body: nil, request: request)
+            return try #require(result.dimensionScores.first { $0.dimension == .diversity }).score
+        }
+        #expect(try await exact(main) == 75)
+        #expect(try await exact(full) == 0)
+        for old in [["pants", "other", "shoe"], main + ["deleted"], ["pants", "shirt"], ["shoe"]] {
+            base.recentOutfits = [old]
+            let different = try await runner.run(input: base, profile: Profile())
+            #expect(different.evaluations.first?.weightedScore == before.weightedScore)
+        }
+        base.recentOutfits = [main]
+        base.excluding = [main]
+        let variant = try await runner.run(input: base, profile: Profile())
+        #expect(variant.candidates.first?.signature == look.signature)
+        base.excluding = [full]
+        let skipped = try await runner.run(input: base, profile: Profile())
+        #expect(skipped.candidates.isEmpty)
+    }
+
     #if DEBUG
     @Test func previewRequiresWeatherForThePlanDay() {
         var base = fixture("步行")

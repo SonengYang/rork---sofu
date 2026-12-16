@@ -107,6 +107,8 @@ enum LegacyStylingInputAdapter {
             preferredGarmentIDs: preferredIDs,
             excludedGarmentIDs: excludedIDs,
             recentOutfitSignatures: recentSignatures,
+            // Match SofuStore.wearInputs(mainIds:) without rewriting historical IDs.
+            recentHistoryOmittedIDs: recentSignatures.isEmpty ? [] : Set(input.items.filter { Jewelry.isDecided($0) }.map(\.id)),
             excludedOutfitSignatures: rejectedSignatures,
             requestedLookCount: requestedLookCount
         )

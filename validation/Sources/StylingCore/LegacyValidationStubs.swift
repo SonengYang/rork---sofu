@@ -4,6 +4,7 @@ enum Slot: String { case top, bottom, outer, shoes, bag, acc }
 enum ClothingStatus { case clean, dirty, washing, stored }
 enum ColorTone { case warm, cool, neutral }
 struct Item: Sendable {
+    var decidedAccessory = false
     var id: String; var name: String; var slot: Slot; var color: String; var colorName: String
     var tone: ColorTone; var isAccent: Bool; var style: [String]; var tags: [String]
     var formality: Int; var minTemp: Int; var maxTemp: Int; var owned: Bool; var img: String
@@ -51,4 +52,9 @@ struct InspirationAnchor {
     var id: String; var anchorHash: String? = nil; var gender: String? = nil; var category: String
     var scene: [String] = []; var bodyType: [String]? = nil; var designParams: [String: String]
     var slots: [AnchorSlot]; var tips: String
+}
+
+// The real app classifies accessories in AccessoryMount. Fixtures inject that decision.
+enum Jewelry {
+    static func isDecided(_ item: Item) -> Bool { item.decidedAccessory }
 }

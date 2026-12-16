@@ -30,7 +30,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             score(.practicality, practicality(selected, context: request.lifestyle)),
             score(.wardrobeDiscovery, wardrobeDiscovery(candidate, garments: selected)),
             score(.simplicity, simplicity(selected)),
-            score(.diversity, request.recentOutfitSignatures.contains(candidate.signature) ? (0, "与近期记录的整套单品完全相同，多样性分为 0，仍可推荐。", 0.9) : (75, "与近期搭配记录没有完全重复。", 0.55))
+            score(.diversity, diversity(candidate, selected: selected, request: request))
         ]
 
         let values = weights.values
@@ -63,6 +63,20 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             confidence: confidence,
             revisionSuggestions: suggestions
         )
+    }
+
+    private func diversity(_ candidate: StylingCandidate, selected: [StylingGarment],
+                           request: StylingRequest) -> (Double, String, Double) {
+        if request.recentOutfitSignatures.contains(candidate.signature) {
+            return (0, "与近期记录的整套单品完全相同，多样性分为 0，仍可推荐。", 0.9)
+        }
+        if !request.recentHistoryOmittedIDs.isEmpty, selected.count == candidate.garmentIDs.count {
+            let main = selected.filter { $0.role != .accessory || !request.recentHistoryOmittedIDs.contains($0.id) }
+            if !main.isEmpty, request.recentOutfitSignatures.contains(main.map(\.id).sorted().joined(separator: "|")) {
+                return (0, "主件与近期记录相同，单独搭配的配饰不计入比较。多样性分为 0，仍可推荐。", 0.9)
+            }
+        }
+        return (75, "与近期搭配记录没有完全重复。", 0.55)
     }
 
     private func score(_ dimension: StylingScoreDimension, _ result: (Double, String, Double)) -> StylingDimensionScore {
