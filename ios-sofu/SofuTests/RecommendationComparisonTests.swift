@@ -1,0 +1,67 @@
+import Testing
+@testable import Sofu
+
+@MainActor
+struct RecommendationComparisonTests {
+    // 同一双鞋可搭多套。只按完整、忽略顺序的单品组合计重。
+    private struct Report {
+        let engine: String
+        let combinations: [[String]]
+        let violations: [String]
+        let duplicateCount: Int
+
+        init(engine: String, looks: [[String]], input: FiveInput) {
+            self.engine = engine
+            let sorted = looks.map { $0.sorted() }
+            combinations = sorted
+            duplicateCount = sorted.count - Set(sorted).count
+
+            let available = Set(input.items.filter(\.inRecPool).map(\.id))
+            var errors = [String]()
+            if looks.isEmpty { errors.append("未返回候选") }
+            for (index, ids) in sorted.enumerated() {
+                let unique = Set(ids)
+                if ids.isEmpty || ids.count != unique.count || !unique.isSubset(of: available) {
+                    errors.append("第\(index + 1)套为空、重复使用单品或含不可用单品")
+                }
+                if let lock = input.lockedItemId, !unique.contains(lock) {
+                    errors.append("第\(index + 1)套缺少锁定单品 \(lock)")
+                }
+            }
+            violations = errors
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func commute(lockShirt: Bool) async throws {
+        let items = [
+            Seed.item("white", "挺括白衬衫", .top, "#FFFFFF", "白色", .neutral, f: 3, temp: 15...28),
+            Seed.item("blue", "浅蓝衬衫", .top, "#B0C4DE", "浅蓝", .cool, f: 3, temp: 15...28),
+            Seed.item("khaki", "卡其高腰阔腿裤", .bottom, "#C3B091", "卡其", .warm, f: 3, temp: 15...28),
+            Seed.item("black", "黑色直筒西裤", .bottom, "#202020", "黑色", .neutral, f: 3, temp: 15...28),
+            Seed.item("heels", "黑色尖头低跟鞋", .shoes, "#222222", "黑色", .neutral, f: 3, temp: 15...28),
+            Seed.item("bag", "棕色小挎包", .bag, "#805030", "棕色", .warm, f: 3, temp: 10...35)
+        ]
+        var profile = Profile()
+        profile.height = 162
+        let city = City(name: "上海", district: "徐汇", low: 21, high: 25, sky: "晴", wind: 2,
+                        feelsLow: 21, feelsHigh: 25)
+        let context = SixContext(occasion: .commute, intent: nil, height: profile.height,
+                                 bust: profile.bust, waist: profile.waist, hips: profile.hips, coldest: city.feelsLow)
+        let input = FiveInput(items: items, occasion: .commute, intent: nil, city: city, ctx: context,
+                              anchors: AnchorFixtures.all(), dateKey: "2026-05-18",
+                              lockedItemId: lockShirt ? "blue" : nil)
+        try #require(!input.anchors.isEmpty)
+
+        let old = FivePipeline.run(input)
+        let shadow = try await LegacyStylingShadowRunner().run(input: input, profile: profile, requestedLookCount: 3)
+        let reports = [
+            Report(engine: "FivePipeline", looks: old.looks.map(\.ids), input: input),
+            Report(engine: "Shadow", looks: shadow.candidates.map(\.garmentIDs), input: input)
+        ]
+        print("通勤 lock=\(input.lockedItemId ?? "无") belowBar=\(old.belowBar) shadowFallback=\(shadow.usedFallback) \(reports)")
+        for report in reports {
+            #expect(report.violations.isEmpty, "\(report)")
+        }
+    }
+}

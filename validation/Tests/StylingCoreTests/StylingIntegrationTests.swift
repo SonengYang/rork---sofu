@@ -3,18 +3,42 @@ import Testing
 @testable import StylingCore
 
 struct StylingIntegrationTests {
-    @Test func lockedItemAndRejectedOutfitFlowFromLegacyInput() async throws {
+    private func fixture() -> FiveInput {
         let shirt = Item(id: "shirt", name: "宽松白衬衫", slot: .top, color: "#FFFFFF", colorName: "白", tone: .neutral, isAccent: false, style: ["日系"], tags: [], formality: 2, minTemp: 10, maxTemp: 28, owned: true, img: "shirt", fitFeedback: "large")
         let trousers = Item(id: "trousers", name: "深色直筒裤", slot: .bottom, color: "#333333", colorName: "深灰", tone: .neutral, isAccent: false, style: ["极简"], tags: [], formality: 2, minTemp: 5, maxTemp: 30, owned: true, img: "trousers")
         let shoes = Item(id: "shoes", name: "日常鞋", slot: .shoes, color: "#222222", colorName: "黑", tone: .neutral, isAccent: false, style: [], tags: [], formality: 2, minTemp: 0, maxTemp: 35, owned: true, img: "shoes")
         let rejected: Set<[String]> = [["shirt", "trousers", "shoes"]]
-        let input = FiveInput(
+        return FiveInput(
             items: [shirt, trousers, shoes], occasion: .casual, intent: .relaxed,
             city: .unknown,
             ctx: SixContext(occasion: .casual, intent: .relaxed, height: nil, bust: nil, waist: nil, hips: nil, coldest: nil),
             anchors: [], dateKey: "2026-12-15", excluding: rejected,
             lockedItemId: "shirt"
         )
+    }
+
+    @Test func sharedShoesAllowDifferentOutfits() async throws {
+        var input = fixture()
+        input.excluding = []
+        var alternate = input.items[1]
+        alternate.id = "khaki"
+        alternate.name = "卡其阔腿裤"
+        alternate.color = "#C3B091"
+        alternate.colorName = "卡其"
+        input.items.append(alternate)
+
+        let runner = LegacyStylingShadowRunner()
+        let normal = try await runner.run(input: input, profile: Profile())
+        let combinations = Set(normal.candidates.map { $0.garmentIDs.sorted() })
+        #expect(combinations == [["shirt", "shoes", "trousers"], ["khaki", "shirt", "shoes"]])
+
+        input.excluding = fixture().excluding
+        let filtered = try await runner.run(input: input, profile: Profile())
+        #expect(filtered.candidates.map { $0.garmentIDs.sorted() } == [["khaki", "shirt", "shoes"]])
+    }
+
+    @Test func lockedItemAndRejectedOutfitFlowFromLegacyInput() async throws {
+        let input = fixture()
         let request = LegacyStylingInputAdapter.request(from: input)
         #expect(request.preferredGarmentIDs == ["shirt"])
         #expect(request.excludedOutfitSignatures.contains("shirt|shoes|trousers"))
