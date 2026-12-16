@@ -26,3 +26,5 @@ swift build -c release
 可追加 `--swift` 执行独立包测试和 Release 构建，追加 `--weather` 执行离线天气测试，两个选项可并用。首行记录完整 HEAD，DIRTY 表示包含未提交改动。未请求的项目标为 SKIP，失败时停止后续执行并返回非零。通过只代表所选离线项目成功，iOS 仍需单独验收。
 
 运行 `python3 -B validation/scripts/test_offline_gate.py` 检查默认范围和失败行为。
+
+验收固定候选时，运行 `python3 -B validation/scripts/offline_gate.py --expect-sha <事先核对的40位提交SHA>`。提交不匹配、格式错误、存在暂存或未暂存改动及未跟踪文件时，脚本在首项检查前以非零状态退出。省略该参数仍允许开发时检查本地改动。
