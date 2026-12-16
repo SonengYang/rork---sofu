@@ -18,3 +18,11 @@ swift build -c release
 在仓库根目录运行 `python3 -B validation/scripts/check_source_parity.py`。工具只读，检查 App 与验证包的核心副本是否逐字节一致，以及技巧库、预览结果、出行建议和穿着历史是否直接链接到指定 App 源文件。新增共享文件需更新脚本清单。缺失、漂移、断链或未分类文件会报告路径并以非零状态退出。
 
 `LegacyValidationStubs.swift` 仅为验证包提供旧模型和配饰决定替身。此检查无法证明替身行为与 App 相同，也不检查 Xcode 编译条件。用 `python3 -B validation/scripts/test_source_parity.py` 在临时目录验证失败场景。
+
+### 一条命令预检候选
+
+从仓库根目录运行 `python3 -B validation/scripts/offline_gate.py`。默认核对源码、运行源码自检、用本机 swiftc 检查四种条件分支，并验证模拟测试报告的漏跑拦截。无需构建 Swift 包或打开 Xcode。
+
+可追加 `--swift` 执行独立包测试和 Release 构建，追加 `--weather` 执行离线天气测试，两个选项可并用。首行记录完整 HEAD，DIRTY 表示包含未提交改动。未请求的项目标为 SKIP，失败时停止后续执行并返回非零。通过只代表所选离线项目成功，iOS 仍需单独验收。
+
+运行 `python3 -B validation/scripts/test_offline_gate.py` 检查默认范围和失败行为。
