@@ -27,12 +27,14 @@ struct LegacyStylingShadowRunner: Sendable {
         )
         let principles = LegacyStylingInputAdapter.principles(from: input.anchors)
 
-        return try await engine.recommend(
+        var result = try await engine.recommend(
             garments: garments,
             preferences: preferences,
             body: body,
             request: request,
             principles: principles
         )
+        LegacyTechniqueAdvice.annotate(&result, garments: garments, principles: principles)
+        return result
     }
 }
