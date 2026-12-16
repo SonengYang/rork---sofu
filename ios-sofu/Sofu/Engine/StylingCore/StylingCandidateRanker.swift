@@ -26,6 +26,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
     var overlapPenalty: Double = 0.22
     var reusableGarmentIDs: Set<String> = []
 
+    var garmentsByID: [String: StylingGarment] = [:]
     var rolesByID: [String: StylingGarmentRole] = [:]
 
     func rank(
@@ -73,9 +74,15 @@ struct StylingCandidateRanker: StylingCandidateRanking {
             guard let best = remaining.max(by: ranksLower) else { break }
             // Only displace a known repeat with a known, wearable alternative.
             // Leave scores intact and retain variants when alternatives run out.
-            let next = seen.contains(best.id)
+            let preferred = seen.contains(best.id)
                 ? remaining.filter { fresh.contains($0.id) }.max(by: ranksLower) ?? best
                 : best
+            // Resolve only the first exact tie after the skip policy. Keep the
+            // comparator transitive and all later diversity calculations intact.
+            let next = selected.isEmpty
+                ? coldLayer(for: preferred, among: remaining, evaluations: evaluationByID,
+                            seen: seen, request: request) ?? preferred
+                : preferred
             selected.append(next)
             // Let every eligible variant compete before reserving one slot per
             // clothing combination. Locked items are common to all eligible looks.
@@ -84,6 +91,36 @@ struct StylingCandidateRanker: StylingCandidateRanking {
             remaining.removeAll { Set($0.garmentIDs).subtracting(reusableGarmentIDs) == chosen }
         }
         return selected
+    }
+
+    private func coldLayer(
+        for base: StylingCandidate, among candidates: [StylingCandidate],
+        evaluations: [String: StylingEvaluation], seen: Set<String>, request: StylingRequest
+    ) -> StylingCandidate? {
+        guard let temperature = request.lifestyle.weather.feelsLikeCelsius,
+              let score = evaluations[base.id],
+              !base.garmentIDs.contains(where: { garmentsByID[$0]?.role == .outerwear }),
+              score.findings.contains(where: { finding in
+                  finding.code == "below_comfort_temperature" && finding.affectedGarmentIDs.contains {
+                      garmentsByID[$0]?.role == .top || garmentsByID[$0]?.role == .onePiece
+                  }
+              }) else { return nil }
+
+        let ids = Set(base.garmentIDs)
+        return candidates.lazy.filter { look in
+            guard look.garmentIDs.count == ids.count + 1,
+                  look.styleDirection == base.styleDirection, look.expression == base.expression,
+                  !seen.contains(look.id), let other = evaluations[look.id],
+                  other.weightedScore == score.weightedScore, other.findings == score.findings,
+                  ids.isSubset(of: look.garmentIDs),
+                  let extra = look.garmentIDs.first(where: { !ids.contains($0) }),
+                  let coat = garmentsByID[extra], coat.role == .outerwear,
+                  // Recorded levels 4 and 5 are warm and very warm (Warmth.isThick).
+                  let warmth = coat.warmthLevel, warmth >= 4,
+                  let low = coat.minimumComfortTemperature,
+                  let high = coat.maximumComfortTemperature else { return false }
+            return Double(low) <= temperature && temperature <= Double(high)
+        }.min { $0.id < $1.id }
     }
 
     private func adjustedScore(

@@ -260,6 +260,74 @@ struct ScenePreviewInputTests {
         #expect(LegacyStylingInputAdapter.request(from: input).lifestyle.weather.isRaining == nil)
     }
 
+    @Test func coldShirtTiePrefersOnlyAnEvidencedCoat() async throws {
+        var input = fixture(nil, length: nil)
+        input.city.sky = "晴"
+        input.city.feelsLike = 6
+        input.ctx.coldest = 6
+        input.city.forDate = input.dateKey
+        input.items[0].name = "薄衬衫"
+        input.items[0].minTemp = 16
+        input.items[1].minTemp = 3
+        input.items[2].minTemp = 2
+        var coat = input.items[0]
+        coat.name = "大衣"
+        coat.id = "coat"
+        coat.slot = .outer
+        coat.minTemp = 0
+        coat.maxTemp = 12
+        coat.warmth = 4
+        let runner = LegacyStylingShadowRunner()
+        func run(_ base: FiveInput) async throws -> StylingEngineResult {
+            try await runner.run(input: StylingPreviewResults.datedInput(base), profile: Profile())
+        }
+        let plain = "pants|shirt|shoe"
+        let layered = "coat|pants|shirt|shoe"
+        let fallback = try await run(input)
+        #expect(fallback.candidates.map(\.signature) == [plain])
+        input.items.append(coat)
+        let pair = try await run(input)
+        #expect(pair.candidates.map(\.signature) == [layered, plain])
+        #expect(Set(pair.evaluations.map(\.weightedScore)).count == 1)
+        for evaluation in pair.evaluations {
+            #expect(evaluation.dimensionScores.first { $0.dimension == .lifestyleFit }?.score == 79)
+        }
+        for look in StylingPreviewResults.shadow(pair, noGuidance: true).looks {
+            #expect(look.reasons.contains { $0.contains("偏薄") })
+        }
+        var reversed = input
+        reversed.items.reverse()
+        let repeatRun = try await run(reversed)
+        #expect(repeatRun == pair)
+
+        var skipped = input
+        skipped.excluding = [["coat", "pants", "shirt", "shoe"]]
+        let afterSkip = try await run(skipped)
+        #expect(afterSkip.candidates.map(\.signature) == [plain])
+        var washing = input
+        washing.items[3].laundry = true
+        let unavailable = try await run(washing)
+        #expect(unavailable.candidates.map(\.signature) == [plain])
+        var unknown = input
+        unknown.city = .unknown
+        let noForecast = try await run(unknown)
+        #expect(noForecast.candidates.map(\.signature) == [plain, layered])
+        var comfortable = input
+        comfortable.items[0].minTemp = 5
+        let noWarning = try await run(comfortable)
+        #expect(noWarning.candidates.map(\.signature) == [plain, layered])
+        var unsuitable = input
+        unsuitable.items[3].minTemp = 9
+        let tooCold = try await run(unsuitable)
+        #expect(tooCold.candidates.map(\.signature) == [plain, layered])
+        for warmth in [nil, 3] {
+            var weak = input
+            weak.items[3].warmth = warmth
+            let unchanged = try await run(weak)
+            #expect(unchanged.candidates.map(\.signature) == [plain, layered])
+        }
+    }
+
     @Test func dailyRainOnlySoftensLightBottomScore() async throws {
         let runner = LegacyStylingShadowRunner()
         func score(_ sky: String) async throws -> Double {

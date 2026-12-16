@@ -82,6 +82,9 @@ struct StylingEngine: Sendable {
         try Task.checkCancellation()
         var effectiveRanker = ranker
         if var standard = ranker as? StylingCandidateRanker {
+            if let index, index.count == garments.count {
+                standard.garmentsByID = index
+            }
             standard.reusableGarmentIDs = Set(garments.filter {
                 [.shoes, .bag, .accessory].contains($0.role)
             }.map(\.id)).union(request.preferredGarmentIDs)
