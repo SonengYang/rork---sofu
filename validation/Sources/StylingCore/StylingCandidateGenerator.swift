@@ -73,6 +73,18 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
                 request: request, into: &results, seen: &seen, encounteredSkip: &encounteredSkip
             )
         }
+        // If the entire first-pass budget repeats skipped clothing, hold just
+        // the last slot open. Keep its first variant in case no new body exists.
+        var fallback: StylingCandidate?
+        lazy var identity = StylingClothingIdentity(rolesByID:
+            Dictionary(grouping: garments, by: \.id).compactMapValues {
+                $0.count == 1 ? $0.first?.role : nil
+            })
+        lazy var skipped = identity.skipped(in: request)
+        func repeats(_ candidate: StylingCandidate) -> Bool {
+            guard let body = identity.clothing(candidate.garmentIDs) else { return false }
+            return skipped.contains(body)
+        }
         var pieceIndex = 0
         var pairIndex = 0
         while pieceIndex < pieces.count || pairIndex < pairCount {
@@ -90,11 +102,20 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
             for base in bases {
                 let offset = results.count
                 expand(base, offset: offset, limit: 1)
-                if results.count > offset { pending.append((base, offset)) }
-                if results.count >= maximumCandidates { return (results, nil) }
+                guard results.count > offset else { continue }
+                if results.count < maximumCandidates {
+                    pending.append((base, offset))
+                    continue
+                }
+                guard !request.excludedOutfitSignatures.isEmpty,
+                      fallback == nil ? results.allSatisfy(repeats) : repeats(results[offset])
+                else { return (results, nil) }
+                let variant = results.removeLast()
+                if fallback == nil { fallback = variant }
             }
         }
 
+        if let fallback { return (results + [fallback], nil) }
         for entry in pending {
             // The first pass already emitted one of the twelve variants per base.
             expand(entry.base, offset: entry.offset, limit: 11)

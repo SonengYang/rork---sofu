@@ -1,5 +1,25 @@
 import Foundation
 
+/// One definition of a known clothing change for search and ranking.
+struct StylingClothingIdentity {
+    let rolesByID: [String: StylingGarmentRole]
+
+    // Keep locked clothing in the identity. Unknown or incomplete outfits give
+    // no evidence about which clothing the user has already seen today.
+    func clothing(_ ids: [String]) -> Set<String>? {
+        let roles = ids.compactMap { rolesByID[$0] }
+        guard roles.count == ids.count, roles.contains(.onePiece) ||
+              (roles.contains(.top) && roles.contains(.bottom)) else { return nil }
+        return Set(ids.filter { ![.shoes, .bag, .accessory].contains(rolesByID[$0]) })
+    }
+
+    func skipped(in request: StylingRequest) -> Set<Set<String>> {
+        Set(request.excludedOutfitSignatures.compactMap {
+            clothing($0.components(separatedBy: "|"))
+        })
+    }
+}
+
 /// Greedy multi-objective ranking with an explicit diversity penalty.
 /// It avoids returning near-identical looks as the three daily recommendations.
 struct StylingCandidateRanker: StylingCandidateRanking {
@@ -7,15 +27,6 @@ struct StylingCandidateRanker: StylingCandidateRanking {
     var reusableGarmentIDs: Set<String> = []
 
     var rolesByID: [String: StylingGarmentRole] = [:]
-
-    // Keep locked clothing in the identity. Unknown or incomplete outfits give
-    // no evidence about which clothing the user has already seen today.
-    private func clothing(_ ids: [String]) -> Set<String>? {
-        let roles = ids.compactMap { rolesByID[$0] }
-        guard roles.count == ids.count, roles.contains(.onePiece) ||
-              (roles.contains(.top) && roles.contains(.bottom)) else { return nil }
-        return Set(ids.filter { ![.shoes, .bag, .accessory].contains(rolesByID[$0]) })
-    }
 
     func rank(
         _ candidates: [StylingCandidate],
@@ -27,14 +38,13 @@ struct StylingCandidateRanker: StylingCandidateRanking {
             guard let evaluation = evaluationByID[$0.id] else { return false }
             return evaluation.isEligible && !request.excludedOutfitSignatures.contains($0.signature)
         }
-        let skipped = Set(request.excludedOutfitSignatures.compactMap {
-            clothing($0.components(separatedBy: "|"))
-        })
+        let identity = StylingClothingIdentity(rolesByID: rolesByID)
+        let skipped = identity.skipped(in: request)
         var seen = Set<String>()
         var fresh = Set<String>()
         if !skipped.isEmpty {
             for candidate in eligible {
-                guard let body = clothing(candidate.garmentIDs) else { continue }
+                guard let body = identity.clothing(candidate.garmentIDs) else { continue }
                 if skipped.contains(body) {
                     seen.insert(candidate.id)
                 } else if evaluationByID[candidate.id]?.findings.contains(where: { $0.severity == .soft }) == false {

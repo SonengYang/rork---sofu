@@ -2,6 +2,26 @@ import Testing
 @testable import StylingCore
 
 struct SearchBudgetTests {
+    @Test func bagVariantsCannotCrowdOutEveryFreshDress() async throws {
+        let items = group(.onePiece, count: 3) + group(.shoes, count: 1) + group(.bag, count: 1)
+        let pin: Set<String> = ["shoes-0"]
+        let first = try await search(items, limit: 3, locked: pin)
+        let dresses = first.compactMap { $0.garmentIDs.first { $0.hasPrefix("onePiece-") } }
+        try #require(Set(dresses).count == 3)
+        for budget in [1, 2] {
+            let skipped = Set(dresses.prefix(budget).map { $0 + "|shoes-0" })
+            let next = try await search(items, limit: budget, locked: pin, skipped: skipped)
+            #expect(next.count == budget)
+            #expect(next.contains { $0.garmentIDs.contains(dresses[budget]) })
+            #expect(next.allSatisfy { $0.garmentIDs.contains("shoes-0") && !skipped.contains($0.signature) })
+            let replay = try await search(Array(items.reversed()), limit: budget, locked: pin, skipped: skipped)
+            #expect(replay == next)
+        }
+        let all = Set(dresses.map { $0 + "|shoes-0" })
+        let fallback = try await search(items, limit: 1, locked: pin, skipped: all)
+        #expect(fallback.first?.signature == "bag-0|" + dresses[0] + "|shoes-0")
+    }
+
     private func search(_ items: [StylingGarment], limit: Int, locked: Set<String> = [],
                         skipped: Set<String> = []) async throws -> [StylingCandidate] {
         try await StylingCandidateGenerator(maximumCandidates: limit).generate(
