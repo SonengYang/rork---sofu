@@ -230,11 +230,6 @@ final class SofuStore {
 
     // MARK: Tomorrow's plan
 
-    /// Every outfit the user swapped away, for the style dimension.
-    var rejectedOutfits: [[String]] {
-        state.plans.values.flatMap { $0.rejected ?? [] }
-    }
-
     /// 9.0 新六维评分（每日推荐决定和展示都用它）。
     func outfitScore(_ ids: [String], occasion: Occasion) -> SixResult? {
         let list = ids.compactMap { itemsById[$0] }
@@ -270,7 +265,7 @@ final class SofuStore {
         let logs = displayKey == todayKey ? state.logs.filter { $0.date != todayKey } : state.logs
         let skip = Set(state.v11?.skipped[displayKey] ?? [])
         return Stylist(items: skip.isEmpty ? state.items : state.items.filter { !skip.contains($0.id) }, logs: logs, city: displayCity, date: displayDate,
-                taste: effectiveTaste, profile: state.profile, rejectedOutfits: rejectedOutfits,
+                taste: effectiveTaste, profile: state.profile,
                 design: effectiveDesign)
     }
 
@@ -501,15 +496,13 @@ final class SofuStore {
         return ids
     }
 
-    /// "不是我的风格": remember the outfit, learn from it, pick again.
+    /// 重新推荐只排除当前日期的整套，不推断风格或单品偏好。
     func rejectToday() {
         guard var plan = state.plans[displayKey], !plan.worn else { return }
         let current = items()
         let sig = Stylist.signature(current.map(\.id), items: itemsById)
-        var rejected = plan.rejected ?? []
-        if !sig.isEmpty, !rejected.contains(sig) { rejected.append(sig) }
-        plan.rejected = rejected
-        learn(current, weight: TasteEngine.notMyStyle)
+        plan.recordSkip(sig)
+        let rejected = plan.rejected ?? []
         noteRedo(displayKey)
         let rec = stylist.recommend(plan.occasion, excluding: rejected).itemIds
         let skip = Set(v11.skipped[displayKey] ?? [])
@@ -1319,7 +1312,7 @@ final class SofuStore {
                   let here = try? await WeatherService.forecast(lat: lat, lon: lon, name: city.name, district: city.district, date: day) {
             weather = here
         }
-        let tripStylist = Stylist(items: state.items, logs: state.logs, city: weather, date: day, taste: effectiveTaste, profile: state.profile, rejectedOutfits: rejectedOutfits)
+        let tripStylist = Stylist(items: state.items, logs: state.logs, city: weather, date: day, taste: effectiveTaste, profile: state.profile)
         let mainSig = Stylist.signature(items().map(\.id), items: itemsById)
         let rec = tripStylist.recommend(occasion, excluding: mainSig.isEmpty ? [] : [mainSig])
         let f = DateFormatter()
@@ -1719,7 +1712,7 @@ final class SofuStore {
         if wish.isOnePiece { pool.removeAll { $0.slot == .bottom } }
         pool.append(wish)
         let map = Dictionary(pool.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let st = Stylist(items: pool, logs: [], city: city, date: today, taste: effectiveTaste, profile: state.profile, rejectedOutfits: rejectedOutfits)
+        let st = Stylist(items: pool, logs: [], city: city, date: today, taste: effectiveTaste, profile: state.profile)
         let occasions: [Occasion] = wish.formality >= 4 ? [.client, .date] : [.commute, .party]
         var result: [(occasion: Occasion, items: [Item])] = []
         var seen: [[String]] = []

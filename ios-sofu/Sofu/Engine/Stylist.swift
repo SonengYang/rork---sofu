@@ -89,8 +89,6 @@ struct Stylist {
     var taste: TasteProfile? = nil
     /// Body numbers and undertone for the proportion and skin dimensions.
     var profile: Profile? = nil
-    /// Outfits the user swapped away (sorted ids), for the style dimension.
-    var rejectedOutfits: [[String]] = []
     /// 8.2: design-language preference and the chosen art styles.
     var design: DesignLanguage.Profile? = nil
     var designChosen: [String] = []
@@ -233,10 +231,10 @@ struct Stylist {
     // MARK: Six-dimension scorer
 
     func makeScorer(_ rule: OccasionRule) -> OutfitScorer {
-        let fb = ScoringContext.feedback(logs: logs, rejected: rejectedOutfits, date: date)
+        let fb = ScoringContext.feedback(logs: logs, date: date)
         var ctx = ScoringContext(rule: rule, profile: profile, taste: taste,
-                                 feedbackCount: logs.count + rejectedOutfits.count,
-                                 pairWorn: fb.worn, pairRejected: fb.rejected, daysSinceWorn: fb.since,
+                                 feedbackCount: logs.count,
+                                 pairWorn: fb.worn, daysSinceWorn: fb.since,
                                  wardrobe: items.filter(\.owned))
         ctx.design = design
         ctx.designChosen = designChosen
@@ -413,7 +411,7 @@ struct Stylist {
         ids.filter { items[$0]?.slot != .acc }.sorted()
     }
 
-    /// Top outfits for the day, best first. `excluding` holds signatures marked "不是我的风格".
+    /// Top outfits for the day, best first. `excluding` holds whole outfits skipped for this request.
     func rank(_ occasion: Occasion, limit: Int = 1, excluding: [[String]] = []) -> [Recommendation] {
         let rule = OccasionBook.rule(occasion)
         let lucky = LuckyColor.of(date)
@@ -502,6 +500,10 @@ struct Stylist {
                 : dressAccessories(base, score: s, accs: accs, rule: rule, scorer: scorer, lucky: lucky,
                                    recent: recent, strictWarmth: strict)
             return Recommendation(itemIds: d.items.map(\.id), score: d.score)
+        }
+        // 包在初排后才加入，补查最终整套签名。
+        if !excluded.isEmpty {
+            dressed.removeAll { excluded.contains(Self.signature($0.itemIds, items: byId).joined(separator: "|")) }
         }
         dressed.sort(by: order)
         return Array(dressed.prefix(limit))

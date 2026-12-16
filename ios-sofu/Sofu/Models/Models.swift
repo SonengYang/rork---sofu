@@ -293,8 +293,14 @@ struct DayPlan: Codable, Hashable {
     var overrides: [String: String] = [:]   // Slot.rawValue -> itemId
     var makeupId: String?
     var worn: Bool = false
-    /// Outfits marked "不是我的风格" that day (sorted ids, accessories excluded).
+    /// 当日换掉的整套签名，仅用于当日排除，保留旧存档。
     var rejected: [[String]]?
+
+    mutating func recordSkip(_ signature: [String]) {
+        guard !worn, !signature.isEmpty, rejected?.contains(signature) != true else { return }
+        rejected = (rejected ?? []) + [signature]
+    }
+
     /// 3.0: a second outfit for a trip or purpose the user typed.
     var trip: TripPlan?
     /// 7.2: one piece the user especially wants to wear that day.

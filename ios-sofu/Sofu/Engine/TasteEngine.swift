@@ -9,7 +9,6 @@ enum TasteEngine {
     // MARK: Signals (weights)
 
     static let swapIn = 1.0
-    static let notMyStyle = -0.8
     static let wore = 0.45
     static let journal = 0.4
     static let wish = 0.3

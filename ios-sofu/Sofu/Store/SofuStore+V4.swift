@@ -48,7 +48,7 @@ extension SofuStore {
     }
 
     func outfits(for occasion: Occasion, weather: City, date: Date, count: Int) -> [[String]] {
-        let st = Stylist(items: state.items, logs: state.logs, city: weather, date: date, taste: effectiveTaste, profile: state.profile, rejectedOutfits: rejectedOutfits)
+        let st = Stylist(items: state.items, logs: state.logs, city: weather, date: date, taste: effectiveTaste, profile: state.profile)
         var seen: [[String]] = []
         var result: [[String]] = []
         for _ in 0..<count {
@@ -338,7 +338,7 @@ extension SofuStore {
         piece.minTemp = -30; piece.maxTemp = 45
         pool.append(piece)
         let map = Dictionary(pool.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let st = Stylist(items: pool, logs: [], city: city, date: today, taste: effectiveTaste, profile: state.profile, rejectedOutfits: rejectedOutfits)
+        let st = Stylist(items: pool, logs: [], city: city, date: today, taste: effectiveTaste, profile: state.profile)
         var seen: [[String]] = []
         var result: [(String, [Item])] = []
         for o in [Occasion.commute, .date, .client, .party] {
