@@ -28,7 +28,7 @@ struct StylingEngine: Sendable {
         request: StylingRequest,
         principles: [StylePrinciple] = []
     ) async throws -> StylingEngineResult {
-        let generated = try await generator.generate(
+        let (generated, emptyReason) = try await generator.generateWithFeedback(
             garments: garments,
             preferences: preferences,
             body: body,
@@ -82,11 +82,15 @@ struct StylingEngine: Sendable {
             }.map(\.id))
             let unavailableRequired = request.preferredGarmentIDs.subtracting(usableIDs)
             if !unavailableRequired.isEmpty {
-                diagnostics.append("你指定的单品当前不可用或不在衣橱中，因此没有擅自替换。")
+                diagnostics.append(lockMessage(unavailableRequired, garments: garments))
             }
         }
-        if generated.isEmpty && diagnostics.isEmpty { diagnostics.append("当前衣橱中没有足够的可用单品组成搭配。") }
-        if !generated.isEmpty && ranked.isEmpty { diagnostics.append("候选均未通过硬性约束，未输出不安全或不可用的搭配。") }
+        if generated.isEmpty && diagnostics.isEmpty {
+            diagnostics.append(emptyReason ?? "暂时没有找到合适的搭配，可以调整搭配条件后再试。")
+        }
+        if !generated.isEmpty && ranked.isEmpty && diagnostics.isEmpty {
+            diagnostics.append("暂时没有符合当前条件的搭配，可以换一件单品再试。")
+        }
         if ranked.count < request.requestedLookCount {
             diagnostics.append("可用候选少于请求数量；系统不会为了凑数输出低质量搭配。")
         }
@@ -100,5 +104,19 @@ struct StylingEngine: Sendable {
             usedFallback: false,
             explanationDimension: emphasis
         )
+    }
+
+    private func lockMessage(_ unavailable: Set<String>, garments: [StylingGarment]) -> String {
+        let fallback = "你指定的单品当前不可用，请检查衣橱状态或重新选择。"
+        guard unavailable.count == 1, let id = unavailable.first else { return fallback }
+        let matches = garments.filter { $0.id == id }
+        guard !matches.isEmpty else { return "你指定的单品当前不可用，在衣橱里找不到它。请重新选择。" }
+        guard matches.count == 1, let item = matches.first, item.isOwned else { return fallback }
+        switch item.availability {
+        case .dirty: return "你指定的单品当前不可用，已标记为待洗。可以换一件再试。"
+        case .washing: return "你指定的单品当前不可用，正在洗护中。可以换一件再试。"
+        case .stored: return "你指定的单品当前不可用，已收纳。请检查收纳状态或换一件。"
+        default: return fallback
+        }
     }
 }

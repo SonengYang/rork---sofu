@@ -255,4 +255,54 @@ struct ScenePreviewInputTests {
         let dirty = try await signatures(input)
         #expect(dirty.isEmpty)
     }
+
+    #if DEBUG
+    @Test func emptyPreviewExplainsOnlyObservedBlocks() async throws {
+        func message(_ input: FiveInput) async throws -> String {
+            let result = try await LegacyStylingShadowRunner().run(input: input, profile: Profile())
+            let preview = StylingPreviewResults.shadow(result)
+            #expect(preview.looks.isEmpty)
+            return preview.emptyMessage
+        }
+        var input = fixture(nil)
+        input.excluding = [["shoe", "pants", "shirt"]]
+        let skipped = try await message(input)
+        #expect(skipped.contains("已跳过"))
+        input.items[1].inHamper = true
+        let dirty = try await message(input)
+        #expect(dirty.contains("待洗"))
+        input.items[1].inHamper = nil
+        input.items[1].laundry = true
+        let washing = try await message(input)
+        #expect(washing.contains("洗护"))
+        input.items[1].laundry = nil
+        input.items[1].stowed = true
+        let stored = try await message(input)
+        #expect(stored.contains("收纳"))
+        input.items.remove(at: 1)
+        let missing = try await message(input)
+        #expect(missing.contains("找不到"))
+        input.lockedItemId = nil
+        let incomplete = try await message(input)
+        #expect(incomplete.contains("上装和下装"))
+        #expect(!incomplete.contains("已跳过"))
+    }
+
+    @Test func previewAvoidsGuessingAndKeepsAvailableAlternatives() async throws {
+        var input = fixture(nil)
+        input.excluding = [["pants", "shirt", "shoe"]]
+        let limited = LegacyStylingShadowRunner(engine: StylingEngine(generator: StylingCandidateGenerator(maximumCandidates: 0)))
+        let empty = try await limited.run(input: input, profile: Profile())
+        let fallback = StylingPreviewResults.shadow(empty).emptyMessage
+        #expect(fallback.contains("暂时"))
+        #expect(!fallback.contains("已跳过"))
+        var other = input.items[0]
+        other.id = "other"
+        input.items.append(other)
+        let result = try await LegacyStylingShadowRunner().run(input: input, profile: Profile())
+        #expect(result.candidates.map(\.signature) == ["other|pants|shoe"])
+        #expect(!result.diagnostics.contains { $0.contains("已跳过") })
+        #expect(result.evaluations.first?.isEligible == true)
+    }
+    #endif
 }
