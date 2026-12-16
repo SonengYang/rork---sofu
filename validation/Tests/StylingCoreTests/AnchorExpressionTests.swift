@@ -140,6 +140,37 @@ struct AnchorExpressionTests {
     }
     #endif
 
+    @Test func coldCyclingFallbackKeepsHemCheckAlongsideWarmthWarnings() async throws {
+        var input = fixture()
+        input.lockedItemId = nil
+        input.items.remove(at: 1)
+        input.items[0].name = "宽松衬衫"
+        input.items[0].fitFeedback = "large"
+        input.items[1].name = "半身裙"
+        input.items[1].id = "skirt"
+        input.items[1].kind = "longSkirt"
+        input.items[2].name = "平底鞋"
+        input.items[2].fitFeedback = "large"
+        input.commuteMode = "骑行"
+        input.city.feelsLike = 12
+        input.ctx.coldest = 12
+        for length in ["floor", nil] {
+            input.items[1].length = length
+            let result = try await LegacyStylingShadowRunner().run(input: input, profile: Profile(), noGuidance: true)
+            let look = try #require(result.candidates.first)
+            #expect(result.candidates.count == 1)
+            #expect(look.transformations.flatMap(\.targetGarmentIDs) == ["shirt"])
+            let evaluation = try #require(result.evaluations.first)
+            #expect(evaluation.isEligible)
+            let practical = try #require(evaluation.dimensionScores.first { $0.dimension == .practicality })
+            #expect(practical.score == (length == nil ? 88 : 66))
+            let reasons = StylingPreviewResults.shadow(result, noGuidance: true).looks.flatMap(\.reasons)
+            #expect(reasons.count <= 2)
+            #expect(reasons.contains { $0.contains("偏薄") })
+            #expect(reasons.filter { $0.contains("骑行") }.count == 1)
+        }
+    }
+
     @Test func largeShoesCannotEarnOversizeStylingCredit() async throws {
         var input = fixture()
         input.items[0].fitExtreme = "oversize"

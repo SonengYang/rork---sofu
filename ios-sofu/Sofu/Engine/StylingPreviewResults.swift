@@ -130,9 +130,8 @@ struct StylingPreviewResults {
             let evaluation = result.evaluations.first { $0.candidateID == candidate.id }
             var reasons = evaluation?.findings.filter { $0.severity == .soft }.map(\.message) ?? []
             // A bottom and an outer layer can both carry the same mobility reminder.
-            if let mobility = evaluation?.findings.first(where: { $0.code == "check_mobility_and_hem_safety" }) {
-                reasons.append(mobility.message)
-            }
+            let mobility = evaluation?.findings.first { $0.code == "check_mobility_and_hem_safety" }?.message
+            if let mobility { reasons.append(mobility) }
             if !noGuidance, let technique = evaluation?.revisionSuggestions.first(where: { $0.hasPrefix("可选") }) {
                 reasons.append(technique)
             }
@@ -155,6 +154,10 @@ struct StylingPreviewResults {
                reasons.first != fit.explanation {
                 reasons.removeAll { $0 == fit.explanation }
                 if reasons.isEmpty { reasons.append(fit.explanation) } else { reasons[0] += " " + fit.explanation }
+            }
+            // Multiple comfort findings can push the cycling check past the two visible lines.
+            if let mobility, !reasons.prefix(2).contains(where: { $0.contains(mobility) }) {
+                reasons[0] += " " + mobility
             }
             if let formStyle, !formStyle.principleIDs.isDisjoint(with: candidate.principleIDs) {
                 let note = "这套参考的风格包含当前表单里的「\(formStyle.label)」。"
