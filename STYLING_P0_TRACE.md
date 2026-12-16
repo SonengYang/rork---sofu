@@ -1,0 +1,32 @@
+# Sofu P0 推荐对照核验记录
+
+本检查点继承 `29b49ab857934dc5ca239345c4fdb88a68448005`，只补验收记录。正式推荐仍用旧入口。当前没有 iOS 构建或装机结论。
+
+## 从首页计划到对照结果
+
+**App 源码审查**　普通 Debug 的「我的 → 推荐对照」打开 `StylingPreviewView`。主线程上的 `StylingPreviewSnapshot` 取 `SofuStore.displayKey`，核对计划日期后调用 `fiveInput`，保留锁定、出行和同日天气。旧侧调用 `FivePipeline.run`，新侧调用 `LegacyStylingShadowRunner.run`，共用一次快照。旧侧不执行正式流程后续兜底。比较的是输入与约束，两侧无需给出相同搭配。四种条件编译检查只核对入口，未对 SwiftUI 和 Store 做 Apple SDK 类型检查。
+
+**独立包证据**　下列方法位于 `validation/Tests/StylingCoreTests`。生产核心和适配器由源码一致性检查核对。旧模型使用 `LegacyValidationStubs.swift`，不能据此证明真实 Store 没有写入。
+
+| 核对点 | 生产路径与可验证结果 | 独立测试方法 |
+| --- | --- | --- |
+| 快照与取消 | `StylingPreviewResults.compare` 分侧展示，取消后不回写，重复比较不累加输入 | `repeatedPreviewStartsFromUnmodifiedDailyInputs`、`cancellationSuppressesLateResult` |
+| 当天拒绝 | `rejectToday` 按当前计划签名记录，`matchingPlan` 拒绝错日记录。包内只验证日期匹配与排除，不模拟真实时钟切换 | `rejectionBelongsToTheLocalPlanEvenAcrossMidnight` |
+| 生成与硬条件 | `StylingCandidateGenerator` 限制搜索，`StylingHardConstraintChecker` 复核可用性。显式锁定不恢复脏衣或已拒整套 | `largeClosetBoundsRawSearchAndKeepsDistinctLooks`、`explicitLockDoesNotOverrideAvailabilityOrRejectedOutfit` |
+| 软评分与备选 | `StylingRuleEvaluator` 区分舒适度和硬排除。`StylingEngine` 在末位替换有软性问题或不可用时复评保留项 | `tinyBudgetKeepsPracticalFallbackUntilEvaluation` |
+| 排序与复用 | `StylingCandidateRanker` 按评分和主体变化排序，近期重复只计一次。换鞋包不等于换裙，同鞋仍可配不同裙 | `firstChoiceUsesOnlyTheExplainedRepeatCost`、`changingShoesOrBagDoesNotCountAsChangingTheDress`、`dressesShareShoesAndSkipOnlyTheExactLook` |
+| 锚点与技巧 | `LegacyStylingInputAdapter.principles` 提取表达，`LegacyTechniqueAdvice` 按证据追加可选技巧，不强制某件衣服或改标签 | `principleCanUseEitherTopWithoutInferringSize`、`textureAdviceTransfersAcrossStyleLabelsWithoutRelabelingTheLook` |
+
+## 三项联测试穿（普通 Debug 待验）
+
+用虚构测试资料，每次更改后重开对照。分值只供核对独立测试，页面不要求显示分数。
+
+1. **裙长**　同一衬衫和平底鞋，比较直筒裤、明确拖地半身裙、裙长未知的半身裙。切换开车与骑行。仅拖地裙的骑行实用性从 88 降至 66，未知长度可提醒检查，不断言拖地。见 `cyclingUsesRecordedSkirtHemWithoutGuessingFromFabricOrFit`。
+2. **偏大反馈**　同版型先只记录鞋偏大，再记录上衣偏大。鞋仍可用，不应获得宽松廓形加分。只有上衣可成为宽松处理对象，单有宽松设计不能推断本人穿大。见 `largeShoesCannotEarnOversizeStylingCredit`。
+3. **只有一套**　保留偏大上衣、半身裙、偏大平底鞋，使用同日体感 12°C、骑行、关闭引导。核对新栏仍有搭配，低温与骑行提醒同时可读，裙长未知时也不丢提醒。见 `coldCyclingFallbackKeepsHemCheckAlongsideWarmthWarnings`。
+
+## 验收边界
+
+- 离线复核可在干净仓库执行 `python3 -B validation/scripts/offline_gate.py --expect-sha "$(git rev-parse HEAD)" --swift --weather`。复核指定版本时请把动态值换成已核实的完整提交号。
+- 获授权后才在 Mac 按[试用单](STYLING_ACCEPTANCE.md)运行手动模拟器脚本。以 `ios-sofu/scripts/validate_preview.py` 的 `SUITES` 为准，5 组共 22 个必过方法均待运行。重点包括 `commute`、`previewLeavesStoreAndSaveQueueUntouched`、`mismatchedPlanCannotRejectAnotherDatesOutfit`。脚本自检只验证结果识别。
+- 再用不带离线宿主标记的普通 Debug 复核上面三项、20:00 与午夜的计划切换、手动换裤后返回首页、快速退出重开与本地图片。核对穿着、偏好、日历和原计划未因打开对照改变。真机显示和试穿体验需另行获准装机后确认。
