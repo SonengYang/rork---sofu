@@ -21,13 +21,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         var selected: [StylingCandidate] = []
 
         while !remaining.isEmpty && selected.count < request.requestedLookCount {
-            // The exact same garment set is not a distinct recommendation merely
-            // because it carries a different style label.
-            let distinctRemaining = remaining.filter { candidate in
-                !selected.contains { Set($0.garmentIDs) == Set(candidate.garmentIDs) }
-            }
-            guard !distinctRemaining.isEmpty else { break }
-            let next = distinctRemaining.max { lhs, rhs in
+            let next = remaining.max { lhs, rhs in
                 let leftScore = adjustedScore(
                     lhs, selected: selected, evaluationByID: evaluationByID
                 )
@@ -43,7 +37,11 @@ struct StylingCandidateRanker: StylingCandidateRanking {
             }
             guard let next else { break }
             selected.append(next)
-            remaining.removeAll { $0.id == next.id }
+            // Let every eligible variant compete before reserving one slot per
+            // clothing combination. Locked items are common to all eligible looks.
+            // Full signatures still govern same-day exclusions and recent history.
+            let chosen = Set(next.garmentIDs).subtracting(reusableGarmentIDs)
+            remaining.removeAll { Set($0.garmentIDs).subtracting(reusableGarmentIDs) == chosen }
         }
         return selected
     }
