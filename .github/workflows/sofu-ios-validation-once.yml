@@ -1,0 +1,49 @@
+name: Sofu iOS validation
+
+'on':
+  push:
+    branches: [ci/sofu-ios-validation-once]
+    paths: [.github/workflows/sofu-ios-validation-once.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build Sofu and run SofuTests
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          project=(-project ios-sofu/Sofu.xcodeproj -scheme Sofu)
+          destinations="$RUNNER_TEMP/destinations.txt"
+          xcodebuild "${project[@]}" -showdestinations | tee "$destinations"
+          udid=$(python3 - "$destinations" <<'PY'
+          import re, sys
+          choices = []
+          for line in open(sys.argv[1]):
+              if "Ineligible destinations" in line:
+                  break
+              fields = dict(re.findall(r"(\w+):\s*([^,}]+)", line))
+              if fields.get("platform") != "iOS Simulator" or not fields.get("name", "").startswith("iPhone"):
+                  continue
+              version = fields.get("OS", "").strip()
+              uid = fields.get("id", "").strip()
+              if re.fullmatch(r"\d+(\.\d+)*", version) and re.fullmatch(r"[0-9a-fA-F-]{36}", uid):
+                  parts = tuple(map(int, version.split(".")))
+                  if parts[0] >= 18:
+                      choices.append((parts, uid))
+          if not choices:
+              sys.exit("::error::No eligible iPhone simulator with iOS 18+ for Sofu")
+          print(max(choices)[1])
+          PY
+          )
+          echo "Selected iPhone simulator $udid"
+          xcodebuild "${project[@]}" -destination "platform=iOS Simulator,id=$udid" \
+            build test -only-testing:SofuTests
