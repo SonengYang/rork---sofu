@@ -43,6 +43,10 @@ struct ProfileView: View {
                         row("买过的尺码", icon: "ruler", detail: store.state.sizeRecords.isEmpty ? nil : "\(store.state.sizeRecords.count) 条") { SizeRecordsView() }
                         Hairline()
                         row("每日推荐", icon: "sparkles") { RecommendSettingsView() }
+                        #if DEBUG
+                        Hairline()
+                        row("推荐对照", icon: "rectangle.split.2x1", detail: "本机调试") { StylingPreviewView() }
+                        #endif
                         Hairline()
                         HStack(spacing: 14) {
                             icon("bell")

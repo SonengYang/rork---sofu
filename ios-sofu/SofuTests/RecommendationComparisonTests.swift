@@ -55,6 +55,13 @@ struct RecommendationComparisonTests {
 
         let old = FivePipeline.run(input)
         let shadow = try await LegacyStylingShadowRunner().run(input: input, profile: profile, requestedLookCount: 3)
+        #if DEBUG
+        let legacyPreview = StylingPreviewResults.legacy(old)
+        let shadowPreview = StylingPreviewResults.shadow(shadow)
+        #expect(legacyPreview.looks.map { $0.ids.sorted() } == old.looks.prefix(3).map(\.ids))
+        #expect(shadowPreview.looks.map(\.ids) == shadow.candidates.prefix(3).map(\.garmentIDs))
+        #expect((legacyPreview.looks + shadowPreview.looks).allSatisfy { !$0.reasons.isEmpty })
+        #endif
         let reports = [
             Report(engine: "FivePipeline", looks: old.looks.map(\.ids), input: input),
             Report(engine: "Shadow", looks: shadow.candidates.map(\.garmentIDs), input: input)
