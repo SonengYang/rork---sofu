@@ -117,7 +117,9 @@ struct StylingPreviewView: View {
     }
 
     private func compare() async {
-        guard shadow == nil else { return }
+        guard !Task.isCancelled else { return }
+        legacy = nil
+        shadow = nil
         let snapshot = StylingPreviewSnapshot(store: store)
         let input = snapshot.input
         let travel = snapshot.travel
@@ -137,17 +139,12 @@ struct StylingPreviewView: View {
             shadow = empty
             return
         }
-        let old = await snapshot.legacy()
-        guard !Task.isCancelled else { return }
-        legacy = old
-        do {
-            let new = try await snapshot.shadow()
-            guard !Task.isCancelled else { return }
-            shadow = new
-        } catch {
-            guard !Task.isCancelled else { return }
-            shadow = StylingPreviewResults(looks: [], emptyMessage: "新引擎计算失败，可返回后重新打开。")
-        }
+        await StylingPreviewResults.compare(
+            legacy: { await snapshot.legacy() },
+            shadow: { try await snapshot.shadow() },
+            showLegacy: { self.legacy = $0 },
+            showShadow: { self.shadow = $0 }
+        )
     }
 }
 #endif

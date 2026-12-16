@@ -1,6 +1,34 @@
 #if DEBUG
 /// Read-only display data. Keep candidate order and match reasons by ID, never by position.
 struct StylingPreviewResults {
+    @MainActor
+    static func compare(
+        legacy: @MainActor @Sendable () async -> Self,
+        shadow: @MainActor @Sendable () async throws -> Self,
+        showLegacy: @MainActor @Sendable (Self) -> Void,
+        showShadow: @MainActor @Sendable (Self) -> Void
+    ) async {
+        guard !Task.isCancelled else { return }
+        // Start the detached legacy work before yielding the main actor to shadow.
+        // Each side publishes independently, within the lifetime of the view task.
+        @MainActor func runShadow() async {
+            guard !Task.isCancelled else { return }
+            let result: Self
+            do {
+                result = try await shadow()
+            } catch {
+                result = Self(looks: [], emptyMessage: "新引擎计算失败，可返回后重新打开。")
+            }
+            guard !Task.isCancelled else { return }
+            showShadow(result)
+        }
+        async let pending: Void = runShadow()
+        let old = await legacy()
+        guard !Task.isCancelled else { return }
+        showLegacy(old)
+        await pending
+    }
+
     struct Look {
         let ids: [String]
         let reasons: [String]
