@@ -219,6 +219,19 @@ struct SmallClosetTests {
         #expect(before == ["flats|linen": 88, "flats|knit|pants": 88])
         #expect(after == ["flats|linen": 88, "flats|knit|pants": 83])
 
+        // A recent dress can leave the rain-disfavored separates in first place.
+        var recent = input
+        recent.recentOutfits = [["flats", "linen"]]
+        let ranked = try await check(recent)
+        #expect(ranked.candidates.map(\.signature) == ["flats|knit|pants", "flats|linen"])
+        let preview = StylingPreviewResults.shadow(ranked)
+        let lead = try #require(preview.looks.first)
+        let alternative = try #require(preview.looks.last)
+        #expect(lead.reasons.contains { $0.contains("泥水") })
+        #expect(!lead.reasons.contains { $0.contains("适合当前生活情境") })
+        #expect(!alternative.reasons.contains { $0.contains("泥水") })
+        #expect(alternative.reasons == StylingPreviewResults.shadow(rain).looks.first?.reasons)
+
         input.excluding = [["flats", "linen"]]
         let skipped = try await check(input)
         #expect(skipped.candidates.map(\.signature) == ["flats|knit|pants"])

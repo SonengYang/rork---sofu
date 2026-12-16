@@ -147,14 +147,18 @@ struct StylingPreviewResults {
                !harmony.explanation.isEmpty {
                 reasons.append(harmony.explanation)
             }
-            // The generator also provides styling instructions for oversized items.
-            if !candidate.explanation.isEmpty && (!noGuidance || candidate.transformations.isEmpty) {
+            let weatherLimit = evaluation?.dimensionScores.first {
+                $0.dimension == .lifestyleFit && $0.score < StylingRuleEvaluator.weatherBaseline
+            }
+            // The generator has not evaluated weather. Do not claim contextual
+            // suitability alongside an actual weather limitation.
+            if weatherLimit == nil, !candidate.explanation.isEmpty,
+               !noGuidance || candidate.transformations.isEmpty {
                 reasons.append(candidate.explanation)
             }
             // Travel advice can replace the second line. Preserve evaluated weather
             // limitations on the first, even when optional guidance is disabled.
-            if let fit = evaluation?.dimensionScores.first(where: { $0.dimension == .lifestyleFit }),
-               fit.score < StylingRuleEvaluator.weatherBaseline, !fit.explanation.isEmpty,
+            if let fit = weatherLimit, !fit.explanation.isEmpty,
                reasons.first != fit.explanation {
                 reasons.removeAll { $0 == fit.explanation }
                 if reasons.isEmpty { reasons.append(fit.explanation) } else { reasons[0] += " " + fit.explanation }
