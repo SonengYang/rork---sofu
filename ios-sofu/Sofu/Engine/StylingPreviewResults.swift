@@ -1,6 +1,22 @@
 #if DEBUG
 /// Read-only display data. Keep candidate order and match reasons by ID, never by position.
 struct StylingPreviewResults {
+    // Keep local references separate from links. A camera file is a leaf name
+    // in Documents; a bare asset name is resolved only from the app bundle.
+    static func localThumbnailReferences(_ references: [String]) -> [String] {
+        var seen = Set<String>()
+        return references.filter { ref in
+            let isFile = ref.hasPrefix("file:")
+            let name = isFile ? String(ref.dropFirst(5)) : ref
+            guard !name.isEmpty, name.utf8.count <= 128, !name.hasPrefix("."),
+                  name.utf8.allSatisfy({ byte in
+                      (48...57).contains(byte) || (65...90).contains(byte)
+                          || (97...122).contains(byte) || byte == 45 || byte == 46 || byte == 95
+                  }) else { return false }
+            return seen.insert(ref).inserted
+        }
+    }
+
     // fiveInput may fall back to the display city's weather. Keep a matching
     // day's already-adjusted temperatures, never apply the personal shift twice.
     static func datedInput(_ base: FiveInput) -> FiveInput {

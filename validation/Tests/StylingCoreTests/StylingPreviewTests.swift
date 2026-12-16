@@ -3,6 +3,17 @@ import Testing
 @testable import StylingCore
 
 struct StylingPreviewTests {
+    @Test func thumbnailsKeepOnlyBundledNamesAndLocalLeafFiles() {
+        let refs = StylingPreviewResults.localThumbnailReferences([
+            "file:cutout_21.png", "wardrobe_demo", "file:cutout_21.png",
+            "https://example.com/item.png", "http:remote", "file://host/image.png",
+            "file:../other.png", "file:/tmp/image.png", "file:%2e%2e%2fsecret",
+            "file:.hidden", "file:", "", "symbol:hanger", "file:a\\b.png"
+        ])
+        #expect(refs == ["file:cutout_21.png", "wardrobe_demo"])
+        #expect(StylingPreviewResults.localThumbnailReferences(["https://example.com/item.png"]).isEmpty)
+    }
+
     @Test func rankedLooksKeepTheirOwnReasons() async throws {
         let garments = (0..<4).map { StylingGarment(id: "top-\($0)", name: "上衣", role: .top) }
             + [StylingGarment(id: "pants", name: "裤子", role: .bottom),

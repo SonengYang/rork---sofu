@@ -1,5 +1,6 @@
 #if DEBUG
 import SwiftUI
+import UIKit
 
 extension StylingPreviewResults {
     static func legacy(_ run: FiveRun) -> Self {
@@ -68,7 +69,13 @@ struct StylingPreviewView: View {
     @Environment(SofuStore.self) private var store
     @State private var context = ""
     @State private var shoeIDs: Set<String> = []
+    private struct ThumbnailInfo {
+        let references: [String]
+        let tint: String
+    }
+
     @State private var names: [String: String] = [:]
+    @State private var thumbnails: [String: ThumbnailInfo] = [:]
     @State private var legacy: StylingPreviewResults?
     @State private var shadow: StylingPreviewResults?
 
@@ -101,8 +108,22 @@ struct StylingPreviewView: View {
                     let look = result.looks[index]
                     VStack(alignment: .leading, spacing: 8) {
                         Text(look.title(number: index + 1, shoeIDs: shoeIDs)).font(.caption.bold()).foregroundStyle(Palette.green)
-                        Text(look.ids.map { names[$0] ?? "未找到的单品" }.joined(separator: " · "))
-                            .font(.body.weight(.medium))
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(alignment: .top, spacing: 8) {
+                                ForEach(look.ids.indices, id: \.self) { position in
+                                    let id = look.ids[position]
+                                    let name = names[id] ?? "未找到的单品"
+                                    let photo = thumbnails[id]
+                                    VStack(spacing: 4) {
+                                        StylingPreviewThumbnail(references: photo?.references ?? [], tint: photo?.tint)
+                                            .accessibilityHidden(true)
+                                        Text(name).font(.caption).lineLimit(2)
+                                    }
+                                    .frame(width: 74)
+                                    .accessibilityElement(children: .combine)
+                                }
+                            }
+                        }
                         ForEach(look.reasons.indices, id: \.self) { i in
                             Text(look.reasons[i]).font(.subheadline).foregroundStyle(Palette.secondary)
                         }
@@ -126,6 +147,12 @@ struct StylingPreviewView: View {
         shoeIDs = Set(input.items.filter { $0.slot == .shoes }.map(\.id))
         names = Dictionary(input.items.map { ($0.id, $0.name.isEmpty ? "未命名单品" : $0.name) },
                            uniquingKeysWith: { first, _ in first })
+        thumbnails = Dictionary(input.items.map { item in
+            (item.id, ThumbnailInfo(
+                references: StylingPreviewResults.localThumbnailReferences([item.shownImg, item.img]),
+                tint: item.color
+            ))
+        }, uniquingKeysWith: { first, _ in first })
         context = "\(input.dateKey) · \(input.occasion.rawValue) · 衣橱 \(input.items.count) 件"
         if snapshot.isDefault { context += "（默认场景）" }
         if let formStyle = snapshot.formStyle { context += "\n当前表单风格 · " + formStyle.label }
@@ -145,6 +172,48 @@ struct StylingPreviewView: View {
             showLegacy: { self.legacy = $0 },
             showShadow: { self.shadow = $0 }
         )
+    }
+}
+
+/// Already-saved photos only. Missing or corrupt files fall back to the same
+/// tinted hanger used for photo-less items; no refresh or network request.
+private struct StylingPreviewThumbnail: View {
+    let references: [String]
+    let tint: String?
+    @State private var image: UIImage?
+    @State private var loadedReferences: [String] = []
+
+    var body: some View {
+        Group {
+            if loadedReferences == references, let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                RefImage(ref: "symbol:hanger", tint: tint)
+            }
+        }
+        .frame(width: 58, height: 70)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .task(id: references) {
+            for ref in references {
+                guard !Task.isCancelled else { return }
+                if ref.hasPrefix("file:") {
+                    let root = URL.documentsDirectory.resolvingSymlinksInPath()
+                    let candidate = root.appending(path: String(ref.dropFirst(5))).resolvingSymlinksInPath()
+                    guard candidate.deletingLastPathComponent().path == root.path,
+                          (try? candidate.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+                    else { continue }
+                }
+                if let loaded = await ImageCache.load(ref) {
+                    guard !Task.isCancelled else { return }
+                    image = loaded
+                    loadedReferences = references
+                    return
+                }
+            }
+            guard !Task.isCancelled else { return }
+            image = nil
+            loadedReferences = references
+        }
     }
 }
 #endif
