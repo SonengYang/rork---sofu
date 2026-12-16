@@ -17,6 +17,19 @@ struct StylingIntegrationTests {
         )
     }
 
+    @Test func pinnedShirtRespectsAppStyleTrackThreshold() async throws {
+        var input = fixture()
+        input.excluding = []
+        for (weight, expected) in [(0.19, 75.0), (0.20, 94.0)] {
+            input.styleTrack = StyleTrack(styles: ["极简": weight], colors: [:], fits: [:])
+            let result = try await LegacyStylingShadowRunner().run(input: input, profile: Profile())
+            let look = try #require(result.candidates.first)
+            #expect(look.garmentIDs.contains("shirt"))
+            let evaluation = try #require(result.evaluations.first { $0.candidateID == look.id })
+            #expect(evaluation.dimensionScores.first { $0.dimension == .personalStyle }?.score == expected)
+        }
+    }
+
     @Test func pinnedShirtDoesNotEstablishStylePreference() async throws {
         var input = fixture()
         input.excluding = []

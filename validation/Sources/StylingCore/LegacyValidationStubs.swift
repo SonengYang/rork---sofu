@@ -45,7 +45,10 @@ struct Profile { var bodyPains: [String]? = nil; var preferredStyleTags: [StyleT
 struct StyleTagSet { var styles: [String]; var colors: [String]; var fits: [String] }
 struct StyleTagEvidence { var tags: StyleTagSet }
 struct StyleTrack { var styles: [String: Double]; var colors: [String: Double]; var fits: [String: Double]
-    static func top(_ values: [String: Double], _ count: Int) -> [String] { values.sorted { $0.value > $1.value }.prefix(count).map(\.key) }
+    // Match StyleProfileEngine.swift including the evidence threshold and tie order.
+    static func top(_ d: [String: Double], _ n: Int) -> [String] {
+        d.filter { $0.value >= 0.2 }.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.prefix(n).map(\.key)
+    }
 }
 struct AnchorSlot { var slot: String; var type: String; var color: String; var fit: String }
 struct InspirationAnchor {
