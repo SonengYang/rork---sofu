@@ -2,6 +2,21 @@ import Testing
 @testable import StylingCore
 
 struct SearchBudgetTests {
+    @Test func styleSpacingCannotBypassDislikesOrSpendExtraSlots() async throws {
+        var items = group(.onePiece, count: 1) + group(.shoes, count: 1)
+        items[0].styleCues = ["Old  Money", "Smart Casual", " SMART\tCasual ", "复古"]
+        let request = StylingRequest(requestID: "fixed", preferredGarmentIDs: ["shoes-0"])
+        let preferences = StylingPreferenceProfile(dislikedStyleFamilies: [" OLD money "])
+        let looks = try await StylingCandidateGenerator().generate(
+            garments: items, preferences: preferences, body: nil, request: request, principles: [])
+        #expect(looks.map(\.styleDirection) == ["Smart Casual", "复古"])
+        #expect(looks.allSatisfy { $0.garmentIDs.contains("shoes-0") })
+        let excluded = StylingCandidate(garmentIDs: items.map(\.id), styleDirection: "Old  Money")
+        let evaluation = try await StylingRuleEvaluator().evaluate(
+            excluded, garments: items, preferences: preferences, body: nil, request: request)
+        #expect(evaluation.dimensionScores.first { $0.dimension == .personalStyle }?.score == 25)
+    }
+
     @Test func blankLabelsCannotBlockAllowedStyleFallbacks() async throws {
         var items = group(.onePiece, count: 1) + group(.shoes, count: 1)
         items[0].styleCues = [" ", "复古"]

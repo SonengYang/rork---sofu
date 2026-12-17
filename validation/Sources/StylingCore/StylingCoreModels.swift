@@ -370,6 +370,11 @@ struct StylingTransformation: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+/// Compare style labels without changing display text or joining distinct words.
+func styleLabelKey(_ label: String) -> String {
+    label.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").lowercased()
+}
+
 struct StylingCandidate: Codable, Hashable, Sendable, Identifiable {
     var id: String
     var garmentIDs: [String]

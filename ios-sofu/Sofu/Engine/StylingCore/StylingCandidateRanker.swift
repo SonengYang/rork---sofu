@@ -109,7 +109,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         let ids = Set(base.garmentIDs)
         return candidates.lazy.filter { look in
             guard look.garmentIDs.count == ids.count + 1,
-                  look.styleDirection == base.styleDirection, look.expression == base.expression,
+                  styleLabelKey(look.styleDirection) == styleLabelKey(base.styleDirection), look.expression == base.expression,
                   !seen.contains(look.id), let other = evaluations[look.id],
                   other.weightedScore == score.weightedScore, other.findings == score.findings,
                   ids.isSubset(of: look.garmentIDs),
@@ -134,7 +134,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         let base = evaluation.weightedScore
         let similarityPenalty = selected.map { overlapRatio(candidate.garmentIDs, $0.garmentIDs) }
             .max().map { $0 * overlapPenalty * 100 } ?? 0
-        let sameDirectionPenalty = selected.contains { normalized($0.styleDirection) == normalized(candidate.styleDirection) } ? 4.0 : 0.0
+        let sameDirectionPenalty = selected.contains { styleLabelKey($0.styleDirection) == styleLabelKey(candidate.styleDirection) } ? 4.0 : 0.0
         return base - similarityPenalty - sameDirectionPenalty
     }
 
@@ -143,9 +143,5 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         let b = Set(rhs).subtracting(reusableGarmentIDs)
         guard !a.isEmpty || !b.isEmpty else { return 0 }
         return Double(a.intersection(b).count) / Double(max(1, a.union(b).count))
-    }
-
-    private func normalized(_ value: String) -> String {
-        value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 }

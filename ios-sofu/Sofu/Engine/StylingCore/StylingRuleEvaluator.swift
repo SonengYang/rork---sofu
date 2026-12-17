@@ -105,15 +105,15 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         garments: [StylingGarment],
         preferences: StylingPreferenceProfile
     ) -> (Double, String, Double) {
-        let preferred = preferences.preferredStyleFamilies.map(normalized)
-        let disliked = preferences.dislikedStyleFamilies.map(normalized)
-        let direction = normalized(candidate.styleDirection)
+        let preferred = preferences.preferredStyleFamilies.map(styleLabelKey)
+        let disliked = preferences.dislikedStyleFamilies.map(styleLabelKey)
+        let direction = styleLabelKey(candidate.styleDirection)
         if disliked.contains(direction) { return (25, "该风格方向与用户明确表达的不喜欢偏好冲突。", 0.9) }
         guard !preferences.preferredStyleFamilies.isEmpty else {
             return (75, "没有足够的个人风格偏好信息，按中性分评估。", 0.35)
         }
         if preferred.contains(direction) { return (94, "造型方向符合用户偏好的风格。", 0.9) }
-        let cueMatches = garments.flatMap(\.styleCues).filter { cue in preferred.contains(normalized(cue)) }.count
+        let cueMatches = garments.flatMap(\.styleCues).filter { cue in preferred.contains(styleLabelKey(cue)) }.count
         if cueMatches > 0 { return (80, "单品中包含用户偏好的风格线索。", 0.65) }
         return (68, "保留个人风格基础，同时尝试轻度变化。", 0.55)
     }
@@ -303,12 +303,8 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
 
     private func isLightColor(_ value: String?) -> Bool {
         guard let value else { return false }
-        let key = normalized(value)
+        let key = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return ["white", "cream", "ivory", "beige", "白", "米白", "奶油", "浅色"].contains(where: key.contains)
-    }
-
-    private func normalized(_ value: String) -> String {
-        value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
     private func clamp(_ value: Double) -> Double { min(100, max(0, value)) }

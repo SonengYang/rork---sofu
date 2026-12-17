@@ -212,9 +212,9 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
                 // Try different garment sets before revisiting one under another style.
                 let styleDirection = directions[(offset + index + pass) % styleCount]
                 let principleIDs = principles
-                    .filter { normalized($0.family) == normalized(styleDirection) }
+                    .filter { styleLabelKey($0.family) == styleLabelKey(styleDirection) }
                     .map(\.id)
-                let candidateSignature = signature + "::" + normalized(styleDirection)
+                let candidateSignature = signature + "::" + styleLabelKey(styleDirection)
                 guard seen.insert(candidateSignature).inserted else { continue }
                 let candidate = StylingCandidate(
                     id: Self.stableID(candidateSignature),
@@ -240,10 +240,10 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         principles: [StylePrinciple],
         expression: StyleExpression
     ) -> [String] {
-        let disliked = Set(preferences.dislikedStyleFamilies.map(normalized))
+        let disliked = Set(preferences.dislikedStyleFamilies.map(styleLabelKey))
         // Blank metadata must not suppress the next source of directions.
         func allowed(_ label: String) -> Bool {
-            let key = normalized(label)
+            let key = styleLabelKey(label)
             return !key.isEmpty && !disliked.contains(key)
         }
         var values = preferences.preferredStyleFamilies.filter(allowed)
@@ -261,11 +261,11 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         }
         if values.isEmpty {
             // Do not silently fall back to a style the user explicitly dislikes.
-            values = disliked.contains(normalized("自然日常")) ? [] : ["自然日常"]
+            values = disliked.contains(styleLabelKey("自然日常")) ? [] : ["自然日常"]
         }
         var seen = Set<String>()
         return values
-            .filter { seen.insert(normalized($0)).inserted }
+            .filter { seen.insert(styleLabelKey($0)).inserted }
             .prefix(6)
             .map { $0 }
     }
@@ -276,9 +276,6 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         }
     }
 
-    private func normalized(_ value: String) -> String {
-        value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-    }
 
     static func stableID(_ value: String) -> String {
         // Stable FNV-1a identifier; avoids random IDs changing between repeated requests.
