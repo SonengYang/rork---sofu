@@ -111,9 +111,26 @@ final class CloudSync {
         pushTask?.cancel()
         pushTask = nil
         pendingCloud = nil
+        choiceWarning = nil
         phase = .idle
         lastSynced = nil
         lastError = nil
+    }
+
+    private static func carriesPortrait(_ state: AppState) -> Bool {
+        let p = state.profile
+        return state.portraitConsent == true || !p.bodyPhotos.isEmpty ||
+            p.portraitFace != nil || p.portraitBody != nil || state.pendingPortraitPhoto != nil ||
+            !state.tryOns.isEmpty || !state.closeups.isEmpty || state.spins.values.contains { !$0.isEmpty }
+    }
+
+    private(set) var choiceWarning: String?
+
+    func deferChoice() {
+        guard case .choosing = phase, choiceWarning != nil, !busy else { return }
+        pendingCloud = nil
+        choiceWarning = nil
+        phase = .idle
     }
 
     // MARK: First sign-in on this phone
@@ -123,17 +140,25 @@ final class CloudSync {
         phase = .syncing
         defer { busy = false; if phase == .syncing { phase = .idle } }
         do {
-            guard let snap = try await VaultService.readState(token: token),
-                  let cloud = try? JSONDecoder().decode(AppState.self, from: snap.data),
-                  Self.hasContent(cloud) else {
+            let snapshot = try await VaultService.readState(token: token)
+            let decoded = try snapshot.map { try JSONDecoder().decode(AppState.self, from: $0.data) }
+            // 即使账号没有衣物或穿着记录，明确撤回也不能被首次自动上传覆盖。
+            let conflict = decoded?.portraitConsent == false && Self.carriesPortrait(store.state)
+            guard let snap = snapshot, let cloud = decoded, Self.hasContent(cloud) || conflict else {
                 // 账号里还没有衣橱：这台手机有就传上去。
                 let meta = try await VaultService.meta(token: token)
+                if Self.carriesPortrait(store.state),
+                   meta?.version != snapshot?.meta.version ||
+                   decoded?.portraitConsent == false {
+                    lastError = "账号备份已变化，未上传。请重新打开后再同步。"
+                    return
+                }
                 Self.setVersion(meta?.version ?? 0, uid)
                 Self.setHash(nil, uid)
                 if Self.hasContent(store.state) { busy = false; phase = .idle; await push() }
                 return
             }
-            if !Self.hasContent(store.state) {
+            if !conflict && !Self.hasContent(store.state) {
                 try await apply(snap, uid: uid, token: token, showProgress: true)
                 return
             }
@@ -143,6 +168,7 @@ final class CloudSync {
                 markSynced(uid)
                 return
             }
+            choiceWarning = nil
             pendingCloud = snap
             phase = .choosing(
                 local: Side(items: store.state.items.filter(\.owned).count, logs: store.state.logs.count, updated: nil),
@@ -158,6 +184,29 @@ final class CloudSync {
     func choose(useCloud: Bool) async {
         guard case .choosing = phase, let snap = pendingCloud, let uid = account.user?.id,
               let token = SessionKeychain.read() else { return }
+        guard !busy else { return }
+        if !useCloud && Self.carriesPortrait(store.state) {
+            guard let cloud = try? JSONDecoder().decode(AppState.self, from: snap.data) else {
+                choiceWarning = "无法读取账号备份，未上传。请暂不同步，稍后重试。"
+                return
+            }
+            if cloud.portraitConsent == false {
+                choiceWarning = "账号已撤回本人照片授权，未上传。可暂不同步保留本机资料，或确认用账号里的衣橱替换本机后，重新授权并添加新照片。"
+                return
+            }
+        }
+        if Self.carriesPortrait(store.state) || choiceWarning != nil {
+            // 选择页停留期间另一台设备可能已撤回。版本变化时重新选择。
+            busy = true
+            let latest = try? await VaultService.meta(token: token)
+            busy = false
+            guard account.user?.id == uid, case .choosing = phase else { return }
+            guard latest?.version == snap.meta.version else {
+                choiceWarning = "账号备份已变化或无法核实，未上传。请暂不同步，重新打开后再选择。"
+                return
+            }
+        }
+        choiceWarning = nil
         pendingCloud = nil
         if useCloud {
             busy = true

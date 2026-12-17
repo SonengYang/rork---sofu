@@ -52,7 +52,7 @@ struct SyncChoiceSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             SheetHeader(title: "这个账号里已经有衣橱")
-            Text("账号里和这台手机上各有一份衣橱。选一份留下，另一份会被它替换。")
+            Text(sync.choiceWarning ?? "账号里和这台手机上各有一份衣橱。选一份留下，另一份会被它替换。")
                 .font(.system(size: 15))
                 .foregroundStyle(Palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -61,8 +61,12 @@ struct SyncChoiceSheet: View {
                    note: cloud.updated.map { "\($0.formatted(.dateTime.month().day().hour().minute())) 备份" }) {
                 confirm = true
             }
-            option(title: "用这台手机的", icon: "iphone", side: local, note: "会上传到账号") {
-                confirm = false
+            if sync.choiceWarning != nil {
+                Button("暂不同步，保留本机资料") { sync.deferChoice() }
+            } else {
+                option(title: "用这台手机的", icon: "iphone", side: local, note: "会上传到账号") {
+                    confirm = false
+                }
             }
             if working {
                 HStack { Spacer(); ProgressView().tint(Palette.green); Spacer() }
