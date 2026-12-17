@@ -78,6 +78,29 @@ struct RecommendationComparisonTests {
         #expect(fallback.candidates.map(\.signature) == ["pants|picked|shoe"])
     }
 
+    @Test func debugSessionPassesSceneLockAndWholeLookSkipWithoutSaving() {
+        let (input, _) = commuteFixture(lockShirt: false)
+        var state = AppState()
+        state.items = input.items
+        let key = SofuStore(previewFixture: state).displayKey
+        var plan = DayPlan(date: key, occasion: .commute, baseItemIds: [])
+        plan.occasionText = "通勤"
+        plan.lockedItemId = "black"
+        state.plans[key] = plan
+        let store = SofuStore(previewFixture: state)
+        var session = StylingPreviewSession(occasion: .casual, intent: .relaxed,
+                                            lockID: "blue", useSavedLock: false)
+        session.skip(["heels", "blue", "black"])
+        let preview = StylingPreviewSnapshot(store: store, session: session)
+        let request = LegacyStylingInputAdapter.request(from: preview.input)
+        #expect(preview.input.occasion == .casual)
+        #expect(preview.input.intent == .relaxed)
+        #expect(request.preferredGarmentIDs == ["blue"])
+        #expect(request.excludedOutfitSignatures == ["black|blue|heels"])
+        #expect(!request.excludedGarmentIDs.contains("heels"))
+        #expect(store.state.plans[key] == plan)
+    }
+
     @Test func recentHistoryOmitsOnlySeparatelyDecidedAccessories() {
         let (base, _) = commuteFixture(lockShirt: false)
         var state = AppState()

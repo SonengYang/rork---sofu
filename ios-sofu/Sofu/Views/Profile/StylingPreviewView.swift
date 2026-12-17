@@ -2,10 +2,51 @@
 import SwiftUI
 import UIKit
 
+/// Transient controls for one Debug visit. Never saved as a daily plan or feedback.
+struct StylingPreviewSession: Hashable {
+    var occasion: Occasion?
+    var intent: DayIntent?
+    var lockID: String?
+    var useSavedLock = true
+    private(set) var skipped: Set<[String]> = []
+
+    init(occasion: Occasion? = nil, intent: DayIntent? = nil, lockID: String? = nil,
+         useSavedLock: Bool = true) {
+        self.occasion = occasion
+        self.intent = intent
+        self.lockID = lockID
+        self.useSavedLock = useSavedLock
+    }
+
+    mutating func skip(_ ids: [String]) {
+        guard !ids.isEmpty else { return }
+        skipped.insert(ids.sorted())
+    }
+
+    func apply(to plan: DayPlan) -> DayPlan {
+        var copy = plan
+        if let occasion {
+            copy.occasion = occasion
+            copy.occasionText = nil
+        }
+        if let intent { copy.intent = intent }
+        if !useSavedLock { copy.lockedItemId = lockID }
+        return copy
+    }
+}
+
 extension StylingPreviewResults {
-    static func legacy(_ run: FiveRun) -> Self {
-        let looks = run.looks.prefix(3).map { look in
-            Look(ids: look.items.map(\.id), reasons: [FivePipeline.ruleReason(look, belowBar: run.belowBar)])
+    static func legacy(_ run: FiveRun, session: StylingPreviewSession = .init(),
+                       lockID: String? = nil) -> Self {
+        let looks = run.looks.filter { look in
+            !session.skipped.contains(look.ids) && (lockID.map { look.ids.contains($0) } ?? true)
+        }.prefix(3).map { look in
+            Look(ids: look.items.map(\.id),
+                 reasons: [FivePipeline.ruleReason(look, belowBar: run.belowBar)],
+                 score: look.result.total)
+        }
+        if looks.isEmpty, !session.skipped.isEmpty {
+            return Self(looks: [], emptyMessage: "旧引擎没有找到另一套符合当前条件的搭配。")
         }
         let summary = run.log.first { $0.hasPrefix("②") }
         return Self(looks: looks, emptyMessage: summary.map { "锚点未生成搭配。\n" + $0 }
@@ -23,22 +64,28 @@ struct StylingPreviewSnapshot {
     let personalizationEnabled: Bool
     let noGuidance: Bool
     let isDefault: Bool
+    let session: StylingPreviewSession
 
-    init(store: SofuStore) {
+    init(store: SofuStore, session: StylingPreviewSession = .init()) {
+        self.session = session
         let key = store.displayKey
         let saved = StylingPreviewResults.matchingPlan(in: store.state.plans, for: key, date: \.date)
-        isDefault = saved == nil
-        let plan = saved ?? DayPlan(date: key, occasion: SofuStore.autoOccasion(for: key), baseItemIds: [])
+        isDefault = saved == nil && session.occasion == nil
+        let base = saved ?? DayPlan(date: key, occasion: SofuStore.autoOccasion(for: key), baseItemIds: [])
+        let plan = session.apply(to: base)
         var snapshot = StylingPreviewResults.datedInput(store.fiveInput(plan))
         snapshot.lockedItemId = plan.lockedItemId
+        snapshot.excluding.formUnion(session.skipped)
         let travel = StylingPreviewResults.trip(snapshot, mode: store.state.commuteMode,
                                                length: store.state.commuteLength, outdoor: store.state.outdoorTime)
         self.travel = travel
-        let input = StylingPreviewResults.sceneInput(snapshot, travel: travel)
+        var input = StylingPreviewResults.sceneInput(snapshot, travel: travel)
+        // Changing the scene must not retain the saved next-day style restriction.
+        if session.occasion != nil { input.styleGroup = nil }
         // The dropdown persists across dates. Describe the current form only,
         // never a previous plan or an intent inferred from occasion text.
         self.input = input
-        if saved != nil, !plan.worn, store.canDress, !store.needsColdStart,
+        if session.occasion == nil, saved != nil, !plan.worn, store.canDress, !store.needsColdStart,
            let selection = store.state.tomorrowStyle {
             let pool = DressChain.pool(input.anchors, isMale: input.isMale)
             formStyle = .init(selection, choices: pool.map { (id: $0.id, tags: $0.styleTags) })
@@ -57,7 +104,8 @@ struct StylingPreviewSnapshot {
         }
         let run = await StylingPreviewResults.awaitLegacy(worker)
         guard !Task.isCancelled else { return .init(looks: [], emptyMessage: "") }
-        return StylingPreviewResults.legacy(run).withTripAdvice(travel, items: input.items)
+        return StylingPreviewResults.legacy(run, session: session, lockID: input.lockedItemId)
+            .withTripAdvice(travel, items: input.items)
     }
 
     func shadow() async throws -> StylingPreviewResults {
@@ -73,6 +121,10 @@ struct StylingPreviewSnapshot {
 struct StylingPreviewView: View {
     @Environment(SofuStore.self) private var store
     @State private var context = ""
+    @State private var session = StylingPreviewSession()
+    @State private var displayedSession: StylingPreviewSession?
+    @State private var displayedLock: String?
+    @State private var availableLocks: [String] = []
     @State private var shoeIDs: Set<String> = []
     private struct ThumbnailInfo {
         let references: [String]
@@ -90,8 +142,9 @@ struct StylingPreviewView: View {
                 Text(context).font(.headline)
                 Text("同一份衣橱快照 · 仅在本机计算\n只比较规则引擎，不调用 AI，不保存或替换每日推荐。")
                     .font(.subheadline).foregroundStyle(Palette.secondary)
-                section("旧推荐 · 五步流程", legacy)
-                section("新推荐 · 影子引擎", shadow)
+                controls
+                section("新版推荐", displayedSession == session ? shadow : nil, editable: true)
+                section("旧推荐 · 五步流程", displayedSession == session ? legacy : nil)
             }
             .padding()
             .readableColumn()
@@ -99,10 +152,45 @@ struct StylingPreviewView: View {
         .background(Palette.canvas)
         .navigationTitle("推荐对照")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await compare() }
+        .task(id: session) { await compare() }
     }
 
-    private func section(_ title: String, _ result: StylingPreviewResults?) -> some View {
+    private var controls: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker("穿搭场景", selection: $session.occasion) {
+                Text("沿用当前场景").tag(nil as Occasion?)
+                ForEach(Occasion.allCases) { value in
+                    Text(value.rawValue).tag(Optional(value))
+                }
+            }
+            Picker("想穿出的感觉", selection: $session.intent) {
+                Text("沿用当前需求").tag(nil as DayIntent?)
+                ForEach(DayIntent.allCases) { value in
+                    Text(value.rawValue).tag(Optional(value))
+                }
+            }
+            Menu {
+                Button("不锁单品") { changeLock(nil) }
+                Button("沿用原方案锁定") {
+                    session.useSavedLock = true
+                    session.lockID = nil
+                }
+                ForEach(availableLocks, id: \.self) { id in
+                    Button(names[id] ?? "未命名单品") { changeLock(id) }
+                }
+            } label: {
+                Label(displayedLock.flatMap { names[$0] }.map { "锁定：\($0)" } ?? "锁定单品",
+                      systemImage: "lock")
+            }
+        }
+    }
+
+    private func changeLock(_ id: String?) {
+        session.useSavedLock = false
+        session.lockID = id
+    }
+
+    private func section(_ title: String, _ result: StylingPreviewResults?, editable: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.headline).foregroundStyle(Palette.green)
             if let result {
@@ -129,8 +217,17 @@ struct StylingPreviewView: View {
                                 }
                             }
                         }
+                        if let score = look.score {
+                            Text(score, format: .number.precision(.fractionLength(1)))
+                                .font(.caption.bold())
+                                .accessibilityLabel("引擎评分 \(score, format: .number.precision(.fractionLength(1)))")
+                        }
                         ForEach(look.reasons.indices, id: \.self) { i in
                             Text(look.reasons[i]).font(.subheadline).foregroundStyle(Palette.secondary)
+                        }
+                        if editable {
+                            Button("换掉这套") { session.skip(look.ids) }
+                                .buttonStyle(.bordered)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -146,8 +243,12 @@ struct StylingPreviewView: View {
         guard !Task.isCancelled else { return }
         legacy = nil
         shadow = nil
-        let snapshot = StylingPreviewSnapshot(store: store)
+        let current = session
+        let snapshot = StylingPreviewSnapshot(store: store, session: current)
         let input = snapshot.input
+        displayedSession = current
+        displayedLock = input.lockedItemId
+        availableLocks = input.items.filter(\.inRecPool).map(\.id)
         let travel = snapshot.travel
         shoeIDs = Set(input.items.filter { $0.slot == .shoes }.map(\.id))
         names = Dictionary(input.items.map { ($0.id, $0.name.isEmpty ? "未命名单品" : $0.name) },
@@ -174,8 +275,8 @@ struct StylingPreviewView: View {
         await StylingPreviewResults.compare(
             legacy: { await snapshot.legacy() },
             shadow: { try await snapshot.shadow() },
-            showLegacy: { self.legacy = $0 },
-            showShadow: { self.shadow = $0 }
+            showLegacy: { if self.session == current { self.legacy = $0 } },
+            showShadow: { if self.session == current { self.shadow = $0 } }
         )
     }
 }

@@ -1,1 +1,216 @@
-../../../ios-sofu/Sofu/Engine/StylingPreviewResults.swift
+#if DEBUG
+/// Read-only display data. Keep candidate order and match reasons by ID, never by position.
+struct StylingPreviewResults {
+    @MainActor static func awaitLegacy<Value: Sendable>(_ worker: Task<Value, Never>) async -> Value {
+        await withTaskCancellationHandler {
+            await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
+    }
+
+    static func matchingPlan<Plan>(in plans: [String: Plan], for key: String,
+                                   date: KeyPath<Plan, String>) -> Plan? {
+        guard let plan = plans[key], plan[keyPath: date] == key else { return nil }
+        return plan
+    }
+
+    // Keep local references separate from links. A camera file is a leaf name
+    // in Documents; a bare asset name is resolved only from the app bundle.
+    static func localThumbnailReferences(_ references: [String]) -> [String] {
+        var seen = Set<String>()
+        return references.filter { ref in
+            let isFile = ref.hasPrefix("file:")
+            let name = isFile ? String(ref.dropFirst(5)) : ref
+            guard !name.isEmpty, name.utf8.count <= 128, !name.hasPrefix("."),
+                  name.utf8.allSatisfy({ byte in
+                      (48...57).contains(byte) || (65...90).contains(byte)
+                          || (97...122).contains(byte) || byte == 45 || byte == 46 || byte == 95
+                  }) else { return false }
+            return seen.insert(ref).inserted
+        }
+    }
+
+    // fiveInput may fall back to the display city's weather. Keep a matching
+    // day's already-adjusted temperatures, never apply the personal shift twice.
+    static func datedInput(_ base: FiveInput) -> FiveInput {
+        var input = base
+        if base.dateKey.isEmpty || base.city.forDate != base.dateKey || base.city.isUnknown {
+            input.city = .unknown
+            input.acc?.sunny = false
+            input.acc?.warmest = nil
+        } else if let humidity = input.city.humidity, !(0...100).contains(humidity) {
+            // Match the shadow adapter before TravelAdvisor computes legacy penalties.
+            input.city.humidity = nil
+        }
+        input.ctx.coldest = input.city.isUnknown ? nil : input.city.coldest
+        return input
+    }
+
+    @MainActor
+    static func compare(
+        legacy: @MainActor @Sendable () async -> Self,
+        shadow: @MainActor @Sendable () async throws -> Self,
+        showLegacy: @MainActor @Sendable (Self) -> Void,
+        showShadow: @MainActor @Sendable (Self) -> Void
+    ) async {
+        guard !Task.isCancelled else { return }
+        // Start the detached legacy work before yielding the main actor to shadow.
+        // Each side publishes independently, within the lifetime of the view task.
+        @MainActor func runShadow() async {
+            guard !Task.isCancelled else { return }
+            let result: Self
+            do {
+                result = try await shadow()
+            } catch {
+                result = Self(looks: [], emptyMessage: "新引擎计算失败，可返回后重新打开。")
+            }
+            guard !Task.isCancelled else { return }
+            showShadow(result)
+        }
+        async let pending: Void = runShadow()
+        let old = await legacy()
+        guard !Task.isCancelled else { return }
+        showLegacy(old)
+        await pending
+    }
+
+    struct Look {
+        let ids: [String]
+        let reasons: [String]
+        let score: Double?
+
+        init(ids: [String], reasons: [String], score: Double? = nil) {
+            self.ids = ids
+            self.reasons = reasons
+            self.score = score
+        }
+
+        func title(number: Int, shoeIDs: Set<String>) -> String {
+            shoeIDs.isDisjoint(with: ids) ? "第 \(number) 组 · 部分搭配 · 未含鞋" : "第 \(number) 套"
+        }
+    }
+    let looks: [Look]
+    let emptyMessage: String
+
+    // Saved ranges describe a usual trip, not measured outdoor exposure.
+    static func trip(_ base: FiveInput, mode: String?, length: String?, outdoor: String?) -> TravelAdvisor.Context {
+        TravelAdvisor.Context(
+            mode: mode.flatMap { TravelAdvisor.modes.contains($0) ? $0 : nil },
+            length: length.flatMap { base.occasion == .commute && TravelAdvisor.lengths.contains($0) ? $0 : nil },
+            outdoor: outdoor.flatMap { base.occasion == .commute && TravelAdvisor.outdoors.contains($0) ? $0 : nil },
+            humidity: base.city.humidity, sky: base.city.sky, warmest: base.city.warmest
+        )
+    }
+
+    static func sceneInput(_ base: FiveInput, mode: String?, length: String? = nil, outdoor: String? = nil) -> FiveInput {
+        sceneInput(base, travel: trip(base, mode: mode, length: length, outdoor: outdoor))
+    }
+
+    static func sceneInput(_ base: FiveInput, travel: TravelAdvisor.Context) -> FiveInput {
+        var input = base
+        // Match SofuStore.itemsById and the preview labels before filtering for
+        // availability, so a duplicate cannot supply another item's travel penalty.
+        var seen = Set<String>()
+        input.items = base.items.filter { seen.insert($0.id).inserted }
+        input.commuteMode = travel.mode
+        for (id, penalty) in TravelAdvisor.penalties(input.items.filter(\.inRecPool), travel) {
+            input.wornPenalty[id, default: 0] += penalty
+        }
+        return input
+    }
+
+    // V10 uses wornPenalty for ordering. Both previews can show this advice
+    // without modifying the shadow engine's score or assuming time spent walking.
+    func withTripAdvice(_ travel: TravelAdvisor.Context, items: [Item]) -> Self {
+        guard travel.muchWalking, !travel.bike else { return self }
+        let heels = Set(items.filter { $0.inRecPool && TravelAdvisor.isHeel($0) }.map(\.id))
+        let note = "按已保存的行程，如果要走较多路，高跟鞋可能累脚，可以备双平底鞋。"
+        return Self(looks: looks.map { look in
+            guard !heels.isDisjoint(with: look.ids) else { return look }
+            return Look(ids: look.ids, reasons: Array(look.reasons.prefix(1)) + [note], score: look.score)
+        }, emptyMessage: emptyMessage)
+    }
+
+    // Only accept tags from the active form's selectable anchors. FiveInput.styleGroup
+    // can also come from parsed text and cannot establish a deliberate selection.
+    struct FormStyle {
+        let label: String
+        let principleIDs: Set<String>
+
+        init?(_ selection: String?, choices: [(id: String, tags: [String])]) {
+            guard let selection, !selection.isEmpty else { return nil }
+            let ids = Set(choices.filter { $0.tags.contains(selection) }.map(\.id))
+            guard !ids.isEmpty else { return nil }
+            label = selection
+            principleIDs = ids
+        }
+    }
+
+    static func shadow(_ result: StylingEngineResult, formStyle: FormStyle? = nil, noGuidance: Bool = false,
+                       trip: (context: TravelAdvisor.Context, items: [Item])? = nil) -> Self {
+        let looks = result.candidates.prefix(3).map { candidate -> Look in
+            let evaluation = result.evaluations.first { $0.candidateID == candidate.id }
+            var reasons = evaluation?.findings.filter { $0.severity == .soft }.map(\.message) ?? []
+            // A bottom and an outer layer can both carry the same mobility reminder.
+            let mobility = evaluation?.findings.first { $0.code == "check_mobility_and_hem_safety" }?.message
+            if let mobility { reasons.append(mobility) }
+            if !noGuidance, let technique = evaluation?.revisionSuggestions.first(where: { $0.hasPrefix("可选") }) {
+                reasons.append(technique)
+            }
+            if let dimension = result.explanationDimension,
+               let basis = evaluation?.dimensionScores.first(where: { $0.dimension == dimension }),
+               !basis.explanation.isEmpty {
+                reasons.insert(basis.explanation, at: 0)
+            } else if let harmony = evaluation?.dimensionScores.first(where: { $0.dimension == .visualHarmony }),
+               !harmony.explanation.isEmpty {
+                reasons.append(harmony.explanation)
+            }
+            let weatherLimit = evaluation?.dimensionScores.first {
+                $0.dimension == .lifestyleFit && $0.score < StylingRuleEvaluator.weatherBaseline
+            }
+            // The generator has not evaluated weather. Do not claim contextual
+            // suitability alongside an actual weather limitation.
+            if let trip, trip.context.muggy, let heavy = trip.items.first(where: {
+                $0.slot != .acc && candidate.garmentIDs.contains($0.id) && TravelAdvisor.isHeavy($0)
+            }) {
+                let note = "闷热潮湿，【\(heavy.name)】偏厚，穿着可能会热。"
+                // Only discard the neutral weather basis. Keep the first soft
+                // finding beside the warning before walking advice takes line two.
+                if result.explanationDimension == .lifestyleFit, weatherLimit == nil,
+                   let basis = evaluation?.dimensionScores.first(where: { $0.dimension == .lifestyleFit }),
+                   !basis.explanation.isEmpty, reasons.first == basis.explanation {
+                    reasons.removeFirst()
+                }
+                if reasons.isEmpty {
+                    reasons.append(note)
+                } else {
+                    reasons[0] += " " + note
+                }
+            } else if weatherLimit == nil, !candidate.explanation.isEmpty,
+               !noGuidance || candidate.transformations.isEmpty {
+                reasons.append(candidate.explanation)
+            }
+            // Travel advice can replace the second line. Preserve evaluated weather
+            // limitations on the first, even when optional guidance is disabled.
+            if let fit = weatherLimit, !fit.explanation.isEmpty,
+               reasons.first != fit.explanation {
+                reasons.removeAll { $0 == fit.explanation }
+                if reasons.isEmpty { reasons.append(fit.explanation) } else { reasons[0] += " " + fit.explanation }
+            }
+            // Multiple comfort findings can push the cycling check past the two visible lines.
+            if let mobility, !reasons.prefix(2).contains(where: { $0.contains(mobility) }) {
+                reasons[0] += " " + mobility
+            }
+            if let formStyle, !formStyle.principleIDs.isDisjoint(with: candidate.principleIDs) {
+                let note = "这套参考的风格包含当前表单里的「\(formStyle.label)」。"
+                // Preserve existing advice, including mobility and travel reminders.
+                if reasons.isEmpty { reasons.append(note) } else { reasons[0] += " " + note }
+            }
+            return Look(ids: candidate.garmentIDs, reasons: Array(reasons.prefix(2)), score: evaluation?.weightedScore)
+        }
+        return Self(looks: looks, emptyMessage: result.diagnostics.first(where: { !$0.isEmpty })
+                    ?? "新引擎没有返回可展示的搭配。")
+    }
+}
+#endif

@@ -78,6 +78,13 @@ struct StylingPreviewResults {
     struct Look {
         let ids: [String]
         let reasons: [String]
+        let score: Double?
+
+        init(ids: [String], reasons: [String], score: Double? = nil) {
+            self.ids = ids
+            self.reasons = reasons
+            self.score = score
+        }
 
         func title(number: Int, shoeIDs: Set<String>) -> String {
             shoeIDs.isDisjoint(with: ids) ? "第 \(number) 组 · 部分搭配 · 未含鞋" : "第 \(number) 套"
@@ -121,7 +128,7 @@ struct StylingPreviewResults {
         let note = "按已保存的行程，如果要走较多路，高跟鞋可能累脚，可以备双平底鞋。"
         return Self(looks: looks.map { look in
             guard !heels.isDisjoint(with: look.ids) else { return look }
-            return Look(ids: look.ids, reasons: Array(look.reasons.prefix(1)) + [note])
+            return Look(ids: look.ids, reasons: Array(look.reasons.prefix(1)) + [note], score: look.score)
         }, emptyMessage: emptyMessage)
     }
 
@@ -200,7 +207,7 @@ struct StylingPreviewResults {
                 // Preserve existing advice, including mobility and travel reminders.
                 if reasons.isEmpty { reasons.append(note) } else { reasons[0] += " " + note }
             }
-            return Look(ids: candidate.garmentIDs, reasons: Array(reasons.prefix(2)))
+            return Look(ids: candidate.garmentIDs, reasons: Array(reasons.prefix(2)), score: evaluation?.weightedScore)
         }
         return Self(looks: looks, emptyMessage: result.diagnostics.first(where: { !$0.isEmpty })
                     ?? "新引擎没有返回可展示的搭配。")
