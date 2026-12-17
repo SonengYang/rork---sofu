@@ -72,6 +72,14 @@ def probe(root, debug, host, trial=False, planner=False):
 
 
 def main():
+    project = (ROOT / "Sofu.xcodeproj/project.pbxproj").read_text()
+    app = project.split('Build configuration list for PBXNativeTarget "Sofu" */ = {', 1)[1].split(");", 1)[0]
+    release = re.search(r"(\w+) /\* Release \*/", app).group(1)
+    settings = project.split(f"{release} /* Release */ = {{", 1)[1].split("};", 1)[0]
+    if ('SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) SOFU_OUTFIT_PLANNER";' not in settings
+            or project.count("SOFU_OUTFIT_PLANNER") != 1 or "SOFU_RORK_TRIAL" in project):
+        raise ValueError("Expected planner only in Sofu App Release, without trial flags")
+    print("PASS Sofu App Release planner setting")
     for debug in (False, True):
         for mode in ("normal", "offline", "trial", "planner"):
             offline, trial, planner = mode == "offline", mode == "trial", mode == "planner"
