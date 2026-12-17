@@ -16,6 +16,8 @@ code = block + "\n".join(declaration(store, "    func " + name + "(") for name i
 v4 = (package.parent / "ios-sofu/Sofu/Store/SofuStore+V4.swift").read_text()
 code += "\n" + v4[v4.index("    // MARK: Portrait images"):v4.index("    // MARK:", v4.index("    func deletePortraitAndPhotos"))]
 fixture = Path(__file__).with_name("PortraitTextFixture.swift").read_text()
+models = (package.parent / "ios-sofu/Sofu/Models/Models.swift").read_text()
+fixture = fixture.replace("// PORTRAIT_RESULTS", models[models.index("    struct PortraitStamp:"):models.index("    // End portrait results")])
 v8 = (package.parent / "ios-sofu/Sofu/Store/SofuStore+V8.swift").read_text()
 for source, prefix in [(store, "    func generateTryOn("), (v8, "    func reusableTryOn("),
                        (v8, "    func directionKey("), (v8, "    private func generateDirectionTryOn(")]:

@@ -53,4 +53,22 @@ struct EffectiveProfileTests {
         #expect(profile.effective.selectedStyle == "低马尾")
         #expect(profile.effective.observedHair == "齐肩微卷")
     }
+
+    @Test func portraitDatesBelongToSavedResultsOnly() throws {
+        var p = try decode(#"{"portraitDate":"old","portraitBody":"body","bodyPhotos":["file:body-12345678.jpg"]}"#)
+        let legacy = p.portraitResult(body: true) { _ in true }
+        #expect(legacy.ref == "body" && !legacy.current && legacy.detail.contains("未知"))
+        p.portraitFace = "face"
+        p.faceStamp = .init(day: "2026-04-01", output: "face", sources: p.bodyPhotos)
+        p = try JSONDecoder().decode(Profile.self, from: JSONEncoder().encode(p))
+        let missing = p.portraitResult(body: false) { _ in false }
+        #expect(missing.ref == nil && !missing.current)
+        let face = p.portraitResult(body: false) { _ in true }
+        #expect(face.current && face.detail.contains("2026-04-01"))
+        #expect(p.bodyStamp == nil)
+        p.bodyPhotos = ["new"]
+        #expect(!p.portraitResult(body: false, available: { _ in true }).current)
+        p.portraitFace = "other"
+        #expect(p.portraitResult(body: false, available: { _ in true }).detail.contains("未知"))
+    }
 }

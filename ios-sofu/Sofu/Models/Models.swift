@@ -494,7 +494,38 @@ struct Profile: Codable, Hashable {
     // 4.0: two portraits drawn from the photos (light retouch only).
     var portraitFace: String?
     var portraitBody: String?
-    var portraitDate: String?
+    var portraitDate: String? // Legacy pair date only.
+    struct PortraitStamp: Codable, Hashable {
+        let day: String
+        let outputID: String
+        let sourceIDs: [String]
+
+        // CloudSync scans serialized file: references. Metadata must not pin files.
+        static func identifier(_ ref: String) -> String {
+            ref.hasPrefix("file:") ? "local:" + ref.dropFirst(5) : "asset:" + ref
+        }
+
+        init(day: String, output: String, sources: [String]) {
+            self.day = day
+            outputID = Self.identifier(output)
+            sourceIDs = sources.map { Self.identifier($0) }
+        }
+    }
+    var faceStamp: PortraitStamp?
+    var bodyStamp: PortraitStamp?
+
+    func portraitResult(body: Bool, available: (String) -> Bool) -> (ref: String?, detail: String, current: Bool) {
+        guard let ref = body ? portraitBody : portraitFace else { return (nil, "未生成", false) }
+        guard available(ref) else { return (nil, "图片暂不可用", false) }
+        guard let stamp = body ? bodyStamp : faceStamp,
+              stamp.outputID == PortraitStamp.identifier(ref) else {
+            return (ref, "历史画像 · 日期未知", false)
+        }
+        let current = !stamp.sourceIDs.isEmpty &&
+            stamp.sourceIDs == bodyPhotos.prefix(4).map { PortraitStamp.identifier($0) }
+        return (ref, current ? "生成于 \(stamp.day)" : "历史画像 · \(stamp.day)", current)
+    }
+    // End portrait results
     /// 7.2: a hairstyle / grooming the user accepted from a suggestion, shown in later try-ons.
     var styleChoice: String?
     // 11
@@ -553,6 +584,8 @@ struct Profile: Codable, Hashable {
         portraitFace = try c.decodeIfPresent(String.self, forKey: .portraitFace)
         portraitBody = try c.decodeIfPresent(String.self, forKey: .portraitBody)
         portraitDate = try c.decodeIfPresent(String.self, forKey: .portraitDate)
+        faceStamp = try? c.decode(PortraitStamp.self, forKey: .faceStamp)
+        bodyStamp = try? c.decode(PortraitStamp.self, forKey: .bodyStamp)
         styleChoice = try c.decodeIfPresent(String.self, forKey: .styleChoice)
         faceShapeManual = try c.decodeIfPresent(String.self, forKey: .faceShapeManual)
         bodyPains = try c.decodeIfPresent([String].self, forKey: .bodyPains)

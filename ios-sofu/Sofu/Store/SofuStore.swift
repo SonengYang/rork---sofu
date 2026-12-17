@@ -1502,6 +1502,8 @@ final class SofuStore {
         state.profile.portraitFace = nil
         state.profile.portraitBody = nil
         state.profile.portraitDate = nil
+        state.profile.faceStamp = nil
+        state.profile.bodyStamp = nil
         state.closeups.values.forEach(Self.deleteImage)
         state.closeups = [:]
         state.spins.values.flatMap { $0 }.forEach(Self.deleteImage)

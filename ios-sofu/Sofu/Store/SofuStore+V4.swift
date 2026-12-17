@@ -284,18 +284,24 @@ extension SofuStore {
         state.profile.portraitFace = nil
         state.profile.portraitBody = nil
         state.profile.portraitDate = nil
+        state.profile.faceStamp = nil
+        state.profile.bodyStamp = nil
     }
 
     func regeneratePortrait() async {
         guard tryOnReady, !drawingPortrait else { return }
         let refs = Array(state.profile.bodyPhotos.prefix(4))
-        let person = refs.compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
+        let inputs = refs.compactMap { ref in
+            Self.loadImage(ref)?.jpeg(maxEdge: 896).map { (ref, $0) }
+        }
+        let person = inputs.map { $0.1 }
+        let sources = inputs.map { $0.0 }
         guard !person.isEmpty else { return }
         let id = UUID()
         portraitDrawingID = id
         defer { if portraitDrawingID == id { portraitDrawingID = nil } }
-        async let face = drawPortrait(person, body: false, id: id, refs: refs)
-        async let body = drawPortrait(person, body: true, id: id, refs: refs)
+        async let face = drawPortrait(person, sources: sources, body: false, id: id, refs: refs)
+        async let body = drawPortrait(person, sources: sources, body: true, id: id, refs: refs)
         let (savedFace, savedBody) = await (face, body)
         if savedFace && savedBody && canSavePortrait(id, refs: refs) {
             state.profile.portraitDate = todayKey
@@ -307,13 +313,20 @@ extension SofuStore {
             state.profile.bodyPhotos.prefix(4).elementsEqual(refs)
     }
 
-    private func drawPortrait(_ person: [Data], body: Bool, id: UUID, refs: [String]) async -> Bool {
+    private func drawPortrait(_ person: [Data], sources: [String], body: Bool, id: UUID, refs: [String]) async -> Bool {
         guard canSavePortrait(id, refs: refs),
               let image = try? await Imagery.portrait(person: person, body: body),
               canSavePortrait(id, refs: refs),
               let ref = Self.saveImage(image, prefix: body ? "pbody" : "pface") else { return false }
         let old = body ? state.profile.portraitBody : state.profile.portraitFace
-        if body { state.profile.portraitBody = ref } else { state.profile.portraitFace = ref }
+        let stamp = Profile.PortraitStamp(day: todayKey, output: ref, sources: sources)
+        if body {
+            state.profile.portraitBody = ref
+            state.profile.bodyStamp = stamp
+        } else {
+            state.profile.portraitFace = ref
+            state.profile.faceStamp = stamp
+        }
         if let old, old != state.profile.portraitFace, old != state.profile.portraitBody {
             Self.deleteImage(old)
         }
@@ -327,6 +340,8 @@ extension SofuStore {
         state.profile.portraitFace = nil
         state.profile.portraitBody = nil
         state.profile.portraitDate = nil
+        state.profile.faceStamp = nil
+        state.profile.bodyStamp = nil
         state.closeups.values.forEach(Self.deleteImage)
         state.closeups = [:]
         state.spins.values.flatMap { $0 }.forEach(Self.deleteImage)

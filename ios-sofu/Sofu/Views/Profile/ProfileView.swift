@@ -33,7 +33,7 @@ struct ProfileView: View {
                     group {
                         row("身形", icon: "figure.stand") { BodyView() }
                         Hairline()
-                        row("我的画像", icon: "person.crop.square", detail: store.state.profile.portraitFace == nil ? "未生成" : nil) { PortraitView() }
+                        row("我的画像", icon: "person.crop.square", detail: store.state.profile.portraitSummary) { PortraitView() }
                         Hairline()
                         row("日常穿搭照", icon: "photo.on.rectangle", detail: "\(store.state.profile.bodyPhotos.count) 张") { DailyPhotosView() }
                         Hairline()
@@ -128,7 +128,7 @@ struct ProfileView: View {
     private var header: some View {
         HStack(spacing: 16) {
             Group {
-                if let face = store.state.profile.portraitFace {
+                if let face = store.state.profile.portraitAvatar {
                     RefImage(ref: face)
                 } else {
                     ZStack {
@@ -425,6 +425,31 @@ struct BodyView: View {
 
 // MARK: - 我的画像
 
+private extension Profile {
+    func displayPortrait(body: Bool) -> (ref: String?, detail: String, current: Bool) {
+        portraitResult(body: body) { ref in
+            guard ref.hasPrefix("file:") else { return true }
+            let url = URL.documentsDirectory.appending(path: String(ref.dropFirst(5)))
+            return FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
+        }
+    }
+
+    var portraitAvatar: String? {
+        let face = displayPortrait(body: false)
+        // Preserve legacy avatars, but keep known mismatches in the labeled gallery.
+        return face.current || faceStamp == nil ? face.ref : nil
+    }
+
+    var portraitSummary: String? {
+        if portraitFace == nil && portraitBody == nil { return "未生成" }
+        let face = displayPortrait(body: false)
+        let body = displayPortrait(body: true)
+        if face.ref == nil && body.ref == nil { return "图片暂不可用" }
+        if face.ref == nil || body.ref == nil { return "仅一张可用" }
+        return face.current && body.current ? nil : "含历史画像"
+    }
+}
+
 struct PortraitView: View {
     @Environment(SofuStore.self) private var store
     @State private var confirmDelete = false
@@ -454,13 +479,8 @@ struct PortraitView: View {
                 }
             } else {
                 HStack(spacing: 12) {
-                    portrait(p.portraitFace, title: "脸部")
-                    portrait(p.portraitBody, title: "全身")
-                }
-                if let d = p.portraitDate {
-                    Text("更新于 \(d)")
-                        .font(.system(size: 13))
-                        .foregroundStyle(Palette.secondary)
+                    portrait(p.displayPortrait(body: false), title: "脸部")
+                    portrait(p.displayPortrait(body: true), title: "全身")
                 }
                 generateButton
                 Button("删除画像和照片", role: .destructive) { confirmDelete = true }
@@ -491,8 +511,9 @@ struct PortraitView: View {
         .opacity(store.tryOnReady ? 1 : 0.4)
     }
 
-    private func portrait(_ ref: String?, title: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+    private func portrait(_ result: (ref: String?, detail: String, current: Bool), title: String) -> some View {
+        let ref = result.ref
+        return VStack(alignment: .leading, spacing: 8) {
             ZStack(alignment: .bottomLeading) {
                 if let ref { RefImage(ref: ref) } else { Palette.surface }
                 if ref != nil { AIBadge().padding(8) }
@@ -501,6 +522,7 @@ struct PortraitView: View {
             .clipShape(RoundedRectangle(cornerRadius: Layout.radius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Layout.radius, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
             Text(title).font(.system(size: 14)).foregroundStyle(Palette.secondary)
+            Text(result.detail).font(.system(size: 13)).foregroundStyle(Palette.secondary)
         }
         .frame(maxWidth: .infinity)
     }

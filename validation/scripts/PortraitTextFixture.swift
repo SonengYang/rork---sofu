@@ -12,6 +12,7 @@ private struct Profile {
     var portraitInfo: PortraitInfo?
     var portraitVersion = 0
     var portraitFace, portraitBody, portraitDate: String?
+    // PORTRAIT_RESULTS
     var styleChoice: String?
     var height, weight: Int?
     var faceShapeManual = "方脸"
@@ -44,7 +45,7 @@ private struct State {
         saved?.yield(prefix)
         return image.ref == "fail-write" ? nil : image.ref
     }
-    static func loadImage(_ ref: String) -> UIImage? { UIImage(ref: ref) }
+    static func loadImage(_ ref: String) -> UIImage? { ref == "missing" ? nil : UIImage(ref: ref) }
     let PortraitAnalyzer = ControlledAnalyzer()
     // STORE_METHODS
 }
@@ -237,11 +238,16 @@ private struct State {
 
     @Test func partialFailureKeepsValidOtherSideAndDate() async {
         let store = fixture()
+        store.state.profile.bodyPhotos.append("missing")
+        store.state.profile.bodyStamp = .init(day: "old", output: "legacy-body", sources: ["A"])
         let task = await Imagery.start(store)
         Imagery.finish("A-body", "fail-write")
         Imagery.finish("A-face")
         await task?.value
         #expect(store.state.profile.portraitFace == "A-face")
+        #expect(store.state.profile.faceStamp?.day == "today")
+        #expect(store.state.profile.faceStamp?.sourceIDs == ["asset:A"])
+        #expect(store.state.profile.bodyStamp?.day == "old")
         #expect(store.state.profile.portraitBody == "legacy-body")
         #expect(store.state.profile.portraitDate == "old")
     }
@@ -267,6 +273,8 @@ private struct State {
         #expect(store.state.profile.portraitFace == "B-face")
         #expect(store.state.profile.portraitBody == "B-body")
         #expect(store.state.profile.portraitDate == "today")
+        #expect(store.state.profile.faceStamp?.sourceIDs == ["asset:B"])
+        #expect(store.state.profile.bodyStamp?.sourceIDs == ["asset:B"])
         #expect(!store.drawingPortrait)
         store.PortraitAnalyzer.pending.removeFirst().resume(returning: "B")
         await text.value
@@ -282,6 +290,8 @@ private struct State {
         #expect(store.state.profile.portraitBody == "A-body")
         #expect(store.state.profile.portraitDate == "old")
         #expect(Store.writes == ["pbody:A-body"])
+        #expect(store.state.profile.bodyStamp?.day == "today")
+        #expect(store.state.profile.faceStamp == nil)
     }
 
     @Test func revokeBetweenIndependentWrites() async throws {
@@ -297,6 +307,7 @@ private struct State {
         #expect(store.state.profile.portraitBody == "legacy-body")
         #expect(store.state.profile.portraitDate == "old")
         store.setPortraitConsent(false)
+        #expect(store.state.profile.faceStamp == nil && store.state.profile.bodyStamp == nil)
         store.setPortraitConsent(true)
         store.state.profile.bodyPhotos = ["A"] // Same refs cannot revive a revoked request.
         Imagery.finish("A-body")
