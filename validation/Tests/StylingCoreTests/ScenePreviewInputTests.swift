@@ -184,6 +184,39 @@ struct ScenePreviewInputTests {
     }
 
     #if DEBUG
+    @Test func muggyWarningFollowsOnlyTheSelectedThickGarment() async throws {
+        var base = fixture(nil, length: nil)
+        base.items[0].name = "深蓝衬衫"
+        base.items[0].thickness = "厚"
+        base.items[2].name = "黑色高跟鞋"
+        var other = base.items[0]
+        other.id = "other"
+        other.name = "白衬衫"
+        other.thickness = nil
+        base.items.append(other)
+        for humidity: Int? in [75, 74, nil] {
+            base.city = City(forDate: base.dateKey, sky: "晴", feelsLike: 26,
+                             humidity: humidity, wind: 1, isUnknown: false)
+            let dated = StylingPreviewResults.datedInput(base)
+            let trip = StylingPreviewResults.trip(dated, mode: "步行", length: "1小时以上", outdoor: nil)
+            let input = StylingPreviewResults.sceneInput(dated, travel: trip)
+            let result = try await LegacyStylingShadowRunner().run(input: input, profile: Profile(), noGuidance: true)
+            let preview = StylingPreviewResults.shadow(result, noGuidance: true, trip: (trip, input.items))
+                .withTripAdvice(trip, items: input.items)
+            #expect(preview.looks.count == 2)
+            #expect(preview.looks.map(\.ids) == result.candidates.map(\.garmentIDs))
+            for look in preview.looks {
+                let outfit = input.items.filter { look.ids.contains($0.id) }
+                let warned = TravelAdvisor.line(trip, outfit: outfit)?.contains("深蓝衬衫】偏厚") == true
+                #expect(warned == (humidity == 75 && look.ids.contains("shirt")))
+                let text = look.reasons.joined()
+                #expect(text.contains("深蓝衬衫】偏厚") == warned, "实际提示：\(text)")
+                #expect(text.contains("累脚"))
+                #expect(look.reasons.count <= 2)
+            }
+        }
+    }
+
     @Test func previewHumidityAgreesBeforeApplyingMuggyPenalty() {
         var base = fixture(nil)
         base.items[0].thickness = "厚"

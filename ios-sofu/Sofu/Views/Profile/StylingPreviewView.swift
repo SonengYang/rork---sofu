@@ -64,7 +64,8 @@ struct StylingPreviewSnapshot {
         let result = try await LegacyStylingShadowRunner().run(
             input: input, profile: profile, personalizationEnabled: personalizationEnabled, noGuidance: noGuidance
         )
-        return StylingPreviewResults.shadow(result, formStyle: formStyle, noGuidance: noGuidance)
+        return StylingPreviewResults.shadow(result, formStyle: formStyle, noGuidance: noGuidance,
+                                            trip: (travel, input.items))
             .withTripAdvice(travel, items: input.items)
     }
 }

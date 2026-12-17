@@ -140,7 +140,8 @@ struct StylingPreviewResults {
         }
     }
 
-    static func shadow(_ result: StylingEngineResult, formStyle: FormStyle? = nil, noGuidance: Bool = false) -> Self {
+    static func shadow(_ result: StylingEngineResult, formStyle: FormStyle? = nil, noGuidance: Bool = false,
+                       trip: (context: TravelAdvisor.Context, items: [Item])? = nil) -> Self {
         let looks = result.candidates.prefix(3).map { candidate -> Look in
             let evaluation = result.evaluations.first { $0.candidateID == candidate.id }
             var reasons = evaluation?.findings.filter { $0.severity == .soft }.map(\.message) ?? []
@@ -163,7 +164,18 @@ struct StylingPreviewResults {
             }
             // The generator has not evaluated weather. Do not claim contextual
             // suitability alongside an actual weather limitation.
-            if weatherLimit == nil, !candidate.explanation.isEmpty,
+            if let trip, trip.context.muggy, let heavy = trip.items.first(where: {
+                $0.slot != .acc && candidate.garmentIDs.contains($0.id) && TravelAdvisor.isHeavy($0)
+            }) {
+                let note = "闷热潮湿，【\(heavy.name)】偏厚，穿着可能会热。"
+                if result.explanationDimension == .lifestyleFit, weatherLimit == nil, !reasons.isEmpty {
+                    reasons[0] = note
+                } else if reasons.isEmpty {
+                    reasons.append(note)
+                } else {
+                    reasons[0] += " " + note
+                }
+            } else if weatherLimit == nil, !candidate.explanation.isEmpty,
                !noGuidance || candidate.transformations.isEmpty {
                 reasons.append(candidate.explanation)
             }
