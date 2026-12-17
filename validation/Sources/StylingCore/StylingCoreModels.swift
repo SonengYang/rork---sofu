@@ -82,6 +82,7 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
     }
 
     var length: String?
+    var waistRise: String?
     var fabric: String?
     var materialFeel: String?
     var formality: Int?
@@ -109,6 +110,7 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
         fit: String? = nil,
         fitObservation: GarmentFitObservation = .unknown,
         length: String? = nil,
+        waistRise: String? = nil,
         fabric: String? = nil,
         materialFeel: String? = nil,
         formality: Int? = nil,
@@ -134,6 +136,7 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
         self.fit = fit
         self.fitObservation = fitObservation
         self.length = length
+        self.waistRise = waistRise
         self.fabric = fabric
         self.materialFeel = materialFeel
         self.formality = formality.map { min(5, max(1, $0)) }
@@ -159,6 +162,8 @@ struct BodyProportionProfile: Codable, Hashable, Sendable {
     var visualLowerBodyVolume: Double?
     var preferredEmphasis: [String]
     var avoidEmphasis: [String]
+    /// A style cue derived from an existing, explicitly measured profile. Unknown is nil.
+    var measuredHigherWaistCue: Bool?
     var confidence: Double
 
     init(
@@ -168,6 +173,7 @@ struct BodyProportionProfile: Codable, Hashable, Sendable {
         visualLowerBodyVolume: Double? = nil,
         preferredEmphasis: [String] = [],
         avoidEmphasis: [String] = [],
+        measuredHigherWaistCue: Bool? = nil,
         confidence: Double = 0
     ) {
         self.torsoToLegs = torsoToLegs
@@ -176,6 +182,7 @@ struct BodyProportionProfile: Codable, Hashable, Sendable {
         self.visualLowerBodyVolume = visualLowerBodyVolume
         self.preferredEmphasis = preferredEmphasis
         self.avoidEmphasis = avoidEmphasis
+        self.measuredHigherWaistCue = measuredHigherWaistCue
         self.confidence = min(1, max(0, confidence))
     }
 }

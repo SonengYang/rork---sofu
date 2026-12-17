@@ -164,11 +164,18 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         return (clamp(result), notes.joined(separator: "；"), 0.55)
     }
 
+    static let measuredHigherWaistReason = "根据你填写的比例，这件已记录为高腰的下装能把视觉重心略往上提。"
+
     private func proportion(
         _ candidate: StylingCandidate,
         garments: [StylingGarment],
         body: BodyProportionProfile?
     ) -> (Double, String, Double) {
+        if body?.measuredHigherWaistCue == true,
+           garments.contains(where: { $0.role == .bottom && $0.waistRise == "high" && $0.fitObservation != .tooSmall }) {
+            // Bounded preference within the ratio dimension, never a filter or a size/fit judgment.
+            return (78, Self.measuredHigherWaistReason, 0.60)
+        }
         guard let body, body.confidence >= 0.35 else {
             return (72, "身体比例信息不足，采用中性评价，不推断用户身材短板。", 0.25)
         }

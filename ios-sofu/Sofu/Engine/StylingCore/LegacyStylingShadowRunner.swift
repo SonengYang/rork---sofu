@@ -15,7 +15,8 @@ struct LegacyStylingShadowRunner: Sendable {
         styleTrack: StyleTrack? = nil,
         personalizationEnabled: Bool = true,
         noGuidance: Bool = false,
-        requestedLookCount: Int = 3
+        requestedLookCount: Int = 3,
+        measuredHigherWaistCue: Bool? = nil
     ) async throws -> StylingEngineResult {
         let garments = LegacyStylingInputAdapter.garments(from: input)
         let preferences = LegacyStylingInputAdapter.preferences(
@@ -23,7 +24,7 @@ struct LegacyStylingShadowRunner: Sendable {
             track: styleTrack ?? input.styleTrack,
             personalizationEnabled: personalizationEnabled
         )
-        let body = LegacyStylingInputAdapter.bodyProfile(from: profile)
+        let body = LegacyStylingInputAdapter.bodyProfile(from: profile, measuredHigherWaistCue: measuredHigherWaistCue)
         let request = LegacyStylingInputAdapter.request(
             from: input,
             requestedLookCount: requestedLookCount

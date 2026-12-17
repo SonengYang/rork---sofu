@@ -207,6 +207,12 @@ struct StylingPreviewResults {
                 // Preserve existing advice, including mobility and travel reminders.
                 if reasons.isEmpty { reasons.append(note) } else { reasons[0] += " " + note }
             }
+            if let evidence = evaluation?.dimensionScores.first(where: { $0.dimension == .proportion }),
+               evidence.explanation == StylingRuleEvaluator.measuredHigherWaistReason,
+               !reasons.prefix(2).contains(evidence.explanation) {
+                // Keep the concrete personalized reason on screen even when travel advice takes line two.
+                if reasons.isEmpty { reasons.append(evidence.explanation) } else { reasons[0] += " " + evidence.explanation }
+            }
             return Look(ids: candidate.garmentIDs, reasons: Array(reasons.prefix(2)), score: evaluation?.weightedScore)
         }
         return Self(looks: looks, emptyMessage: result.diagnostics.first(where: { !$0.isEmpty })

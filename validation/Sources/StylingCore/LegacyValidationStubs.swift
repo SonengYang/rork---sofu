@@ -13,6 +13,7 @@ struct Item: Sendable {
     var thickness: String? = nil
     var inRecPool: Bool { owned && status == .clean }
     var warmth: Int? = nil; var color2: String? = nil; var seasons: String? = nil; var occasions: String? = nil
+    var waistRise: String? = nil
     var legLength: String? = nil; var coatLength: String? = nil; var length: String? = nil
     var silhouette: String? = nil; var fitExtreme: String? = nil; var userDisliked: Bool? = nil
     var laundry: Bool? = nil; var inHamper: Bool? = nil; var stowed: Bool? = nil

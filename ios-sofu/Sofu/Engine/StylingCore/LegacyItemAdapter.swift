@@ -66,6 +66,8 @@ enum LegacyItemAdapter {
             fit: item.fit ?? item.fitExtreme,
             fitObservation: fitObservation,
             length: length,
+            // Recorded garment attribute only: no inference from a name, tag or category.
+            waistRise: role == .bottom ? item.waistRise : nil,
             fabric: item.materialText,
             materialFeel: item.materialFeel,
             formality: item.formality,

@@ -153,14 +153,15 @@ enum LegacyStylingInputAdapter {
         )
     }
 
-    /// Only self-reported concerns are transferred. We deliberately do not infer body ratios
-    /// from incomplete measurements or turn a user's concern into an objective body judgment.
-    static func bodyProfile(from profile: Profile) -> BodyProportionProfile? {
+    /// The App can supply one cue from its existing measured-proportion calculator.
+    /// A concern or visual estimate alone does not establish a measured proportion.
+    static func bodyProfile(from profile: Profile, measuredHigherWaistCue: Bool? = nil) -> BodyProportionProfile? {
         let concerns = uniquePreservingOrder(profile.bodyPains ?? [])
-        guard !concerns.isEmpty else { return nil }
+        guard !concerns.isEmpty || measuredHigherWaistCue == true else { return nil }
         return BodyProportionProfile(
             preferredEmphasis: [],
             avoidEmphasis: concerns.map { "user_concern:\($0)" },
+            measuredHigherWaistCue: measuredHigherWaistCue,
             confidence: 0.25
         )
     }

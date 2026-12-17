@@ -17,6 +17,34 @@ struct StylingIntegrationTests {
         )
     }
 
+    @Test func recordedWaistRiseRespondsOnlyToMeasuredEvidence() async throws {
+        var input = fixture()
+        input.excluding = []
+        input.items[0].fitFeedback = nil
+        input.items[1].waistRise = "high"
+        var other = input.items[1]
+        other.id = "unknown"
+        other.name = "高腰款名称不能替代已记录属性"
+        other.waistRise = nil
+        input.items.append(other)
+
+        func score(for id: String, measured: Bool?) async throws -> StylingDimensionScore {
+            let result = try await LegacyStylingShadowRunner().run(
+                input: input, profile: Profile(), personalizationEnabled: false, measuredHigherWaistCue: measured
+            )
+            let candidate = try #require(result.candidates.first { $0.garmentIDs.contains(id) })
+            let evaluation = try #require(result.evaluations.first { $0.candidateID == candidate.id })
+            return try #require(evaluation.dimensionScores.first { $0.dimension == .proportion })
+        }
+        let before = try await score(for: "trousers", measured: nil)
+        let after = try await score(for: "trousers", measured: true)
+        #expect(after.score == before.score + 6)
+        #expect(after.explanation == StylingRuleEvaluator.measuredHigherWaistReason)
+        let unknownBefore = try await score(for: "unknown", measured: nil)
+        let unknownAfter = try await score(for: "unknown", measured: true)
+        #expect(unknownBefore == unknownAfter)
+    }
+
     @Test func pinnedShirtRespectsAppStyleTrackThreshold() async throws {
         var input = fixture()
         input.excluding = []

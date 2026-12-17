@@ -78,6 +78,33 @@ struct RecommendationComparisonTests {
         #expect(fallback.candidates.map(\.signature) == ["pants|picked|shoe"])
     }
 
+    @Test func debugProfileEvidenceChangesScoreForRecordedHighWaistOnly() async throws {
+        var state = AppState()
+        state.items = [
+            Seed.item("white", "白衬衫", .top, "#EEEEEE", "白", .neutral, f: 2, temp: 0...35),
+            Seed.item("high", "高腰长裤", .bottom, "#333333", "深灰", .neutral, f: 2, temp: 0...35),
+            Seed.item("unknown", "另一条裤子", .bottom, "#333333", "深灰", .neutral, f: 2, temp: 0...35),
+            Seed.item("flat", "平底鞋", .shoes, "#111111", "黑", .neutral, f: 2, temp: 0...35)
+        ]
+        state.items[1].waistRise = "high"
+        state.profile.height = 165
+        state.personalization = false
+        let session = StylingPreviewSession(occasion: .casual, lockID: "white", useSavedLock: false)
+        let unknown = try await StylingPreviewSnapshot(store: SofuStore(previewFixture: state), session: session).shadow()
+        state.profile.legLengthCm = 91
+        let measured = try await StylingPreviewSnapshot(store: SofuStore(previewFixture: state), session: session).shadow()
+        let baselineHigh = try #require(unknown.looks.first { $0.ids.contains("high") })
+        let measuredHigh = try #require(measured.looks.first { $0.ids.contains("high") })
+        let baselineOther = try #require(unknown.looks.first { $0.ids.contains("unknown") })
+        let measuredOther = try #require(measured.looks.first { $0.ids.contains("unknown") })
+        let baselineScore = try #require(baselineHigh.score)
+        let measuredScore = try #require(measuredHigh.score)
+        #expect(measuredScore > baselineScore)
+        #expect(measuredHigh.reasons.contains { $0.contains(StylingRuleEvaluator.measuredHigherWaistReason) })
+        #expect(baselineOther.score == measuredOther.score)
+        #expect(!measuredOther.reasons.contains { $0.contains(StylingRuleEvaluator.measuredHigherWaistReason) })
+    }
+
     @Test func debugSessionPassesSceneLockAndWholeLookSkipWithoutSaving() {
         let (input, _) = commuteFixture(lockShirt: false)
         var state = AppState()
