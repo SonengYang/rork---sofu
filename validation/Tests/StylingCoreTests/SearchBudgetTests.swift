@@ -2,6 +2,25 @@ import Testing
 @testable import StylingCore
 
 struct SearchBudgetTests {
+    @Test func blankLabelsCannotBlockAllowedStyleFallbacks() async throws {
+        var items = group(.onePiece, count: 1) + group(.shoes, count: 1)
+        items[0].styleCues = [" ", "复古"]
+        func directions(_ wardrobe: [StylingGarment], preferred: [String], disliked: [String]) async throws -> [String] {
+            try await StylingCandidateGenerator().generate(
+                garments: wardrobe,
+                preferences: .init(preferredStyleFamilies: preferred, dislikedStyleFamilies: disliked),
+                body: nil, request: .init(requestID: "fixed", preferredGarmentIDs: ["shoes-0"]),
+                principles: []
+            ).map(\.styleDirection)
+        }
+        let recorded = try await directions(items, preferred: ["  "], disliked: ["自然日常"])
+        #expect(recorded == ["复古"])
+        let ordinary = try await directions(items, preferred: [], disliked: ["复古"])
+        #expect(ordinary == ["自然日常"])
+        let blocked = try await directions(items, preferred: [], disliked: ["复古", " 自然日常 "])
+        #expect(blocked.isEmpty)
+    }
+
     @Test func tinyBudgetKeepsPracticalFallbackUntilEvaluation() async throws {
         let dresses = group(.onePiece, count: 48)
         let shoes = group(.shoes, count: 2)

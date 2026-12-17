@@ -241,12 +241,14 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         expression: StyleExpression
     ) -> [String] {
         let disliked = Set(preferences.dislikedStyleFamilies.map(normalized))
-        var values: [String] = []
-        values.append(contentsOf: preferences.preferredStyleFamilies.filter {
-            !disliked.contains(normalized($0))
-        })
+        // Blank metadata must not suppress the next source of directions.
+        func allowed(_ label: String) -> Bool {
+            let key = normalized(label)
+            return !key.isEmpty && !disliked.contains(key)
+        }
+        var values = preferences.preferredStyleFamilies.filter(allowed)
         let allowedPrinciples = principles.filter { principle in
-            guard !disliked.contains(normalized(principle.family)) else { return false }
+            guard allowed(principle.family) else { return false }
             switch expression {
             case .understated: return principle.expression == .understated
             case .distinctive: return principle.expression != .experimental
@@ -255,16 +257,14 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         }
         values.append(contentsOf: allowedPrinciples.map(\.family))
         if values.isEmpty {
-            values.append(contentsOf: garments.flatMap(\.styleCues).filter {
-                !disliked.contains(normalized($0))
-            })
+            values = garments.flatMap(\.styleCues).filter(allowed)
         }
         if values.isEmpty {
             // Do not silently fall back to a style the user explicitly dislikes.
             values = disliked.contains(normalized("自然日常")) ? [] : ["自然日常"]
         }
         var seen = Set<String>()
-        return values.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        return values
             .filter { seen.insert(normalized($0)).inserted }
             .prefix(6)
             .map { $0 }
