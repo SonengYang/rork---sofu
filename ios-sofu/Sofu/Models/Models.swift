@@ -515,15 +515,22 @@ struct Profile: Codable, Hashable {
         portrait = try c.decodeIfPresent(String.self, forKey: .portrait) ?? d.portrait
         height = try c.decodeIfPresent(Int.self, forKey: .height)
         weight = try c.decodeIfPresent(Int.self, forKey: .weight)
-        bust = try c.decodeIfPresent(Int.self, forKey: .bust) ?? d.bust
-        waist = try c.decodeIfPresent(Int.self, forKey: .waist) ?? d.waist
-        hips = try c.decodeIfPresent(Int.self, forKey: .hips) ?? d.hips
+        let savedBust = try c.decodeIfPresent(Int.self, forKey: .bust)
+        bust = savedBust ?? d.bust
+        let savedWaist = try c.decodeIfPresent(Int.self, forKey: .waist)
+        waist = savedWaist ?? d.waist
+        let savedHips = try c.decodeIfPresent(Int.self, forKey: .hips)
+        hips = savedHips ?? d.hips
         shoulder = try c.decodeIfPresent(Int.self, forKey: .shoulder)
         neck = try c.decodeIfPresent(Int.self, forKey: .neck)
         arm = try c.decodeIfPresent(Int.self, forKey: .arm)
         inseam = try c.decodeIfPresent(Int.self, forKey: .inseam)
         // 1.0 users typed bust/waist/hips in the profile, so treat them as measured.
         measured = try c.decodeIfPresent(Set<String>.self, forKey: .measured) ?? ["bust", "waist", "hips"]
+        // Keep sizing fallbacks, but never promote missing or null values to measurements.
+        if savedBust == nil { measured.remove("bust") }
+        if savedWaist == nil { measured.remove("waist") }
+        if savedHips == nil { measured.remove("hips") }
         topSize = try c.decodeIfPresent(String.self, forKey: .topSize) ?? d.topSize
         bottomSize = try c.decodeIfPresent(String.self, forKey: .bottomSize) ?? d.bottomSize
         shoeSize = try c.decodeIfPresent(String.self, forKey: .shoeSize) ?? d.shoeSize

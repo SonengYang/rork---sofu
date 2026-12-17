@@ -197,6 +197,42 @@ nonisolated enum PeriodStore {
 }
 
 extension Profile {
+    /// Read-only evidence for this snapshot. No persistence or photo freshness claims.
+    struct Effective {
+        let faceShape: String?
+        let manualFace: Bool
+        let undertone: String?
+        let observedHair: String?
+        let selectedStyle: String?
+        let observedBody: String?
+        let bust: Int?
+        let waist: Int?
+        let hips: Int?
+    }
+
+    var effective: Effective {
+        func known(_ raw: String?) -> String? {
+            guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !["", "未知", "不确定", "unknown", "unsure"].contains(value.lowercased()) else { return nil }
+            return value
+        }
+        let manual = known(faceShapeManual)
+        // Legacy skin defaults to neutral even in the absence of observations.
+        let tones = ["warm", "cool", "neutral"]
+        let hasTone = tones.contains(skinTone ?? "") || tones.contains(portraitInfo?.undertone ?? "")
+        return Effective(
+            faceShape: known(faceShapeResolved) ?? known(portraitInfo?.faceShape),
+            manualFace: manual != nil,
+            undertone: hasTone ? skin : nil,
+            observedHair: known(portraitInfo?.hair),
+            selectedStyle: known(styleChoice),
+            observedBody: known(portraitInfo?.body),
+            bust: measured.contains("bust") && bust > 0 ? bust : nil,
+            waist: measured.contains("waist") && waist > 0 ? waist : nil,
+            hips: measured.contains("hips") && hips > 0 ? hips : nil
+        )
+    }
+
     /// 冷皮 / 暖皮 / 中性皮：用户点选优先，其次画像，老数据“不确定”按中性。
     var skin: String {
         if let s = skinTone, s == "warm" || s == "cool" || s == "neutral" { return s }

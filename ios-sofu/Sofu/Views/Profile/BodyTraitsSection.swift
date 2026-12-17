@@ -29,8 +29,8 @@ struct BodyTraitsSection: View {
 
     private var faceCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            title("脸型", sub: profile.faceShapeManual == nil
-                  ? (profile.portraitInfo?.faceShape).map { "画像判断为\($0)，手选会优先" } ?? "选填，用来挑帽子和眼镜"
+            title("脸型", sub: !profile.effective.manualFace
+                  ? profile.effective.faceShape.map { "画像判断为\($0)，手选会优先" } ?? "选填，用来挑帽子和眼镜"
                   : "已手选，重新分析照片也不会覆盖")
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
                 ForEach(Self.faces, id: \.value) { f in
@@ -83,7 +83,7 @@ struct BodyTraitsSection: View {
                     .sensoryFeedback(.selection, trigger: on)
                 }
             }
-            if profile.skinTone == nil, let u = profile.portraitInfo?.undertone, u == "warm" || u == "cool" {
+            if profile.skinTone == nil, let u = profile.effective.undertone, u == "warm" || u == "cool" {
                 Text("画像判断偏\(u == "warm" ? "暖" : "冷")，没手选时按这个来。")
                     .font(.system(size: 12)).foregroundStyle(Palette.secondary)
             }

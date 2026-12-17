@@ -1,0 +1,56 @@
+import Foundation
+import Testing
+@testable import Sofu
+
+@MainActor
+struct EffectiveProfileTests {
+    private func decode(_ json: String) throws -> Profile {
+        try JSONDecoder().decode(Profile.self, from: Data(json.utf8))
+    }
+
+    @Test func missingValuesNeverConfirmSizingDefaults() throws {
+        let empty = try decode("{}")
+        #expect(empty.bust == 84 && empty.waist == 66 && empty.hips == 90)
+        #expect(empty.measured.isEmpty)
+        let partial = try decode(#"{"bust":88,"waist":null,"measured":["bust","waist","hips","arm"]}"#)
+        #expect(partial.measured == ["bust", "arm"])
+    }
+
+    @Test func legacyAndExplicitMeasurementEvidenceStayDistinct() throws {
+        let old = try decode(#"{"bust":84,"waist":66,"hips":90}"#)
+        #expect(old.effective.bust == 84 && old.effective.waist == 66 && old.effective.hips == 90)
+        let estimated = try decode(#"{"bust":88,"waist":70,"hips":92,"measured":[]}"#)
+        #expect(estimated.effective.bust == nil && estimated.effective.waist == nil && estimated.effective.hips == nil)
+        let partial = try decode(#"{"waist":70}"#)
+        let restored = try JSONDecoder().decode(Profile.self, from: JSONEncoder().encode(partial))
+        #expect(restored.effective.bust == nil && restored.effective.waist == 70 && restored.effective.hips == nil)
+    }
+
+    @Test func manualOverridesResolveIndependently() throws {
+        var profile = try decode(#"{"portraitInfo":{"faceShape":"圆脸","hair":"短发","hairLength":"short","body":"肩线平直","undertone":"warm"}}"#)
+        profile.faceShapeManual = "方脸"
+        #expect(profile.effective.manualFace && profile.effective.faceShape == "方脸")
+        #expect(profile.effective.undertone == "warm")
+        profile.skinTone = "neutral"
+        profile.faceShapeManual = nil
+        #expect(profile.effective.undertone == "neutral")
+        #expect(!profile.effective.manualFace && profile.effective.faceShape == "圆脸")
+        #expect(profile.portraitInfo?.undertone == "warm")
+    }
+
+    @Test func observedTraitsNeverBecomeMeasurementsOrChoices() {
+        var profile = Profile()
+        profile.portraitInfo = PortraitInfo(faceShape: "未知", hair: "齐肩微卷", hairLength: "medium",
+                                            body: "肩线平直", undertone: "unknown")
+        profile.skinTone = "unsure"
+        profile.faceShapeManual = "  "
+        #expect(profile.skin == "neutral" && profile.effective.undertone == nil)
+        #expect(!profile.effective.manualFace && profile.effective.faceShape == nil)
+        #expect(profile.effective.observedBody == "肩线平直")
+        #expect(profile.effective.bust == nil && profile.effective.waist == nil && profile.effective.hips == nil)
+        #expect(profile.effective.selectedStyle == nil)
+        profile.styleChoice = "低马尾"
+        #expect(profile.effective.selectedStyle == "低马尾")
+        #expect(profile.effective.observedHair == "齐肩微卷")
+    }
+}

@@ -34,3 +34,11 @@ swift build -c release
 运行 `python3 -B validation/scripts/test_offline_gate.py` 检查默认范围和失败行为。
 
 验收固定候选时，运行 `python3 -B validation/scripts/offline_gate.py --expect-sha <事先核对的40位提交SHA>`。提交不匹配、格式错误、存在暂存或未暂存改动及未跟踪文件时，脚本在首项检查前以非零状态退出。省略该参数仍允许开发时检查本地改动。
+
+### 第一阶段 · 有效画像读取
+
+从仓库根目录执行 `python3 -B validation/scripts/check-effective-profile.py`。临时 Swift 包直接提取 App 的 Profile、PortraitInfo、风格标签类型和 Profile 扩展，复用 SofuTests/EffectiveProfileTests.swift 的合成样例。Swift 6.1 下移除类型级 nonisolated 并替换测试模块名。该检查不验证 iOS 隔离、SwiftUI 或文件与云端生命周期。
+
+旧版缺少 measured 时沿用 1.0 实填约定，只认存档中实际存在的三围值。已保存完整数字但来源不可区分的旧数据无法事后还原。照片观察只代表现有记录，不证明来源仍有效。
+
+下一阶段待做（本阶段未实施）：来源世代与服务端删除凭证独立。立即停用旧来源、缓存和结果，新来源可用后即可生成，不等待物理清理。旧请求与旧设备不能恢复已停用资料。分别核实本地 Documents、当前 Sofu 账号 Vault 的清理状态与第三方服务商尚未验证的留存，不能以其中一项证明其余两项。
