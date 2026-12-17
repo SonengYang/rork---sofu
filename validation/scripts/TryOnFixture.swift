@@ -6,7 +6,7 @@ private enum Occasion { case commute }
 private struct AccPack {}
 private struct Plan { var baseItemIds: [String]; var pack: AccPack? }
 private struct Choice { var ids: [String]; var pack: AccPack?; var wear: String? }
-private struct Item { let id = "shirt" }
+private struct Item { var id = "shirt" }
 private struct StyleDirection {
     let id = "day", itemIds = ["shirt"], hair = "hair", makeup = "makeup"
 }
@@ -42,6 +42,7 @@ private enum TryOnGenerator {
                          actionId: String, styleChoice: String?, facialHair: String?, wearing: String? = nil,
                          details: String?, body: String? = nil, avoid: String? = nil) async throws -> UIImage {
         let ref = String(decoding: person[0], as: UTF8.self)
+        Service.lastPieces = pieces
         let ok = await Service.pause("generate-" + ref)
         if !ok { throw Imagery.Failure() }
         return UIImage(ref: ref)
@@ -56,6 +57,7 @@ private enum ColorCalibrator {
 
 @MainActor private enum Service {
     static var writes: [String] = []
+    static var lastPieces: [String] = []
     static var paused: [String: CheckedContinuation<Bool, Never>] = [:]
     static let events = AsyncStream<String>.makeStream()
     static func pause(_ key: String) async -> Bool {
@@ -80,6 +82,48 @@ private enum ColorCalibrator {
 }
 
 @Suite(.serialized) @MainActor struct TryOnTests {
+    @Test func previewUsesExactPiecesAndDoesNotSave() async {
+        Service.writes = []
+        let store = Store()
+        store.state.profile.bodyPhotos = ["A"]
+        var preview: String?
+        let job = Task {
+            await store.generateTryOn(items: [Item(), Item(id: "trousers"), Item(id: "flats")],
+                                      key: "debug-preview", occasion: .commute,
+                                      preview: { preview = $0.ref })
+        }
+        #expect(await Service.next() == "generate-A")
+        #expect(Service.lastPieces == ["shirt", "trousers", "flats"])
+        Service.finish("generate-A")
+        #expect(await Service.next() == "calibrate-A")
+        Service.finish("calibrate-A")
+        await job.value
+        #expect(preview == "A")
+        #expect(Service.writes.isEmpty)
+        #expect(store.state.tryOns.isEmpty)
+        #expect(store.generatingTryOns.isEmpty)
+    }
+
+    @Test func previewDropsImageAfterConsentRevocation() async {
+        Service.writes = []
+        let store = Store()
+        store.state.profile.bodyPhotos = ["A"]
+        var preview: String?
+        let job = Task {
+            await store.generateTryOn(items: [Item()], key: "debug-preview", occasion: .commute,
+                                      preview: { preview = $0.ref })
+        }
+        #expect(await Service.next() == "generate-A")
+        Service.finish("generate-A")
+        #expect(await Service.next() == "calibrate-A")
+        store.setPortraitConsent(false)
+        Service.finish("calibrate-A")
+        await job.value
+        #expect(preview == nil)
+        #expect(Service.writes.isEmpty)
+        #expect(store.state.tryOns.isEmpty)
+    }
+
     @Test func revokeDuringCalibration() async {
         for direction in [false, true] {
             Service.writes = []

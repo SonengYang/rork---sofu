@@ -1271,10 +1271,13 @@ final class SofuStore {
         }
     }
 
-    func generateTryOn(items: [Item], key: String, occasion: Occasion, pack: AccPack? = nil) async {
-        guard tryOnReady, !items.isEmpty, state.tryOns[key] == nil, !generatingTryOns.contains(key) else { return }
+    func generateTryOn(items: [Item], key: String, occasion: Occasion, pack: AccPack? = nil,
+                       preview: (@MainActor (UIImage) -> Void)? = nil) async {
+        let isPreview = preview != nil
+        guard tryOnReady, !items.isEmpty, state.tryOns[key] == nil, !generatingTryOns.contains(key),
+              !isPreview || !Task.isCancelled else { return }
         // 8.0: the same clothes were already drawn on another day — show that picture, no new image.
-        if let kept = reusableTryOn(for: key) {
+        if !isPreview, let kept = reusableTryOn(for: key) {
             state.tryOns[key] = kept
             return
         }
@@ -1283,11 +1286,11 @@ final class SofuStore {
         // 8.1: layers from the skin out, each with its role, plus the stylist's own wearing note.
         let ordered = Layering.wearOrder(items)
         let idSet = Set(items.map(\.id))
-        let wearing = choices.first(where: { Set($0.ids) == idSet })?.wear
-        let usedPack = pack ?? choices.first(where: { Set($0.ids) == idSet })?.pack
-            ?? state.plans.values.first(where: { Set($0.baseItemIds) == idSet && $0.pack != nil })?.pack
+        let wearing = isPreview ? nil : choices.first(where: { Set($0.ids) == idSet })?.wear
+        let usedPack = isPreview ? pack : (pack ?? choices.first(where: { Set($0.ids) == idSet })?.pack
+            ?? state.plans.values.first(where: { Set($0.baseItemIds) == idSet && $0.pack != nil })?.pack)
         let pieces = ordered.map { Self.tryOnPiece($0, in: ordered) }
-        let setting = tryOnSetting(key: key, occasion: occasion)
+        let setting = isPreview ? Self.setting(occasion) : tryOnSetting(key: key, occasion: occasion)
         let job = beginTryOn(key)
         defer { finishTryOn(job, key: key) }
         #if DEBUG
@@ -1306,14 +1309,19 @@ final class SofuStore {
                                                             height: state.profile.height, weight: state.profile.weight,
                                                             outfit: items),
                                                           avoid: TryOnDetail.avoid(usedPack))
-            guard isCurrentTryOn(job, key: key) else { return }
+            guard isCurrentTryOn(job, key: key), !isPreview || !Task.isCancelled else { return }
             let fixed = await ColorCalibrator.calibrateOutfit(image, pieces: Self.calibrationPieces(items))
-            guard isCurrentTryOn(job, key: key) else { return }
+            guard isCurrentTryOn(job, key: key), !isPreview || !Task.isCancelled else { return }
+            if let preview {
+                // Only the Debug session can display this image. No official cache or history writes.
+                preview(fixed)
+                return
+            }
             guard let ref = Self.saveImage(fixed, prefix: "tryon") else { return }
             state.tryOns[key] = ref
             pruneTryOns()
         } catch {
-            guard isCurrentTryOn(job, key: key) else { return }
+            guard !isPreview, isCurrentTryOn(job, key: key) else { return }
             tryOnFailed.insert(key)
             #if DEBUG
             print("tryon_failed \(error.localizedDescription)")

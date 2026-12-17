@@ -127,7 +127,24 @@ struct StylingPreviewView: View {
     @State private var session = StylingPreviewSession()
     @State private var displayedSession: StylingPreviewSession?
     @State private var displayedLock: String?
+    @State private var displayedOccasion: Occasion?
     @State private var availableLocks: [String] = []
+
+    private struct TryOnSelection: Equatable {
+        let token: UUID
+        let ids: [String]
+        let occasion: Occasion
+        let session: StylingPreviewSession
+        let portraitVersion: Int
+        let sourceRefs: [String]
+    }
+
+    @State private var proposedTryOn: TryOnSelection?
+    @State private var requestedTryOn: TryOnSelection?
+    @State private var confirmTryOn = false
+    @State private var tryOnInProgress = false
+    @State private var tryOnFailure: String?
+    @State private var previewResult: (selection: TryOnSelection, image: UIImage)?
     @State private var shoeIDs: Set<String> = []
     private struct ThumbnailInfo {
         let references: [String]
@@ -143,9 +160,11 @@ struct StylingPreviewView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Text(context).font(.headline)
-                Text("同一份衣橱快照 · 仅在本机计算\n只比较规则引擎，不调用 AI，不保存或替换每日推荐。")
+                Text("新旧推荐用同一份衣橱在本机计算，不保存或替换每日推荐。真人试穿仅在你确认后调用。")
                     .font(.subheadline).foregroundStyle(Palette.secondary)
                 controls
+                if tryOnInProgress { ProgressView("原真人试穿服务处理中…") }
+                if let tryOnFailure { Text(tryOnFailure).font(.caption) }
                 section("新版推荐", displayedSession == session ? shadow : nil, editable: true)
                 section("旧推荐 · 五步流程", displayedSession == session ? legacy : nil)
             }
@@ -156,6 +175,75 @@ struct StylingPreviewView: View {
         .navigationTitle("推荐对照")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: session) { await compare() }
+        .onChange(of: session) { clearTryOn() }
+        .onChange(of: store.tryOnReady) { clearTryOn() }
+        .onChange(of: store.state.profile.portraitVersion) { clearTryOn() }
+        .onChange(of: store.state.profile.bodyPhotos) { clearTryOn() }
+        .task(id: requestedTryOn) {
+            guard let requestedTryOn else { return }
+            await renderTryOn(requestedTryOn)
+        }
+        .confirmationDialog("用本人照片生成真人试穿？", isPresented: $confirmTryOn,
+                            titleVisibility: .visible, presenting: proposedTryOn) { selection in
+            Button("确认生成") {
+                guard requestedTryOn == nil, matches(selection) else { return }
+                requestedTryOn = selection
+            }
+            Button("取消", role: .cancel) {}
+        } message: { _ in
+            Text("会调用原真人试穿服务，使用已授权的照片，可能消耗图像服务额度。试穿图只在本页显示。")
+        }
+    }
+
+    private func clearTryOn() {
+        confirmTryOn = false
+        proposedTryOn = nil
+        requestedTryOn = nil
+        previewResult = nil
+        tryOnInProgress = false
+        tryOnFailure = nil
+    }
+
+    private func matches(_ selection: TryOnSelection) -> Bool {
+        store.tryOnReady && selection.session == session
+            && store.state.profile.portraitVersion == selection.portraitVersion
+            && store.state.profile.bodyPhotos.prefix(3).elementsEqual(selection.sourceRefs)
+    }
+
+    private func offerTryOn(_ ids: [String]) {
+        guard requestedTryOn == nil, store.tryOnReady, let displayedOccasion else { return }
+        proposedTryOn = TryOnSelection(token: UUID(), ids: ids, occasion: displayedOccasion, session: session,
+                                      portraitVersion: store.state.profile.portraitVersion,
+                                      sourceRefs: Array(store.state.profile.bodyPhotos.prefix(3)))
+        confirmTryOn = true
+    }
+
+    private func renderTryOn(_ selection: TryOnSelection) async {
+        guard requestedTryOn == selection else { return }
+        tryOnFailure = nil
+        previewResult = nil
+        tryOnInProgress = true
+        defer {
+            if requestedTryOn == selection {
+                tryOnInProgress = false
+                requestedTryOn = nil
+            }
+        }
+        guard matches(selection), !Task.isCancelled else { return }
+        let items = selection.ids.compactMap { store.itemsById[$0] }
+        guard !selection.ids.isEmpty, Set(selection.ids).count == selection.ids.count,
+              items.count == selection.ids.count, items.allSatisfy(\.inRecPool) else {
+            tryOnFailure = "这套的单品已变化，请重新取得推荐后再试穿。"
+            return
+        }
+        await store.generateTryOn(items: items, key: "debug-preview-\(selection.token.uuidString)",
+                                  occasion: selection.occasion, preview: { image in
+            guard self.requestedTryOn == selection, self.matches(selection), !Task.isCancelled else { return }
+            self.previewResult = (selection, image)
+        })
+        if previewResult == nil, matches(selection), !Task.isCancelled {
+            tryOnFailure = "没有生成试穿图，请检查照片和服务是否可用，再重试。"
+        }
     }
 
     private var controls: some View {
@@ -231,6 +319,17 @@ struct StylingPreviewView: View {
                         if editable {
                             Button("换掉这套") { session.skip(look.ids) }
                                 .buttonStyle(.bordered)
+                            if store.tryOnReady, !shoeIDs.isDisjoint(with: look.ids) {
+                                Button("试穿这套") { offerTryOn(look.ids) }
+                                    .buttonStyle(.bordered)
+                                    .disabled(requestedTryOn != nil)
+                            }
+                            if let previewResult, previewResult.selection.ids == look.ids,
+                               matches(previewResult.selection) {
+                                Image(uiImage: previewResult.image)
+                                    .resizable().scaledToFit()
+                                    .accessibilityLabel("本人试穿效果")
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -251,6 +350,7 @@ struct StylingPreviewView: View {
         let input = snapshot.input
         displayedSession = current
         displayedLock = input.lockedItemId
+        displayedOccasion = input.occasion
         availableLocks = input.items.filter(\.inRecPool).map(\.id)
         let travel = snapshot.travel
         shoeIDs = Set(input.items.filter { $0.slot == .shoes }.map(\.id))
