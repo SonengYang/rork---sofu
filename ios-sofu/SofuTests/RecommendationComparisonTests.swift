@@ -179,6 +179,12 @@ struct RecommendationComparisonTests {
         #expect(request.preferredGarmentIDs == ["blue"])
         #expect(request.excludedOutfitSignatures == ["black|blue|heels"])
         #expect(!request.excludedGarmentIDs.contains("heels"))
+        session.restoreSkipped()
+        let restored = StylingPreviewSnapshot(store: store, session: session)
+        #expect(restored.input.excluding.isEmpty)
+        #expect(restored.input.lockedItemId == "blue")
+        #expect(restored.input.occasion == .casual)
+        #expect(restored.input.intent == .relaxed)
         #expect(store.state.plans[key] == plan)
     }
 

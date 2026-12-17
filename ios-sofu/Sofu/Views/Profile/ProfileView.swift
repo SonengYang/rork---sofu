@@ -13,7 +13,13 @@ struct ProfileView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     header
-                    #if SOFU_RORK_TRIAL
+                    #if SOFU_OUTFIT_PLANNER || (DEBUG && !SOFU_RORK_TRIAL)
+                    group {
+                        row("搭配灵感", icon: "sparkles", detail: "按场景选搭配") {
+                            StylingPreviewView(compareLegacy: false)
+                        }
+                    }
+                    #elseif SOFU_RORK_TRIAL
                     group {
                         row("新版穿搭试用", icon: "sparkles", detail: "锁定 · 换套") { StylingPreviewView() }
                     }

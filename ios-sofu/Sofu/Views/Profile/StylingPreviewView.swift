@@ -1,4 +1,4 @@
-#if DEBUG || SOFU_RORK_TRIAL
+#if DEBUG || SOFU_RORK_TRIAL || SOFU_OUTFIT_PLANNER
 import SwiftUI
 import UIKit
 
@@ -22,6 +22,8 @@ struct StylingPreviewSession: Hashable {
         guard !ids.isEmpty else { return }
         skipped.insert(ids.sorted())
     }
+
+    mutating func restoreSkipped() { skipped.removeAll() }
 
     func apply(to plan: DayPlan) -> DayPlan {
         var copy = plan
@@ -122,10 +124,19 @@ struct StylingPreviewSnapshot {
 }
 
 struct StylingPreviewView: View {
+    var compareLegacy = true
+    @State private var addingItem = false
+    @State private var refreshID = UUID()
+    private struct Request: Hashable {
+        let session: StylingPreviewSession
+        let refreshID: UUID
+    }
+    private var request: Request { Request(session: session, refreshID: refreshID) }
+
     @Environment(SofuStore.self) private var store
     @State private var context = ""
     @State private var session = StylingPreviewSession()
-    @State private var displayedSession: StylingPreviewSession?
+    @State private var displayedRequest: Request?
     @State private var displayedLock: String?
     @State private var displayedOccasion: Occasion?
     @State private var availableLocks: [String] = []
@@ -159,17 +170,19 @@ struct StylingPreviewView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Text(context).font(.headline)
-                Text("新旧推荐用同一份衣橱在本机计算，不保存或替换每日推荐。真人试穿仅在你确认后调用。")
+                Text(compareLegacy ? "新旧推荐用同一份衣橱在本机计算，不保存或替换每日推荐。真人试穿仅在你确认后调用。" : "从衣橱里选搭配。锁定和换套只在本页有效，不会改变每日推荐。")
                     .font(.subheadline).foregroundStyle(Palette.secondary)
                 controls
-                #if SOFU_RORK_TRIAL
                 if !store.tryOnReady {
-                    Text("可先看搭配。真人试穿需在「我的 → 日常穿搭照」授权并添加本人照片，搭配还需包含鞋。")
-                        .font(.caption).foregroundStyle(Palette.secondary)
+                    NavigationLink("设置真人试穿 · 日常穿搭照") { DailyPhotosView() }
+                        .font(.subheadline)
                 }
-                #endif
-                section("新版推荐", displayedSession == session ? shadow : nil, editable: true)
-                section("旧推荐 · 五步流程", displayedSession == session ? legacy : nil)
+                let result = displayedRequest == request ? shadow : nil
+                section(compareLegacy ? "新版推荐" : "为你搭配", result, editable: true)
+                if let result { recovery(result) }
+                if compareLegacy {
+                    section("旧推荐 · 五步流程", displayedRequest == request ? legacy : nil)
+                }
             }
             .padding()
             .readableColumn()
@@ -178,10 +191,13 @@ struct StylingPreviewView: View {
         #if SOFU_RORK_TRIAL
         .navigationTitle("新版穿搭试用")
         #else
-        .navigationTitle("推荐对照")
+        .navigationTitle(compareLegacy ? "推荐对照" : "搭配灵感")
         #endif
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: session) { await compare() }
+        .sheet(isPresented: $addingItem, onDismiss: { refreshID = UUID() }) {
+            AddItemSheet().presentationBackground(Palette.canvas)
+        }
+        .task(id: request) { await compare() }
         .onDisappear { clearTryOn() }
         .onChange(of: session) { clearTryOn() }
         .onChange(of: store.tryOnReady) { clearTryOn() }
@@ -281,6 +297,31 @@ struct StylingPreviewView: View {
         }
     }
 
+    @ViewBuilder
+    private func recovery(_ result: StylingPreviewResults) -> some View {
+        if result.looks.count < 2 || result.looks.contains(where: { shoeIDs.isDisjoint(with: $0.ids) }) {
+            VStack(alignment: .leading, spacing: 12) {
+                if result.looks.contains(where: { shoeIDs.isDisjoint(with: $0.ids) }) {
+                    Text("还缺鞋的搭配暂时不能试穿。").font(.subheadline)
+                }
+                Button("向衣橱添加单品") {
+                    clearTryOn()
+                    addingItem = true
+                }
+                if displayedLock != nil {
+                    Button("解除本次锁定") { changeLock(nil) }
+                }
+                if !session.skipped.isEmpty {
+                    Button("重新查看本次跳过的搭配") { session.restoreSkipped() }
+                }
+                if result.looks.isEmpty && !names.isEmpty {
+                    Button("重新计算") { refreshID = UUID() }
+                }
+            }
+            .buttonStyle(.bordered)
+        }
+    }
+
     private func changeLock(_ id: String?) {
         session.useSavedLock = false
         session.lockID = id
@@ -360,10 +401,10 @@ struct StylingPreviewView: View {
         guard !Task.isCancelled else { return }
         legacy = nil
         shadow = nil
-        let current = session
-        let snapshot = StylingPreviewSnapshot(store: store, session: current)
+        let current = request
+        let snapshot = StylingPreviewSnapshot(store: store, session: current.session)
         let input = snapshot.input
-        displayedSession = current
+        displayedRequest = current
         displayedLock = input.lockedItemId
         displayedOccasion = input.occasion
         availableLocks = input.items.filter(\.inRecPool).map(\.id)
@@ -390,11 +431,22 @@ struct StylingPreviewView: View {
             shadow = empty
             return
         }
+        if !compareLegacy {
+            let result: StylingPreviewResults
+            do {
+                result = try await snapshot.shadow()
+            } catch {
+                result = .init(looks: [], emptyMessage: "暂时没能算出搭配，请重新计算。")
+            }
+            guard !Task.isCancelled, request == current else { return }
+            shadow = result
+            return
+        }
         await StylingPreviewResults.compare(
             legacy: { await snapshot.legacy() },
             shadow: { try await snapshot.shadow() },
-            showLegacy: { if self.session == current { self.legacy = $0 } },
-            showShadow: { if self.session == current { self.shadow = $0 } }
+            showLegacy: { if self.request == current { self.legacy = $0 } },
+            showShadow: { if self.request == current { self.shadow = $0 } }
         )
     }
 }
