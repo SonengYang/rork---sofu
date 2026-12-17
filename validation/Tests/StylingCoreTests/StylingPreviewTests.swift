@@ -1,4 +1,4 @@
-#if DEBUG
+#if DEBUG || SOFU_RORK_TRIAL
 import Testing
 @testable import StylingCore
 

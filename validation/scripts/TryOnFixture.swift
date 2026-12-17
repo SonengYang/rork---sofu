@@ -104,6 +104,30 @@ private enum ColorCalibrator {
         #expect(store.generatingTryOns.isEmpty)
     }
 
+    @Test func cancelledAndFailedPreviewsReleaseLoadingForExplicitRetry() async {
+        Service.writes = []
+        let store = Store()
+        store.state.profile.bodyPhotos = ["A"]
+        var received: [String] = []
+        for step in ["cancel", "fail", "retry"] {
+            let job = Task {
+                await store.generateTryOn(items: [Item()], key: "trial", occasion: .commute,
+                                          preview: { received.append($0.ref) })
+            }
+            #expect(await Service.next() == "generate-A")
+            if step == "cancel" { job.cancel() }
+            Service.finish("generate-A", success: step != "fail")
+            if step == "retry" {
+                #expect(await Service.next() == "calibrate-A")
+                Service.finish("calibrate-A")
+            }
+            await job.value
+            #expect(received == (step == "retry" ? ["A"] : []))
+            #expect(store.generatingTryOns.isEmpty && store.tryOnFailed.isEmpty)
+            #expect(Service.writes.isEmpty && store.state.tryOns.isEmpty)
+        }
+    }
+
     @Test func previewDropsImageAfterConsentRevocation() async {
         Service.writes = []
         let store = Store()

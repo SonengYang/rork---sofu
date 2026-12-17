@@ -13,6 +13,11 @@ struct ProfileView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     header
+                    #if SOFU_RORK_TRIAL
+                    group {
+                        row("新版穿搭试用", icon: "sparkles", detail: "锁定 · 换套") { StylingPreviewView() }
+                    }
+                    #endif
                     accountRow
                     journeyCard
                     if store.showsRecapEntry {
@@ -43,7 +48,7 @@ struct ProfileView: View {
                         row("买过的尺码", icon: "ruler", detail: store.state.sizeRecords.isEmpty ? nil : "\(store.state.sizeRecords.count) 条") { SizeRecordsView() }
                         Hairline()
                         row("每日推荐", icon: "sparkles") { RecommendSettingsView() }
-                        #if DEBUG
+                        #if DEBUG && !SOFU_RORK_TRIAL
                         Hairline()
                         row("推荐对照", icon: "rectangle.split.2x1", detail: "本机调试") { StylingPreviewView() }
                         #endif

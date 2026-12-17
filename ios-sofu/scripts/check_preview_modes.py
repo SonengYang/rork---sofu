@@ -7,13 +7,20 @@ ROOT = Path(__file__).resolve().parents[1]
 # The same declaration can be required in multiple configurations.
 MARKERS = {
     "Sofu/SofuApp.swift": {"struct SofuApp: App": "normal", "struct OfflineTestHost: App": "host"},
-    "Sofu/Views/Profile/ProfileView.swift": {"StylingPreviewView()": "debug"},
-    "Sofu/Views/Profile/StylingPreviewView.swift": {
-        "struct StylingPreviewSnapshot {": "debug",
-        "struct StylingPreviewView: View": "debug",
-        "Task.detached(": "debug",
+    "Sofu/Views/Profile/ProfileView.swift": {
+        'row("新版穿搭试用"': "trial",
+        'row("推荐对照"': "debugOnly",
     },
-    "Sofu/Engine/StylingPreviewResults.swift": {"struct StylingPreviewResults {": "debug"},
+    "Sofu/Views/Profile/StylingPreviewView.swift": {
+        "struct StylingPreviewSnapshot {": "preview",
+        "struct StylingPreviewView: View": "preview",
+        'Button("确认生成")': "preview",
+        'Button("换掉这套")': "preview",
+        'Button("试穿这套")': "preview",
+        'Picker("穿搭场景"': "preview",
+        "Task.detached(": "preview",
+    },
+    "Sofu/Engine/StylingPreviewResults.swift": {"struct StylingPreviewResults {": "preview"},
     "Sofu/Store/SofuStore.swift": {
         "init(previewFixture:": "host",
         "var previewSaveAttempts:": "host",
@@ -31,9 +38,10 @@ MARKERS = {
 }
 
 
-def probe(root, debug, host):
+def probe(root, debug, host, trial=False):
     """Keep original nested Swift directives. Replace SDK-dependent code with unique types."""
-    active = {"normal": not host, "debug": debug, "host": host}
+    active = {"normal": not host, "debug": debug, "host": host, "trial": trial,
+              "debugOnly": debug and not trial, "preview": debug or trial}
     source, checks = [], []
     for path, markers in MARKERS.items():
         counts = dict.fromkeys(markers, 0)
@@ -60,10 +68,14 @@ def probe(root, debug, host):
 
 
 def main():
-    for debug, offline in [(False, False), (False, True), (True, False), (True, True)]:
+    for debug, offline, trial in [(False, False, False), (False, True, False),
+                                  (True, False, False), (True, True, False),
+                                  (False, False, True), (True, False, True)]:
         flags = (["-D", "DEBUG"] if debug else []) + (["-D", "SOFU_OFFLINE_TEST_HOST"] if offline else [])
+        if trial:
+            flags += ["-D", "SOFU_RORK_TRIAL"]
         subprocess.run(["swiftc", "-typecheck", *flags, "-"], check=True, text=True,
-                       input=probe(ROOT, debug, debug and offline))
+                       input=probe(ROOT, debug, debug and offline, trial))
         print("PASS", *flags or ["Release"])
 
 

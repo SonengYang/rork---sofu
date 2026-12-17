@@ -1,4 +1,4 @@
-#if DEBUG
+#if DEBUG || SOFU_RORK_TRIAL
 import SwiftUI
 import UIKit
 
@@ -142,8 +142,7 @@ struct StylingPreviewView: View {
     @State private var proposedTryOn: TryOnSelection?
     @State private var requestedTryOn: TryOnSelection?
     @State private var confirmTryOn = false
-    @State private var tryOnInProgress = false
-    @State private var tryOnFailure: String?
+    @State private var tryOnFailure: (ids: [String], message: String)?
     @State private var previewResult: (selection: TryOnSelection, image: UIImage)?
     @State private var shoeIDs: Set<String> = []
     private struct ThumbnailInfo {
@@ -163,8 +162,12 @@ struct StylingPreviewView: View {
                 Text("新旧推荐用同一份衣橱在本机计算，不保存或替换每日推荐。真人试穿仅在你确认后调用。")
                     .font(.subheadline).foregroundStyle(Palette.secondary)
                 controls
-                if tryOnInProgress { ProgressView("原真人试穿服务处理中…") }
-                if let tryOnFailure { Text(tryOnFailure).font(.caption) }
+                #if SOFU_RORK_TRIAL
+                if !store.tryOnReady {
+                    Text("可先看搭配。真人试穿需在「我的 → 日常穿搭照」授权并添加本人照片，搭配还需包含鞋。")
+                        .font(.caption).foregroundStyle(Palette.secondary)
+                }
+                #endif
                 section("新版推荐", displayedSession == session ? shadow : nil, editable: true)
                 section("旧推荐 · 五步流程", displayedSession == session ? legacy : nil)
             }
@@ -172,9 +175,14 @@ struct StylingPreviewView: View {
             .readableColumn()
         }
         .background(Palette.canvas)
+        #if SOFU_RORK_TRIAL
+        .navigationTitle("新版穿搭试用")
+        #else
         .navigationTitle("推荐对照")
+        #endif
         .navigationBarTitleDisplayMode(.inline)
         .task(id: session) { await compare() }
+        .onDisappear { clearTryOn() }
         .onChange(of: session) { clearTryOn() }
         .onChange(of: store.tryOnReady) { clearTryOn() }
         .onChange(of: store.state.profile.portraitVersion) { clearTryOn() }
@@ -200,7 +208,6 @@ struct StylingPreviewView: View {
         proposedTryOn = nil
         requestedTryOn = nil
         previewResult = nil
-        tryOnInProgress = false
         tryOnFailure = nil
     }
 
@@ -222,10 +229,8 @@ struct StylingPreviewView: View {
         guard requestedTryOn == selection else { return }
         tryOnFailure = nil
         previewResult = nil
-        tryOnInProgress = true
         defer {
             if requestedTryOn == selection {
-                tryOnInProgress = false
                 requestedTryOn = nil
             }
         }
@@ -233,7 +238,7 @@ struct StylingPreviewView: View {
         let items = selection.ids.compactMap { store.itemsById[$0] }
         guard !selection.ids.isEmpty, Set(selection.ids).count == selection.ids.count,
               items.count == selection.ids.count, items.allSatisfy(\.inRecPool) else {
-            tryOnFailure = "这套的单品已变化，请重新取得推荐后再试穿。"
+            tryOnFailure = (selection.ids, "这套的单品已变化，请重新取得推荐后再试穿。")
             return
         }
         await store.generateTryOn(items: items, key: "debug-preview-\(selection.token.uuidString)",
@@ -242,7 +247,7 @@ struct StylingPreviewView: View {
             self.previewResult = (selection, image)
         })
         if previewResult == nil, matches(selection), !Task.isCancelled {
-            tryOnFailure = "没有生成试穿图，请检查照片和服务是否可用，再重试。"
+            tryOnFailure = (selection.ids, "未收到试穿图。请检查本人照片和网络，再点「试穿这套」确认重试。")
         }
     }
 
@@ -319,17 +324,7 @@ struct StylingPreviewView: View {
                         if editable {
                             Button("换掉这套") { session.skip(look.ids) }
                                 .buttonStyle(.bordered)
-                            if store.tryOnReady, !shoeIDs.isDisjoint(with: look.ids) {
-                                Button("试穿这套") { offerTryOn(look.ids) }
-                                    .buttonStyle(.bordered)
-                                    .disabled(requestedTryOn != nil)
-                            }
-                            if let previewResult, previewResult.selection.ids == look.ids,
-                               matches(previewResult.selection) {
-                                Image(uiImage: previewResult.image)
-                                    .resizable().scaledToFit()
-                                    .accessibilityLabel("本人试穿效果")
-                            }
+                            tryOnControls(for: look)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -338,6 +333,26 @@ struct StylingPreviewView: View {
             } else {
                 ProgressView("本机计算中…")
             }
+        }
+    }
+
+    @ViewBuilder
+    private func tryOnControls(for look: StylingPreviewResults.Look) -> some View {
+        if store.tryOnReady, !shoeIDs.isDisjoint(with: look.ids) {
+            Button("试穿这套") { offerTryOn(look.ids) }
+                .buttonStyle(.bordered)
+                .disabled(requestedTryOn != nil)
+        }
+        if requestedTryOn?.ids == look.ids {
+            ProgressView("正在生成试穿图…")
+        } else if let failure = tryOnFailure, failure.ids == look.ids {
+            Text(failure.message).font(.caption)
+        }
+        if let previewResult, previewResult.selection.ids == look.ids,
+           matches(previewResult.selection) {
+            Image(uiImage: previewResult.image)
+                .resizable().scaledToFit()
+                .accessibilityLabel("本人试穿效果")
         }
     }
 

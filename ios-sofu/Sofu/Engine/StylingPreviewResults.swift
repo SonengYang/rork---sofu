@@ -1,4 +1,4 @@
-#if DEBUG
+#if DEBUG || SOFU_RORK_TRIAL
 /// Read-only display data. Keep candidate order and match reasons by ID, never by position.
 struct StylingPreviewResults {
     @MainActor static func awaitLegacy<Value: Sendable>(_ worker: Task<Value, Never>) async -> Value {
