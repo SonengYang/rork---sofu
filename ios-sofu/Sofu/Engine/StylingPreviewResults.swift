@@ -168,9 +168,14 @@ struct StylingPreviewResults {
                 $0.slot != .acc && candidate.garmentIDs.contains($0.id) && TravelAdvisor.isHeavy($0)
             }) {
                 let note = "闷热潮湿，【\(heavy.name)】偏厚，穿着可能会热。"
-                if result.explanationDimension == .lifestyleFit, weatherLimit == nil, !reasons.isEmpty {
-                    reasons[0] = note
-                } else if reasons.isEmpty {
+                // Only discard the neutral weather basis. Keep the first soft
+                // finding beside the warning before walking advice takes line two.
+                if result.explanationDimension == .lifestyleFit, weatherLimit == nil,
+                   let basis = evaluation?.dimensionScores.first(where: { $0.dimension == .lifestyleFit }),
+                   !basis.explanation.isEmpty, reasons.first == basis.explanation {
+                    reasons.removeFirst()
+                }
+                if reasons.isEmpty {
                     reasons.append(note)
                 } else {
                     reasons[0] += " " + note

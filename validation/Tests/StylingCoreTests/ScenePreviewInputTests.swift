@@ -184,6 +184,31 @@ struct ScenePreviewInputTests {
     }
 
     #if DEBUG
+    @Test func emphasizedWeatherKeepsFitWarningAlongsideMuggyAndWalkingAdvice() async throws {
+        var base = fixture(nil, length: nil)
+        base.city = City(forDate: base.dateKey, sky: "晴", feelsLike: 26, humidity: 75, wind: 1, isUnknown: false)
+        base.items[0].thickness = "厚"
+        base.items[1].fitFeedback = "small"
+        base.items[2].name = "高跟鞋"
+        let trip = StylingPreviewResults.trip(base, mode: "步行", length: "1小时以上", outdoor: nil)
+        let input = StylingPreviewResults.sceneInput(base, travel: trip)
+        let runner = LegacyStylingShadowRunner(engine: StylingEngine(weights: .init(values: [.lifestyleFit: 1])))
+        let result = try await runner.run(input: input, profile: Profile(), noGuidance: true)
+        #expect(result.explanationDimension == .lifestyleFit)
+        let fit = try #require(result.evaluations.first?.findings.first { $0.code == "check_tight_fit_comfort" })
+        let preview = StylingPreviewResults.shadow(result, noGuidance: true, trip: (trip, input.items))
+        let final = preview.withTripAdvice(trip, items: input.items)
+        for display in [preview, final] {
+            let reasons = try #require(display.looks.first?.reasons)
+            let text = reasons.joined()
+            #expect(text.contains(fit.message), "实际提示：\(text)")
+            #expect(text.contains("闷热潮湿"))
+            #expect(!text.contains("没有发现明显的天气适配问题"))
+            #expect(reasons.count <= 2)
+        }
+        #expect(final.looks.first?.reasons.last?.contains("累脚") == true)
+    }
+
     @Test func muggyWarningFollowsOnlyTheSelectedThickGarment() async throws {
         var base = fixture(nil, length: nil)
         base.items[0].name = "深蓝衬衫"
