@@ -1,5 +1,8 @@
 import Foundation
 import Testing
+#if DEBUG && SOFU_OFFLINE_TEST_HOST
+import SwiftUI
+#endif
 @testable import Sofu
 
 @MainActor
@@ -76,6 +79,57 @@ struct RecommendationComparisonTests {
         input.avoid = ["unknown"]
         let fallback = try await LegacyStylingShadowRunner().run(input: input, profile: Profile())
         #expect(fallback.candidates.map(\.signature) == ["pants|picked|shoe"])
+    }
+
+    // Synthetic only. Exercise the actual view layout and the session behind its controls.
+    // This does not launch the normal app or synthesize taps.
+    @Test func debugPreviewLayoutAndPairedSessionResults() async throws {
+        let (fixture, _) = commuteFixture(lockShirt: false)
+        var state = AppState()
+        state.items = fixture.items
+        state.profile.gender = "male"
+        state.personalization = false
+        state.portraitConsent = false
+        var city = fixture.city
+        city.forDate = SofuStore(previewFixture: state).displayKey
+        state.forecast = [city]
+        let store = SofuStore(previewFixture: state)
+        let host = UIHostingController(rootView: StylingPreviewView().environment(store))
+        let size = host.sizeThatFits(in: CGSize(width: 390, height: 844))
+        #expect(size.width > 0 && size.height > 0)
+        #expect(!store.tryOnReady)
+
+        var session = StylingPreviewSession(occasion: .commute, intent: .relaxed,
+                                            lockID: "blue", useSavedLock: false)
+        let names = Dictionary(uniqueKeysWithValues: state.items.map { ($0.id, $0.name) })
+        for round in 1...2 {
+            let snapshot = StylingPreviewSnapshot(store: store, session: session)
+            let old = await snapshot.legacy()
+            let new = try await snapshot.shadow()
+            for (engine, result) in [("FivePipeline", old), ("Shadow", new)] {
+                let rows: [[String: Any]] = result.looks.map { look in
+                    ["ids": look.ids, "items": look.ids.map { names[$0] ?? $0 },
+                     "score": look.score as Any, "reasons": look.reasons]
+                }
+                let record: [String: Any] = [
+                    "round": round, "engine": engine, "date": snapshot.input.dateKey,
+                    "scene": snapshot.input.occasion.rawValue, "locked": "blue",
+                    "skipped": Array(session.skipped), "looks": rows,
+                    "empty": rows.isEmpty ? result.emptyMessage : ""
+                ]
+                let data = try JSONSerialization.data(withJSONObject: record, options: [.sortedKeys])
+                print("SOFU_PAIR " + String(decoding: data, as: UTF8.self))
+                for look in result.looks {
+                    #expect(look.ids.contains("blue"))
+                    #expect(!session.skipped.contains(look.ids.sorted()))
+                }
+            }
+            if round == 1 { #expect(!old.looks.isEmpty) }
+            let first = try #require(new.looks.first)
+            session.skip(first.ids)
+        }
+        #expect(store.previewSaveAttempts == 0)
+        #expect(store.state.plans.isEmpty)
     }
 
     @Test func debugProfileEvidenceChangesScoreForRecordedHighWaistOnly() async throws {

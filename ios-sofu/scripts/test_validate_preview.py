@@ -96,7 +96,18 @@ class PreviewGuardTests(unittest.TestCase):
                 "legacyAdapterSeparatesDesignFromPersonalFitFeedback",
                 "generatorRespectsCandidateLimitForLargerWardrobes",
             ],
+            "EffectiveProfileTests": [
+                "missingValuesNeverConfirmSizingDefaults",
+                "legacyAndExplicitMeasurementEvidenceStayDistinct",
+                "manualOverridesResolveIndependently",
+                "observedTraitsNeverBecomeMeasurementsOrChoices",
+                "unreadableReferenceDoesNotMakeNewPortraitHistorical",
+                "portraitDatesBelongToSavedResultsOnly",
+            ],
             "RecommendationComparisonTests": [
+                "debugProfileEvidenceChangesScoreForRecordedHighWaistOnly",
+                "debugSessionPassesSceneLockAndWholeLookSkipWithoutSaving",
+                "debugPreviewLayoutAndPairedSessionResults",
                 "quietPreviewKeepsSafetyAndFormEvidence",
                 "previewLabelsPartialLookAndPreservesTravelAdvice",
                 "commute",

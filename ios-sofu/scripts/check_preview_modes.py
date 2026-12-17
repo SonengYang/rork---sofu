@@ -20,6 +20,9 @@ MARKERS = {
         "previewSaveAttempts = count + 1": "host",
     },
     "SofuTests/RecommendationComparisonTests.swift": {
+        "func debugProfileEvidenceChangesScoreForRecordedHighWaistOnly(": "host",
+        "func debugSessionPassesSceneLockAndWholeLookSkipWithoutSaving(": "host",
+        "func debugPreviewLayoutAndPairedSessionResults(": "host",
         "func previewLeavesStoreAndSaveQueueUntouched(": "host",
         "func previewRejectsFallbackWeatherAndKeepsSameDayShift(": "host",
         "func recentHistoryOmitsOnlySeparatelyDecidedAccessories(": "host",
