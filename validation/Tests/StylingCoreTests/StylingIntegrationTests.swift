@@ -17,6 +17,90 @@ struct StylingIntegrationTests {
         )
     }
 
+
+    /// Reproducible examples from the shipping shadow adapter; fixtures are entirely fictional.
+    @Test func exportThreeBusinessLoopExamples() async throws {
+        let runner = LegacyStylingShadowRunner()
+        let fixtures: [(String, Int, Occasion, String?, Bool?)] = [
+            ("小衣橱", 2, .casual, nil, nil),
+            ("普通衣橱", 8, .commute, "骑行", true),
+            ("较大衣橱", 40, .casual, nil, nil)
+        ]
+        for (label, count, scene, commute, measured) in fixtures {
+            var input = fixture()
+            input.excluding = []
+            input.occasion = scene
+            input.ctx.occasion = scene
+            input.commuteMode = commute
+            if commute != nil {
+                input.city = City(forDate: input.dateKey, sky: "小雨", feelsLike: 20, humidity: 86,
+                                  wind: 2, isUnknown: false)
+            }
+            input.items[0].fitFeedback = nil
+            let topTemplate = input.items[0], bottomTemplate = input.items[1], shoe = input.items[2]
+            var items = [topTemplate, shoe]
+            let names = ["炭灰直筒长裤", "米白九分裤", "深蓝及踝长裤", "灰褐阔腿裤"]
+            let colors = ["#333333", "#EEE9D9", "#253451", "#735E50"]
+            let hues = ["深灰", "米白", "深蓝", "灰褐"]
+            for i in 0..<count {
+                let j = i % colors.count
+                var bottom = bottomTemplate
+                bottom.id = "bottom-\(i)"
+                bottom.name = names[j] + (i >= names.count ? "（样品 \(i + 1)）" : "")
+                bottom.color = colors[j]
+                bottom.colorName = hues[j]
+                bottom.waistRise = i % 3 == 0 ? "high" : nil
+                bottom.legLength = i % 4 == 3 ? "floor" : "full"
+                items.append(bottom)
+                if i > 0 {
+                    var top = topTemplate
+                    top.id = "top-\(i)"
+                    top.name = ["白色棉衬衫", "浅灰针织上衣", "墨蓝圆领衫", "暖棕长袖衫"][j]
+                        + (i >= names.count ? "（样品 \(i + 1)）" : "")
+                    top.color = colors[(j + 1) % colors.count]
+                    top.colorName = hues[(j + 1) % hues.count]
+                    items.append(top)
+                }
+            }
+            input.items = items
+            let dictionary = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0.name) })
+            let before = ContinuousClock.now
+            let original = try await runner.run(input: input, profile: Profile(), measuredHigherWaistCue: measured)
+            let computeTime = before.duration(to: .now)
+            let first = try #require(original.candidates.first)
+            input.excluding = [first.garmentIDs.sorted()]
+            let changed = try await runner.run(input: input, profile: Profile(), measuredHigherWaistCue: measured)
+            #expect(!changed.candidates.isEmpty)
+            #expect(changed.candidates.allSatisfy { $0.signature != first.signature })
+            for results in [original, changed] {
+                #expect(results.candidates.allSatisfy { $0.garmentIDs.contains(topTemplate.id) })
+                #expect(Set(results.candidates.map(\.signature)).count == results.candidates.count)
+            }
+            func rows(_ result: StylingEngineResult) throws -> [[String: Any]] {
+                try result.candidates.map { look in
+                    let score = try #require(result.evaluations.first { $0.candidateID == look.id })
+                    #expect(!score.hasHardViolation)
+                    return [
+                        "单品": look.garmentIDs.map { dictionary[$0] ?? $0 },
+                        "风格": look.styleDirection,
+                        "评分": score.weightedScore,
+                        "理由": score.dimensionScores.filter { !$0.explanation.isEmpty }.map(\.explanation),
+                        "提醒": score.findings.filter { $0.severity == .soft }.map(\.message)
+                    ]
+                }
+            }
+            let summary: [String: Any] = [
+                "衣橱": label, "件数": items.count, "场景": scene.rawValue,
+                "出行": commute ?? "未知", "天气": input.city.isUnknown ? "未知" : input.city.sky,
+                "锁定": topTemplate.name, "首轮耗时": String(describing: computeTime),
+                "重复套数": original.candidates.count - Set(original.candidates.map(\.signature)).count,
+                "首轮": try rows(original), "换掉首套后": try rows(changed)
+            ]
+            let data = try JSONSerialization.data(withJSONObject: summary, options: [.sortedKeys])
+            print("SOFU_CASE " + String(decoding: data, as: UTF8.self))
+        }
+    }
+
     @Test func recordedWaistRiseRespondsOnlyToMeasuredEvidence() async throws {
         var input = fixture()
         input.excluding = []
