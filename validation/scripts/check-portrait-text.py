@@ -13,6 +13,8 @@ methods = ["setPortraitConsent", "setBodyPhotos", "addBodyPhotos", "removeBodyPh
            "analyzePortrait", "declinePendingPortrait", "acceptPendingPortrait", "checkJournalPortrait"]
 block += declaration(store, "    private func retirePortraitText(") + "\n"
 code = block + "\n".join(declaration(store, "    func " + name + "(") for name in methods)
+v4 = (package.parent / "ios-sofu/Sofu/Store/SofuStore+V4.swift").read_text()
+code += "\n" + v4[v4.index("    // MARK: Portrait images"):v4.index("    // MARK:", v4.index("    func deletePortraitAndPhotos"))]
 fixture = Path(__file__).with_name("PortraitTextFixture.swift").read_text()
 with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)

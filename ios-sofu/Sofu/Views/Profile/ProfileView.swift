@@ -482,12 +482,12 @@ struct PortraitView: View {
             Task { await store.regeneratePortrait() }
         } label: {
             HStack(spacing: 8) {
-                if store.analyzingPortrait { ProgressView().tint(Palette.canvas) }
-                Text(store.analyzingPortrait ? "正在生成…" : "重新生成画像")
+                if store.drawingPortrait { ProgressView().tint(Palette.canvas) }
+                Text(store.drawingPortrait ? "正在生成…" : "重新生成画像")
             }
         }
         .buttonStyle(PrimaryButtonStyle())
-        .disabled(store.analyzingPortrait || !store.tryOnReady)
+        .disabled(store.drawingPortrait || !store.tryOnReady)
         .opacity(store.tryOnReady ? 1 : 0.4)
     }
 

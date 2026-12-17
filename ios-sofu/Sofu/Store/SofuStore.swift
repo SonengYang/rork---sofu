@@ -37,7 +37,8 @@ final class SofuStore {
     /// Try-on images being generated, and the ones that failed this session.
     var generatingTryOns: Set<String> = []
     var tryOnFailed: Set<String> = []
-    var drawingPortrait = false
+    var portraitDrawingID: UUID?
+    var drawingPortrait: Bool { portraitDrawingID != nil }
     private var portraitTextRequest: (id: UUID, refs: [String])?
     var analyzingPortrait: Bool { drawingPortrait || portraitTextRequest != nil }
     var analyzingDNA = false
@@ -1442,6 +1443,7 @@ final class SofuStore {
             return
         }
         portraitTextRequest = nil
+        portraitDrawingID = nil
         state.portraitConsent = false
         // 撤回即关闭照片使用：日记照、喜欢的截图也不再发给 AI。
         state.photoConsent = false
@@ -1494,6 +1496,7 @@ final class SofuStore {
         let refs = images.prefix(6).compactMap { Self.saveImage($0, prefix: "body") }
         guard !refs.isEmpty else { return }
         let retired = state.profile.bodyPhotos
+        retirePortraitDrawings()
         state.profile.bodyPhotos = refs
         retirePortraitText(replaced: retired)
         state.profile.portraitVersion += 1
@@ -1509,6 +1512,7 @@ final class SofuStore {
         let refs = images.prefix(room).compactMap { Self.saveImage($0, prefix: "body") }
         guard !refs.isEmpty else { return }
         if state.profile.bodyPhotos.count < 4 {
+            retirePortraitDrawings()
             retirePortraitText()
         }
         state.profile.bodyPhotos += refs
@@ -1521,6 +1525,7 @@ final class SofuStore {
 
     func removeBodyPhoto(_ ref: String) {
         guard state.profile.bodyPhotos.contains(ref) else { return }
+        if state.profile.bodyPhotos.prefix(4).contains(ref) { retirePortraitDrawings() }
         state.profile.bodyPhotos.removeAll { $0 == ref }
         retirePortraitText(replaced: [ref])
         state.profile.portraitVersion += 1
@@ -1651,6 +1656,7 @@ final class SofuStore {
             state.pendingPortraitPhoto = Self.saveImage(image, prefix: "body")
             state.pendingPortrait = check.info
         } else if state.profile.bodyPhotos.count < 6, let ref = Self.saveImage(image, prefix: "body") {
+            if state.profile.bodyPhotos.count < 4 { retirePortraitDrawings() }
             state.profile.bodyPhotos.append(ref)
         }
     }
@@ -1660,6 +1666,7 @@ final class SofuStore {
         portraitTextRequest = nil
         state.profile.portraitInfo = info
         if let photo = state.pendingPortraitPhoto {
+            retirePortraitDrawings()
             var photos = state.profile.bodyPhotos
             photos.insert(photo, at: min(1, photos.count))
             while photos.count > 6 { Self.deleteImage(photos.removeLast()) }

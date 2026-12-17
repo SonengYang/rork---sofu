@@ -277,27 +277,50 @@ extension SofuStore {
 
     // MARK: Portrait images
 
+    // Detach the old pair from the current profile without deleting historical files.
+    func retirePortraitDrawings() {
+        portraitDrawingID = nil
+        state.profile.portraitFace = nil
+        state.profile.portraitBody = nil
+        state.profile.portraitDate = nil
+    }
+
     func regeneratePortrait() async {
-        guard tryOnReady, !analyzingPortrait else { return }
-        let person = state.profile.bodyPhotos.prefix(4).compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
+        guard tryOnReady, !drawingPortrait else { return }
+        let refs = Array(state.profile.bodyPhotos.prefix(4))
+        let person = refs.compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
         guard !person.isEmpty else { return }
-        drawingPortrait = true
-        defer { drawingPortrait = false }
-        async let face = try? Imagery.portrait(person: Array(person), body: false)
-        async let body = try? Imagery.portrait(person: Array(person), body: true)
-        let (f, b) = await (face, body)
-        if let f, let ref = Self.saveImage(f, prefix: "pface") {
-            state.profile.portraitFace.map(Self.deleteImage)
-            state.profile.portraitFace = ref
+        let id = UUID()
+        portraitDrawingID = id
+        defer { if portraitDrawingID == id { portraitDrawingID = nil } }
+        async let face = drawPortrait(person, body: false, id: id, refs: refs)
+        async let body = drawPortrait(person, body: true, id: id, refs: refs)
+        let (savedFace, savedBody) = await (face, body)
+        if savedFace && savedBody && canSavePortrait(id, refs: refs) {
+            state.profile.portraitDate = todayKey
         }
-        if let b, let ref = Self.saveImage(b, prefix: "pbody") {
-            state.profile.portraitBody.map(Self.deleteImage)
-            state.profile.portraitBody = ref
+    }
+
+    private func canSavePortrait(_ id: UUID, refs: [String]) -> Bool {
+        portraitDrawingID == id && state.portraitConsent == true &&
+            state.profile.bodyPhotos.prefix(4).elementsEqual(refs)
+    }
+
+    private func drawPortrait(_ person: [Data], body: Bool, id: UUID, refs: [String]) async -> Bool {
+        guard canSavePortrait(id, refs: refs),
+              let image = try? await Imagery.portrait(person: person, body: body),
+              canSavePortrait(id, refs: refs),
+              let ref = Self.saveImage(image, prefix: body ? "pbody" : "pface") else { return false }
+        let old = body ? state.profile.portraitBody : state.profile.portraitFace
+        if body { state.profile.portraitBody = ref } else { state.profile.portraitFace = ref }
+        if let old, old != state.profile.portraitFace, old != state.profile.portraitBody {
+            Self.deleteImage(old)
         }
-        if f != nil || b != nil { state.profile.portraitDate = todayKey }
+        return true
     }
 
     func deletePortraitAndPhotos() {
+        portraitDrawingID = nil
         state.profile.portraitFace.map(Self.deleteImage)
         state.profile.portraitBody.map(Self.deleteImage)
         state.profile.portraitFace = nil
