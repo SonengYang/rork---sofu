@@ -42,7 +42,7 @@ private enum TryOnGenerator {
                          actionId: String, styleChoice: String?, facialHair: String?, wearing: String? = nil,
                          details: String?, body: String? = nil, avoid: String? = nil) async throws -> UIImage {
         let ref = String(decoding: person[0], as: UTF8.self)
-        Service.lastPieces = pieces
+        await MainActor.run { Service.lastPieces = pieces }
         let ok = await Service.pause("generate-" + ref)
         if !ok { throw Imagery.Failure() }
         return UIImage(ref: ref)

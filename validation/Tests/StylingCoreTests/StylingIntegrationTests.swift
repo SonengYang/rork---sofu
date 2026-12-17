@@ -97,7 +97,12 @@ struct StylingIntegrationTests {
                 "首轮": try rows(original), "换掉首套后": try rows(changed)
             ]
             let data = try JSONSerialization.data(withJSONObject: summary, options: [.sortedKeys])
-            print("SOFU_CASE " + String(decoding: data, as: UTF8.self))
+            // SwiftPM may discard a pipe chunk split inside a UTF-8 character.
+            // JSON escapes keep long records ASCII without losing the original text.
+            let json = String(decoding: data, as: UTF8.self).utf16.map { unit in
+                unit < 128 ? String(UnicodeScalar(unit)!) : String(format: "\\u%04X", Int(unit))
+            }.joined()
+            print("SOFU_CASE " + json)
         }
     }
 
