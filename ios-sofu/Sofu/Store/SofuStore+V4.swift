@@ -281,8 +281,8 @@ extension SofuStore {
         guard tryOnReady, !analyzingPortrait else { return }
         let person = state.profile.bodyPhotos.prefix(4).compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
         guard !person.isEmpty else { return }
-        analyzingPortrait = true
-        defer { analyzingPortrait = false }
+        drawingPortrait = true
+        defer { drawingPortrait = false }
         async let face = try? Imagery.portrait(person: Array(person), body: false)
         async let body = try? Imagery.portrait(person: Array(person), body: true)
         let (f, b) = await (face, body)

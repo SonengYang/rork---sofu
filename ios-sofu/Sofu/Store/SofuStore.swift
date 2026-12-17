@@ -37,7 +37,9 @@ final class SofuStore {
     /// Try-on images being generated, and the ones that failed this session.
     var generatingTryOns: Set<String> = []
     var tryOnFailed: Set<String> = []
-    var analyzingPortrait = false
+    var drawingPortrait = false
+    private var portraitTextRequest: (id: UUID, refs: [String])?
+    var analyzingPortrait: Bool { drawingPortrait || portraitTextRequest != nil }
     var analyzingDNA = false
     var tripBusy = false
 
@@ -1439,6 +1441,7 @@ final class SofuStore {
             state.photoConsent = true
             return
         }
+        portraitTextRequest = nil
         state.portraitConsent = false
         // 撤回即关闭照片使用：日记照、喜欢的截图也不再发给 AI。
         state.photoConsent = false
@@ -1469,42 +1472,77 @@ final class SofuStore {
 
     // MARK: Portrait (the user's own photos)
 
+    private func retirePortraitText(replaced: [String] = []) {
+        portraitTextRequest = nil
+        state.profile.portraitInfo = nil
+        let retired = replaced + [state.pendingPortraitPhoto].compactMap { $0 }
+        state.pendingPortrait = nil
+        state.pendingPortraitPhoto = nil
+        guard !retired.isEmpty else { return }
+        // Source activation is synchronous. Old files can be cleaned up later.
+        Task { @MainActor in
+            for ref in retired where !self.state.profile.bodyPhotos.contains(ref)
+                && self.state.pendingPortraitPhoto != ref {
+                Self.deleteImage(ref)
+            }
+        }
+    }
+
     /// Replaces the portrait photos (full-body first) and reads them again.
     func setBodyPhotos(_ images: [UIImage]) async {
+        guard state.portraitConsent == true else { return }
         let refs = images.prefix(6).compactMap { Self.saveImage($0, prefix: "body") }
         guard !refs.isEmpty else { return }
-        state.profile.bodyPhotos.forEach(Self.deleteImage)
+        let retired = state.profile.bodyPhotos
         state.profile.bodyPhotos = refs
+        retirePortraitText(replaced: retired)
         state.profile.portraitVersion += 1
         await analyzePortrait()
+        guard state.portraitConsent == true, state.profile.bodyPhotos == refs else { return }
         await analyzeStyleDNA()
     }
 
     /// Adds more everyday photos (up to six in all).
     func addBodyPhotos(_ images: [UIImage]) async {
+        guard state.portraitConsent == true else { return }
         let room = max(0, 6 - state.profile.bodyPhotos.count)
         let refs = images.prefix(room).compactMap { Self.saveImage($0, prefix: "body") }
         guard !refs.isEmpty else { return }
+        if state.profile.bodyPhotos.count < 4 {
+            retirePortraitText()
+        }
         state.profile.bodyPhotos += refs
+        let updated = state.profile.bodyPhotos
         state.profile.portraitVersion += 1
         await analyzePortrait()
+        guard state.portraitConsent == true, state.profile.bodyPhotos == updated else { return }
         await analyzeStyleDNA()
     }
 
     func removeBodyPhoto(_ ref: String) {
+        guard state.profile.bodyPhotos.contains(ref) else { return }
         state.profile.bodyPhotos.removeAll { $0 == ref }
-        Self.deleteImage(ref)
+        retirePortraitText(replaced: [ref])
         state.profile.portraitVersion += 1
     }
 
     func analyzePortrait() async {
-        guard state.portraitConsent == true, !analyzingPortrait else { return }
-        let photos = state.profile.bodyPhotos.prefix(4).compactMap { Self.loadImage($0)?.jpeg(maxEdge: 1024) }
+        // Accepted styling also changes portraitVersion. Only the actual text
+        // inputs and this request's identity determine whether it can commit.
+        let refs = Array(state.profile.bodyPhotos.prefix(4))
+        guard state.portraitConsent == true, portraitTextRequest?.refs != refs else { return }
+        let photos = refs.compactMap { Self.loadImage($0)?.jpeg(maxEdge: 1024) }
         guard !photos.isEmpty else { return }
-        analyzingPortrait = true
-        defer { analyzingPortrait = false }
+        let id = UUID()
+        portraitTextRequest = (id, refs)
+        defer {
+            if portraitTextRequest?.id == id { portraitTextRequest = nil }
+        }
         do {
-            state.profile.portraitInfo = try await PortraitAnalyzer.analyze(Array(photos))
+            let info = try await PortraitAnalyzer.analyze(Array(photos))
+            guard portraitTextRequest?.id == id, state.portraitConsent == true,
+                  state.profile.bodyPhotos.prefix(4).elementsEqual(refs) else { return }
+            state.profile.portraitInfo = info
             #if DEBUG
             print("portrait_analyzed photos=\(photos.count)")
             #endif
@@ -1599,9 +1637,12 @@ final class SofuStore {
 
     /// Each outfit photo in the journal tunes the portrait; a clear change asks first.
     func checkJournalPortrait(_ image: UIImage) async {
-        guard state.portraitConsent == true, let current = state.profile.portraitInfo,
+        let refs = state.profile.bodyPhotos
+        guard state.portraitConsent == true, state.journalConsent == true, let current = state.profile.portraitInfo,
               let data = image.jpeg(maxEdge: 768),
-              let check = try? await PortraitAnalyzer.check(data, against: current), check.samePerson else { return }
+              let check = try? await PortraitAnalyzer.check(data, against: current), check.samePerson,
+              state.portraitConsent == true, state.journalConsent == true,
+              state.profile.bodyPhotos == refs, state.profile.portraitInfo == current else { return }
         #if DEBUG
         print("portrait_check changed=\(check.changed)")
         #endif
@@ -1615,7 +1656,8 @@ final class SofuStore {
     }
 
     func acceptPendingPortrait() {
-        guard let info = state.pendingPortrait else { return }
+        guard state.portraitConsent == true, let info = state.pendingPortrait else { return }
+        portraitTextRequest = nil
         state.profile.portraitInfo = info
         if let photo = state.pendingPortraitPhoto {
             var photos = state.profile.bodyPhotos
