@@ -39,6 +39,9 @@ struct StylingPreviewResults {
             input.city = .unknown
             input.acc?.sunny = false
             input.acc?.warmest = nil
+        } else if let humidity = input.city.humidity, !(0...100).contains(humidity) {
+            // Match the shadow adapter before TravelAdvisor computes legacy penalties.
+            input.city.humidity = nil
         }
         input.ctx.coldest = input.city.isUnknown ? nil : input.city.coldest
         return input

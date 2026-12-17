@@ -184,6 +184,28 @@ struct ScenePreviewInputTests {
     }
 
     #if DEBUG
+    @Test func previewHumidityAgreesBeforeApplyingMuggyPenalty() {
+        var base = fixture(nil)
+        base.items[0].thickness = "厚"
+        base.wornPenalty = ["shirt": 1]
+        let cases: [(Int?, Int, Bool, Int?)] = [
+            (75, 26, true, 75), (74, 26, false, 74), (80, 25, false, 80),
+            (100, 26, true, 100), (101, 26, false, nil), (nil, 26, false, nil)
+        ]
+        for (humidity, temperature, muggy, expected) in cases {
+            base.city = City(forDate: base.dateKey, sky: "晴", feelsLike: temperature,
+                             humidity: humidity, wind: 1, isUnknown: false)
+            let dated = StylingPreviewResults.datedInput(base)
+            let travel = StylingPreviewResults.trip(dated, mode: nil, length: nil, outdoor: nil)
+            let input = StylingPreviewResults.sceneInput(dated, travel: travel)
+            let weather = LegacyStylingInputAdapter.request(from: input).lifestyle.weather
+            #expect(weather.humidityPercent == expected.map { Double($0) })
+            #expect(travel.humidity == expected)
+            #expect(travel.muggy == muggy)
+            #expect(input.wornPenalty["shirt"] == (muggy ? 3 : 1))
+        }
+    }
+
     @Test func previewRequiresWeatherForThePlanDay() {
         var base = fixture("步行")
         base.dateKey = "2026-05-19"
