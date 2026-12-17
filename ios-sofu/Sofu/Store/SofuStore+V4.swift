@@ -319,7 +319,7 @@ extension SofuStore {
               canSavePortrait(id, refs: refs),
               let ref = Self.saveImage(image, prefix: body ? "pbody" : "pface") else { return false }
         let old = body ? state.profile.portraitBody : state.profile.portraitFace
-        let stamp = Profile.PortraitStamp(day: todayKey, output: ref, sources: sources)
+        let stamp = Profile.PortraitStamp(day: todayKey, output: ref, sources: sources, requestedSources: refs)
         if body {
             state.profile.portraitBody = ref
             state.profile.bodyStamp = stamp

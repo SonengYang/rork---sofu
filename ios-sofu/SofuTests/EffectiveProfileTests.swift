@@ -54,6 +54,28 @@ struct EffectiveProfileTests {
         #expect(profile.effective.observedHair == "齐肩微卷")
     }
 
+    @Test func unreadableReferenceDoesNotMakeNewPortraitHistorical() throws {
+        var p = Profile()
+        let first = "file:body-12345678.jpg"
+        let unreadable = "file:body-87654321.jpg"
+        let third = "file:body-11111111.jpg"
+        p.bodyPhotos = [first, unreadable, third]
+        p.portraitFace = "file:pface-12345678.jpg"
+        p.faceStamp = .init(day: "2026-12-17", output: "file:pface-12345678.jpg",
+                            sources: [first, third], requestedSources: p.bodyPhotos)
+
+        p = try JSONDecoder().decode(Profile.self, from: JSONEncoder().encode(p))
+        #expect(p.faceStamp?.sourceIDs == ["local:body-12345678.jpg", "local:body-11111111.jpg"])
+        #expect(p.faceStamp?.requestedSourceIDs?.count == 3)
+        #expect(p.portraitResult(body: false, available: { _ in true }).current)
+        let storedStamp = try JSONEncoder().encode(p.faceStamp)
+        #expect(!String(decoding: storedStamp, as: UTF8.self).contains("file:"))
+        p.bodyPhotos = [third, unreadable, first]
+        #expect(!p.portraitResult(body: false, available: { _ in true }).current)
+        p.bodyPhotos = [first, third]
+        #expect(!p.portraitResult(body: false, available: { _ in true }).current)
+    }
+
     @Test func portraitDatesBelongToSavedResultsOnly() throws {
         var p = try decode(#"{"portraitDate":"old","portraitBody":"body","bodyPhotos":["file:body-12345678.jpg"]}"#)
         let legacy = p.portraitResult(body: true) { _ in true }

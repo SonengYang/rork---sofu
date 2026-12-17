@@ -499,16 +499,19 @@ struct Profile: Codable, Hashable {
         let day: String
         let outputID: String
         let sourceIDs: [String]
+        // Keep the request context separate from photos that were actually readable and sent.
+        let requestedSourceIDs: [String]?
 
         // CloudSync scans serialized file: references. Metadata must not pin files.
         static func identifier(_ ref: String) -> String {
             ref.hasPrefix("file:") ? "local:" + ref.dropFirst(5) : "asset:" + ref
         }
 
-        init(day: String, output: String, sources: [String]) {
+        init(day: String, output: String, sources: [String], requestedSources: [String]? = nil) {
             self.day = day
             outputID = Self.identifier(output)
             sourceIDs = sources.map { Self.identifier($0) }
+            requestedSourceIDs = requestedSources?.map { Self.identifier($0) }
         }
     }
     var faceStamp: PortraitStamp?
@@ -521,8 +524,13 @@ struct Profile: Codable, Hashable {
               stamp.outputID == PortraitStamp.identifier(ref) else {
             return (ref, "历史画像 · 日期未知", false)
         }
-        let current = !stamp.sourceIDs.isEmpty &&
-            stamp.sourceIDs == bodyPhotos.prefix(4).map { PortraitStamp.identifier($0) }
+        let currentIDs = bodyPhotos.prefix(4).map { PortraitStamp.identifier($0) }
+        var remaining = stamp.sourceIDs[...]
+        for id in currentIDs {
+            if remaining.first == id { remaining = remaining.dropFirst() }
+        }
+        let current = !stamp.sourceIDs.isEmpty && remaining.isEmpty &&
+            (stamp.requestedSourceIDs ?? stamp.sourceIDs) == currentIDs
         return (ref, current ? "生成于 \(stamp.day)" : "历史画像 · \(stamp.day)", current)
     }
     // End portrait results
