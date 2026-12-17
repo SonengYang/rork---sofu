@@ -1,6 +1,29 @@
 #if DEBUG || SOFU_RORK_TRIAL || SOFU_OUTFIT_PLANNER
 /// Read-only display data. Keep candidate order and match reasons by ID, never by position.
 struct StylingPreviewResults {
+    /// One per screen. The first opening and explicit reloads need no delay.
+    @MainActor final class RequestGate {
+        private var generation: UInt64 = 0
+
+        func begin() -> UInt64 {
+            generation &+= 1
+            return generation
+        }
+
+        func ready(_ ticket: UInt64, coalesce: Bool) async -> Bool {
+            guard accepts(ticket) else { return false }
+            if coalesce {
+                do { try await Task.sleep(for: .milliseconds(100)) }
+                catch { return false }
+            }
+            return accepts(ticket)
+        }
+
+        func accepts(_ ticket: UInt64) -> Bool {
+            !Task.isCancelled && ticket == generation
+        }
+    }
+
     @MainActor static func awaitLegacy<Value: Sendable>(_ worker: Task<Value, Never>) async -> Value {
         await withTaskCancellationHandler {
             await worker.value

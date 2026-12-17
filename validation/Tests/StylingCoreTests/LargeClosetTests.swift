@@ -22,6 +22,57 @@ private actor RecordedSearch: StylingCandidateGenerating {
 }
 
 struct LargeClosetTests {
+    #if DEBUG || SOFU_OUTFIT_PLANNER
+    @Test @MainActor func latestRequestAloneRunsAfterBurst() async throws {
+        let gate = StylingPreviewResults.RequestGate()
+        var input = fixture()
+        let templates = input.items
+        input.items = (0..<400).map { index in
+            var item = templates[[4, 5, 0, 1][index % 4]]
+            item.id = "usable-\(index)"
+            return item
+        }
+        let runner = LegacyStylingShadowRunner()
+        input.lockedItemId = "usable-0"
+        let old = gate.begin()
+        let initial = try await runner.run(input: input, profile: Profile())
+        let first = try #require(initial.candidates.first)
+        input.excluding = [first.garmentIDs.sorted()]
+        input.occasion = .casual
+        input.ctx.occasion = .casual
+        let clock = ContinuousClock()
+        let start = clock.now
+        let tasks = (0..<20).map { _ in
+            let ticket = gate.begin()
+            return Task { @MainActor in
+                await gate.ready(ticket, coalesce: true) ? ticket : nil
+            }
+        }
+        var starts = 0
+        for task in tasks {
+            guard let ticket = await task.value else { continue }
+            starts += 1
+            let compute = clock.now
+            let result = try await runner.run(input: input, profile: Profile())
+            print("400 items, engine \(compute.duration(to: clock.now)), burst total \(start.duration(to: clock.now))")
+            #expect(gate.accepts(ticket))
+            #expect(!gate.accepts(old))
+            #expect(result.candidates.count == 3)
+            #expect(result.candidates.allSatisfy { $0.garmentIDs.contains("usable-0") && $0.signature != first.signature })
+            let restart = gate.begin()
+            #expect(!gate.accepts(ticket))
+            #expect(await gate.ready(restart, coalesce: false))
+            let repeated = try await runner.run(input: input, profile: Profile())
+            #expect(repeated == result)
+        }
+        #expect(starts == 1)
+        let cancelled = gate.begin()
+        let task = Task { @MainActor in await gate.ready(cancelled, coalesce: true) }
+        task.cancel()
+        #expect(await task.value == false)
+    }
+    #endif
+
 
     @Test func usableWardrobesKeepStableFirstScreen() async throws {
         let roles: [StylingGarmentRole] = [.top, .top, .top, .bottom, .bottom, .onePiece,

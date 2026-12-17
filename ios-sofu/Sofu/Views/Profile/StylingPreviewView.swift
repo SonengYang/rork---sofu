@@ -136,6 +136,7 @@ struct StylingPreviewView: View {
     @Environment(SofuStore.self) private var store
     @State private var context = ""
     @State private var session = StylingPreviewSession()
+    @State private var gate = StylingPreviewResults.RequestGate()
     @State private var displayedRequest: Request?
     @State private var displayedLock: String?
     @State private var displayedOccasion: Occasion?
@@ -197,7 +198,7 @@ struct StylingPreviewView: View {
         .sheet(isPresented: $addingItem, onDismiss: { refreshID = UUID() }) {
             AddItemSheet().presentationBackground(Palette.canvas)
         }
-        .task(id: request) { await compare() }
+        .task(id: request) { [current = request] in await compare(current) }
         .onDisappear { clearTryOn() }
         .onChange(of: session) { clearTryOn() }
         .onChange(of: store.tryOnReady) { clearTryOn() }
@@ -397,11 +398,14 @@ struct StylingPreviewView: View {
         }
     }
 
-    private func compare() async {
-        guard !Task.isCancelled else { return }
+    private func compare(_ current: Request) async {
+        guard !Task.isCancelled, current == request else { return }
+        let ticket = gate.begin()
+        let coalesce = displayedRequest?.refreshID == current.refreshID
+            && displayedRequest?.session != current.session
+        guard await gate.ready(ticket, coalesce: coalesce), current == request else { return }
         legacy = nil
         shadow = nil
-        let current = request
         let snapshot = StylingPreviewSnapshot(store: store, session: current.session)
         let input = snapshot.input
         displayedRequest = current
@@ -438,15 +442,15 @@ struct StylingPreviewView: View {
             } catch {
                 result = .init(looks: [], emptyMessage: "暂时没能算出搭配，请重新计算。")
             }
-            guard !Task.isCancelled, request == current else { return }
+            guard gate.accepts(ticket), request == current else { return }
             shadow = result
             return
         }
         await StylingPreviewResults.compare(
             legacy: { await snapshot.legacy() },
             shadow: { try await snapshot.shadow() },
-            showLegacy: { if self.request == current { self.legacy = $0 } },
-            showShadow: { if self.request == current { self.shadow = $0 } }
+            showLegacy: { if self.gate.accepts(ticket), self.request == current { self.legacy = $0 } },
+            showShadow: { if self.gate.accepts(ticket), self.request == current { self.shadow = $0 } }
         )
     }
 }
