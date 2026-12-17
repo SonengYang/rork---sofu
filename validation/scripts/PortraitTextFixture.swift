@@ -12,9 +12,12 @@ private struct Profile {
     var portraitInfo: PortraitInfo?
     var portraitVersion = 0
     var portraitFace, portraitBody, portraitDate: String?
+    var styleChoice: String?
+    var height, weight: Int?
     var faceShapeManual = "方脸"
 }
 private struct State {
+    var plans: [String: Plan] = [:]
     var profile = Profile()
     var portraitConsent: Bool? = true, journalConsent: Bool? = true
     var aiConsent, curatorConsent, photoConsent: Bool?
@@ -35,6 +38,7 @@ private struct State {
     func analyzeStyleDNA() async {}
     static func deleteImage(_ ref: String) {}
     static func saveImage(_ image: UIImage, prefix: String) -> String? {
+        if prefix == "tryon" { Service.writes.append(image.ref); return image.ref }
         if prefix == "body" { return image.ref }
         writes.append(prefix + ":" + image.ref)
         saved?.yield(prefix)

@@ -37,6 +37,40 @@ final class SofuStore {
     /// Try-on images being generated, and the ones that failed this session.
     var generatingTryOns: Set<String> = []
     var tryOnFailed: Set<String> = []
+    // Only ordinary and direction try-ons own these tokens. Other previews
+    // share generatingTryOns and must keep their own loading state.
+    struct TryOnJob {
+        let id = UUID()
+        let refs: [String]
+        let version: Int
+    }
+    private var tryOnJobs: [String: UUID] = [:]
+
+    func beginTryOn(_ key: String) -> TryOnJob {
+        let job = TryOnJob(refs: Array(state.profile.bodyPhotos.prefix(3)), version: state.profile.portraitVersion)
+        tryOnJobs[key] = job.id
+        generatingTryOns.insert(key)
+        tryOnFailed.remove(key)
+        return job
+    }
+
+    func isCurrentTryOn(_ job: TryOnJob, key: String) -> Bool {
+        tryOnJobs[key] == job.id && tryOnReady && state.tryOns[key] == nil
+            && state.profile.portraitVersion == job.version
+            && state.profile.bodyPhotos.prefix(3).elementsEqual(job.refs)
+    }
+
+    func finishTryOn(_ job: TryOnJob, key: String) {
+        guard tryOnJobs[key] == job.id else { return }
+        tryOnJobs[key] = nil
+        generatingTryOns.remove(key)
+    }
+
+    func retireTryOnJobs() {
+        generatingTryOns.subtract(tryOnJobs.keys)
+        tryOnJobs.removeAll()
+    }
+
     var portraitDrawingID: UUID?
     var drawingPortrait: Bool { portraitDrawingID != nil }
     private var portraitTextRequest: (id: UUID, refs: [String])?
@@ -1254,9 +1288,8 @@ final class SofuStore {
             ?? state.plans.values.first(where: { Set($0.baseItemIds) == idSet && $0.pack != nil })?.pack
         let pieces = ordered.map { Self.tryOnPiece($0, in: ordered) }
         let setting = tryOnSetting(key: key, occasion: occasion)
-        generatingTryOns.insert(key)
-        tryOnFailed.remove(key)
-        defer { generatingTryOns.remove(key) }
+        let job = beginTryOn(key)
+        defer { finishTryOn(job, key: key) }
         #if DEBUG
         print("tryon_start key=\(key) pieces=\(pieces.count) setting=\(setting.prefix(60))")
         #endif
@@ -1273,11 +1306,14 @@ final class SofuStore {
                                                             height: state.profile.height, weight: state.profile.weight,
                                                             outfit: items),
                                                           avoid: TryOnDetail.avoid(usedPack))
+            guard isCurrentTryOn(job, key: key) else { return }
             let fixed = await ColorCalibrator.calibrateOutfit(image, pieces: Self.calibrationPieces(items))
+            guard isCurrentTryOn(job, key: key) else { return }
             guard let ref = Self.saveImage(fixed, prefix: "tryon") else { return }
             state.tryOns[key] = ref
             pruneTryOns()
         } catch {
+            guard isCurrentTryOn(job, key: key) else { return }
             tryOnFailed.insert(key)
             #if DEBUG
             print("tryon_failed \(error.localizedDescription)")
@@ -1444,6 +1480,7 @@ final class SofuStore {
         }
         portraitTextRequest = nil
         portraitDrawingID = nil
+        retireTryOnJobs()
         state.portraitConsent = false
         // 撤回即关闭照片使用：日记照、喜欢的截图也不再发给 AI。
         state.photoConsent = false

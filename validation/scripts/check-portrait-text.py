@@ -8,7 +8,7 @@ from swift_declaration import declaration
 
 package = Path(__file__).resolve().parents[1]
 store = (package.parent / "ios-sofu/Sofu/Store/SofuStore.swift").read_text()
-block = store[store.index("    var tryOnFailed:"):store.index("    var analyzingDNA")]
+block = store[store.index("    var generatingTryOns:"):store.index("    var analyzingDNA")]
 methods = ["setPortraitConsent", "setBodyPhotos", "addBodyPhotos", "removeBodyPhoto",
            "analyzePortrait", "declinePendingPortrait", "acceptPendingPortrait", "checkJournalPortrait"]
 block += declaration(store, "    private func retirePortraitText(") + "\n"
@@ -16,6 +16,11 @@ code = block + "\n".join(declaration(store, "    func " + name + "(") for name i
 v4 = (package.parent / "ios-sofu/Sofu/Store/SofuStore+V4.swift").read_text()
 code += "\n" + v4[v4.index("    // MARK: Portrait images"):v4.index("    // MARK:", v4.index("    func deletePortraitAndPhotos"))]
 fixture = Path(__file__).with_name("PortraitTextFixture.swift").read_text()
+v8 = (package.parent / "ios-sofu/Sofu/Store/SofuStore+V8.swift").read_text()
+for source, prefix in [(store, "    func generateTryOn("), (v8, "    func reusableTryOn("),
+                       (v8, "    func directionKey("), (v8, "    private func generateDirectionTryOn(")]:
+    code += "\n" + declaration(source, prefix)
+fixture += Path(__file__).with_name("TryOnFixture.swift").read_text()
 with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)
     shutil.copyfile(package / "Package.swift", root / "Package.swift")

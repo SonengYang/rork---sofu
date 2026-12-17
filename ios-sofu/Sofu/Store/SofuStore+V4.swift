@@ -279,6 +279,7 @@ extension SofuStore {
 
     // Detach the old pair from the current profile without deleting historical files.
     func retirePortraitDrawings() {
+        retireTryOnJobs()
         portraitDrawingID = nil
         state.profile.portraitFace = nil
         state.profile.portraitBody = nil

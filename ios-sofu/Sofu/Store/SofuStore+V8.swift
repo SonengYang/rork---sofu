@@ -333,9 +333,8 @@ extension SofuStore {
         var style = dailyStyle
         style.hair = d.hair
         style.makeup = d.makeup
-        generatingTryOns.insert(key)
-        tryOnFailed.remove(key)
-        defer { generatingTryOns.remove(key) }
+        let job = beginTryOn(key)
+        defer { finishTryOn(job, key: key) }
         do {
             let image = try await TryOnGenerator.generate(person: Array(person), pieces: pieces, style: style,
                                                           gender: genderPrompt, setting: Self.setting(.commute),
@@ -343,9 +342,12 @@ extension SofuStore {
                                                           styleChoice: d.hair,
                                                           facialHair: state.profile.portraitInfo?.facialHair,
                                                           details: TryOnDetail.text(items))
+            guard isCurrentTryOn(job, key: key) else { return }
             let fixed = await ColorCalibrator.calibrateOutfit(image, pieces: Self.calibrationPieces(items))
+            guard isCurrentTryOn(job, key: key) else { return }
             if let ref = Self.saveImage(fixed, prefix: "tryon") { state.tryOns[key] = ref }
         } catch {
+            guard isCurrentTryOn(job, key: key) else { return }
             tryOnFailed.insert(key)
         }
     }

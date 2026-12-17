@@ -1,0 +1,162 @@
+
+// Same synthetic Store as the portrait probe. Only the two Store methods and
+// direction/cache keys are extracted. No real images, prompts or calibration.
+private extension String { var facialHair: String? { nil } }
+private enum Occasion { case commute }
+private struct AccPack {}
+private struct Plan { var baseItemIds: [String]; var pack: AccPack? }
+private struct Choice { var ids: [String]; var pack: AccPack?; var wear: String? }
+private struct Item { let id = "shirt" }
+private struct StyleDirection {
+    let id = "day", itemIds = ["shirt"], hair = "hair", makeup = "makeup"
+}
+private struct Style { var hair = "", makeup = "" }
+private enum Layering { static func wearOrder(_ items: [Item]) -> [Item] { items } }
+private enum TryOnDetail {
+    static func text(_ items: [Item], pack: AccPack? = nil) -> String? { nil }
+    static func avoid(_ pack: AccPack?) -> String? { nil }
+}
+private enum ProportionCalculator {
+    static func from(_ p: Profile) -> Profile { p }
+    static func promptLine(_ p: Profile, height: Int?, weight: Int?, outfit: [Item]) -> String? { nil }
+}
+
+private extension Store {
+    var choices: [Choice] { [] }
+    var dailyStyle: Style { Style() }
+    var genderPrompt: String { "" }
+    var itemsById: [String: Item] { ["shirt": Item()] }
+    static func tryOnPiece(_ item: Item, in ordered: [Item]) -> String { item.id }
+    static func calibrationPieces(_ items: [Item]) -> [Item] { items }
+    static func setting(_ occasion: Occasion) -> String { "" }
+    func tryOnSetting(key: String, occasion: Occasion) -> String { "" }
+    func pruneTryOns() {}
+    func run(_ direction: Bool) async {
+        if direction { await generateDirectionTryOn(StyleDirection()) }
+        else { await generateTryOn(items: [Item()], key: "today|v0|shirt", occasion: .commute) }
+    }
+}
+
+private enum TryOnGenerator {
+    static func generate(person: [Data], pieces: [String], style: Style, gender: String, setting: String,
+                         actionId: String, styleChoice: String?, facialHair: String?, wearing: String? = nil,
+                         details: String?, body: String? = nil, avoid: String? = nil) async throws -> UIImage {
+        let ref = String(decoding: person[0], as: UTF8.self)
+        let ok = await Service.pause("generate-" + ref)
+        if !ok { throw Imagery.Failure() }
+        return UIImage(ref: ref)
+    }
+}
+private enum ColorCalibrator {
+    static func calibrateOutfit(_ image: UIImage, pieces: [Item]) async -> UIImage {
+        _ = await Service.pause("calibrate-" + image.ref)
+        return image
+    }
+}
+
+@MainActor private enum Service {
+    static var writes: [String] = []
+    static var paused: [String: CheckedContinuation<Bool, Never>] = [:]
+    static let events = AsyncStream<String>.makeStream()
+    static func pause(_ key: String) async -> Bool {
+        await withCheckedContinuation { c in
+            paused[key] = c
+            events.continuation.yield(key)
+        }
+    }
+    static func next() async -> String {
+        var it = events.stream.makeAsyncIterator()
+        return await it.next()!
+    }
+    static func finish(_ key: String, success: Bool = true) {
+        paused.removeValue(forKey: key)?.resume(returning: success)
+    }
+    static func launch(_ store: Store, _ direction: Bool) {
+        Task {
+            await store.run(direction)
+            events.continuation.yield("done")
+        }
+    }
+}
+
+@Suite(.serialized) @MainActor struct TryOnTests {
+    @Test func revokeDuringCalibration() async {
+        for direction in [false, true] {
+            Service.writes = []
+            let store = Store()
+            store.state.profile.bodyPhotos = ["A"]
+            Service.launch(store, direction)
+            #expect(await Service.next() == "generate-A")
+            Service.finish("generate-A")
+            #expect(await Service.next() == "calibrate-A")
+            store.setPortraitConsent(false)
+            Service.finish("calibrate-A")
+            #expect(await Service.next() == "done")
+            #expect(Service.writes.isEmpty)
+            #expect(store.state.tryOns.isEmpty)
+        }
+    }
+
+    @Test func lateFailureCannotFlagReplacement() async {
+        for direction in [false, true] {
+            let store = Store()
+            store.state.profile.bodyPhotos = ["A"]
+            Service.launch(store, direction)
+            #expect(await Service.next() == "generate-A")
+            store.setPortraitConsent(false)
+            store.setPortraitConsent(true)
+            store.state.profile.bodyPhotos = ["B"]
+            Service.finish("generate-A", success: false)
+            #expect(await Service.next() == "done")
+            #expect(store.tryOnFailed.isEmpty)
+        }
+    }
+
+    @Test func sameKeyReplacementOwnsLoadingAndCache() async throws {
+        for direction in [false, true] {
+            Service.writes = []
+            let store = Store()
+            store.state.profile.bodyPhotos = ["A"]
+            store.generatingTryOns.insert("unrelated")
+            Service.launch(store, direction)
+            #expect(await Service.next() == "generate-A")
+            let (_, text) = await store.PortraitAnalyzer.start {
+                await store.setBodyPhotos([UIImage(ref: "B")])
+            }
+            store.state.profile.portraitVersion = 0 // deliberately reuse A's key
+            Service.launch(store, direction)
+            try #require(await Service.next() == "generate-B")
+            Service.finish("generate-A")
+            try #require(await Service.next() == "done")
+            #expect(store.generatingTryOns.count == 2)
+            Service.finish("generate-B")
+            try #require(await Service.next() == "calibrate-B")
+            Service.finish("calibrate-B")
+            #expect(await Service.next() == "done")
+            #expect(store.generatingTryOns == ["unrelated"])
+            #expect(Service.writes == ["B"])
+            #expect(Array(store.state.tryOns.values) == ["B"])
+            Service.launch(store, direction)
+            #expect(await Service.next() == "done")
+            store.PortraitAnalyzer.pending.removeFirst().resume(returning: "text")
+            await text.value
+        }
+    }
+
+    @Test func changedSnapshotDuringCalibration() async {
+        for direction in [false, true] {
+            Service.writes = []
+            let store = Store()
+            store.state.profile.bodyPhotos = ["A"]
+            Service.launch(store, direction)
+            #expect(await Service.next() == "generate-A")
+            Service.finish("generate-A")
+            #expect(await Service.next() == "calibrate-A")
+            store.state.profile.bodyPhotos = ["B"]
+            Service.finish("calibrate-A")
+            #expect(await Service.next() == "done")
+            #expect(Service.writes.isEmpty)
+            #expect(store.state.tryOns.isEmpty)
+        }
+    }
+}
