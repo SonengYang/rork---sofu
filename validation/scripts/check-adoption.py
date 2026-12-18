@@ -25,7 +25,15 @@ parts.append((core / "LegacyItemAdapter.swift").read_text())
 parts.append(decl((app / "Models/TasteModels.swift").read_text(), "nonisolated struct Curation:").removeprefix("nonisolated "))
 methods.append(decl((app / "Store/SofuStore+V8.swift").read_text(), "    static func stableHash("))
 methods.append(decl(store, "    func memo<T>("))
-methods.append(decl(store, "    private static func inspirationStamp("))
+methods += [decl(store, "    private func inspirationStamp("), decl(store, "    func inspirationContext("),
+            decl(v11, "    func shifted("), decl((app / "Store/SofuStore+V10.swift").read_text(), "    static func autoOccasion(")]
+parts += [decl(core_models, "enum StyleExpression:"), decl(core_models, "struct StylingPreferenceProfile:")]
+adapter = (core / "LegacyStylingInputAdapter.swift").read_text()
+parts.append("enum LegacyStylingInputAdapter {\n" + decl(adapter, "    static func preferences(") +
+             "\n" + decl(adapter, "    private static func uniquePreservingOrder(") + "\n}")
+travel = (app / "Engine/TravelAdvisor.swift").read_text().splitlines()
+parts.append("enum TravelAdvisor {\n" + "\n".join(line for line in travel if line.startswith(
+    ("    static let modes =", "    static let lengths =", "    static let outdoors ="))) + "\n}")
 methods.append(decl(v11, "    static func usable("))
 parts.append(decl((app / "Models/Seed.swift").read_text(), "nonisolated enum DateKey {").removeprefix("nonisolated "))
 # Only the clock and cache collaborators are synthetic. Run the actual local rollover.

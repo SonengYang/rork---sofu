@@ -151,6 +151,7 @@ struct StylingPreviewView: View {
     // SwiftUI task identity only needs equality. Array shares its storage
     // until mutation, so unchanged renders need no wardrobe digest.
     private struct Request: Equatable {
+        let reasonContext: String?
         let personalization: Bool
         let noGuidance: Bool
         let profile: Profile
@@ -161,7 +162,9 @@ struct StylingPreviewView: View {
         let refreshID: UUID
     }
     private var request: Request {
-        Request(personalization: store.state.personalization, noGuidance: store.state.noGuidance,
+        let occasion = session.occasion ?? store.state.plans[planDate]?.occasion ?? SofuStore.autoOccasion(for: planDate)
+        return Request(reasonContext: planDate.isEmpty ? nil : store.inspirationContext(date: planDate, occasion: occasion),
+                personalization: store.state.personalization, noGuidance: store.state.noGuidance,
                 profile: store.state.profile, items: store.state.items,
                 forecast: Forecast(store.weather(on: planDate)), date: planDate,
                 session: session, refreshID: refreshID)

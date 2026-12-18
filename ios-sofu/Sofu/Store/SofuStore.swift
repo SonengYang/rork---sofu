@@ -711,12 +711,43 @@ final class SofuStore {
     }
 
     // Same evidence as the planner, independent of card order, photos and wear logs.
-    private static func inspirationStamp(_ pieces: [Item]) -> String? {
+    // Reuse the planner's effective tags and measured cue, never the photos,
+    // measurements or logs. Store mutations already clear memoized values.
+    func inspirationContext(date: String, occasion: Occasion) -> String? {
+        // Memoize a nonoptional value: a missing Any? can cast to Optional.none.
+        let digest: String = memo("inspirationContext|\(todayKey)|\(date)|\(occasion.rawValue)") {
+            let track = makeStyleTracks(recordedMaterialsOnly: true)?.track(for: date)
+            let preferences = LegacyStylingInputAdapter.preferences(
+                profile: state.profile, track: track, personalizationEnabled: state.personalization)
+            let measured = ProportionCalculator.from(state.profile)
+            let highWaist = measured.legMeasured && measured.legStatus == "short"
+            let city = shifted(weather(on: date) ?? .unknown, v11.todayInput[date]?.tempShift ?? 0)
+            let humidity = city.humidity.flatMap { (0...100).contains($0) ? $0 : nil }
+            let mode = state.commuteMode.flatMap { TravelAdvisor.modes.contains($0) ? $0 : nil }
+            let length = state.commuteLength.flatMap { occasion == .commute && TravelAdvisor.lengths.contains($0) ? $0 : nil }
+            let outdoor = state.outdoorTime.flatMap { occasion == .commute && TravelAdvisor.outdoors.contains($0) ? $0 : nil }
+            let context: [String?] = [
+                date, occasion.rawValue, String(state.personalization), String(state.noGuidance),
+                String(highWaist), mode, length, outdoor,
+                city.isUnknown ? nil : city.sky, city.isUnknown ? nil : String(city.feelsLike),
+                city.isUnknown ? nil : String(city.warmest), city.isUnknown ? nil : humidity.map { String($0) }
+            ]
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            guard let facts = try? encoder.encode(context),
+                  let tags = try? encoder.encode(preferences) else { return "" }
+            return Self.stableHash(String(decoding: facts + tags, as: UTF8.self))
+        }
+        return digest.isEmpty ? nil : digest
+    }
+
+    private func inspirationStamp(_ pieces: [Item], plan: DayPlan) -> String? {
+        guard let context = inspirationContext(date: plan.date, occasion: plan.occasion) else { return nil }
         let garments = LegacyItemAdapter.project(pieces).sorted { $0.id < $1.id }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         guard let data = try? encoder.encode(garments) else { return nil }
-        return stableHash(String(decoding: data, as: UTF8.self))
+        return "v2-" + Self.stableHash(context + String(decoding: data, as: UTF8.self))
     }
 
     /// The reason and finishing touches shown under tomorrow's outfit.
@@ -727,9 +758,9 @@ final class SofuStore {
         if let saved = state.curations[curationKey(plan)], saved.ids == plan.baseItemIds, plan.overrides.isEmpty,
            plan.source != "inspiration" || outfit.count == saved.ids.count {
             if plan.source == "inspiration" {
-                let matches = memo("inspirationReason|\(curationKey(plan))") {
+                let matches = memo("inspirationReason|\(todayKey)|\(curationKey(plan))") {
                     guard let stamp = saved.inspirationStamp else { return false }
-                    return stamp == Self.inspirationStamp(outfit)
+                    return stamp == inspirationStamp(outfit, plan: plan)
                 }
                 if !matches {
                     return Curation(ids: saved.ids, reason: "已保留这套计划。原搭配理由无法核实，可在搭配灵感中重新选择。", finishing: [], byAI: false)
@@ -805,7 +836,7 @@ final class SofuStore {
         next.solid = true
         next.picked = true
         next.source = "inspiration"
-        let stamp = Self.inspirationStamp(pieces)
+        let stamp = inspirationStamp(pieces, plan: next)
         if saved == next {
             guard saved == expected, let stamp,
                   state.curations[curationKey(next)]?.inspirationStamp != stamp else { return nil }

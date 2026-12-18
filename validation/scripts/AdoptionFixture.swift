@@ -37,7 +37,21 @@ struct Item: Hashable {
 typealias FinishingTip = String
 enum TasteEngine { static let wore = 1 }
 // MODELS
-struct Profile: Equatable { var portraitVersion = 3; var bodyPhotos = ["synthetic"] }
+// Synthetic upstream observations. The adapter, context and cache checks are extracted.
+struct StyleTrack {
+    var personalTags: (styles: [String], colors: [String], materials: [String], fits: [String])
+    func track(for date: String) -> Self { self }
+}
+struct Evidence: Equatable {
+    var tags: Self { self }
+    var styles: [String], colors: [String] = [], fits: [String] = []
+}
+enum ProportionCalculator { static func from(_ profile: Profile) -> Profile { profile } }
+typealias SofuStore = Store
+struct Profile: Equatable {
+    var preferredStyleTags: [Evidence]?
+    var legMeasured = false, legStatus = "unknown"
+    var portraitVersion = 3; var bodyPhotos = ["synthetic"] }
 enum SceneBook { static func marker(_ text: String?) -> String? { nil } }
 struct TasteProfile {}
 struct Stylist {
@@ -52,6 +66,7 @@ struct State {
     var futurePlans: [FuturePlan] = []
     var journal: [JournalEntry] = []
     var profile = Profile()
+    var commuteMode: String?, commuteLength: String?, outdoorTime: String?
     var personalization = true, noGuidance = false
     var taste = TasteProfile()
     var styleDNA: String?
@@ -94,7 +109,9 @@ final class Store {
         guard let plan = journalInspiration(on: key) else { return nil }
         return journalInspirationContents(plan).pieces.map(\.id)
     }
-    struct V11 { var skipped: [String:[String]] = [:] }
+    func makeStyleTracks(recordedMaterialsOnly: Bool) -> StyleTrack? { nil }
+    struct InputShift { var tempShift: Int }
+    struct V11 { var todayInput: [String:InputShift] = [:]; var skipped: [String:[String]] = [:] }
     var v11 = V11()
     var learning = 0, dirt = 0, milestones = 0
     func journalIDs(_ key: String) -> [String] {
@@ -297,6 +314,36 @@ struct Input {
         card.state = s.state
         precondition(card.curation?.reason == "实测理由")
         precondition(card.homePanel(restored) == nil, "adopted card invokes legacy SixScore")
+        let context = Store()
+        context.state = card.state
+        context.state.profile.bodyPhotos = ["other"]
+        precondition(context.curation?.reason == "实测理由")
+        context.state.profile.legStatus = "short"
+        precondition(context.curation?.reason == "实测理由")
+        context.state.profile.legMeasured = true
+        precondition(context.curation?.reason != "实测理由")
+        context.state = card.state
+        context.state.profile.preferredStyleTags = [Evidence(styles: ["简约"])]
+        precondition(context.curation?.reason != "实测理由")
+        context.state = card.state
+        context.state.commuteMode = "骑行"
+        precondition(context.curation?.reason != "实测理由")
+        context.state = card.state
+        context.setPersonalization(false)
+        precondition(context.curation?.reason != "实测理由", "learning disabled but learned reason still visible")
+        precondition(context.plan == restored && context.state.logs.isEmpty)
+        context.state = card.state
+        let clear = City(name: "样本", district: "", low: 18, high: 24, sky: "晴", wind: 1, forDate: key)
+        context.state.forecast = [clear]
+        let samePieces = look.ids.compactMap { context.itemsById[$0] }
+        precondition(context.adoptInspiration(date: key, expected: restored, occasion: restored.occasion,
+            intent: restored.intent, lock: nil, pieces: samePieces, reasons: ["晴天理由"]) == nil)
+        precondition(context.curation?.reason == "晴天理由")
+        context.state.forecast[0].nowTemp = 19
+        precondition(context.curation?.reason == "晴天理由")
+        context.state.forecast[0].sky = "小雨"
+        precondition(context.curation?.reason != "晴天理由" && context.plan == restored)
+        print("PASS: learning off, style, measured cue, travel, rain, photo and hourly controls")
         let edit = Store()
         edit.state = card.state
         var shirt = edit.state.items[0]
