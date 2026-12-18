@@ -381,6 +381,18 @@ struct StylingTransformation: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+/// Normalize only the recorded field, never garment names or descriptions.
+/// Use the wardrobe codes for comparison, scoring and preference evidence.
+nonisolated func plannerMaterialFeel(_ value: String?) -> String? {
+    guard let key = value?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() else { return nil }
+    switch key {
+    case "drapey", "垂坠": return "drape"
+    case "柔软", "软糯": return "soft"
+    case "挺括": return "crisp"
+    default: return key
+    }
+}
+
 /// Only persisted material-feel codes, never a name, season or warmth inference.
 nonisolated func recordedMaterialTag(_ value: String?) -> String? {
     switch value {

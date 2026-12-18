@@ -150,6 +150,57 @@ struct StylingIntegrationTests {
     }
 
     #if DEBUG || SOFU_OUTFIT_PLANNER
+    @Test func plannerDrapeAliasesShareScoresAndReasons() async throws {
+        var input = fixture()
+        input.excluding = []
+        input.items[0].fitFeedback = nil
+        input.items[0].materialFeel = "crisp"
+        input.items[1].name = "垂坠长裤"
+        input.styleTrack = StyleTrack(styles: [:], colors: [:], materials: ["垂坠": 1], fits: [:])
+        let planner = LegacyStylingShadowRunner.outfitPlanner
+        func evaluate(_ code: String?) async throws -> (StylingEvaluation, [String]) {
+            var sample = input
+            sample.items[1].materialFeel = code
+            let result = try await planner.run(input: sample, profile: Profile())
+            let evaluation = try #require(result.evaluations.first)
+            let look = try #require(StylingPreviewResults.shadow(result).looks.first)
+            let harmony = try #require(evaluation.dimensionScores.first { $0.dimension == .materialHarmony })
+            print("DRAPE", code ?? "nil", harmony.score, evaluation.weightedScore, harmony.explanation, look.reasons)
+            #expect(look.score == evaluation.weightedScore)
+            return (evaluation, look.reasons)
+        }
+        let current = try await evaluate("drape")
+        #expect(current.0.dimensionScores.first { $0.dimension == .materialHarmony }?.score == 86)
+        #expect(current.1.joined().contains("「垂坠长裤」记录的材质感「垂坠」"))
+        for code in ["drapey", "垂坠", " DRAPE "] {
+            let legacy = try await evaluate(code)
+            #expect(legacy.0 == current.0)
+            #expect(legacy.1 == current.1)
+        }
+        for code in [nil, "unknown", "undraped"] {
+            let missing = try await evaluate(code)
+            #expect(missing.0.dimensionScores.first { $0.dimension == .materialHarmony }?.score == 75)
+            #expect(!missing.1.joined().contains("记录的材质感"))
+        }
+        for code in ["soft", "柔软", "软糯"] {
+            let soft = try await evaluate(code)
+            #expect(soft.0.dimensionScores.first { $0.dimension == .materialHarmony }?.score == 86)
+            #expect(soft.0.dimensionScores.first { $0.dimension == .personalStyle }?.score == 75)
+            #expect(!soft.1.joined().contains("记录的材质感"))
+        }
+        input.styleTrack = StyleTrack(styles: [:], colors: [:], materials: ["软糯": 1], fits: [:])
+        let softMatch = try await evaluate("soft")
+        let drapeMismatch = try await evaluate("drape")
+        #expect(softMatch.1.joined().contains("记录的材质感「软糯」"))
+        #expect(!drapeMismatch.1.joined().contains("记录的材质感"))
+        input.items[0].fit = "regular"
+        input.styleTrack = StyleTrack(styles: [:], colors: ["白": 1], materials: ["垂坠": 1], fits: ["合身": 1])
+        let combined = try await evaluate("drapey")
+        let style = try #require(combined.0.dimensionScores.first { $0.dimension == .personalStyle })
+        #expect(style.score == 80)
+        #expect(style.matchedMaterialGarmentID == "trousers")
+    }
+
     @Test func plannerMaterialPreferenceFollowsTheActualPiece() async throws {
         var input = fixture()
         input.excluding = []

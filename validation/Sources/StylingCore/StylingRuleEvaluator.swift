@@ -271,6 +271,13 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
     /// Unknown or ambiguous fabric labels are ignored rather than guessed.
     private func materialHarmony(_ garments: [StylingGarment]) -> (Double, String, Double) {
         let profiles = garments.compactMap { garment -> String? in
+            // Soft and draping fabrics belong to the existing broad harmony group.
+            // Their personal preference tags remain distinct.
+            switch garment.materialFeel {
+            case "crisp": return "structured"
+            case "drape", "soft": return "fluid"
+            default: break
+            }
             let raw = [garment.materialFeel, garment.fabric].compactMap { $0 }.joined(separator: " ")
                 .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             guard !raw.isEmpty else { return nil }

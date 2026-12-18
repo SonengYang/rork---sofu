@@ -146,7 +146,7 @@ nonisolated enum StyleProfileEngine {
         return StyleTagSet(styles: uniq(main.flatMap { $0.style }.filter { styles.contains($0) }),
                            colors: uniq(main.compactMap(colorTag)),
                            materials: uniq(main.compactMap { item in
-                               recordedMaterialsOnly ? recordedMaterialTag(item.materialFeel) : materialTag(item)
+                               recordedMaterialsOnly ? recordedMaterialTag(plannerMaterialFeel(item.materialFeel)) : materialTag(item)
                            }),
                            fits: uniq(main.filter { $0.slot != .shoes }.compactMap(fitTag)))
     }
