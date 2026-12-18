@@ -16,6 +16,16 @@ parts = [decl(models, "struct FuturePlan:"), decl(models, "extension FuturePlan 
          decl(models, "struct WearLog:"), decl(models, "extension WearLog {")]
 methods = [decl(store, "    func " + name + "(") for name in
            ("curationKey", "adoptInspiration", "toggleWear", "isPicked", "setPersonalization")]
+core = app / "Engine/StylingCore"
+core_models = (core / "StylingCoreModels.swift").read_text()
+parts += [decl(core_models, prefix) for prefix in (
+    "enum StylingGarmentRole:", "enum GarmentAvailability:", "enum GarmentFitObservation:",
+    "struct StylingGarment:", "nonisolated func plannerMaterialFeel(", "nonisolated func styleFitTag(")]
+parts.append((core / "LegacyItemAdapter.swift").read_text())
+parts.append(decl((app / "Models/TasteModels.swift").read_text(), "nonisolated struct Curation:").removeprefix("nonisolated "))
+methods.append(decl((app / "Store/SofuStore+V8.swift").read_text(), "    static func stableHash("))
+methods.append(decl(store, "    func memo<T>("))
+methods.append(decl(store, "    private static func inspirationStamp("))
 methods.append(decl(v11, "    static func usable("))
 parts.append(decl((app / "Models/Seed.swift").read_text(), "nonisolated enum DateKey {").removeprefix("nonisolated "))
 # Only the clock and cache collaborators are synthetic. Run the actual local rollover.
@@ -36,7 +46,7 @@ fixture = (here / "AdoptionFixture.swift").read_text()
 v4 = (app / "Store/SofuStore+V4.swift").read_text()
 parts.append(decl(models, "nonisolated struct City:").removeprefix("nonisolated "))
 methods.append(decl(v4, "    func weather("))
-for name in ("futurePlan", "chooseFuture", "applyChosenFuturePlan", "journalInspiration", "journalInspirationContents"):
+for name in ("updateItem", "futurePlan", "chooseFuture", "applyChosenFuturePlan", "journalInspiration", "journalInspirationContents"):
     methods.append(decl(v4, "    func " + name + "("))
 methods.append(next(line for line in v4.splitlines() if line.startswith("    func journalEntry(")))
 # Exercise the actual home card condition. The fixture records SixScore calls, not scores.

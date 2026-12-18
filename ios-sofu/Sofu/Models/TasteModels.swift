@@ -92,6 +92,8 @@ nonisolated struct Curation: Codable, Sendable, Hashable {
     var anchorId: String? = nil
     var anchorStyle: String? = nil
     var sixTotal: Double? = nil
+    /// Only for adopted inspiration. Missing on legacy saves and daily choices.
+    var inspirationStamp: String? = nil
     /// 10.0: 配饰缺件建议，生成时写死。
     var gapAdvice: String? = nil
     var styleRelaxed: Bool? = nil

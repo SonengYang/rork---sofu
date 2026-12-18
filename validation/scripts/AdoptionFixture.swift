@@ -17,16 +17,24 @@ enum FinishingAdvisor {
 }
 typealias AccPack = String
 enum Slot: String { case top, bottom, shoes, bag, acc, outer }
+enum ClothingStatus { case clean, dirty, washing, stored }
+enum BrandNames { static func canonical(_ value: String?, known: [String]) -> String? { value } }
 struct Item: Hashable {
+    var name = "单品", color = "#ffffff", colorName = "白色", img = ""
+    var color2: String?, brand: String?, styleName: String?, materialText: String?, materialFeel: String?
+    var silhouette: String?, fit: String?, fitExtreme: String?, fitFeedback: String?
+    var length: String?, legLength: String?, coatLength: String?, waistRise: String?
+    var seasons: String?, occasions: String?, warmth: Int?
+    var isAccent = false, owned = true, style: [String] = []
+    var formality = 3, minTemp = 10, maxTemp = 26
+    var status = ClothingStatus.clean
     let id: String
     let slot: Slot
     var inRecPool = true
     var isOnePiece = false
     var userDisliked: Bool?
 }
-struct Curation: Codable, Equatable {
-    let ids: [String], reason: String, finishing: [String], byAI: Bool
-}
+typealias FinishingTip = String
 enum TasteEngine { static let wore = 1 }
 // MODELS
 struct Profile: Equatable { var portraitVersion = 3; var bodyPhotos = ["synthetic"] }
@@ -39,6 +47,7 @@ struct Stylist {
 }
 struct JournalEntry { let date: String }
 struct State {
+    var slotRulesVersion = 0
     var forecast: [City] = []
     var futurePlans: [FuturePlan] = []
     var journal: [JournalEntry] = []
@@ -60,7 +69,7 @@ enum SixScore {
     static func score(_ items: [Item], _ context: Occasion) -> SixResult { items.map(\.id) }
 }
 final class Store {
-    func memo(_ key: String, _ build: () -> SixResult) -> SixResult { build() }
+    private var derived: [String: Any] = [:]
     func sixContext(occasion: Occasion, intent: DayIntent?) -> Occasion { occasion }
     func homePanel(_ plan: DayPlan) -> SixResult? {
         let store = self
@@ -70,10 +79,11 @@ final class Store {
         }
         return nil
     }
+    func ensurePlan() {} // Fixture already has a plan.
     let stylist = Stylist()
     let tryOnReady = true
     func clearV8Learning() {}
-    var state = State()
+    var state = State() { didSet { derived.removeAll(keepingCapacity: true) } }
     var instant = ISO8601DateFormatter().date(from: "2026-12-18T19:59:00+08:00")!
     var todayKey: String { DateKey.string(instant) }
     var plan: DayPlan? { state.plans[displayKey] }
@@ -287,9 +297,48 @@ struct Input {
         card.state = s.state
         precondition(card.curation?.reason == "实测理由")
         precondition(card.homePanel(restored) == nil, "adopted card invokes legacy SixScore")
+        let edit = Store()
+        edit.state = card.state
+        var shirt = edit.state.items[0]
+        shirt.img = "new-synthetic-photo"
+        edit.updateItem(shirt)
+        edit.state.items.append(Item(id: "unrelated", slot: .top))
+        edit.state.logs.append(WearLog(date: "2001-01-01", itemIds: ["unrelated"]))
+        precondition(edit.curation?.reason == "实测理由")
+        for field in ["color", "material", "fit"] {
+            var changed = shirt
+            switch field {
+            case "color": changed.color = "#111111"; changed.colorName = "黑色"
+            case "material": changed.materialText = "羊毛"
+            default: changed.fit = "loose"
+            }
+            if field == "material" {
+                var cloud = edit.state
+                cloud.items[0] = changed
+                edit.state = cloud
+            } else { edit.updateItem(changed) }
+            precondition(edit.curation?.reason != "实测理由", "stale reason: \(field)")
+            precondition(edit.plan == restored)
+            edit.updateItem(shirt)
+            precondition(edit.curation?.reason == "实测理由")
+        }
+        let cacheKey = edit.curationKey(restored)
+        let originalChoice = edit.state.curations[cacheKey]!
+        let data = try JSONEncoder().encode(originalChoice)
+        edit.state.curations[cacheKey] = try JSONDecoder().decode(Curation.self, from: data)
+        precondition(edit.curation?.reason == "实测理由")
+        let legacyChoice = try JSONDecoder().decode(Curation.self, from: Data(#"{"ids":["pants","shirt","shoe"],"reason":"old","finishing":[],"byAI":false}"#.utf8))
+        edit.state.curations[cacheKey] = legacyChoice
+        precondition(edit.curation?.reason.contains("无法核实") == true && edit.plan == restored)
+        let reselected = look.ids.compactMap { edit.itemsById[$0] }
+        precondition(edit.adoptInspiration(date: key, expected: restored, occasion: restored.occasion, intent: restored.intent, lock: nil, pieces: reselected, reasons: ["重新采用"]) == nil)
+        precondition(edit.curation?.reason == "重新采用")
+        print("PASS: color, material sync, fit, photo/history, legacy decode, explicit re-adoption")
         var daily = restored
         daily.source = "daily"
         card.state.plans[key] = daily
+        card.state.curations[card.curationKey(daily)] = legacyChoice
+        precondition(card.curation?.reason == "old")
         precondition(card.homePanel(daily)?.sorted() == look.ids.sorted())
         var swapped = restored
         swapped.overrides["top"] = "other"

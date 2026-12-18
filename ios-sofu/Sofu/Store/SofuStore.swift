@@ -710,6 +710,15 @@ final class SofuStore {
         Seed.looks.first { $0.id == plan?.makeupId } ?? Seed.looks.first
     }
 
+    // Same evidence as the planner, independent of card order, photos and wear logs.
+    private static func inspirationStamp(_ pieces: [Item]) -> String? {
+        let garments = LegacyItemAdapter.project(pieces).sorted { $0.id < $1.id }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard let data = try? encoder.encode(garments) else { return nil }
+        return stableHash(String(decoding: data, as: UTF8.self))
+    }
+
     /// The reason and finishing touches shown under tomorrow's outfit.
     var curation: Curation? {
         guard let plan, !plan.baseItemIds.isEmpty else { return nil }
@@ -717,6 +726,15 @@ final class SofuStore {
         if inspirationIssue(plan, pieces: outfit) != nil { return nil }
         if let saved = state.curations[curationKey(plan)], saved.ids == plan.baseItemIds, plan.overrides.isEmpty,
            plan.source != "inspiration" || outfit.count == saved.ids.count {
+            if plan.source == "inspiration" {
+                let matches = memo("inspirationReason|\(curationKey(plan))") {
+                    guard let stamp = saved.inspirationStamp else { return false }
+                    return stamp == Self.inspirationStamp(outfit)
+                }
+                if !matches {
+                    return Curation(ids: saved.ids, reason: "已保留这套计划。原搭配理由无法核实，可在搭配灵感中重新选择。", finishing: [], byAI: false)
+                }
+            }
             return saved
         }
         let why = Copywriter.reason(outfit: outfit, occasion: plan.occasion, city: displayCity, lucky: lucky).why
@@ -787,12 +805,16 @@ final class SofuStore {
         next.solid = true
         next.picked = true
         next.source = "inspiration"
-        if saved == next { return nil }
+        let stamp = Self.inspirationStamp(pieces)
+        if saved == next {
+            guard saved == expected, let stamp,
+                  state.curations[curationKey(next)]?.inspirationStamp != stamp else { return nil }
+        }
         guard saved == expected, next.lockedItemId.map({ selected.contains($0) }) ?? true,
               next.favoriteItemId.map({ selected.contains($0) }) ?? true else {
             return "首页方案已变化或有其他锁定单品，请核对后重新计算。"
         }
-        let choice = Curation(ids: ids, reason: reasons.joined(separator: " "), finishing: [], byAI: false)
+        let choice = Curation(ids: ids, reason: reasons.joined(separator: " "), finishing: [], byAI: false, inspirationStamp: stamp)
         state.curations[curationKey(next)] = choice
         state.plans[date] = next
         return nil
