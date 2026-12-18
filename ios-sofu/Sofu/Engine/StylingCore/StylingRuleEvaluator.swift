@@ -104,21 +104,30 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         _ candidate: StylingCandidate, garments: [StylingGarment], preferences: StylingPreferenceProfile
     ) -> StylingDimensionScore {
         var basis = score(.personalStyle, personalStyle(candidate, garments: garments, preferences: preferences))
-        guard !preferences.likedColors.isEmpty,
+        guard !preferences.likedColors.isEmpty || !preferences.preferredSilhouettes.isEmpty,
               !preferences.dislikedStyleFamilies.map(styleLabelKey).contains(styleLabelKey(candidate.styleDirection))
         else { return basis }
-        for garment in garments {
-            guard [.top, .bottom, .outerwear, .onePiece].contains(garment.role),
-                  let name = garment.colorFamily?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !["", "未知", "不确定", "unknown"].contains(name.lowercased()),
-                  let tag = styleColorTag(name, isAccent: garment.isAccent),
-                  preferences.likedColors.contains(tag), !preferences.dislikedColors.contains(tag) else { continue }
-            // One cue per outfit, using the existing 75 → 80 cue increment.
-            // Color alone never establishes a style family or changes eligibility.
+        var evidence = [String]()
+        for garment in garments where [.top, .bottom, .outerwear, .onePiece].contains(garment.role) {
+            if basis.matchedColorGarmentID == nil,
+               let name = garment.colorFamily?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !["", "未知", "不确定", "unknown"].contains(name.lowercased()),
+               let tag = styleColorTag(name, isAccent: garment.isAccent),
+               preferences.likedColors.contains(tag), !preferences.dislikedColors.contains(tag) {
+                basis.matchedColorGarmentID = garment.id
+                evidence.append("「\(garment.name)」的颜色（\(name)）与风格档案中的颜色偏好「\(tag)」相符。")
+            }
+            if basis.matchedFitGarmentID == nil,
+               garment.fitObservation != .tooSmall, garment.fitObservation != .tooLarge,
+               let tag = garment.recordedFitTag, preferences.preferredSilhouettes.contains(tag) {
+                basis.matchedFitGarmentID = garment.id
+                evidence.append("「\(garment.name)」记录的版型「\(tag)」与风格档案相符。")
+            }
+        }
+        // Color and cut share the existing single cue allowance, even across pieces.
+        if !evidence.isEmpty {
             basis.score = min(100, basis.score + 5)
-            basis.matchedColorGarmentID = garment.id
-            basis.explanation = "「\(garment.name)」的颜色（\(name)）与风格档案中的颜色偏好「\(tag)」相符。"
-            return basis
+            basis.explanation = evidence.joined()
         }
         return basis
     }

@@ -53,7 +53,7 @@ enum LegacyItemAdapter {
         var cues = item.style
         if let styleName = item.styleName, !styleName.isEmpty { cues.append(styleName) }
 
-        return StylingGarment(
+        var garment = StylingGarment(
             id: item.id,
             name: item.name,
             role: role,
@@ -83,6 +83,9 @@ enum LegacyItemAdapter {
             // confidence values; the new model keeps this empty until provenance is added.
             fieldConfidence: [:]
         )
+        // A designed Oversize cut can also carry the general "loose" attribute.
+        garment.recordedFitTag = styleFitTag(item.fit, extreme: item.fitExtreme)
+        return garment
     }
 
     static func project(_ items: [Item]) -> [StylingGarment] {

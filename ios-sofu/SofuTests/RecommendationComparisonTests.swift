@@ -260,6 +260,24 @@ struct RecommendationComparisonTests {
         #expect(after.looks.map(\.ids) == measured.looks.map(\.ids))
         #expect(after.looks.map(\.score) == measured.looks.map(\.score))
         #expect(after.looks.map(\.reasons) == measured.looks.map(\.reasons))
+
+        state.items[2].fit = "loose"
+        state.items[2].fitExtreme = "oversize"
+        state.profile.preferredStyleTags = [
+            StyleTagEvidence(date: SofuStore(previewFixture: state).displayKey, source: "photo",
+                             scene: "work", tags: StyleTagSet(fits: ["Oversize"]))
+        ]
+        state.personalization = true
+        let withCut = StylingPreviewSnapshot(store: SofuStore(previewFixture: state), session: session)
+        #expect(withCut.input.styleTrack?.fits["Oversize"] == 1)
+        let cutLooks = try await withCut.shadow()
+        let cut = try #require(cutLooks.looks.first { $0.ids.contains("unknown") })
+        #expect(cut.reasons.joined().contains("「另一条裤子」记录的版型「Oversize」"))
+        state.personalization = false
+        let off = try await StylingPreviewSnapshot(store: SofuStore(previewFixture: state), session: session).shadow()
+        #expect(off.looks.allSatisfy { !$0.reasons.joined().contains("记录的版型") })
+        let stillMeasured = try #require(off.looks.first { $0.ids.contains("high") })
+        #expect(stillMeasured.reasons.joined().contains(StylingRuleEvaluator.measuredHigherWaistReason))
     }
 
     @Test func debugSessionPassesSceneLockAndWholeLookSkipWithoutSaving() {

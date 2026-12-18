@@ -144,14 +144,7 @@ nonisolated enum StyleProfileEngine {
     }
 
     static func fitTag(_ i: Item) -> String? {
-        if i.fitExtreme == "tight" { return "紧身" }
-        if i.fitExtreme == "oversize" { return "Oversize" }
-        switch i.fit {
-        case "slim": return "修身"
-        case "regular": return "合身"
-        case "loose": return "微宽松"
-        default: return nil
-        }
+        styleFitTag(i.fit, extreme: i.fitExtreme)
     }
 
     /// 一身衣服的标签：只看主件；风格词从单品自带风格里认词表里有的。

@@ -150,6 +150,97 @@ struct StylingIntegrationTests {
     }
 
     #if DEBUG || SOFU_OUTFIT_PLANNER
+    @Test func plannerUsesRecordedCutWithoutInferringWearerFit() async throws {
+        var input = fixture()
+        input.excluding = []
+        input.items = BusinessWardrobe.items(2)
+        input.items[2].fit = "slim"
+        input.items[3].fit = "loose"
+        let planner = LegacyStylingShadowRunner.outfitPlanner
+        func run(_ fits: [String: Double], colors: [String: Double] = [:], learning: Bool = true,
+                 measured: Bool? = nil) async throws -> StylingEngineResult {
+            let track = StyleTrack(styles: [:], colors: colors, fits: fits)
+            return try await planner.run(input: input, profile: Profile(), styleTrack: track,
+                                         personalizationEnabled: learning, noGuidance: true,
+                                         measuredHigherWaistCue: measured)
+        }
+        let neutral = try await run([:])
+        let slim = try await run(["修身": 1])
+        let relaxed = try await run(["微宽松": 1])
+        for (result, id, tag) in [(slim, "bottom-0", "修身"), (relaxed, "bottom-1", "微宽松")] {
+            let looks = StylingPreviewResults.shadow(result, noGuidance: true).looks
+            let first = try #require(looks.first)
+            let before = try #require(StylingPreviewResults.shadow(neutral).looks.first { $0.ids.contains(id) })
+            print("FIT", tag, first.ids, before.score as Any, first.score as Any, first.reasons)
+            #expect(first.ids.contains(id))
+            let previous = try #require(before.score)
+            let current = try #require(first.score)
+            #expect(current > previous)
+            #expect(first.reasons.joined().contains("版型「" + tag + "」"))
+            #expect(looks.count == 2)
+            #expect(looks.last?.reasons.joined().contains("版型「") == false)
+        }
+        let disabled = try await run(["微宽松": 1], learning: false, measured: true)
+        let manual = try await run([:], learning: false, measured: true)
+        #expect(disabled == manual)
+        let high = try #require(StylingPreviewResults.shadow(disabled).looks.first { $0.ids.contains("bottom-0") })
+        #expect(high.reasons.joined().contains(StylingRuleEvaluator.measuredHigherWaistReason))
+        input.items[0].fit = "slim"
+        let combined = try await run(["修身": 1], colors: ["灰": 1, "白": 1])
+        #expect(combined.evaluations.allSatisfy { evaluation in
+            evaluation.dimensionScores.first { $0.dimension == .personalStyle }?.score == 80
+        })
+    }
+
+    @Test func fitTrackRequiresEvidenceBeyondWorkdayDefaults() {
+        let photo = StyleTagEvidence(tags: StyleTagSet(styles: [], colors: [], fits: ["修身"]))
+        let profile = Profile(preferredStyleTags: [photo])
+        var track = StyleTrack(kind: "workday", styles: [:], colors: [:],
+                               fits: ["合身": 0.3, "修身": 0.49, "微宽松": 0.19])
+        let weak = LegacyStylingInputAdapter.preferences(profile: profile, track: track)
+        #expect(weak.preferredSilhouettes.isEmpty)
+        track.fits["修身"] = 0.5
+        #expect(LegacyStylingInputAdapter.preferences(profile: profile, track: track).preferredSilhouettes == ["修身"])
+        #expect(LegacyStylingInputAdapter.preferences(profile: profile).preferredSilhouettes == ["修身"])
+        #expect(LegacyStylingInputAdapter.preferences(profile: profile, track: track,
+                                                      personalizationEnabled: false).preferredSilhouettes.isEmpty)
+    }
+
+    @Test func recordedCutsStaySeparateFromFeedbackAndHistory() async throws {
+        var input = fixture()
+        input.excluding = []
+        input.intent = .bold
+        input.recentOutfits = [["shirt", "shoes", "trousers"]]
+        input.items[2].fit = "loose"
+        let planner = LegacyStylingShadowRunner.outfitPlanner
+        func check(_ preference: String, expected: Bool) async throws {
+            let track = StyleTrack(styles: [:], colors: [:], fits: [preference: 1])
+            let result = try await planner.run(input: input, profile: Profile(), styleTrack: track)
+            let evaluation = try #require(result.evaluations.first)
+            let style = try #require(evaluation.dimensionScores.first { $0.dimension == .personalStyle })
+            #expect(style.score == (expected ? 80 : 75))
+            #expect(style.matchedFitGarmentID == (expected ? "shirt" : nil))
+            let text = StylingPreviewResults.shadow(result).looks.first?.reasons.joined() ?? ""
+            #expect(text.contains("记录的版型") == expected)
+        }
+        input.items[0].fitFeedback = "fit"
+        try await check("合身", expected: false)
+        try await check("微宽松", expected: false)
+        input.items[0].fitFeedback = "small"
+        try await check("紧身", expected: false)
+        input.items[0].fit = "slim"
+        try await check("修身", expected: false)
+        input.items[0].fitFeedback = "large"
+        try await check("Oversize", expected: false)
+        input.items[0].fitFeedback = nil
+        input.items[0].fit = "loose"
+        input.items[0].fitExtreme = "oversize"
+        try await check("微宽松", expected: false)
+        try await check("Oversize", expected: true)
+        input.items[0].fitFeedback = "large"
+        try await check("Oversize", expected: false)
+    }
+
     @Test func plannerColorEvidenceChangesOnlyMatchingLooks() async throws {
         var input = fixture()
         input.excluding = []

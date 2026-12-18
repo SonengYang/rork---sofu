@@ -145,9 +145,18 @@ enum LegacyStylingInputAdapter {
             likedColors = uniquePreservingOrder((profile.preferredStyleTags ?? []).flatMap { $0.tags.colors })
         }
 
-        let trackFits = track.map { StyleTrack.top($0.fits, 5) } ?? []
-        let evidenceFits = (profile.preferredStyleTags ?? []).flatMap { $0.tags.fits }
-        let silhouettes = uniquePreservingOrder(trackFits + evidenceFits)
+        let silhouettes: [String]
+        if let track {
+            // Remove the workday prior before applying the existing evidence threshold.
+            // Don't re-add raw photo tags already included in the weighted track.
+            var fits = track.fits
+            if track.kind == "workday" {
+                for key in ["合身", "修身"] { fits[key, default: 0] -= 0.3 }
+            }
+            silhouettes = StyleTrack.top(fits, 5)
+        } else {
+            silhouettes = uniquePreservingOrder((profile.preferredStyleTags ?? []).flatMap { $0.tags.fits })
+        }
 
         return StylingPreferenceProfile(
             preferredStyleFamilies: styleFamilies,

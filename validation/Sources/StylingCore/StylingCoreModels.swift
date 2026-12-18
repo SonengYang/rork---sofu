@@ -70,6 +70,7 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
     var styleCues: [String]
     var silhouette: String?
     var fit: String?
+    var recordedFitTag: String?
     var fitObservation: GarmentFitObservation
 
     // A size report about footwear or accessories is not a clothing silhouette.
@@ -377,6 +378,18 @@ struct StylingTransformation: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+/// The cut recorded in the wardrobe, independent of the wearer's size feedback.
+nonisolated func styleFitTag(_ fit: String?, extreme: String?) -> String? {
+    if extreme == "tight" { return "紧身" }
+    if extreme == "oversize" { return "Oversize" }
+    switch fit {
+    case "slim": return "修身"
+    case "regular": return "合身"
+    case "loose": return "微宽松"
+    default: return nil
+    }
+}
+
 /// Shared with StyleProfileEngine so wardrobe and learned colors use the same vocabulary.
 nonisolated func styleColorTag(_ n: String, isAccent: Bool) -> String? {
     func has(_ w: [String]) -> Bool { w.contains(where: n.contains) }
@@ -468,6 +481,7 @@ struct StylingDimensionScore: Codable, Hashable, Sendable {
     var confidence: Double
     var explanation: String
     var matchedColorGarmentID: String?
+    var matchedFitGarmentID: String?
 
     init(dimension: StylingScoreDimension, score: Double, confidence: Double = 0.5, explanation: String = "") {
         self.dimension = dimension
