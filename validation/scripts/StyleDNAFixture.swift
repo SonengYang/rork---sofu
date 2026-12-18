@@ -6,8 +6,9 @@ struct UIImage {
     func jpeg(maxEdge: Int) -> String? { ref }
 }
 struct JournalEntry { let id: String; var date = ""; var img = ""; var toonImg: String? }
-struct Profile { var bodyPhotos = ["A"]; var preferredStyleTags: String? }
+struct Profile { var portraitInfo: String?; var bodyPhotos = ["A"]; var preferredStyleTags: String? }
 struct AppState {
+    var pendingPortraitPhoto, pendingPortrait: String?
     var personalization = true
     var portraitConsent: Bool? = true
     var photoConsent: Bool? = true
@@ -43,6 +44,7 @@ struct AppState {
 }
 @main struct Probe {
     @MainActor static func main() async {
+        await checkJournalSources()
         await checkReviews()
         let s = Store()
         func start() async -> Task<Void, Never> {

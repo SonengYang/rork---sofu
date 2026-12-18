@@ -10,7 +10,8 @@ code = declaration(s, "    var state: AppState {")
 code += "\n" + s[s.index("    var analyzingDNA"):s.index("    var tripBusy")]
 for prefix in ["var likePhotos:", "var canReadLikes:"]:
     code += next(line for line in s.splitlines() if line.startswith("    " + prefix)) + "\n"
-for name in ["analyzeStyleDNA", "refineStyleDNA"]:
+code += declaration(s, "    private func acceptsJournalPortrait(") + "\n"
+for name in ["analyzeStyleDNA", "refineStyleDNA", "checkJournalPortrait"]:
     code += declaration(s, "    func " + name + "(") + "\n"
 fixture = Path(__file__).with_name("StyleDNAFixture.swift").read_text()
 v8 = (root / "ios-sofu/Sofu/Store/SofuStore+V8.swift").read_text()

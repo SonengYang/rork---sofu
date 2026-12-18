@@ -9,6 +9,8 @@ from swift_declaration import declaration
 package = Path(__file__).resolve().parents[1]
 store = (package.parent / "ios-sofu/Sofu/Store/SofuStore.swift").read_text()
 block = store[store.index("    var generatingTryOns:"):store.index("    var analyzingDNA")]
+block += store[store.index("    struct JournalReview {"):store.index("    var tripBusy")]
+block += declaration(store, "    private func acceptsJournalPortrait(") + "\n"
 methods = ["setPortraitConsent", "setBodyPhotos", "addBodyPhotos", "removeBodyPhoto",
            "analyzePortrait", "declinePendingPortrait", "acceptPendingPortrait", "checkJournalPortrait"]
 block += declaration(store, "    private func retirePortraitText(") + "\n"

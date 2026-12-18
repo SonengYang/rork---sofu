@@ -12,6 +12,10 @@ final class SofuStore {
             if let job = dnaRequest, !acceptsDNA(job) { dnaRequest = nil }
             if !journalReviews.isEmpty {
                 journalReviews = journalReviews.filter { matchesJournalSource($0.value) }
+                // Portrait permission can lapse independently of journal commentary.
+                if state.portraitConsent != true {
+                    for id in journalReviews.keys { journalReviews[id]?.portraitAllowed = false }
+                }
             }
             itemsCache = nil
             derived.removeAll(keepingCapacity: true)
@@ -119,8 +123,16 @@ final class SofuStore {
         let entryId: String
         let date: String
         let photo: String
+        var portraitAllowed: Bool
     }
     private var journalReviews: [String: JournalReview] = [:]
+
+    private func beginJournalReview(entryId: String, date: String, photo: String) -> JournalReview {
+        let review = JournalReview(entryId: entryId, date: date, photo: photo,
+                                   portraitAllowed: state.portraitConsent == true)
+        journalReviews[entryId] = review
+        return review
+    }
 
     private func matchesJournalSource(_ review: JournalReview) -> Bool {
         state.journalConsent == true && state.journal.contains {
@@ -1749,12 +1761,17 @@ final class SofuStore {
     }
 
     /// Each outfit photo in the journal tunes the portrait; a clear change asks first.
-    func checkJournalPortrait(_ image: UIImage) async {
+    private func acceptsJournalPortrait(_ review: JournalReview) -> Bool {
+        acceptsJournalReview(review) && state.portraitConsent == true
+            && journalReviews[review.entryId]?.portraitAllowed == true
+    }
+
+    func checkJournalPortrait(_ image: UIImage, review: JournalReview) async {
         let refs = state.profile.bodyPhotos
-        guard state.portraitConsent == true, state.journalConsent == true, let current = state.profile.portraitInfo,
+        guard acceptsJournalPortrait(review), let current = state.profile.portraitInfo,
               let data = image.jpeg(maxEdge: 768),
               let check = try? await PortraitAnalyzer.check(data, against: current), check.samePerson,
-              state.portraitConsent == true, state.journalConsent == true,
+              acceptsJournalPortrait(review),
               state.profile.bodyPhotos == refs, state.profile.portraitInfo == current else { return }
         #if DEBUG
         print("portrait_check changed=\(check.changed)")
@@ -1974,14 +1991,13 @@ final class SofuStore {
         }
         // 日记照只在用户同意“AI 点评日记照”后才发给 AI。
         guard state.journalConsent == true else { return }
-        let review = JournalReview(entryId: entryId, date: key, photo: real)
-        journalReviews[entryId] = review
+        let review = beginJournalReview(entryId: entryId, date: key, photo: real)
         Task {
             defer {
                 if journalReviews[entryId]?.id == review.id { journalReviews[entryId] = nil }
             }
             guard acceptsJournalReview(review) else { return }
-            await checkJournalPortrait(image)
+            await checkJournalPortrait(image, review: review)
             guard acceptsJournalReview(review) else { return }
             await refineStyleDNA(image, entryId: entryId)
             await readJournalPhoto(image, review: review)

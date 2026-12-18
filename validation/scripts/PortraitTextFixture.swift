@@ -18,6 +18,8 @@ private struct Profile {
     var faceShapeManual = "方脸"
 }
 private struct State {
+    struct Entry { let id = "entry", date = "day", img = "journal" }
+    var journal = [Entry()]
     var plans: [String: Plan] = [:]
     var profile = Profile()
     var portraitConsent: Bool? = true, journalConsent: Bool? = true
@@ -47,6 +49,10 @@ private struct State {
     }
     static func loadImage(_ ref: String) -> UIImage? { ref == "missing" ? nil : UIImage(ref: ref) }
     let PortraitAnalyzer = ControlledAnalyzer()
+    func startJournal() async {
+        let review = beginJournalReview(entryId: "entry", date: "day", photo: "journal")
+        await checkJournalPortrait(UIImage(ref: "journal"), review: review)
+    }
     // STORE_METHODS
 }
 
@@ -158,7 +164,7 @@ private struct State {
         store.state.profile.bodyPhotos = ["A"]
         store.state.profile.portraitInfo = "current"
         let service = store.PortraitAnalyzer
-        let (_, task) = await service.start { await store.checkJournalPortrait(UIImage(ref: "journal")) }
+        let (_, task) = await service.start { await store.startJournal() }
         store.setPortraitConsent(false)
         service.pending.removeFirst().resume(returning: "obsolete")
         await task.value
