@@ -101,24 +101,11 @@ struct RecommendationComparisonTests {
 
         var session = StylingPreviewSession(occasion: .commute, intent: .relaxed,
                                             lockID: "blue", useSavedLock: false)
-        let names = Dictionary(uniqueKeysWithValues: state.items.map { ($0.id, $0.name) })
         for round in 1...2 {
             let snapshot = StylingPreviewSnapshot(store: store, session: session)
             let old = await snapshot.legacy()
             let new = try await snapshot.shadow()
-            for (engine, result) in [("FivePipeline", old), ("Shadow", new)] {
-                let rows: [[String: Any]] = result.looks.map { look in
-                    ["ids": look.ids, "items": look.ids.map { names[$0] ?? $0 },
-                     "score": look.score as Any, "reasons": look.reasons]
-                }
-                let record: [String: Any] = [
-                    "round": round, "engine": engine, "date": snapshot.input.dateKey,
-                    "scene": snapshot.input.occasion.rawValue, "locked": "blue",
-                    "skipped": Array(session.skipped), "looks": rows,
-                    "empty": rows.isEmpty ? result.emptyMessage : ""
-                ]
-                let data = try JSONSerialization.data(withJSONObject: record, options: [.sortedKeys])
-                print("SOFU_PAIR " + String(decoding: data, as: UTF8.self))
+            for result in [old, new] {
                 for look in result.looks {
                     #expect(look.ids.contains("blue"))
                     #expect(!session.skipped.contains(look.ids.sorted()))
@@ -130,6 +117,102 @@ struct RecommendationComparisonTests {
         }
         #expect(store.previewSaveAttempts == 0)
         #expect(store.state.plans.isEmpty)
+
+        for (label, count, scene, commute, measured) in BusinessWardrobe.fixtures {
+            var sample = AppState()
+            sample.items = BusinessWardrobe.items(count)
+            sample.profile.gender = "male"
+            sample.personalization = false
+            sample.portraitConsent = false
+            sample.commuteMode = commute
+            if measured == true {
+                sample.profile.height = 165
+                sample.profile.legLengthCm = 91
+            }
+            if commute != nil {
+                let date = SofuStore(previewFixture: sample).displayKey
+                sample.forecast = [City(name: "上海", district: "徐汇", low: 20, high: 20,
+                                        sky: "小雨", wind: 2, forDate: date, feelsLow: 20,
+                                        feelsHigh: 20, humidity: 86)]
+            }
+            let source = SofuStore(previewFixture: sample)
+            var controls = StylingPreviewSession(occasion: scene, intent: .relaxed, useSavedLock: false)
+            let initial = try await pairedRound(label, source, controls, round: 1)
+            let first = try #require(initial.looks.first)
+            let top = try #require(sample.items.first { $0.slot == .top && first.ids.contains($0.id) })
+            controls.lockID = top.id
+            controls.skip(first.ids)
+            let changed = try await pairedRound(label, source, controls, round: 2)
+            #expect(!changed.looks.isEmpty)
+            #expect(source.previewSaveAttempts == 0)
+            #expect(source.state.plans.isEmpty)
+        }
+    }
+
+    // Run each engine once per snapshot. Retain deductions before the screen truncates reasons.
+    private func pairedRound(_ label: String, _ store: SofuStore, _ session: StylingPreviewSession,
+                             round: Int) async throws -> StylingPreviewResults {
+        let snapshot = StylingPreviewSnapshot(store: store, session: session)
+        let input = snapshot.input
+        #expect(input.items.count == store.state.items.count)
+        #expect(input.lockedItemId == session.lockID)
+        #expect(input.excluding.isSuperset(of: session.skipped))
+        let run = FivePipeline.run(input, cancelWithPreview: true)
+        let old = StylingPreviewResults.legacy(run, session: session, lockID: input.lockedItemId)
+            .withTripAdvice(snapshot.travel, items: input.items)
+        let body = ProportionCalculator.from(snapshot.profile)
+        let raw = try await LegacyStylingShadowRunner().run(
+            input: input, profile: snapshot.profile, personalizationEnabled: snapshot.personalizationEnabled,
+            noGuidance: snapshot.noGuidance, measuredHigherWaistCue: body.legMeasured ? body.legStatus == "short" : nil)
+        let new = StylingPreviewResults.shadow(raw, formStyle: snapshot.formStyle, noGuidance: snapshot.noGuidance,
+                                               trip: (snapshot.travel, input.items))
+            .withTripAdvice(snapshot.travel, items: input.items)
+        for (engine, result) in [("FivePipeline", old), ("Shadow", new)] {
+            let opposite = engine == "FivePipeline" ? new : old
+            var rows = [[String: Any]]()
+            var previous = [[String]]()
+            for look in result.looks {
+                let ids = look.ids.sorted()
+                var risks = [String]()
+                if engine == "FivePipeline" {
+                    let original = try #require(run.looks.first { $0.ids == ids })
+                    risks = original.result.dims.flatMap { $0.lines.filter { $0.delta < 0 }.map(\.text) }
+                    if let note = original.degradeNote { risks.append(note) }
+                } else {
+                    let candidate = try #require(raw.candidates.first { $0.garmentIDs.sorted() == ids })
+                    let evaluation = try #require(raw.evaluations.first { $0.candidateID == candidate.id })
+                    risks = evaluation.findings.filter { $0.severity == .soft }.map(\.message)
+                    for dimension in evaluation.dimensionScores where dimension.dimension == .lifestyleFit
+                        && dimension.score < StylingRuleEvaluator.weatherBaseline && !dimension.explanation.isEmpty {
+                        risks.append(dimension.explanation)
+                    }
+                }
+                let names = look.ids.map { id in input.items.first { $0.id == id }?.name ?? id }
+                let row: [String: Any] = [
+                    "ids": look.ids, "items": names, "score": look.score as Any,
+                    "reasons": look.reasons, "risks": (risks.isEmpty ? nil : risks) as Any,
+                    "vsOtherEngine": BusinessWardrobe.repeats(ids, against: opposite.looks.map(\.ids), in: input.items),
+                    "withinRound": BusinessWardrobe.repeats(ids, against: previous, in: input.items),
+                    "vsSkipped": BusinessWardrobe.repeats(ids, against: Array(session.skipped), in: input.items)
+                ]
+                rows.append(row)
+                previous.append(ids)
+                #expect(ids.contains("shoes"))
+                if let lock = session.lockID { #expect(ids.contains(lock)) }
+                #expect(!session.skipped.contains(ids))
+            }
+            let record: [String: Any] = [
+                "wardrobe": label, "count": input.items.count, "round": round, "engine": engine,
+                "date": input.dateKey, "scene": input.occasion.rawValue, "locked": session.lockID as Any,
+                "commute": input.commuteMode as Any, "weather": input.city.isUnknown ? "未知" : input.city.sky,
+                "skipped": Array(session.skipped), "looks": rows, "empty": rows.isEmpty ? result.emptyMessage : "",
+                "scale": engine == "FivePipeline" ? "SixResult.total /100 (不含排序加成)" : "weightedScore /100",
+                "riskSource": engine == "FivePipeline" ? "扣分与降级记录" : "软提醒与生活场景限制"
+            ]
+            let data = try JSONSerialization.data(withJSONObject: record, options: [.sortedKeys])
+            print("SOFU_PAIR " + String(decoding: data, as: UTF8.self))
+        }
+        return new
     }
 
     @Test func debugProfileEvidenceChangesScoreForRecordedHighWaistOnly() async throws {

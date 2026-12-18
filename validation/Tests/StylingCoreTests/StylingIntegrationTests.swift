@@ -21,12 +21,7 @@ struct StylingIntegrationTests {
     /// Reproducible examples from the shipping shadow adapter; fixtures are entirely fictional.
     @Test func exportThreeBusinessLoopExamples() async throws {
         let runner = LegacyStylingShadowRunner()
-        let fixtures: [(String, Int, Occasion, String?, Bool?)] = [
-            ("小衣橱", 2, .casual, nil, nil),
-            ("普通衣橱", 8, .commute, "骑行", true),
-            ("较大衣橱", 40, .casual, nil, nil)
-        ]
-        for (label, count, scene, commute, measured) in fixtures {
+        for (label, count, scene, commute, measured) in BusinessWardrobe.fixtures {
             var input = fixture()
             input.excluding = []
             input.occasion = scene
@@ -36,32 +31,9 @@ struct StylingIntegrationTests {
                 input.city = City(forDate: input.dateKey, sky: "小雨", feelsLike: 20, humidity: 86,
                                   wind: 2, isUnknown: false)
             }
-            input.items[0].fitFeedback = nil
-            let topTemplate = input.items[0], bottomTemplate = input.items[1], shoe = input.items[2]
-            var items = [topTemplate, shoe]
-            let names = ["炭灰直筒长裤", "米白九分裤", "深蓝及踝长裤", "灰褐阔腿裤"]
-            let colors = ["#333333", "#EEE9D9", "#253451", "#735E50"]
-            let hues = ["深灰", "米白", "深蓝", "灰褐"]
-            for i in 0..<count {
-                let j = i % colors.count
-                var bottom = bottomTemplate
-                bottom.id = "bottom-\(i)"
-                bottom.name = names[j] + (i >= names.count ? "（样品 \(i + 1)）" : "")
-                bottom.color = colors[j]
-                bottom.colorName = hues[j]
-                bottom.waistRise = i % 3 == 0 ? "high" : nil
-                bottom.legLength = i % 4 == 3 ? "floor" : "full"
-                items.append(bottom)
-                if i > 0 {
-                    var top = topTemplate
-                    top.id = "top-\(i)"
-                    top.name = ["白色棉衬衫", "浅灰针织上衣", "墨蓝圆领衫", "暖棕长袖衫"][j]
-                        + (i >= names.count ? "（样品 \(i + 1)）" : "")
-                    top.color = colors[(j + 1) % colors.count]
-                    top.colorName = hues[(j + 1) % hues.count]
-                    items.append(top)
-                }
-            }
+            let items = BusinessWardrobe.items(count)
+            #expect(items.count == 2 * count + 1)
+            let topTemplate = items[0]
             input.items = items
             let dictionary = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0.name) })
             let before = ContinuousClock.now
@@ -104,6 +76,48 @@ struct StylingIntegrationTests {
             }.joined()
             print("SOFU_CASE " + json)
         }
+    }
+
+    @Test func unlockedThenKeepFirstTopAndSkipAcrossThreeSizes() async throws {
+        for (_, count, scene, commute, measured) in BusinessWardrobe.fixtures {
+            var input = fixture()
+            input.items = BusinessWardrobe.items(count)
+            input.lockedItemId = nil
+            input.excluding = []
+            input.occasion = scene
+            input.ctx.occasion = scene
+            input.commuteMode = commute
+            if commute != nil {
+                input.city = City(forDate: input.dateKey, sky: "小雨", feelsLike: 20, humidity: 86,
+                                  wind: 2, isUnknown: false)
+            }
+            let runner = LegacyStylingShadowRunner()
+            let start = try await runner.run(input: input, profile: Profile(), personalizationEnabled: false,
+                                             measuredHigherWaistCue: measured)
+            let first = try #require(start.candidates.first)
+            let top = try #require(input.items.first { $0.slot == .top && first.garmentIDs.contains($0.id) })
+            input.lockedItemId = top.id
+            input.excluding = [first.garmentIDs.sorted()]
+            let next = try await runner.run(input: input, profile: Profile(), personalizationEnabled: false,
+                                            measuredHigherWaistCue: measured)
+            #expect(first.garmentIDs.contains("shoes"))
+            #expect(!next.candidates.isEmpty)
+            for look in next.candidates {
+                #expect(look.garmentIDs.contains(top.id))
+                #expect(look.garmentIDs.contains("shoes"))
+                #expect(look.garmentIDs.sorted() != first.garmentIDs.sorted())
+            }
+        }
+    }
+
+    @Test func comparisonDistinguishesClonesFromSharedShoes() {
+        let items = BusinessWardrobe.items(8)
+        let first = ["shirt", "bottom-0", "shoes"]
+        let clone = ["shirt", "bottom-4", "shoes"]
+        let other = ["shirt", "bottom-1", "shoes"]
+        let matches = BusinessWardrobe.repeats(first, against: [Array(first.reversed()), clone, other], in: items)
+        #expect(matches["exact"] == [first.sorted()])
+        #expect(matches["sameTopAndBottomTemplates"] == [clone.sorted()])
     }
 
     @Test func recordedWaistRiseRespondsOnlyToMeasuredEvidence() async throws {
