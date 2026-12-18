@@ -29,7 +29,7 @@ struct Curation: Codable, Equatable {
 }
 enum TasteEngine { static let wore = 1 }
 // MODELS
-struct Profile { var portraitVersion = 3; var bodyPhotos = ["synthetic"] }
+struct Profile: Equatable { var portraitVersion = 3; var bodyPhotos = ["synthetic"] }
 enum SceneBook { static func marker(_ text: String?) -> String? { nil } }
 struct TasteProfile {}
 struct Stylist {
@@ -43,7 +43,7 @@ struct State {
     var futurePlans: [FuturePlan] = []
     var journal: [JournalEntry] = []
     var profile = Profile()
-    var personalization = true
+    var personalization = true, noGuidance = false
     var taste = TasteProfile()
     var styleDNA: String?
     var stretch: Double?
@@ -152,6 +152,38 @@ struct Input {
         precondition(clock.matches(trial) && clock.confirmAdoption && clock.confirmTryOn)
         clock.syncPlanDate()
         precondition(clock.request == before && clock.matches(trial))
+        let sync = Screen()
+        sync.syncPlanDate()
+        sync.session = clock.session
+        sync.displayedRequest = sync.request
+        sync.displayedInput = ui.displayedInput
+        sync.displayedOccasion = .casual
+        sync.shadow = ui.shadow
+        sync.offerAdoption(look)
+        sync.offerTryOn(look.ids)
+        let savedChoice = sync.proposal!, savedTrial = sync.proposedTryOn!
+        let current = sync.request
+        let initial = sync.store.state
+        var cloud = initial
+        cloud.logs = [WearLog(date: "2001-01-01", itemIds: ["unrelated"])]
+        sync.store.state = cloud
+        precondition(sync.isCurrent(current) && sync.matches(savedTrial))
+        cloud.items.removeLast()
+        sync.store.state = cloud
+        let removed = !sync.isCurrent(current) && !sync.matches(savedTrial)
+        sync.store.state = initial
+        sync.store.state.items[0].inRecPool = false
+        let poolChanged = !sync.isCurrent(current)
+        sync.store.state = initial
+        sync.store.setPersonalization(false)
+        let stopped = !sync.isCurrent(current) && !sync.matches(savedTrial)
+        sync.adopt(savedChoice)
+        print("removed=\(removed) changed=\(poolChanged) stopped=\(stopped)")
+        precondition(removed && poolChanged && stopped && sync.store.state.plans.isEmpty, "stale wardrobe or learning request")
+        precondition(sync.session == clock.session)
+        sync.store.state = initial
+        sync.store.state.profile.portraitVersion += 1
+        precondition(!sync.isCurrent(current))
         let weather = Screen()
         weather.syncPlanDate()
         weather.session = clock.session

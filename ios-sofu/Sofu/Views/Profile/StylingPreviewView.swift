@@ -148,14 +148,23 @@ struct StylingPreviewView: View {
         }
     }
 
-    private struct Request: Hashable {
+    // SwiftUI task identity only needs equality. Array shares its storage
+    // until mutation, so unchanged renders need no wardrobe digest.
+    private struct Request: Equatable {
+        let personalization: Bool
+        let noGuidance: Bool
+        let profile: Profile
+        let items: [Item]
         let forecast: Forecast?
         let date: String
         let session: StylingPreviewSession
         let refreshID: UUID
     }
     private var request: Request {
-        Request(forecast: Forecast(store.weather(on: planDate)), date: planDate, session: session, refreshID: refreshID)
+        Request(personalization: store.state.personalization, noGuidance: store.state.noGuidance,
+                profile: store.state.profile, items: store.state.items,
+                forecast: Forecast(store.weather(on: planDate)), date: planDate,
+                session: session, refreshID: refreshID)
     }
 
     private func isCurrent(_ candidate: Request) -> Bool {
@@ -256,15 +265,12 @@ struct StylingPreviewView: View {
         }
         .task(id: request) { [current = request] in await compare(current) }
         .onDisappear { clearTryOn() }
-        .onChange(of: request.forecast) {
+        .onChange(of: request) {
             confirmAdoption = false
             proposal = nil
             clearTryOn()
         }
-        .onChange(of: session) { clearTryOn() }
         .onChange(of: store.tryOnReady) { clearTryOn() }
-        .onChange(of: store.state.profile.portraitVersion) { clearTryOn() }
-        .onChange(of: store.state.profile.bodyPhotos) { clearTryOn() }
         .task(id: requestedTryOn) {
             guard let requestedTryOn else { return }
             await renderTryOn(requestedTryOn)
@@ -534,7 +540,7 @@ struct StylingPreviewView: View {
         guard !Task.isCancelled, isCurrent(current) else { return }
         let ticket = gate.begin()
         let coalesce = displayedRequest?.refreshID == current.refreshID
-            && (displayedRequest?.session != current.session || displayedRequest?.forecast != current.forecast)
+            && displayedRequest != current
         guard await gate.ready(ticket, coalesce: coalesce), isCurrent(current) else { return }
         legacy = nil
         shadow = nil
