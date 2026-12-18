@@ -115,11 +115,11 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         if preferred.contains(direction) { return (94, "造型方向符合用户偏好的风格。", 0.9) }
         let cueMatches = garments.flatMap(\.styleCues).filter { cue in preferred.contains(styleLabelKey(cue)) }.count
         if cueMatches > 0 { return (80, "单品中包含用户偏好的风格线索。", 0.65) }
-        return (68, "保留个人风格基础，同时尝试轻度变化。", 0.55)
+        return (68, "这套没有匹配到已记录的偏好风格。", 0.55)
     }
 
     private func visualHarmony(_ garments: [StylingGarment]) -> (Double, String, Double) {
-        let colors = garments.compactMap { garment -> (hue: Double, saturation: Double)? in
+        let colors = garments.compactMap { garment -> (hue: Double, saturation: Double, name: String)? in
             guard let hex = garment.colorHex else { return nil }
             let raw = hex.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "#", with: "")
             guard raw.count == 6, let rgb = UInt32(raw, radix: 16) else { return nil }
@@ -128,12 +128,12 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             let b = Double(rgb & 255) / 255
             let high = max(r, max(g, b)), low = min(r, min(g, b))
             let delta = high - low
-            guard delta > 0, high > 0 else { return (0, 0) }
+            guard delta > 0, high > 0 else { return (0, 0, garment.name) }
             let h: Double
             if high == r { h = (g - b) / delta }
             else if high == g { h = (b - r) / delta + 2 }
             else { h = (r - g) / delta + 4 }
-            return ((h * 60 + 360).truncatingRemainder(dividingBy: 360), delta / high)
+            return ((h * 60 + 360).truncatingRemainder(dividingBy: 360), delta / high, garment.name)
         }
         guard colors.count >= 2 else { return (76, "颜色资料不足，保留中性评价。", 0.35) }
         let chromatic = colors.filter { $0.saturation >= 0.22 }
@@ -141,7 +141,12 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         var notes: [String] = []
         if chromatic.count <= 1 {
             result += 5
-            notes.append("中性色或单一色彩重点形成清晰关系")
+            if let focus = chromatic.first {
+                let base = colors.filter { $0.saturation < 0.22 }.map(\.name).joined(separator: "、")
+                notes.append("「\(focus.name)」是主要色彩重点，\(base)的低饱和色作衬托。")
+            } else {
+                notes.append(colors.map(\.name).joined(separator: "、") + "都属于低饱和色，配色比较克制。")
+            }
         }
         if chromatic.count >= 2 {
             var relationships: [Double] = []
@@ -157,7 +162,11 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
                 }
             }
             result += relationships.reduce(0, +) / Double(max(1, relationships.count))
-            notes.append("参考色相距离与饱和度关系，而非仅计算颜色数量")
+            let pieces = chromatic.map(\.name).joined(separator: "、")
+            if relationships.contains(-8) { notes.append("\(pieces)中有高饱和色互相抢眼，配色有扣分。") }
+            else if relationships.allSatisfy({ $0 == 5 }) { notes.append("\(pieces)色相接近，能形成同调呼应。") }
+            else if relationships.contains(2) { notes.append("\(pieces)中有接近互补的颜色，视觉对比更明显。") }
+            else { notes.append("\(pieces)色相有区分，没有强烈的高饱和冲突。") }
         }
         let accents = garments.filter(\.isAccent).count
         if accents > 1 { result -= Double(accents - 1) * 3 }
@@ -216,7 +225,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
                 notes.append("雨天浅色下装需要考虑泥水清洁")
             }
         }
-        return (clamp(result), notes.isEmpty ? "没有发现明显的天气适配问题。" : notes.joined(separator: "；"), context.weather.feelsLikeCelsius == nil ? 0.4 : 0.75)
+        return (clamp(result), notes.isEmpty ? (context.weather.feelsLikeCelsius == nil ? "体感温度未知，无法核对冷暖。" : "已记录的温度范围未触发冷暖扣分。") : notes.joined(separator: "；"), context.weather.feelsLikeCelsius == nil ? 0.4 : 0.75)
     }
 
     /// Material is a supporting styling signal, never a mandatory matching rule.
@@ -275,13 +284,15 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         return (clamp(96 - distance * 15), "以主要衣物为主评估正式程度，鞋包配饰作为辅助参考。", 0.6)
     }
 
+    static let practicalityBaseline = 88.0
+
     private func practicality(_ garments: [StylingGarment], context: StylingLifestyleContext) -> (Double, String, Double) {
-        var result = 88.0
+        var result = Self.practicalityBaseline
         var notes: [String] = []
         if context.commuteMode == .cycling || context.commuteMode == .motorcycle {
-            if garments.contains(where: { ($0.role == .bottom || $0.role == .outerwear) && $0.length == "floor" }) {
+            if let long = garments.first(where: { ($0.role == .bottom || $0.role == .outerwear) && $0.length == "floor" }) {
                 result -= 22
-                notes.append("过长衣摆或裤脚可能影响骑行安全")
+                notes.append("「\(long.name)」记录为拖地长度，骑行时请留意衣摆或裤脚卷入车轮。")
             }
         }
         return (clamp(result), notes.isEmpty ? "没有发现明显的日常行动限制。" : notes.joined(separator: "；"), 0.55)

@@ -9,6 +9,10 @@ struct LegacyStylingShadowRunner: Sendable {
         self.engine = engine
     }
 
+    static var outfitPlanner: Self {
+        Self(engine: StylingEngine(ranker: StylingCandidateRanker(distinctOutfits: true)))
+    }
+
     func run(
         input: FiveInput,
         profile: Profile,

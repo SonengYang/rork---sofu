@@ -20,7 +20,7 @@ struct StylingIntegrationTests {
 
     /// Reproducible examples from the shipping shadow adapter; fixtures are entirely fictional.
     @Test func exportThreeBusinessLoopExamples() async throws {
-        let runner = LegacyStylingShadowRunner()
+        let runner = LegacyStylingShadowRunner.outfitPlanner
         for (label, count, scene, commute, measured) in BusinessWardrobe.fixtures {
             var input = fixture()
             input.excluding = []
@@ -44,9 +44,15 @@ struct StylingIntegrationTests {
             let changed = try await runner.run(input: input, profile: Profile(), measuredHigherWaistCue: measured)
             #expect(!changed.candidates.isEmpty)
             #expect(changed.candidates.allSatisfy { $0.signature != first.signature })
+            let skippedBody = BusinessWardrobe.foundation(first.garmentIDs, in: items)
+            #expect(changed.candidates.allSatisfy {
+                BusinessWardrobe.foundation($0.garmentIDs, in: items) != skippedBody
+            })
             for results in [original, changed] {
                 #expect(results.candidates.allSatisfy { $0.garmentIDs.contains(topTemplate.id) })
                 #expect(Set(results.candidates.map(\.signature)).count == results.candidates.count)
+                let bodies = results.candidates.compactMap { BusinessWardrobe.foundation($0.garmentIDs, in: items) }
+                #expect(Set(bodies).count == results.candidates.count)
             }
             func rows(_ result: StylingEngineResult) throws -> [[String: Any]] {
                 try result.candidates.map { look in
@@ -91,7 +97,7 @@ struct StylingIntegrationTests {
                 input.city = City(forDate: input.dateKey, sky: "小雨", feelsLike: 20, humidity: 86,
                                   wind: 2, isUnknown: false)
             }
-            let runner = LegacyStylingShadowRunner()
+            let runner = LegacyStylingShadowRunner.outfitPlanner
             let start = try await runner.run(input: input, profile: Profile(), personalizationEnabled: false,
                                              measuredHigherWaistCue: measured)
             let first = try #require(start.candidates.first)
@@ -109,6 +115,79 @@ struct StylingIntegrationTests {
             }
         }
     }
+
+    @Test func plannerUsesRecordedDifferencesNotNamesOrStyleLabels() async throws {
+        var input = fixture()
+        input.excluding = []
+        input.items[0].length = "long"
+        input.items[0].fitFeedback = nil
+        var copy = input.items[1]
+        copy.id = "copy"
+        copy.name = "另一条裤子"
+        copy.style = ["复古"]
+        copy.silhouette = "straight"
+        input.items.append(copy)
+        let planner = LegacyStylingShadowRunner.outfitPlanner
+        let sparse = try await planner.run(input: input, profile: Profile())
+        #expect(sparse.candidates.count == 1)
+        let initial = try #require(sparse.candidates.first)
+        input.excluding = [initial.garmentIDs.sorted()]
+        let fallback = try await planner.run(input: input, profile: Profile())
+        #expect(fallback.candidates.count == 1)
+        #expect(fallback.candidates.first?.signature != initial.signature)
+        input.excluding = []
+        input.items[1].silhouette = "wide"
+        let distinct = try await planner.run(input: input, profile: Profile())
+        #expect(distinct.candidates.count == 2)
+        input.items[1].silhouette = nil
+        input.items[1].materialFeel = "glossy"
+        input.items[3].materialFeel = "matte"
+        let textures = try await planner.run(input: input, profile: Profile())
+        #expect(textures.candidates.count == 2)
+        input.items.reverse()
+        let reversed = try await planner.run(input: input, profile: Profile())
+        #expect(reversed == textures)
+    }
+
+    #if DEBUG || SOFU_OUTFIT_PLANNER
+    @Test func cyclingDoesNotPadTheSlateWithKnownFloorLength() async throws {
+        var input = fixture()
+        input.excluding = []
+        input.items = BusinessWardrobe.items(4)
+        input.commuteMode = "骑行"
+        let planner = LegacyStylingShadowRunner.outfitPlanner
+        let choices = try await planner.run(input: input, profile: Profile())
+        #expect(!choices.candidates.isEmpty)
+        #expect(choices.candidates.allSatisfy { !$0.garmentIDs.contains("bottom-3") })
+        input.items.removeAll { $0.slot == .bottom && $0.id != "bottom-3" }
+        let only = try await planner.run(input: input, profile: Profile())
+        let fallback = try #require(StylingPreviewResults.shadow(only).looks.first)
+        #expect(fallback.reasons.joined().contains("灰褐阔腿裤"))
+        #expect(fallback.reasons.joined().contains("拖地"))
+    }
+
+    @Test func plannerReasonsUseOnlySelectedEvidence() async throws {
+        var input = fixture()
+        input.excluding = []
+        input.items[0].length = "long"
+        input.items[0].fitFeedback = nil
+        input.styleTrack = StyleTrack(styles: ["极简": 1], colors: [:], fits: [:])
+        let result = try await LegacyStylingShadowRunner.outfitPlanner.run(
+            input: input, profile: Profile(), personalizationEnabled: false, noGuidance: true)
+        let evaluation = try #require(result.evaluations.first)
+        let preview = StylingPreviewResults.shadow(result, noGuidance: true)
+        let look = try #require(preview.looks.first)
+        #expect(look.score == evaluation.weightedScore)
+        let text = look.reasons.joined()
+        #expect(text.contains("宽松白衬衫") && text.contains("深色直筒裤"))
+        for invented in ["短上衣", "提腰", "叠穿", "偏好", "适合当前生活情境", "根据你填写"] {
+            #expect(!text.contains(invented))
+        }
+        let weather = try #require(evaluation.dimensionScores.first { $0.dimension == .lifestyleFit })
+        #expect(weather.explanation.contains("未知"))
+        #expect(evaluation.dimensionScores.first { $0.dimension == .personalStyle }?.score == 75)
+    }
+    #endif
 
     @Test func comparisonDistinguishesClonesFromSharedShoes() {
         let items = BusinessWardrobe.items(8)

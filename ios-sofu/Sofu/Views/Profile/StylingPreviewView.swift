@@ -113,7 +113,7 @@ struct StylingPreviewSnapshot {
     func shadow() async throws -> StylingPreviewResults {
         let measured = ProportionCalculator.from(profile)
         let measuredHigherWaistCue: Bool? = measured.legMeasured ? measured.legStatus == "short" : nil
-        let result = try await LegacyStylingShadowRunner().run(
+        let result = try await LegacyStylingShadowRunner.outfitPlanner.run(
             input: input, profile: profile, personalizationEnabled: personalizationEnabled, noGuidance: noGuidance,
             measuredHigherWaistCue: measuredHigherWaistCue
         )

@@ -161,7 +161,7 @@ struct RecommendationComparisonTests {
         let old = StylingPreviewResults.legacy(run, session: session, lockID: input.lockedItemId)
             .withTripAdvice(snapshot.travel, items: input.items)
         let body = ProportionCalculator.from(snapshot.profile)
-        let raw = try await LegacyStylingShadowRunner().run(
+        let raw = try await LegacyStylingShadowRunner.outfitPlanner.run(
             input: input, profile: snapshot.profile, personalizationEnabled: snapshot.personalizationEnabled,
             noGuidance: snapshot.noGuidance, measuredHigherWaistCue: body.legMeasured ? body.legStatus == "short" : nil)
         let new = StylingPreviewResults.shadow(raw, formStyle: snapshot.formStyle, noGuidance: snapshot.noGuidance,
@@ -220,7 +220,7 @@ struct RecommendationComparisonTests {
         state.items = [
             Seed.item("white", "白衬衫", .top, "#EEEEEE", "白", .neutral, f: 2, temp: 0...35),
             Seed.item("high", "高腰长裤", .bottom, "#333333", "深灰", .neutral, f: 2, temp: 0...35),
-            Seed.item("unknown", "另一条裤子", .bottom, "#333333", "深灰", .neutral, f: 2, temp: 0...35),
+            Seed.item("unknown", "另一条裤子", .bottom, "#253451", "深蓝", .neutral, f: 2, temp: 0...35),
             Seed.item("flat", "平底鞋", .shoes, "#111111", "黑", .neutral, f: 2, temp: 0...35)
         ]
         state.items[1].waistRise = "high"

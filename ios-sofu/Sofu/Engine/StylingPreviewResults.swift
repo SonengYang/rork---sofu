@@ -176,7 +176,10 @@ struct StylingPreviewResults {
             let evaluation = result.evaluations.first { $0.candidateID == candidate.id }
             var reasons = evaluation?.findings.filter { $0.severity == .soft }.map(\.message) ?? []
             // A bottom and an outer layer can both carry the same mobility reminder.
-            let mobility = evaluation?.findings.first { $0.code == "check_mobility_and_hem_safety" }?.message
+            let limitation = evaluation?.dimensionScores.first {
+                $0.dimension == .practicality && $0.score < StylingRuleEvaluator.practicalityBaseline
+            }
+            let mobility = limitation?.explanation ?? evaluation?.findings.first { $0.code == "check_mobility_and_hem_safety" }?.message
             if let mobility { reasons.append(mobility) }
             if !noGuidance, let technique = evaluation?.revisionSuggestions.first(where: { $0.hasPrefix("可选") }) {
                 reasons.append(technique)
@@ -210,8 +213,8 @@ struct StylingPreviewResults {
                 } else {
                     reasons[0] += " " + note
                 }
-            } else if weatherLimit == nil, !candidate.explanation.isEmpty,
-               !noGuidance || candidate.transformations.isEmpty {
+            } else if weatherLimit == nil, !noGuidance, !candidate.transformations.isEmpty,
+                      !candidate.explanation.isEmpty {
                 reasons.append(candidate.explanation)
             }
             // Travel advice can replace the second line. Preserve evaluated weather

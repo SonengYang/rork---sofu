@@ -23,6 +23,9 @@ struct StylingClothingIdentity {
 /// Greedy multi-objective ranking with an explicit diversity penalty.
 /// It avoids returning near-identical looks as the three daily recommendations.
 struct StylingCandidateRanker: StylingCandidateRanking {
+    // Diagnostic comparisons can retain individual inventory variants. The
+    // user-facing planner selects distinct outfits before the result limit.
+    var distinctOutfits = false
     var overlapPenalty: Double = 0.22
     var reusableGarmentIDs: Set<String> = []
 
@@ -43,17 +46,30 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         let skipped = identity.skipped(in: request)
         var seen = Set<String>()
         var fresh = Set<String>()
+        let priorClothing = distinctOutfits && !garmentsByID.isEmpty ? skipped.map { Array($0) } : []
         if !skipped.isEmpty {
             for candidate in eligible {
                 guard let body = identity.clothing(candidate.garmentIDs) else { continue }
-                if skipped.contains(body) {
+                if skipped.contains(body) || priorClothing.contains(where: { !differs($0, candidate.garmentIDs) }) {
                     seen.insert(candidate.id)
                 } else if evaluationByID[candidate.id]?.findings.contains(where: { $0.severity == .soft }) == false {
                     fresh.insert(candidate.id)
                 }
             }
         }
-        var remaining = eligible
+        // Keep the existing fallback if there is no wearable alternative.
+        // Once there is one, don't refill the slate with variants of a skipped outfit.
+        var remaining = distinctOutfits && !fresh.isEmpty ? eligible.filter { !seen.contains($0.id) } : eligible
+        // Don't fill an extra slot with a known riding limitation. Keep the
+        // evaluated fallback when every viable outfit has the limitation.
+        if distinctOutfits {
+            let unrestricted = remaining.filter { candidate in
+                evaluationByID[candidate.id]?.dimensionScores.contains {
+                    $0.dimension == .practicality && $0.score < StylingRuleEvaluator.practicalityBaseline
+                } != true
+            }
+            if !unrestricted.isEmpty { remaining = unrestricted }
+        }
         var selected: [StylingCandidate] = []
 
         while !remaining.isEmpty && selected.count < request.requestedLookCount {
@@ -88,9 +104,41 @@ struct StylingCandidateRanker: StylingCandidateRanking {
             // clothing combination. Locked items are common to all eligible looks.
             // Full signatures still govern same-day exclusions and recent history.
             let chosen = Set(next.garmentIDs).subtracting(reusableGarmentIDs)
-            remaining.removeAll { Set($0.garmentIDs).subtracting(reusableGarmentIDs) == chosen }
+            remaining.removeAll {
+                Set($0.garmentIDs).subtracting(reusableGarmentIDs) == chosen
+                    || (distinctOutfits && !garmentsByID.isEmpty && !differs(next.garmentIDs, $0.garmentIDs))
+            }
         }
         return selected
+    }
+
+    // A different inventory key or style label is not a visible change.
+    // Compare like roles only where both records supply a usable attribute.
+    private func differs(_ lhs: [String], _ rhs: [String]) -> Bool {
+        let a = lhs.compactMap { garmentsByID[$0] }
+        let b = rhs.compactMap { garmentsByID[$0] }
+        func known(_ value: String?) -> String? {
+            guard let key = value?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+                  !["", "unknown", "none", "未知", "不确定"].contains(key) else { return nil }
+            return key
+        }
+        func changed(_ x: String?, _ y: String?) -> Bool {
+            guard let x = known(x), let y = known(y) else { return false }
+            return x != y
+        }
+        for role in [StylingGarmentRole.top, .bottom, .onePiece, .outerwear] {
+            let left = a.first { $0.role == role }, right = b.first { $0.role == role }
+            if (left == nil) != (right == nil) { return true }
+            guard let x = left, let y = right, x.id != y.id else { continue }
+            if changed(x.silhouette, y.silhouette) || changed(x.fit, y.fit)
+                || changed(x.length, y.length) || changed(x.materialFeel, y.materialFeel)
+                || changed(x.fabric, y.fabric) { return true }
+            if changed(x.colorFamily, y.colorFamily) {
+                guard let l = known(x.colorHex), let r = known(y.colorHex) else { return true }
+                if l.drop(while: { $0 == "#" }) != r.drop(while: { $0 == "#" }) { return true }
+            }
+        }
+        return false
     }
 
     private func coldLayer(
@@ -132,6 +180,9 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         // Recent outfits already affect the diversity dimension. Only compare
         // against looks selected within this batch here.
         let base = evaluation.weightedScore
+        // Once physical differences are required, don't give a weaker look
+        // another advantage merely for different IDs or a different label.
+        if distinctOutfits { return base }
         let similarityPenalty = selected.map { overlapRatio(candidate.garmentIDs, $0.garmentIDs) }
             .max().map { $0 * overlapPenalty * 100 } ?? 0
         let sameDirectionPenalty = selected.contains { styleLabelKey($0.styleDirection) == styleLabelKey(candidate.styleDirection) } ? 4.0 : 0.0
