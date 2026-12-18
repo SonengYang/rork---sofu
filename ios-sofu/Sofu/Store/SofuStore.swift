@@ -672,7 +672,9 @@ final class SofuStore {
     // MARK: Final review (AI curator, rules as fallback)
 
     func curationKey(_ plan: DayPlan) -> String {
-        "\(plan.date)|\(plan.occasion.rawValue)|\(plan.effectiveIntent?.rawValue ?? "-")|\(plan.rejected?.count ?? 0)"
+        let base = "\(plan.date)|\(plan.occasion.rawValue)|\(plan.effectiveIntent?.rawValue ?? "-")|\(plan.rejected?.count ?? 0)"
+        // Keep the daily alternatives and their styling separate from an explicit adoption.
+        return plan.source == "inspiration" && plan.picked == true ? base + "|inspiration" : base
     }
 
     private var look: MakeupLook? {
@@ -714,6 +716,57 @@ final class SofuStore {
     var needsPick: Bool {
         guard let plan, !plan.worn, !isPicked(plan) else { return false }
         return choices.count >= 2
+    }
+
+    /// Commit only the confirmed selection. pickChoice also learns from the
+    /// user's choice, and toggleWear separately records actual wear.
+    func adoptInspiration(date: String, expected: DayPlan?, occasion: Occasion, intent: DayIntent?,
+                          lock: String?, pieces: [Item], reasons: [String]) -> String? {
+        guard date == displayKey, expected == nil || expected?.date == date else {
+            return "首页日期已变化，请重新计算搭配。"
+        }
+        let saved = state.plans[date]
+        guard saved?.worn != true, !state.logs.contains(where: { $0.date == date }) else {
+            return "这天已有穿着记录，已保留原记录。"
+        }
+        guard futurePlan(on: date) == nil else {
+            return "这天已有日历安排，请在日历中查看，原方案未改动。"
+        }
+        let ids = pieces.map(\.id)
+        let selected = Set(ids)
+        let available = state.items.filter { selected.contains($0.id) }
+        let skip = Set(v11.skipped[date] ?? [])
+        guard ids.count == selected.count, available.count == ids.count,
+              Set(available) == Set(pieces), pieces.allSatisfy({
+                  $0.inRecPool && ($0.id == lock || Self.usable($0, skip: skip))
+              }), pieces.contains(where: { $0.slot == .shoes }),
+              pieces.contains(where: { $0.slot == .top && $0.isOnePiece })
+                || (pieces.contains(where: { $0.slot == .top }) && pieces.contains(where: { $0.slot == .bottom })),
+              lock.map({ selected.contains($0) }) ?? true,
+              saved?.rejected?.contains(where: { $0.sorted() == ids.sorted() }) != true else {
+            return "单品或可用状态已变化，请重新计算搭配。"
+        }
+        var next = expected ?? DayPlan(date: date, occasion: occasion, baseItemIds: [])
+        if next.occasion != occasion { next.occasionText = nil }
+        next.occasion = occasion
+        next.intent = intent
+        next.baseItemIds = ids
+        next.overrides = [:]
+        next.pack = nil
+        next.gapAdvice = nil
+        next.styleRelaxed = nil
+        next.solid = true
+        next.picked = true
+        next.source = "inspiration"
+        if saved == next { return nil }
+        guard saved == expected, next.lockedItemId.map({ selected.contains($0) }) ?? true,
+              next.favoriteItemId.map({ selected.contains($0) }) ?? true else {
+            return "首页方案已变化或有其他锁定单品，请核对后重新计算。"
+        }
+        let choice = Curation(ids: ids, reason: reasons.joined(separator: " "), finishing: [], byAI: false)
+        state.curations[curationKey(next)] = choice
+        state.plans[date] = next
+        return nil
     }
 
     func pickChoice(_ index: Int) {
@@ -1250,7 +1303,7 @@ final class SofuStore {
 
     /// AI writes tomorrow's hair, makeup, accessories and lucky colour. Text only; needs curatorConsent.
     func styleIfNeeded() async {
-        guard state.curatorConsent == true, let plan, !plan.baseItemIds.isEmpty, isPicked(plan) else { return }
+        guard state.curatorConsent == true, let plan, plan.source != "inspiration", !plan.baseItemIds.isEmpty, isPicked(plan) else { return }
         let key = curationKey(plan)
         guard state.dailyStyles[key] == nil, stylingKey == nil, !styleFailed.contains(key) else { return }
         let input = DailyStyler.Input(outfit: items().map(StyleCurator.describe),
@@ -1818,7 +1871,7 @@ final class SofuStore {
             state.stretch = nil
             clearV8Learning()
         }
-        if var plan = state.plans[todayKey], !plan.worn {
+        if var plan = state.plans[todayKey], !plan.worn, plan.source != "inspiration" {
             plan.baseItemIds = stylist.recommend(plan.occasion, excluding: plan.rejected ?? []).itemIds
             plan.overrides = [:]
             state.plans[todayKey] = plan

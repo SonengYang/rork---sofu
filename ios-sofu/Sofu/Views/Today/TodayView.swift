@@ -112,7 +112,7 @@ struct TodayView: View {
                     .padding(.top, 12)
             }
 
-            if store.needsColdStart {
+            if store.needsColdStart && !(plan.source == "inspiration" && plan.picked == true && !items.isEmpty) {
                 ColdStartCard()
                     .padding(.top, 18)
             } else if !store.canDress || items.isEmpty {

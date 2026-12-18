@@ -151,6 +151,22 @@ struct StylingPreviewView: View {
         let sourceRefs: [String]
     }
 
+    private struct Adoption {
+        let request: Request
+        let date: String
+        let saved: DayPlan?
+        let occasion: Occasion
+        let intent: DayIntent?
+        let lock: String?
+        let pieces: [Item]
+        let reasons: [String]
+    }
+    @State private var displayedPlan: DayPlan?
+    @State private var displayedInput: FiveInput?
+    @State private var proposal: Adoption?
+    @State private var confirmAdoption = false
+    @State private var adoptionMessage = ""
+
     @State private var proposedTryOn: TryOnSelection?
     @State private var requestedTryOn: TryOnSelection?
     @State private var confirmTryOn = false
@@ -171,7 +187,7 @@ struct StylingPreviewView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Text(context).font(.headline)
-                Text(compareLegacy ? "新旧推荐用同一份衣橱在本机计算，不保存或替换每日推荐。真人试穿仅在你确认后调用。" : "从衣橱里选搭配。锁定和换套只在本页有效，不会改变每日推荐。")
+                Text(compareLegacy ? "新旧推荐用同一份衣橱在本机计算，不保存或替换每日推荐。真人试穿仅在你确认后调用。" : "锁定和换套只在本页有效。确认采用后才更新首页计划，不会记为穿过。")
                     .font(.subheadline).foregroundStyle(Palette.secondary)
                 controls
                 if !store.tryOnReady {
@@ -208,6 +224,18 @@ struct StylingPreviewView: View {
             guard let requestedTryOn else { return }
             await renderTryOn(requestedTryOn)
         }
+        .confirmationDialog("采用这套搭配？", isPresented: $confirmAdoption,
+                            titleVisibility: .visible, presenting: proposal) { choice in
+            Button("确认采用") { adopt(choice) }
+            Button("取消", role: .cancel) { proposal = nil }
+        } message: { choice in
+            let action = choice.saved == nil ? "设为首页计划" : "替换这天的首页搭配（包括已换单品）"
+            Text("\(choice.date) · \(choice.occasion.rawValue)\n\(choice.pieces.map(\.name).joined(separator: "、"))\n\(action)。不会记为已穿。")
+        }
+        .alert("首页计划", isPresented: Binding(get: { !adoptionMessage.isEmpty },
+                                             set: { if !$0 { adoptionMessage = "" } })) {
+            Button("知道了", role: .cancel) {}
+        } message: { Text(adoptionMessage) }
         .confirmationDialog("用本人照片生成真人试穿？", isPresented: $confirmTryOn,
                             titleVisibility: .visible, presenting: proposedTryOn) { selection in
             Button("确认生成") {
@@ -217,6 +245,39 @@ struct StylingPreviewView: View {
             Button("取消", role: .cancel) {}
         } message: { _ in
             Text("会调用原真人试穿服务，使用已授权的照片，可能消耗图像服务额度。试穿图只在本页显示。")
+        }
+    }
+
+    private func offerAdoption(_ look: StylingPreviewResults.Look) {
+        guard !compareLegacy, displayedRequest == request, let input = displayedInput else { return }
+        let selected = Set(look.ids)
+        let pieces = input.items.filter { selected.contains($0.id) }
+        guard pieces.count == selected.count, selected.count == look.ids.count, Set(pieces.map(\.id)) == selected else {
+            adoptionMessage = "单品信息不完整，请刷新衣橱。"
+            return
+        }
+        let byID = Dictionary(uniqueKeysWithValues: pieces.map { ($0.id, $0) })
+        proposal = Adoption(request: request, date: input.dateKey, saved: displayedPlan,
+                            occasion: input.occasion, intent: input.intent, lock: input.lockedItemId,
+                            pieces: look.ids.compactMap { byID[$0] }, reasons: look.reasons)
+        confirmAdoption = true
+    }
+
+    private func adopt(_ choice: Adoption) {
+        defer { proposal = nil }
+        guard !compareLegacy, choice.request == request, displayedRequest == request,
+              shadow?.looks.contains(where: { $0.ids == choice.pieces.map(\.id) }) == true else {
+            adoptionMessage = "搭配已变化，请重新选择。"
+            return
+        }
+        if let error = store.adoptInspiration(date: choice.date, expected: choice.saved,
+                                            occasion: choice.occasion, intent: choice.intent,
+                                            lock: choice.lock, pieces: choice.pieces, reasons: choice.reasons) {
+            adoptionMessage = error
+            refreshID = UUID()
+        } else {
+            displayedPlan = store.state.plans[choice.date]
+            adoptionMessage = "已采用到 \(choice.date) 的首页计划。实际穿着后再点「今天穿了」。"
         }
     }
 
@@ -364,6 +425,11 @@ struct StylingPreviewView: View {
                             Text(look.reasons[i]).font(.subheadline).foregroundStyle(Palette.secondary)
                         }
                         if editable {
+                            if !compareLegacy && !shoeIDs.isDisjoint(with: look.ids) {
+                                Button("采用这套") { offerAdoption(look) }
+                                    .buttonStyle(.borderedProminent)
+                                    .disabled(requestedTryOn != nil)
+                            }
                             Button("换掉这套") { session.skip(look.ids) }
                                 .buttonStyle(.bordered)
                             tryOnControls(for: look)
@@ -408,6 +474,8 @@ struct StylingPreviewView: View {
         shadow = nil
         let snapshot = StylingPreviewSnapshot(store: store, session: current.session)
         let input = snapshot.input
+        displayedInput = compareLegacy ? nil : input
+        displayedPlan = store.state.plans[input.dateKey]
         displayedRequest = current
         displayedLock = input.lockedItemId
         displayedOccasion = input.occasion
