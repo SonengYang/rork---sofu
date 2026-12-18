@@ -8,6 +8,8 @@ import UserNotifications
 final class SofuStore {
     var state: AppState {
         didSet {
+            // Retire immediately, including off → on and A → B → A transitions.
+            if let job = dnaRequest, !acceptsDNA(job) { dnaRequest = nil }
             itemsCache = nil
             derived.removeAll(keepingCapacity: true)
             scheduleSave()
@@ -75,7 +77,38 @@ final class SofuStore {
     var drawingPortrait: Bool { portraitDrawingID != nil }
     private var portraitTextRequest: (id: UUID, refs: [String])?
     var analyzingPortrait: Bool { drawingPortrait || portraitTextRequest != nil }
-    var analyzingDNA = false
+    var analyzingDNA: Bool { dnaRequest != nil }
+    private struct DNARequest {
+        let id = UUID()
+        let own: [String]
+        let likes: [String]
+        let baseline: StyleDNA?
+        let journalID: String?
+    }
+    private var dnaRequest: DNARequest?
+
+    private var dnaOwnRefs: [String] {
+        state.portraitConsent == true ? Array(state.profile.bodyPhotos.prefix(5)) : []
+    }
+    private var dnaLikeRefs: [String] {
+        canReadLikes ? Array(likePhotos.prefix(4)) : []
+    }
+
+    private func dnaInputs(journalID: String? = nil) -> DNARequest {
+        DNARequest(own: dnaOwnRefs, likes: dnaLikeRefs,
+                   baseline: state.styleDNA, journalID: journalID)
+    }
+
+    private func acceptsDNA(_ job: DNARequest) -> Bool {
+        guard dnaRequest?.id == job.id, state.personalization,
+              state.styleDNA == job.baseline else { return false }
+        if let id = job.journalID {
+            guard state.journalConsent == true, state.portraitConsent == true,
+                  state.journal.contains(where: { $0.id == id }) else { return false }
+        }
+        return job.own == dnaOwnRefs && job.likes == dnaLikeRefs
+    }
+
     var tripBusy = false
 
     private static var fileURL: URL {
@@ -1634,14 +1667,15 @@ final class SofuStore {
     /// Reads how the user dresses from their own photos and the outfits they like.
     func analyzeStyleDNA() async {
         guard state.personalization, !analyzingDNA else { return }
-        let own = state.portraitConsent == true
-            ? state.profile.bodyPhotos.prefix(5).compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) } : []
-        let likes = canReadLikes ? likePhotos.prefix(4).compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) } : []
-        guard !own.isEmpty || !likes.isEmpty else { return }
-        analyzingDNA = true
-        defer { analyzingDNA = false }
+        let job = dnaInputs()
+        let own = job.own.compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
+        let likes = job.likes.compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
+        guard !Task.isCancelled, !own.isEmpty || !likes.isEmpty else { return }
+        dnaRequest = job
+        defer { if dnaRequest?.id == job.id { dnaRequest = nil } }
         do {
             let reading = try await StyleDNAReader.analyze(own: Array(own), likes: Array(likes))
+            guard !Task.isCancelled, acceptsDNA(job) else { return }
             state.styleDNA = reading.dna
             // 任务五：新读出的照片标签替换旧的照片证据（日期即本次读取日，之后随时间衰减）
             if !own.isEmpty {
@@ -1653,6 +1687,7 @@ final class SofuStore {
             #endif
             Task { await refreshInspirationsIfNeeded() }
         } catch {
+            guard !Task.isCancelled, acceptsDNA(job) else { return }
             #if DEBUG
             print("style_dna_failed \(error.localizedDescription)")
             #endif
@@ -1660,16 +1695,19 @@ final class SofuStore {
     }
 
     /// A journal outfit photo nudges the record; with no record yet it starts one.
-    func refineStyleDNA(_ image: UIImage) async {
-        guard state.personalization, state.portraitConsent == true,
+    func refineStyleDNA(_ image: UIImage, entryId: String) async {
+        guard !Task.isCancelled, state.personalization, state.portraitConsent == true,
+              state.journalConsent == true, state.journal.contains(where: { $0.id == entryId }),
               !analyzingDNA, let data = image.jpeg(maxEdge: 768) else { return }
         guard let current = state.styleDNA else {
             await analyzeStyleDNA()
             return
         }
-        analyzingDNA = true
-        defer { analyzingDNA = false }
-        if let next = try? await StyleDNAReader.refine(current, photo: data) {
+        let job = dnaInputs(journalID: entryId)
+        dnaRequest = job
+        defer { if dnaRequest?.id == job.id { dnaRequest = nil } }
+        if let next = try? await StyleDNAReader.refine(current, photo: data),
+           !Task.isCancelled, acceptsDNA(job) {
             state.styleDNA = next
             #if DEBUG
             print("style_dna_refined sources=\(next.sources ?? 0)")
@@ -1915,7 +1953,7 @@ final class SofuStore {
         guard state.journalConsent == true else { return }
         Task {
             await checkJournalPortrait(image)
-            await refineStyleDNA(image)
+            await refineStyleDNA(image, entryId: entryId)
             await readJournalPhoto(image, entryId: entryId, date: key)
         }
     }
