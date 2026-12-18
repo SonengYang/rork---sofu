@@ -194,6 +194,7 @@ struct StylingPreferenceProfile: Codable, Hashable, Sendable {
     var likedColors: [String]
     var dislikedColors: [String]
     var preferredSilhouettes: [String]
+    var preferredMaterials: [String]?
     var comfortNotes: [String]
     var explicitlyAvoidedGarmentIDs: Set<String>
     var defaultExpression: StyleExpression
@@ -204,6 +205,7 @@ struct StylingPreferenceProfile: Codable, Hashable, Sendable {
         likedColors: [String] = [],
         dislikedColors: [String] = [],
         preferredSilhouettes: [String] = [],
+        preferredMaterials: [String]? = nil,
         comfortNotes: [String] = [],
         explicitlyAvoidedGarmentIDs: Set<String> = [],
         defaultExpression: StyleExpression = .understated
@@ -213,6 +215,7 @@ struct StylingPreferenceProfile: Codable, Hashable, Sendable {
         self.likedColors = likedColors
         self.dislikedColors = dislikedColors
         self.preferredSilhouettes = preferredSilhouettes
+        self.preferredMaterials = preferredMaterials
         self.comfortNotes = comfortNotes
         self.explicitlyAvoidedGarmentIDs = explicitlyAvoidedGarmentIDs
         self.defaultExpression = defaultExpression
@@ -378,6 +381,20 @@ struct StylingTransformation: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+/// Only persisted material-feel codes, never a name, season or warmth inference.
+nonisolated func recordedMaterialTag(_ value: String?) -> String? {
+    switch value {
+    case "crisp": return "挺括"
+    case "drape": return "垂坠"
+    case "soft": return "软糯"
+    case "heavy": return "厚重"
+    case "light": return "轻薄"
+    case "glossy": return "光泽感"
+    case "matte": return "哑光感"
+    default: return nil
+    }
+}
+
 /// The cut recorded in the wardrobe, independent of the wearer's size feedback.
 nonisolated func styleFitTag(_ fit: String?, extreme: String?) -> String? {
     if extreme == "tight" { return "紧身" }
@@ -482,6 +499,7 @@ struct StylingDimensionScore: Codable, Hashable, Sendable {
     var explanation: String
     var matchedColorGarmentID: String?
     var matchedFitGarmentID: String?
+    var matchedMaterialGarmentID: String?
 
     init(dimension: StylingScoreDimension, score: Double, confidence: Double = 0.5, explanation: String = "") {
         self.dimension = dimension

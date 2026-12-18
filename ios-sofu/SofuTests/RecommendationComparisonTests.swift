@@ -278,6 +278,27 @@ struct RecommendationComparisonTests {
         #expect(off.looks.allSatisfy { !$0.reasons.joined().contains("记录的版型") })
         let stillMeasured = try #require(off.looks.first { $0.ids.contains("high") })
         #expect(stillMeasured.reasons.joined().contains(StylingRuleEvaluator.measuredHigherWaistReason))
+
+        // The planner must not learn the fabric of a liked garment from its name.
+        var inferred = state.items[0]
+        inferred.name = "挺括白衬衫"
+        inferred.materialFeel = nil
+        #expect(StyleProfileEngine.tags(of: [inferred]).materials == ["挺括"])
+        #expect(StyleProfileEngine.tags(of: [inferred], recordedMaterialsOnly: true).materials.isEmpty)
+        state.items[2].materialFeel = "drape"
+        state.profile.preferredStyleTags = [
+            StyleTagEvidence(date: SofuStore(previewFixture: state).displayKey, source: "photo",
+                             scene: "work", tags: StyleTagSet(materials: ["垂坠"]))
+        ]
+        state.personalization = true
+        let withTexture = StylingPreviewSnapshot(store: SofuStore(previewFixture: state), session: session)
+        #expect(withTexture.input.styleTrack?.materials["垂坠"] == 1)
+        let textureLooks = try await withTexture.shadow()
+        let drape = try #require(textureLooks.looks.first { $0.ids.contains("unknown") })
+        #expect(drape.reasons.joined().contains("「另一条裤子」记录的材质感「垂坠」"))
+        state.personalization = false
+        let stopped = try await StylingPreviewSnapshot(store: SofuStore(previewFixture: state), session: session).shadow()
+        #expect(stopped.looks.allSatisfy { !$0.reasons.joined().contains("记录的材质感") })
     }
 
     @Test func debugSessionPassesSceneLockAndWholeLookSkipWithoutSaving() {

@@ -126,20 +126,11 @@ nonisolated enum StyleProfileEngine {
     }
 
     static func materialTag(_ i: Item) -> String? {
-        switch i.materialFeel {
+        if let recorded = recordedMaterialTag(i.materialFeel) { return recorded }
+        switch ItemAttrs.structure(i, ItemAttrs.text(i)) {
         case "crisp": return "挺括"
-        case "drape": return "垂坠"
-        case "soft": return "软糯"
-        case "heavy": return "厚重"
-        case "light": return "轻薄"
-        case "glossy": return "光泽感"
-        case "matte": return "哑光感"
-        default:
-            switch ItemAttrs.structure(i, ItemAttrs.text(i)) {
-            case "crisp": return "挺括"
-            case "soft": return "垂坠"
-            default: return nil
-            }
+        case "soft": return "垂坠"
+        default: return nil
         }
     }
 
@@ -148,20 +139,22 @@ nonisolated enum StyleProfileEngine {
     }
 
     /// 一身衣服的标签：只看主件；风格词从单品自带风格里认词表里有的。
-    static func tags(of items: [Item]) -> StyleTagSet {
+    static func tags(of items: [Item], recordedMaterialsOnly: Bool = false) -> StyleTagSet {
         let main = items.filter { $0.slot != .acc && $0.slot != .bag }
         var seen = Set<String>()
         func uniq(_ l: [String]) -> [String] { seen = []; return l.filter { seen.insert($0).inserted } }
         return StyleTagSet(styles: uniq(main.flatMap { $0.style }.filter { styles.contains($0) }),
                            colors: uniq(main.compactMap(colorTag)),
-                           materials: uniq(main.compactMap(materialTag)),
+                           materials: uniq(main.compactMap { item in
+                               recordedMaterialsOnly ? recordedMaterialTag(item.materialFeel) : materialTag(item)
+                           }),
                            fits: uniq(main.filter { $0.slot != .shoes }.compactMap(fitTag)))
     }
 
     /// 收藏的日子 → 证据（场景按那天是不是工作日）。
-    static func journalEvidence(_ days: [(date: String, items: [Item])]) -> [StyleTagEvidence] {
+    static func journalEvidence(_ days: [(date: String, items: [Item])], recordedMaterialsOnly: Bool = false) -> [StyleTagEvidence] {
         days.compactMap { d in
-            let t = tags(of: d.items)
+            let t = tags(of: d.items, recordedMaterialsOnly: recordedMaterialsOnly)
             return t.isEmpty ? nil : StyleTagEvidence(date: d.date, source: "journal",
                                                      scene: isWorkday(d.date) ? "work" : "weekend", tags: t)
         }

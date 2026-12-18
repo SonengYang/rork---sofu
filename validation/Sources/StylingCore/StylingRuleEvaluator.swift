@@ -104,7 +104,8 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         _ candidate: StylingCandidate, garments: [StylingGarment], preferences: StylingPreferenceProfile
     ) -> StylingDimensionScore {
         var basis = score(.personalStyle, personalStyle(candidate, garments: garments, preferences: preferences))
-        guard !preferences.likedColors.isEmpty || !preferences.preferredSilhouettes.isEmpty,
+        guard !preferences.likedColors.isEmpty || !preferences.preferredSilhouettes.isEmpty
+                || preferences.preferredMaterials?.isEmpty == false,
               !preferences.dislikedStyleFamilies.map(styleLabelKey).contains(styleLabelKey(candidate.styleDirection))
         else { return basis }
         var evidence = [String]()
@@ -123,8 +124,14 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
                 basis.matchedFitGarmentID = garment.id
                 evidence.append("「\(garment.name)」记录的版型「\(tag)」与风格档案相符。")
             }
+            if basis.matchedMaterialGarmentID == nil,
+               let tag = recordedMaterialTag(garment.materialFeel),
+               preferences.preferredMaterials?.contains(tag) == true {
+                basis.matchedMaterialGarmentID = garment.id
+                evidence.append("「\(garment.name)」记录的材质感「\(tag)」与风格档案相符。")
+            }
         }
-        // Color and cut share the existing single cue allowance, even across pieces.
+        // Color, cut and material share the existing single cue allowance, even across pieces.
         if !evidence.isEmpty {
             basis.score = min(100, basis.score + 5)
             basis.explanation = evidence.joined()

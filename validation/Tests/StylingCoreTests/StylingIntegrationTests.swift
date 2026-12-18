@@ -150,6 +150,77 @@ struct StylingIntegrationTests {
     }
 
     #if DEBUG || SOFU_OUTFIT_PLANNER
+    @Test func plannerMaterialPreferenceFollowsTheActualPiece() async throws {
+        var input = fixture()
+        input.excluding = []
+        input.items = BusinessWardrobe.items(2)
+        input.items[2].materialFeel = "crisp"
+        input.items[3].materialFeel = "drape"
+        let planner = LegacyStylingShadowRunner.outfitPlanner
+        func run(_ materials: [String: Double], learning: Bool = true) async throws -> StylingEngineResult {
+            let track = StyleTrack(styles: [:], colors: [:], materials: materials, fits: [:])
+            return try await planner.run(input: input, profile: Profile(), styleTrack: track,
+                                         personalizationEnabled: learning, noGuidance: true)
+        }
+        let neutral = try await run([:])
+        for (tag, id, name) in [("挺括", "bottom-0", "炭灰直筒长裤"), ("垂坠", "bottom-1", "米白九分裤")] {
+            let result = try await run([tag: 1])
+            let looks = StylingPreviewResults.shadow(result, noGuidance: true).looks
+            let first = try #require(looks.first)
+            print("MATERIAL", tag, first.ids, first.score as Any, first.reasons)
+            #expect(first.ids.contains(id))
+            #expect(first.reasons.joined().contains("「" + name + "」记录的材质感「" + tag + "」"))
+            #expect(looks.count == 2)
+            for evaluation in result.evaluations {
+                let prior = try #require(neutral.evaluations.first { $0.candidateID == evaluation.candidateID })
+                let look = try #require(result.candidates.first { $0.id == evaluation.candidateID })
+                if look.garmentIDs.contains(id) {
+                    #expect(evaluation.weightedScore > prior.weightedScore)
+                    #expect(evaluation.dimensionScores.filter { $0.dimension != .personalStyle }
+                        == prior.dimensionScores.filter { $0.dimension != .personalStyle })
+                } else { #expect(evaluation == prior) }
+            }
+            let off = try await run([tag: 1], learning: false)
+            #expect(off == neutral)
+        }
+        let weak = try await run(["挺括": 0.19])
+        #expect(weak == neutral)
+    }
+
+    @Test func plannerMaterialRequiresRecordedEvidenceAndSharesTheCap() async throws {
+        var input = fixture()
+        input.excluding = []
+        input.items[0].fitFeedback = nil
+        input.items[0].name = "挺括白衬衫"
+        input.items[0].warmth = 5
+        input.items[1].materialFeel = "unknown"
+        input.items[2].materialFeel = "crisp"
+        input.recentOutfits = [["shirt", "shoes", "trousers"]]
+        let planner = LegacyStylingShadowRunner.outfitPlanner
+        let track = StyleTrack(kind: "workday", styles: [:], colors: [:],
+                               materials: ["挺括": 1, "厚重": 1], fits: [:])
+        let missing = try await planner.run(input: input, profile: Profile(), styleTrack: track)
+        let neutral = try await planner.run(input: input, profile: Profile())
+        #expect(missing == neutral)
+        input.items[0].fit = "slim"
+        input.items[0].materialFeel = "crisp"
+        input.items[1].materialFeel = "crisp"
+        var all = track
+        all.colors = ["白": 1]
+        all.fits = ["修身": 1]
+        let combined = try await planner.run(input: input, profile: Profile(), styleTrack: all)
+        let evaluation = try #require(combined.evaluations.first)
+        let style = try #require(evaluation.dimensionScores.first { $0.dimension == .personalStyle })
+        #expect(style.score == 80)
+        #expect(style.matchedColorGarmentID == "shirt")
+        #expect(style.matchedFitGarmentID == "shirt")
+        #expect(style.matchedMaterialGarmentID != nil)
+        #expect(style.explanation.components(separatedBy: "记录的材质感").count == 2)
+        input.items[0].laundry = true
+        let unavailable = try await planner.run(input: input, profile: Profile(), styleTrack: all)
+        #expect(unavailable.candidates.isEmpty)
+    }
+
     @Test func plannerUsesRecordedCutWithoutInferringWearerFit() async throws {
         var input = fixture()
         input.excluding = []

@@ -164,6 +164,8 @@ enum LegacyStylingInputAdapter {
             likedColors: likedColors,
             dislikedColors: [],
             preferredSilhouettes: silhouettes,
+            // The dated track includes photo and liked-day evidence, with no material prior.
+            preferredMaterials: track.map { StyleTrack.top($0.materials, 5) },
             comfortNotes: [],
             explicitlyAvoidedGarmentIDs: explicitlyAvoidedGarmentIDs,
             defaultExpression: .understated

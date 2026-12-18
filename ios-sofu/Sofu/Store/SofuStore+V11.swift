@@ -46,7 +46,7 @@ extension SofuStore {
     }
 
     /// 把 11 的隐性状态、今日输入和配饰决策上下文套进五步流程的输入。
-    func applyV11(_ input: inout FiveInput, plan: DayPlan) {
+    func applyV11(_ input: inout FiveInput, plan: DayPlan, recordedMaterialsOnly: Bool = false) {
         let s = v11
         let ti = s.todayInput[plan.date]
         let text = ti?.text ?? plan.occasionText ?? ""
@@ -59,7 +59,7 @@ extension SofuStore {
         input.avoid = Set(s.skipped[plan.date] ?? [])
         input.fatigue = (s.fatigue[plan.date] ?? 0) >= 3
         input.sensitive = !isMale && PeriodStore.sensitive(on: plan.date)
-        input.styleTrack = styleTracks?.track(for: plan.date)
+        input.styleTrack = makeStyleTracks(recordedMaterialsOnly: recordedMaterialsOnly)?.track(for: plan.date)
         input.acc = accContext(occasion: plan.occasion, intent: input.intent, styleGroup: input.styleGroup,
                                text: text, dateKey: plan.date, city: input.city)
     }

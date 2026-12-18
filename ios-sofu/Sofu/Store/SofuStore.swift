@@ -763,14 +763,14 @@ final class SofuStore {
     }
 
     /// 9.0 五步流程的输入：衣橱快照、场景、意图、天气、身形、锚点。
-    func fiveInput(_ plan: DayPlan) -> FiveInput {
+    func fiveInput(_ plan: DayPlan, recordedMaterialsOnly: Bool = false) -> FiveInput {
         let intent = plan.effectiveIntent
         var input = FiveInput(items: state.items, occasion: plan.occasion, intent: intent, city: weather(on: plan.date) ?? displayCity,
                          ctx: sixContext(occasion: plan.occasion, intent: intent), anchors: AnchorLibrary.current(),
                          dateKey: plan.date, excluding: Set((plan.rejected ?? []).map { $0.sorted() }),
                          isMale: state.profile.gender == "male", styleGroup: plan.date == displayKey && eveningMode ? state.tomorrowStyle : nil,
                          lockedItemId: plan.date == displayKey && eveningMode ? nil : nil)
-        applyV11(&input, plan: plan)
+        applyV11(&input, plan: plan, recordedMaterialsOnly: recordedMaterialsOnly)
         let (recent, pen) = wearInputs(key: plan.date)
         input.recentOutfits = recent
         input.wornPenalty = pen

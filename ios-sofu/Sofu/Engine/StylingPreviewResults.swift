@@ -240,8 +240,8 @@ struct StylingPreviewResults {
                 if reasons.isEmpty { reasons.append(evidence.explanation) } else { reasons[0] += " " + evidence.explanation }
             }
             if let style = evaluation?.dimensionScores.first(where: { $0.dimension == .personalStyle }),
-               style.matchedColorGarmentID != nil || style.matchedFitGarmentID != nil,
-               [style.matchedColorGarmentID, style.matchedFitGarmentID].compactMap({ $0 })
+               style.matchedColorGarmentID != nil || style.matchedFitGarmentID != nil || style.matchedMaterialGarmentID != nil,
+               [style.matchedColorGarmentID, style.matchedFitGarmentID, style.matchedMaterialGarmentID].compactMap({ $0 })
                    .allSatisfy({ candidate.garmentIDs.contains($0) }),
                !reasons.contains(where: { $0.contains(style.explanation) }) {
                 // Do not displace practical warnings or the measured proportion cue.

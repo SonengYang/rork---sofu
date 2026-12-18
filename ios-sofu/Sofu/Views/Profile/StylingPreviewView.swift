@@ -75,7 +75,7 @@ struct StylingPreviewSnapshot {
         isDefault = saved == nil && session.occasion == nil
         let base = saved ?? DayPlan(date: key, occasion: SofuStore.autoOccasion(for: key), baseItemIds: [])
         let plan = session.apply(to: base)
-        var snapshot = StylingPreviewResults.datedInput(store.fiveInput(plan))
+        var snapshot = StylingPreviewResults.datedInput(store.fiveInput(plan, recordedMaterialsOnly: true))
         snapshot.lockedItemId = plan.lockedItemId
         snapshot.excluding.formUnion(session.skipped)
         let travel = StylingPreviewResults.trip(snapshot, mode: store.state.commuteMode,
