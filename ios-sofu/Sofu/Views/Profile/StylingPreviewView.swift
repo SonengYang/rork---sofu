@@ -129,13 +129,33 @@ struct StylingPreviewView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var planDate = ""
     @State private var refreshID = UUID()
+    // Match datedInput and the daily values used by both engines. Location
+    // metadata and current-hour readings do not change the outfit forecast.
+    private struct Forecast: Hashable {
+        let low, high, coldest, warmest, feelsLike: Int
+        let sky: String
+        let humidity: Int?
+
+        init?(_ city: City?) {
+            guard let city, !city.isUnknown else { return nil }
+            low = city.low
+            high = city.high
+            coldest = city.coldest
+            warmest = city.warmest
+            feelsLike = city.feelsLike
+            sky = city.sky
+            humidity = city.humidity.flatMap { (0...100).contains($0) ? $0 : nil }
+        }
+    }
+
     private struct Request: Hashable {
+        let forecast: Forecast?
         let date: String
         let session: StylingPreviewSession
         let refreshID: UUID
     }
     private var request: Request {
-        Request(date: planDate, session: session, refreshID: refreshID)
+        Request(forecast: Forecast(store.weather(on: planDate)), date: planDate, session: session, refreshID: refreshID)
     }
 
     private func isCurrent(_ candidate: Request) -> Bool {
@@ -236,6 +256,11 @@ struct StylingPreviewView: View {
         }
         .task(id: request) { [current = request] in await compare(current) }
         .onDisappear { clearTryOn() }
+        .onChange(of: request.forecast) {
+            confirmAdoption = false
+            proposal = nil
+            clearTryOn()
+        }
         .onChange(of: session) { clearTryOn() }
         .onChange(of: store.tryOnReady) { clearTryOn() }
         .onChange(of: store.state.profile.portraitVersion) { clearTryOn() }
@@ -509,7 +534,7 @@ struct StylingPreviewView: View {
         guard !Task.isCancelled, isCurrent(current) else { return }
         let ticket = gate.begin()
         let coalesce = displayedRequest?.refreshID == current.refreshID
-            && displayedRequest?.session != current.session
+            && (displayedRequest?.session != current.session || displayedRequest?.forecast != current.forecast)
         guard await gate.ready(ticket, coalesce: coalesce), isCurrent(current) else { return }
         legacy = nil
         shadow = nil

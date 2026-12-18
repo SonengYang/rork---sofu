@@ -28,12 +28,14 @@ for prefix in ["func tryOnKey(", "static func completeInspiration(", "func inspi
     methods.append(decl(store, "    " + prefix))
 parts.append(decl(view, "struct StylingPreviewSession:"))
 ui = [decl(view, "    private " + prefix) for prefix in (
-    "struct Request:", "var request:", "func isCurrent(", "func syncPlanDate(",
+    "struct Forecast:", "struct Request:", "var request:", "func isCurrent(", "func syncPlanDate(",
     "struct TryOnSelection:", "func clearTryOn(", "func matches(", "func offerTryOn(")]
 ui += [decl(view, "    private struct Adoption {"), decl(view, "    private func offerAdoption("),
       decl(view, "    private func adopt(")]
 fixture = (here / "AdoptionFixture.swift").read_text()
 v4 = (app / "Store/SofuStore+V4.swift").read_text()
+parts.append(decl(models, "nonisolated struct City:").removeprefix("nonisolated "))
+methods.append(decl(v4, "    func weather("))
 for name in ("futurePlan", "chooseFuture", "applyChosenFuturePlan", "journalInspiration", "journalInspirationContents"):
     methods.append(decl(v4, "    func " + name + "("))
 methods.append(next(line for line in v4.splitlines() if line.startswith("    func journalEntry(")))

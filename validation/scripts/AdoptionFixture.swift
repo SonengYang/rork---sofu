@@ -39,6 +39,7 @@ struct Stylist {
 }
 struct JournalEntry { let date: String }
 struct State {
+    var forecast: [City] = []
     var futurePlans: [FuturePlan] = []
     var journal: [JournalEntry] = []
     var profile = Profile()
@@ -151,6 +152,41 @@ struct Input {
         precondition(clock.matches(trial) && clock.confirmAdoption && clock.confirmTryOn)
         clock.syncPlanDate()
         precondition(clock.request == before && clock.matches(trial))
+        let weather = Screen()
+        weather.syncPlanDate()
+        weather.session = clock.session
+        weather.store.state.plans[key] = original
+        let unknown = weather.request
+        var day = City(name: "测试", district: "", low: 18, high: 24, sky: "晴", wind: 1, forDate: key)
+        weather.store.state.forecast = [day]
+        let dry = weather.request
+        weather.displayedRequest = dry
+        weather.displayedInput = ui.displayedInput
+        weather.displayedOccasion = .casual
+        weather.shadow = ui.shadow
+        weather.offerAdoption(look)
+        weather.offerTryOn(look.ids)
+        let oldChoice = weather.proposal!, oldTrial = weather.proposedTryOn!
+        day.nowTemp = 21
+        day.humidity = 101
+        var other = day
+        other.forDate = "2026-12-19"
+        other.sky = "雨"
+        weather.store.state.forecast = [other, day]
+        precondition(weather.isCurrent(dry))
+        day.sky = "雷阵雨"
+        weather.store.state.forecast = [day]
+        precondition(!weather.isCurrent(dry), "dry result still accepted after rain")
+        precondition(unknown != dry && !weather.matches(oldTrial))
+        weather.adopt(oldChoice)
+        precondition(weather.store.state.plans[key] == original && weather.session == clock.session)
+        let wet = weather.request
+        day.humidity = 80
+        weather.store.state.forecast = [day]
+        precondition(!weather.isCurrent(wet))
+        weather.store.state.forecast = [other]
+        precondition(weather.request == unknown)
+        print("PASS: effective forecast, unchanged metadata, other day, stale adoption and try-on")
         clock.store.instant.addTimeInterval(60)
         // A late result can arrive before the foreground or timeline callback.
         precondition(!clock.isCurrent(before) && !clock.matches(trial))
