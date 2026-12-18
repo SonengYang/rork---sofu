@@ -239,6 +239,12 @@ struct StylingPreviewResults {
                 // Keep the concrete personalized reason on screen even when travel advice takes line two.
                 if reasons.isEmpty { reasons.append(evidence.explanation) } else { reasons[0] += " " + evidence.explanation }
             }
+            if let style = evaluation?.dimensionScores.first(where: { $0.dimension == .personalStyle }),
+               let id = style.matchedColorGarmentID, candidate.garmentIDs.contains(id),
+               !reasons.contains(where: { $0.contains(style.explanation) }) {
+                // Do not displace practical warnings or the measured proportion cue.
+                if reasons.isEmpty { reasons.append(style.explanation) } else { reasons[0] += " " + style.explanation }
+            }
             return Look(ids: candidate.garmentIDs, reasons: Array(reasons.prefix(2)), score: evaluation?.weightedScore)
         }
         return Self(looks: looks, emptyMessage: result.diagnostics.first(where: { !$0.isEmpty })

@@ -377,6 +377,23 @@ struct StylingTransformation: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+/// Shared with StyleProfileEngine so wardrobe and learned colors use the same vocabulary.
+nonisolated func styleColorTag(_ n: String, isAccent: Bool) -> String? {
+    func has(_ w: [String]) -> Bool { w.contains(where: n.contains) }
+    if has(["藏青", "海军", "深蓝", "藏蓝"]) { return "藏青" }
+    if has(["酒红", "勃艮第", "枣红"]) { return "酒红" }
+    if has(["橄榄", "军绿", "墨绿"]) { return "橄榄绿" }
+    if has(["黑"]) { return "黑" }
+    if has(["米", "奶", "杏", "燕麦"]) { return "米色" }
+    if has(["白"]) { return "白" }
+    if has(["灰"]) { return "灰" }
+    if has(["卡其", "驼"]) { return "卡其" }
+    if has(["棕", "咖", "巧克力", "焦糖"]) { return "棕色" }
+    if has(["浅蓝", "天蓝", "牛仔", "蓝"]) && !isAccent { return "浅蓝" }
+    if isAccent || has(["红", "黄", "粉", "橙", "紫"]) { return "亮色" }
+    return nil
+}
+
 /// Compare style labels without changing display text or joining distinct words.
 nonisolated func styleLabelKey(_ label: String) -> String {
     label.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").lowercased()
@@ -450,6 +467,7 @@ struct StylingDimensionScore: Codable, Hashable, Sendable {
     var score: Double
     var confidence: Double
     var explanation: String
+    var matchedColorGarmentID: String?
 
     init(dimension: StylingScoreDimension, score: Double, confidence: Double = 0.5, explanation: String = "") {
         self.dimension = dimension

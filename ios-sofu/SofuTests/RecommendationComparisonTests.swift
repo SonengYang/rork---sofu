@@ -240,6 +240,26 @@ struct RecommendationComparisonTests {
         #expect(measuredHigh.reasons.contains { $0.contains(StylingRuleEvaluator.measuredHigherWaistReason) })
         #expect(baselineOther.score == measuredOther.score)
         #expect(!measuredOther.reasons.contains { $0.contains(StylingRuleEvaluator.measuredHigherWaistReason) })
+
+        // Exercise the Store's actual workday/weekend track and planner, including
+        // the case where a synthetic photo tag remains stored after opting out.
+        state.profile.preferredStyleTags = [
+            StyleTagEvidence(date: SofuStore(previewFixture: state).displayKey, source: "photo",
+                             scene: "work", tags: StyleTagSet(colors: ["藏青"]))
+        ]
+        state.personalization = true
+        let enabled = StylingPreviewSnapshot(store: SofuStore(previewFixture: state), session: session)
+        #expect(enabled.input.styleTrack?.colors["藏青"] == 1)
+        let colored = try await enabled.shadow()
+        let navy = try #require(colored.looks.first { $0.ids.contains("unknown") })
+        #expect(navy.reasons.joined().contains("「另一条裤子」的颜色（深蓝）"))
+        state.personalization = false
+        let disabled = StylingPreviewSnapshot(store: SofuStore(previewFixture: state), session: session)
+        #expect(disabled.input.styleTrack == nil)
+        let after = try await disabled.shadow()
+        #expect(after.looks.map(\.ids) == measured.looks.map(\.ids))
+        #expect(after.looks.map(\.score) == measured.looks.map(\.score))
+        #expect(after.looks.map(\.reasons) == measured.looks.map(\.reasons))
     }
 
     @Test func debugSessionPassesSceneLockAndWholeLookSkipWithoutSaving() {

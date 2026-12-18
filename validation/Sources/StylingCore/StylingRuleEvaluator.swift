@@ -33,7 +33,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         )
 
         let scores: [StylingDimensionScore] = [
-            score(.personalStyle, personalStyle(candidate, garments: selected, preferences: preferences)),
+            personalEvidence(candidate, garments: selected, preferences: preferences),
             score(.visualHarmony, visualHarmony(selected)),
             score(.materialHarmony, materialHarmony(selected)),
             score(.proportion, proportion(candidate, garments: selected, body: body)),
@@ -98,6 +98,29 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             confidence: result.2,
             explanation: result.1
         )
+    }
+
+    private func personalEvidence(
+        _ candidate: StylingCandidate, garments: [StylingGarment], preferences: StylingPreferenceProfile
+    ) -> StylingDimensionScore {
+        var basis = score(.personalStyle, personalStyle(candidate, garments: garments, preferences: preferences))
+        guard !preferences.likedColors.isEmpty,
+              !preferences.dislikedStyleFamilies.map(styleLabelKey).contains(styleLabelKey(candidate.styleDirection))
+        else { return basis }
+        for garment in garments {
+            guard [.top, .bottom, .outerwear, .onePiece].contains(garment.role),
+                  let name = garment.colorFamily?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !["", "未知", "不确定", "unknown"].contains(name.lowercased()),
+                  let tag = styleColorTag(name, isAccent: garment.isAccent),
+                  preferences.likedColors.contains(tag), !preferences.dislikedColors.contains(tag) else { continue }
+            // One cue per outfit, using the existing 75 → 80 cue increment.
+            // Color alone never establishes a style family or changes eligibility.
+            basis.score = min(100, basis.score + 5)
+            basis.matchedColorGarmentID = garment.id
+            basis.explanation = "「\(garment.name)」的颜色（\(name)）与风格档案中的颜色偏好「\(tag)」相符。"
+            return basis
+        }
+        return basis
     }
 
     private func personalStyle(

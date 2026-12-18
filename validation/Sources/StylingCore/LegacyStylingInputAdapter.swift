@@ -133,9 +133,17 @@ enum LegacyStylingInputAdapter {
         let evidenceStyles = (profile.preferredStyleTags ?? []).flatMap { $0.tags.styles }
         let styleFamilies = uniquePreservingOrder(trackStyles + evidenceStyles)
 
-        let trackColors = track.map { StyleTrack.top($0.colors, 5) } ?? []
-        let evidenceColors = (profile.preferredStyleTags ?? []).flatMap { $0.tags.colors }
-        let likedColors = uniquePreservingOrder(trackColors + evidenceColors)
+        // A synchronized track already includes photo evidence. Respect its threshold
+        // and exclude the workday-only black/white/gray default from learned taste.
+        let likedColors: [String]
+        if let track {
+            let recorded = track.colors.filter { key, value in
+                !(track.kind == "workday" && ["黑", "白", "灰"].contains(key) && value <= 0.2)
+            }
+            likedColors = StyleTrack.top(recorded, 5)
+        } else {
+            likedColors = uniquePreservingOrder((profile.preferredStyleTags ?? []).flatMap { $0.tags.colors })
+        }
 
         let trackFits = track.map { StyleTrack.top($0.fits, 5) } ?? []
         let evidenceFits = (profile.preferredStyleTags ?? []).flatMap { $0.tags.fits }

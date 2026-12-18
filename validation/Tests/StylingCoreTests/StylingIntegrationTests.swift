@@ -150,6 +150,74 @@ struct StylingIntegrationTests {
     }
 
     #if DEBUG || SOFU_OUTFIT_PLANNER
+    @Test func plannerColorEvidenceChangesOnlyMatchingLooks() async throws {
+        var input = fixture()
+        input.excluding = []
+        input.items = BusinessWardrobe.items(3)
+        let planner = LegacyStylingShadowRunner.outfitPlanner
+        func run(_ colors: [String: Double], learning: Bool = true, measured: Bool? = nil) async throws -> StylingEngineResult {
+            let track = StyleTrack(styles: ["极简": 1], colors: colors, fits: [:])
+            return try await planner.run(input: input, profile: Profile(), styleTrack: track,
+                                         personalizationEnabled: learning, noGuidance: true, measuredHigherWaistCue: measured)
+        }
+        let baseline = try await run([:])
+        let navy = try await run(["藏青": 1])
+        let cream = try await run(["米色": 1])
+        for (result, id, name) in [(navy, "bottom-2", "深蓝及踝长裤"), (cream, "bottom-1", "米白九分裤")] {
+            let looks = StylingPreviewResults.shadow(result, noGuidance: true).looks
+            let first = try #require(looks.first)
+            #expect(first.ids.contains(id))
+            #expect(first.reasons.joined().contains(name + "」的颜色"))
+            #expect(looks.count == 3)
+            for look in looks {
+                let prior = try #require(baseline.candidates.first { $0.garmentIDs == look.ids })
+                let oldScore = try #require(baseline.evaluations.first { $0.candidateID == prior.id })
+                let score = try #require(look.score)
+                if look.ids.contains(id) { #expect(score > oldScore.weightedScore) }
+                else {
+                    #expect(score == oldScore.weightedScore)
+                    #expect(!look.reasons.joined().contains("颜色偏好"))
+                }
+            }
+            print("PALETTE", first.ids, first.score as Any, first.reasons)
+        }
+        let disabled = try await run(["藏青": 1], learning: false, measured: true)
+        let manual = try await run([:], learning: false, measured: true)
+        #expect(disabled == manual)
+        let high = try #require(StylingPreviewResults.shadow(disabled).looks.first { $0.ids.contains("bottom-0") })
+        #expect(high.reasons.joined().contains(StylingRuleEvaluator.measuredHigherWaistReason))
+        let weak = try await run(["米色": 0.19])
+        #expect(weak == baseline)
+    }
+
+    @Test func workdayDefaultsAndUnknownColorsNeverImplyPreference() async throws {
+        var input = fixture()
+        input.excluding = []
+        input.items[0].fitFeedback = nil
+        let track = StyleTrack(kind: "workday", styles: [:],
+                               colors: ["黑": 0.2, "白": 0.2, "灰": 0.2, "藏青": 1], fits: [:])
+        input.styleTrack = track
+        let weakPhoto = StyleTagEvidence(tags: StyleTagSet(styles: [], colors: ["白"], fits: []))
+        let profile = Profile(preferredStyleTags: [weakPhoto])
+        let preferences = LegacyStylingInputAdapter.preferences(profile: profile, track: track)
+        #expect(preferences.likedColors == ["藏青"])
+        input.items[1].colorName = "未知"
+        input.items[1].color = "#253451"
+        input.items[2].colorName = "藏青"
+        let planner = LegacyStylingShadowRunner.outfitPlanner
+        let result = try await planner.run(input: input, profile: profile)
+        let look = try #require(StylingPreviewResults.shadow(result).looks.first)
+        #expect(!look.reasons.joined().contains("颜色偏好"))
+        let off = try await planner.run(input: input, profile: profile, personalizationEnabled: false)
+        #expect(look.score == off.evaluations.first?.weightedScore)
+        input.items[1].colorName = "深蓝"
+        input.items[0].colorName = "藏青"
+        let twice = try await planner.run(input: input, profile: profile)
+        let style = try #require(twice.evaluations.first?.dimensionScores.first { $0.dimension == .personalStyle })
+        #expect(style.score == 80)
+        #expect(style.matchedColorGarmentID != "shoes")
+    }
+
     @Test func cyclingDoesNotPadTheSlateWithKnownFloorLength() async throws {
         var input = fixture()
         input.excluding = []

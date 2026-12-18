@@ -122,20 +122,7 @@ nonisolated enum StyleProfileEngine {
     // MARK: 从单品推标签（收藏的日子用，不调 AI）
 
     static func colorTag(_ i: Item) -> String? {
-        let n = i.colorName
-        func has(_ w: [String]) -> Bool { w.contains(where: n.contains) }
-        if has(["藏青", "海军", "深蓝", "藏蓝"]) { return "藏青" }
-        if has(["酒红", "勃艮第", "枣红"]) { return "酒红" }
-        if has(["橄榄", "军绿", "墨绿"]) { return "橄榄绿" }
-        if has(["黑"]) { return "黑" }
-        if has(["米", "奶", "杏", "燕麦"]) { return "米色" }
-        if has(["白"]) { return "白" }
-        if has(["灰"]) { return "灰" }
-        if has(["卡其", "驼"]) { return "卡其" }
-        if has(["棕", "咖", "巧克力", "焦糖"]) { return "棕色" }
-        if has(["浅蓝", "天蓝", "牛仔", "蓝"]) && !i.isAccent { return "浅蓝" }
-        if i.isAccent || has(["红", "黄", "粉", "橙", "紫"]) { return "亮色" }
-        return nil
+        styleColorTag(i.colorName, isAccent: i.isAccent)
     }
 
     static func materialTag(_ i: Item) -> String? {
