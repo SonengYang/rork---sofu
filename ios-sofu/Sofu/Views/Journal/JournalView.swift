@@ -599,6 +599,7 @@ struct FuturePlanView: View {
     @Environment(SofuStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     let planId: String
+    @State private var selectionError: String?
     @State private var page = 0
 
     var body: some View {
@@ -643,10 +644,18 @@ struct FuturePlanView: View {
                     .frame(maxWidth: .infinity)
                     .animation(.smooth, value: page)
 
-                    Button(plan.chosen == page ? "就穿这套 ✓" : "就穿这套") {
-                        store.chooseFuture(plan.id, index: page)
+                    let saved = store.state.plans[plan.date]
+                    let adopted = saved?.source == "inspiration" && saved?.picked == true
+                    let selected = plan.chosen == page && plan.outfits.indices.contains(page)
+                        && (!adopted || (saved?.baseItemIds == plan.outfits[page] && saved?.overrides.isEmpty == true))
+                    if adopted && !selected {
+                        Text("首页已有采用的搭配。点「就穿这套」才会替换，不会记为已穿。")
+                            .font(.subheadline).foregroundStyle(Palette.secondary)
                     }
-                    .buttonStyle(PrimaryButtonStyle(filled: plan.chosen != page))
+                    Button(selected ? "就穿这套 ✓" : "就穿这套") {
+                        selectionError = store.chooseFuture(plan, index: page, expected: saved)
+                    }
+                    .buttonStyle(PrimaryButtonStyle(filled: !selected))
                     .sensoryFeedback(.success, trigger: plan.chosen)
                 }
             }
@@ -668,6 +677,10 @@ struct FuturePlanView: View {
                 }
             }
         }
+        .alert("未更换搭配", isPresented: Binding(get: { selectionError != nil },
+                                              set: { if !$0 { selectionError = nil } })) {
+            Button("知道了", role: .cancel) {}
+        } message: { Text(selectionError ?? "") }
         .onAppear { page = plan.outfits.indices.contains(plan.chosen ?? 0) ? (plan.chosen ?? 0) : 0 }
     }
 

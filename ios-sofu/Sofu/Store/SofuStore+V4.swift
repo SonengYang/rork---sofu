@@ -97,10 +97,43 @@ extension SofuStore {
         "\(plan.date)|plan|v\(state.profile.portraitVersion)|\(plan.outfits[index].sorted().joined(separator: ","))"
     }
 
-    func chooseFuture(_ planId: String, index: Int) {
-        guard let i = state.futurePlans.firstIndex(where: { $0.id == planId }),
-              state.futurePlans[i].outfits.indices.contains(index) else { return }
+    func chooseFuture(_ preview: FuturePlan, index: Int, expected: DayPlan?) -> String? {
+        guard let i = state.futurePlans.firstIndex(where: { $0.id == preview.id }),
+              state.futurePlans[i].outfits.indices.contains(index) else { return "安排已变化，请重新选择。" }
+        let fp = state.futurePlans[i]
+        let key = fp.date
+        guard preview == fp, state.plans[key] == expected else { return "安排或首页计划已变化，请重新选择。" }
+        guard state.plans[key]?.worn != true, !state.logs.contains(where: { $0.date == key }) else {
+            return "这天已有穿着记录，已保留原搭配。"
+        }
+        // Only this live tap establishes that the calendar choice is newer.
+        // Keep the adopted plan's date, wear safeguards and unrelated fields.
+        if var plan = state.plans[key], plan.source == "inspiration", plan.picked == true {
+            let ids = fp.outfits[index]
+            let selected = Set(ids)
+            let pieces = ids.compactMap { itemsById[$0] }
+            let skip = Set(v11.skipped[key] ?? [])
+            guard key == displayKey, plan.date == key, ids.count == selected.count,
+                  pieces.count == ids.count, Self.completeInspiration(pieces),
+                  pieces.allSatisfy({ Self.usable($0, skip: skip) }),
+                  plan.lockedItemId.map({ selected.contains($0) }) ?? true,
+                  plan.favoriteItemId.map({ selected.contains($0) }) ?? true,
+                  plan.rejected?.contains(where: { $0.sorted() == ids.sorted() }) != true else {
+                return "日期、单品或锁定条件已变化，已保留原搭配。"
+            }
+            plan.occasion = fp.occasion
+            plan.occasionText = fp.text
+            plan.intent = nil
+            plan.baseItemIds = ids
+            plan.overrides = [:]
+            plan.pack = nil
+            plan.gapAdvice = nil
+            plan.styleRelaxed = nil
+            state.curations[curationKey(plan)] = nil
+            state.plans[key] = plan
+        }
         state.futurePlans[i].chosen = index
+        return nil
     }
 
     func deleteFuturePlan(_ id: String) {
@@ -109,10 +142,15 @@ extension SofuStore {
 
     /// The chosen outfit of a planned day becomes that day's plan when it arrives.
     func applyChosenFuturePlan() {
-        guard let fp = futurePlan(on: todayKey), let chosen = fp.chosen ?? (fp.outfits.isEmpty ? nil : 0),
-              chosen < fp.outfits.count else { return }
-        if let p = state.plans[todayKey], p.occasionText == fp.text { return }
-        state.plans[todayKey] = DayPlan(date: todayKey, occasion: fp.occasion, occasionText: fp.text,
+        let key = todayKey
+        guard let fp = futurePlan(on: key), !state.logs.contains(where: { $0.date == key }),
+              state.plans[key]?.worn != true else { return }
+        // A persisted index has no timestamp. Never replay it (or the implicit
+        // first suggestion) over an adoption; chooseFuture handles new taps.
+        if let p = state.plans[key], (p.source == "inspiration" && p.picked == true) || p.occasionText == fp.text { return }
+        let chosen = fp.chosen ?? 0
+        guard fp.outfits.indices.contains(chosen) else { return }
+        state.plans[key] = DayPlan(date: key, occasion: fp.occasion, occasionText: fp.text,
                                         baseItemIds: fp.outfits[chosen], makeupId: Copywriter.suggestedLook(for: fp.occasion))
     }
 

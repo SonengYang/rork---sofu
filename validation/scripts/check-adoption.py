@@ -11,7 +11,8 @@ store = (app / "Store/SofuStore.swift").read_text()
 models = (app / "Models/Models.swift").read_text()
 view = (app / "Views/Profile/StylingPreviewView.swift").read_text()
 v11 = (app / "Store/SofuStore+V11.swift").read_text()
-parts = [decl(models, "struct DayPlan:"), decl(models, "extension DayPlan {"),
+parts = [decl(models, "struct FuturePlan:"), decl(models, "extension FuturePlan {"),
+         decl(models, "struct DayPlan:"), decl(models, "extension DayPlan {"),
          decl(models, "struct WearLog:"), decl(models, "extension WearLog {")]
 methods = [decl(store, "    func " + name + "(") for name in
            ("curationKey", "adoptInspiration", "toggleWear", "isPicked", "setPersonalization")]
@@ -29,7 +30,7 @@ ui = [decl(view, "    private struct Adoption {"), decl(view, "    private func 
       decl(view, "    private func adopt(")]
 fixture = (here / "AdoptionFixture.swift").read_text()
 v4 = (app / "Store/SofuStore+V4.swift").read_text()
-for name in ("futurePlan", "journalInspiration", "journalInspirationContents"):
+for name in ("futurePlan", "chooseFuture", "applyChosenFuturePlan", "journalInspiration", "journalInspirationContents"):
     methods.append(decl(v4, "    func " + name + "("))
 methods.append(next(line for line in v4.splitlines() if line.startswith("    func journalEntry(")))
 journal_source = (app / "Views/Journal/JournalView.swift").read_text()

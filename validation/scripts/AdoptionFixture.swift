@@ -8,6 +8,7 @@ enum Layering {
     static func wearOrder(_ items: [Item]) -> [Item] { items }
 }
 enum Copywriter {
+    static func suggestedLook(for occasion: Occasion) -> String? { nil }
     struct Text { let why = "fresh" }
     static func reason(outfit: [Item], occasion: Occasion, city: Int, lucky: Int) -> Text { Text() }
 }
@@ -36,7 +37,6 @@ struct Stylist {
     let itemIds = ["recomputed"]
     func recommend(_ occasion: Occasion, excluding: [[String]]) -> Self { self }
 }
-struct FuturePlan { let id: String; let date: String }
 struct JournalEntry { let date: String }
 struct State {
     var futurePlans: [FuturePlan] = []
@@ -62,7 +62,7 @@ final class Store {
     var plan: DayPlan? { state.plans[displayKey] }
     var itemsById: [String:Item] { Dictionary(uniqueKeysWithValues: state.items.map { ($0.id, $0) }) }
     let displayCity = 0, lucky = 0, look = 0
-    func restart() { syncWornPlans() }
+    func restart() { syncWornPlans(); applyChosenFuturePlan() }
     func plannedIDs(_ key: String) -> [String]? {
         guard let plan = journalInspiration(on: key) else { return nil }
         return journalInspirationContents(plan).pieces.map(\.id)
@@ -136,7 +136,7 @@ struct Input {
         s.state.logs = [WearLog(date: key, itemIds: ["old"])]; blocked(); s.state.logs = []
         s.state.plans[key]?.baseItemIds = ["other"]; blocked(); s.state.plans[key] = original
         s.state.items[0].inRecPool = false; blocked(); s.state.items[0].inRecPool = true
-        s.state.futurePlans = [FuturePlan(id: "calendar", date: key)]; blocked(); s.state.futurePlans = []
+        s.state.futurePlans = [FuturePlan(id: "calendar", date: key, text: "event", occasion: .casual)]; blocked(); s.state.futurePlans = []
         s.v11.skipped[key] = ["pants"]; blocked(); s.v11.skipped = [:]
         let partial = s.adoptInspiration(date: key, expected: original, occasion: .casual, intent: nil,
                                         lock: nil, pieces: Array(s.state.items.prefix(2)), reasons: [])
@@ -178,7 +178,7 @@ struct Input {
         precondition(calendar.path == [.day(tomorrow)] && calendar.addingDate == nil)
         precondition(evening.plannedIDs(tomorrow) == evening.items().map(\.id))
         precondition(evening.plannedIDs(key) == nil && evening.journalIDs(tomorrow).isEmpty)
-        evening.state.futurePlans = [FuturePlan(id: "existing", date: tomorrow)]
+        evening.state.futurePlans = [FuturePlan(id: "existing", date: tomorrow, text: "event", occasion: .casual)]
         calendar.open(key: tomorrow, day: targetDay)
         precondition(calendar.path.last == .plan("existing") && evening.plannedIDs(tomorrow) == nil)
         evening.state.futurePlans = []
@@ -189,6 +189,66 @@ struct Input {
         precondition(evening.plannedIDs(tomorrow) == nil && evening.journalIDs(tomorrow) == ["shoe"])
         evening.state.logs = []
         precondition(evening.state.plans == untouched && evening.learning == 0 && evening.dirt == 0)
+        let agenda = FuturePlan(id: "later", date: tomorrow, text: "event", occasion: .commute,
+                                outfits: [["other"], ["second", "shoe"]])
+        func collision() throws -> Store {
+            let fresh = Store()
+            fresh.instant = evening.instant
+            fresh.state.items = evening.state.items + [Item(id: "second", slot: .top, isOnePiece: true)]
+            fresh.state.plans = try JSONDecoder().decode([String:DayPlan].self, from: JSONEncoder().encode(untouched))
+            fresh.state.futurePlans = try JSONDecoder().decode([FuturePlan].self, from: JSONEncoder().encode([agenda]))
+            return fresh
+        }
+        let midnight = ISO8601DateFormatter().date(from: "2026-12-19T00:01:00+08:00")!
+        let preserved = try collision()
+        preserved.instant = midnight
+        preserved.restart()
+        print("Unchosen at restart:", preserved.plan?.baseItemIds ?? [])
+        precondition(preserved.plan == untouched[tomorrow], "calendar fallback overwrote explicit adoption")
+        preserved.state.futurePlans[0].chosen = 1 // no evidence of ordering after sync
+        preserved.restart()
+        precondition(preserved.plan == untouched[tomorrow] && preserved.state.logs.isEmpty)
+        let changed = try collision()
+        let baseline = changed.plan
+        var stalePreview = agenda
+        stalePreview.outfits.reverse()
+        precondition(changed.chooseFuture(stalePreview, index: 1, expected: baseline) != nil)
+        precondition(changed.chooseFuture(agenda, index: 1, expected: nil) != nil)
+        precondition(changed.chooseFuture(agenda, index: 0, expected: baseline) != nil)
+        precondition(changed.plan == baseline && changed.state.futurePlans[0].chosen == nil)
+        precondition(changed.chooseFuture(agenda, index: 1, expected: baseline) == nil)
+        precondition(changed.plan?.baseItemIds == agenda.outfits[1] && changed.state.futurePlans[0].chosen == 1)
+        let selected = changed.plan
+        changed.instant = midnight
+        changed.restart()
+        changed.restart()
+        precondition(changed.plan == selected && selected?.picked == true && selected?.worn == false)
+        precondition(changed.learning == 0 && changed.dirt == 0 && changed.state.logs.isEmpty)
+        let recorded = try collision()
+        recorded.instant = midnight
+        recorded.toggleWear()
+        let worn = recorded.plan, logs = recorded.state.logs
+        precondition(recorded.chooseFuture(agenda, index: 1, expected: worn) != nil)
+        recorded.restart()
+        precondition(recorded.plan == worn && recorded.state.logs == logs && recorded.state.futurePlans[0].chosen == nil)
+        let logOnly = try collision()
+        logOnly.instant = midnight
+        logOnly.state.logs = logs
+        logOnly.state.plans[tomorrow] = nil
+        logOnly.restart()
+        precondition(logOnly.plan == nil && logOnly.state.logs == logs)
+        let legacyDay = try collision()
+        legacyDay.instant = midnight
+        legacyDay.state.plans[tomorrow] = nil
+        legacyDay.restart()
+        precondition(legacyDay.plan?.baseItemIds == ["other"])
+        let explicit = try collision()
+        explicit.state.plans[tomorrow] = nil
+        precondition(explicit.chooseFuture(agenda, index: 1, expected: nil) == nil)
+        explicit.instant = midnight
+        explicit.restart()
+        precondition(explicit.plan?.baseItemIds == agenda.outfits[1])
+        print("PASS: unchosen agenda, unknown order, explicit re-selection, restart twice, wear history, legacy fallback and pick")
         evening.toggleWear()
         let premature = evening.plan?.worn == true || evening.dirt != 0 || evening.learning != 0
         evening.toggleWear(evening.todayKey)
