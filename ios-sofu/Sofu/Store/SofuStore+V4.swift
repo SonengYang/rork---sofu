@@ -15,6 +15,21 @@ extension SofuStore {
         state.futurePlans.first { $0.date == key }
     }
 
+    /// Read the adopted daily plan in place. Calendar records take precedence.
+    func journalInspiration(on key: String) -> DayPlan? {
+        guard let plan = state.plans[key], plan.date == key,
+              plan.source == "inspiration", plan.picked == true, !plan.worn,
+              futurePlan(on: key) == nil, journalEntry(key) == nil,
+              !state.logs.contains(where: { $0.date == key }) else { return nil }
+        return plan
+    }
+
+    func journalInspirationContents(_ plan: DayPlan) -> (pieces: [Item], issue: String?) {
+        let pieces = items(plan)
+        if let issue = inspirationIssue(plan, pieces: pieces) { return ([], issue) }
+        return (pieces, nil)
+    }
+
     /// A day the user wrote down. Two outfits from the wardrobe right away, no credits.
     func addFuturePlan(date: Date, text: String, tag: String?) async {
         let key = DateKey.string(date)

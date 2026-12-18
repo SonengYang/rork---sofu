@@ -36,7 +36,11 @@ struct Stylist {
     let itemIds = ["recomputed"]
     func recommend(_ occasion: Occasion, excluding: [[String]]) -> Self { self }
 }
+struct FuturePlan { let id: String; let date: String }
+struct JournalEntry { let date: String }
 struct State {
+    var futurePlans: [FuturePlan] = []
+    var journal: [JournalEntry] = []
     var profile = Profile()
     var personalization = true
     var taste = TasteProfile()
@@ -59,8 +63,10 @@ final class Store {
     var itemsById: [String:Item] { Dictionary(uniqueKeysWithValues: state.items.map { ($0.id, $0) }) }
     let displayCity = 0, lucky = 0, look = 0
     func restart() { syncWornPlans() }
-    var future: String?
-    func futurePlan(on date: String) -> String? { future }
+    func plannedIDs(_ key: String) -> [String]? {
+        guard let plan = journalInspiration(on: key) else { return nil }
+        return journalInspirationContents(plan).pieces.map(\.id)
+    }
     struct V11 { var skipped: [String:[String]] = [:] }
     var v11 = V11()
     var learning = 0, dirt = 0, milestones = 0
@@ -89,6 +95,9 @@ struct Input {
 }
 @main final class Screen {
     let store = Store()
+    var path: [JournalRoute] = []
+    var addingDate: Date?
+    // OPEN_DAY
     var displayedInput: Input?
     var displayedPlan: DayPlan?
     var shadow: StylingPreviewResults?
@@ -127,7 +136,7 @@ struct Input {
         s.state.logs = [WearLog(date: key, itemIds: ["old"])]; blocked(); s.state.logs = []
         s.state.plans[key]?.baseItemIds = ["other"]; blocked(); s.state.plans[key] = original
         s.state.items[0].inRecPool = false; blocked(); s.state.items[0].inRecPool = true
-        s.future = "calendar"; blocked(); s.future = nil
+        s.state.futurePlans = [FuturePlan(id: "calendar", date: key)]; blocked(); s.state.futurePlans = []
         s.v11.skipped[key] = ["pants"]; blocked(); s.v11.skipped = [:]
         let partial = s.adoptInspiration(date: key, expected: original, occasion: .casual, intent: nil,
                                         lock: nil, pieces: Array(s.state.items.prefix(2)), reasons: [])
@@ -147,7 +156,8 @@ struct Input {
         s.toggleWear()
         precondition(s.state.logs.map(\.itemIds) == [["shirt", "pants", "shoe"]] && s.learning == 1 && s.dirt == 1)
         blocked()
-        let evening = Store()
+        let calendar = Screen()
+        let evening = calendar.store
         evening.instant.addTimeInterval(60)
         let dress = Item(id: "dress", slot: .top, isOnePiece: true)
         evening.state.items = [dress, s.state.items[2]]
@@ -162,6 +172,23 @@ struct Input {
         precondition(s.displayKey == key && evening.displayKey == "2026-12-19")
         let tomorrow = evening.displayKey
         evening.state.plans[key] = DayPlan(date: key, occasion: .casual, baseItemIds: ["dress", "shoe"])
+        let targetDay = DateKey.date(tomorrow)!
+        let untouched = evening.state.plans
+        calendar.open(key: tomorrow, day: targetDay)
+        precondition(calendar.path == [.day(tomorrow)] && calendar.addingDate == nil)
+        precondition(evening.plannedIDs(tomorrow) == evening.items().map(\.id))
+        precondition(evening.plannedIDs(key) == nil && evening.journalIDs(tomorrow).isEmpty)
+        evening.state.futurePlans = [FuturePlan(id: "existing", date: tomorrow)]
+        calendar.open(key: tomorrow, day: targetDay)
+        precondition(calendar.path.last == .plan("existing") && evening.plannedIDs(tomorrow) == nil)
+        evening.state.futurePlans = []
+        evening.state.journal = [JournalEntry(date: tomorrow)]
+        precondition(evening.plannedIDs(tomorrow) == nil)
+        evening.state.journal = []
+        evening.state.logs = [WearLog(date: tomorrow, itemIds: ["shoe"])]
+        precondition(evening.plannedIDs(tomorrow) == nil && evening.journalIDs(tomorrow) == ["shoe"])
+        evening.state.logs = []
+        precondition(evening.state.plans == untouched && evening.learning == 0 && evening.dirt == 0)
         evening.toggleWear()
         let premature = evening.plan?.worn == true || evening.dirt != 0 || evening.learning != 0
         evening.toggleWear(evening.todayKey)
@@ -173,6 +200,8 @@ struct Input {
         incomplete.state.plans[key] = restored
         incomplete.state.curations = s.state.curations
         incomplete.state.items.removeAll { $0.id == "shoe" }
+        let missing = incomplete.journalInspirationContents(incomplete.journalInspiration(on: key)!)
+        precondition(missing.issue != nil && missing.pieces.isEmpty)
         let stale = incomplete.curation?.reason == "实测理由"
         incomplete.toggleWear()
         let partialWear = !incomplete.state.logs.isEmpty || incomplete.state.plans[key] != restored || incomplete.dirt != 0
@@ -180,9 +209,12 @@ struct Input {
         precondition(!premature && !backfilled && !stale && !partialWear)
         precondition(evening.journalIDs(tomorrow).isEmpty)
         let displayed = evening.items().map(\.id)
+        calendar.open(key: tomorrow, day: targetDay)
+        precondition(calendar.path.last == .day(tomorrow) && evening.plannedIDs(tomorrow) == displayed)
         precondition(evening.tryOnKey(displayed) == "2026-12-19|v3|dress,shoe")
         evening.toggleWear()
-        precondition(evening.journalIDs(tomorrow) == displayed)
+        precondition(evening.journalIDs(tomorrow) == displayed && evening.plannedIDs(tomorrow) == nil)
+        print("PASS: calendar day routing, agenda/photo/log priority, no writes, missing shoe, planned → worn")
         let history = evening.state.logs
         evening.state.items.removeAll()
         evening.restart()
@@ -194,6 +226,7 @@ struct Input {
                     lock: nil, pieces: optional.state.items, reasons: ["bag"]) == nil)
         optional.state.items.removeLast()
         precondition(optional.curation?.reason != "bag")
+        precondition(optional.plannedIDs(key) == ["shirt", "pants", "shoe"])
         optional.toggleWear()
         precondition(optional.state.logs.first?.itemIds == ["shirt", "pants", "shoe"])
         let legacy = Store()

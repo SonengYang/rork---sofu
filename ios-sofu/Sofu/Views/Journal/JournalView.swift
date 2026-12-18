@@ -39,7 +39,25 @@ struct JournalView: View {
             .toolbarTitleDisplayMode(.inlineLarge)
             .navigationDestination(for: JournalRoute.self) { route in
                 switch route {
-                case .day(let key): PastDayView(key: key)
+                case .day(let key):
+                    if key > store.todayKey {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 18) {
+                                if let plan = store.futurePlan(on: key) {
+                                    NavigationLink("查看安排") { FuturePlanView(planId: plan.id) }
+                                } else {
+                                    JournalInspiration(key: key)
+                                    Button("添加这天的安排") { addingDate = DateKey.date(key) }
+                                        .buttonStyle(OutlineButtonStyle())
+                                }
+                            }
+                            .padding()
+                            .readableColumn()
+                        }
+                        .navigationTitle(DateKey.date(key).map { DateKey.headline($0) } ?? key)
+                    } else {
+                        PastDayView(key: key)
+                    }
                 case .plan(let id): FuturePlanView(planId: id)
                 }
             }
@@ -112,6 +130,7 @@ struct JournalView: View {
         let todayKey = store.todayKey
         let isToday = key == todayKey
         let isFuture = key > todayKey
+        let adopted = store.journalInspiration(on: key) != nil
         let n = cal.component(.day, from: day)
         return Button { open(key: key, day: day) } label: {
             VStack(spacing: 3) {
@@ -143,7 +162,7 @@ struct JournalView: View {
                     Color.clear.frame(height: 12)
                 }
                 Circle()
-                    .fill(planned ? Palette.green : .clear)
+                    .fill(planned || adopted ? Palette.green : .clear)
                     .frame(width: 4, height: 4)
             }
             .frame(maxWidth: .infinity)
@@ -151,12 +170,14 @@ struct JournalView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
-        .accessibilityLabel(DateKey.headline(day))
+        .accessibilityLabel(DateKey.headline(day) + (adopted ? "，已计划" : ""))
     }
 
     private func open(key: String, day: Date) {
         if key > store.todayKey {
-            if let p = store.futurePlan(on: key) { path.append(.plan(p.id)) } else { addingDate = day }
+            if let p = store.futurePlan(on: key) { path.append(.plan(p.id)) }
+            else if store.journalInspiration(on: key) != nil { path.append(.day(key)) }
+            else { addingDate = day }
         } else {
             path.append(.day(key))
         }
@@ -199,6 +220,10 @@ struct JournalView: View {
                                         .foregroundStyle(Palette.green)
                                         .lineLimit(2)
                                         .multilineTextAlignment(.leading)
+                                } else if store.journalInspiration(on: key) != nil {
+                                    Label("已计划", systemImage: "calendar")
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(Palette.green)
                                 } else {
                                     Label("安排", systemImage: "plus")
                                         .font(.system(size: 13))
@@ -273,6 +298,43 @@ private struct PlanDate: Identifiable {
     var id: Date { date }
 }
 
+private struct JournalInspiration: View {
+    @Environment(SofuStore.self) private var store
+    let key: String
+
+    var body: some View {
+        if let plan = store.journalInspiration(on: key) {
+            let contents = store.journalInspirationContents(plan)
+            VStack(alignment: .leading, spacing: 10) {
+                SectionTitle(text: "已计划 · 未确认穿着")
+                if let issue = contents.issue {
+                    Text(issue).foregroundStyle(Palette.secondary)
+                } else {
+                    JournalPieces(items: contents.pieces)
+                }
+            }
+        }
+    }
+}
+
+private struct JournalPieces: View {
+    let items: [Item]
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(items) { it in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Thumb(ref: it.shownImg, tint: it.color, width: 84, height: 104, radius: 12)
+                        Text(it.name).font(.system(size: 12)).foregroundStyle(Palette.ink).lineLimit(1)
+                    }
+                    .frame(width: 84)
+                }
+            }
+        }
+    }
+}
+
 // MARK: - A past day
 
 struct PastDayView: View {
@@ -304,6 +366,7 @@ struct PastDayView: View {
         let weather = store.weather(on: key) ?? (key == store.todayKey ? store.city : nil)
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                JournalInspiration(key: key)
                 if let weather, !weather.isUnknown {
                     HStack(spacing: 6) {
                         Image(systemName: WeatherService.symbol(weather.sky))
@@ -385,17 +448,7 @@ struct PastDayView: View {
                 if !items.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
                         SectionTitle(text: "这天穿了")
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 10) {
-                                ForEach(items) { it in
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Thumb(ref: it.shownImg, tint: it.color, width: 84, height: 104, radius: 12)
-                                        Text(it.name).font(.system(size: 12)).foregroundStyle(Palette.ink).lineLimit(1)
-                                    }
-                                    .frame(width: 84)
-                                }
-                            }
-                        }
+                        JournalPieces(items: items)
                     }
                 }
 
