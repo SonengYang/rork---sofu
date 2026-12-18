@@ -346,7 +346,18 @@ final class CloudSync {
         var curations = cloud.curations
         var choiceSets = cloud.choiceSets
         for (date, lp) in local.plans {
-            guard let cp = plans[date] else { plans[date] = lp; continue }
+            guard plans[date] != nil else {
+                plans[date] = lp
+                // Keep only the selected reason with a local-only adoption.
+                // The Store checks its stamp against the merged inputs on read.
+                if lp.date == date, lp.source == "inspiration", lp.picked == true {
+                    let key = SofuStore.planCurationKey(lp)
+                    if let choice = local.curations[key], choice.ids == lp.baseItemIds {
+                        curations[key] = choice
+                    }
+                }
+                continue
+            }
             // 本机最后一次写这天比云端晚，才留本机；否则用云端（另一台手机的最后操作）
             if lastWrite(local.writeLog, date) > lastWrite(cloud.writeLog, date) {
                 plans[date] = lp

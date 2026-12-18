@@ -701,6 +701,10 @@ final class SofuStore {
     // MARK: Final review (AI curator, rules as fallback)
 
     func curationKey(_ plan: DayPlan) -> String {
+        Self.planCurationKey(plan)
+    }
+
+    static func planCurationKey(_ plan: DayPlan) -> String {
         let base = "\(plan.date)|\(plan.occasion.rawValue)|\(plan.effectiveIntent?.rawValue ?? "-")|\(plan.rejected?.count ?? 0)"
         // Keep the daily alternatives and their styling separate from an explicit adoption.
         return plan.source == "inspiration" && plan.picked == true ? base + "|inspiration" : base

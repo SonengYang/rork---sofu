@@ -37,21 +37,13 @@ struct Item: Hashable {
 typealias FinishingTip = String
 enum TasteEngine { static let wore = 1 }
 // MODELS
-// Synthetic upstream observations. The adapter, context and cache checks are extracted.
-struct StyleTrack {
-    var personalTags: (styles: [String], colors: [String], materials: [String], fits: [String])
-    func track(for date: String) -> Self { self }
-}
-struct Evidence: Equatable {
-    var tags: Self { self }
-    var styles: [String], colors: [String] = [], fits: [String] = []
-}
-enum ProportionCalculator { static func from(_ profile: Profile) -> Profile { profile } }
 typealias SofuStore = Store
-struct Profile: Equatable {
-    var preferredStyleTags: [Evidence]?
-    var legMeasured = false, legStatus = "unknown"
-    var portraitVersion = 3; var bodyPhotos = ["synthetic"] }
+typealias AppState = State
+// This probe only uses recorded materials, never the legacy inference path.
+enum ItemAttrs {
+    static func text(_ item: Item) -> String { fatalError() }
+    static func structure(_ item: Item, _ text: String) -> String { fatalError() }
+}
 enum SceneBook { static func marker(_ text: String?) -> String? { nil } }
 struct TasteProfile {}
 struct Stylist {
@@ -59,8 +51,9 @@ struct Stylist {
     let itemIds = ["recomputed"]
     func recommend(_ occasion: Occasion, excluding: [[String]]) -> Self { self }
 }
-struct JournalEntry { let date: String }
+struct JournalEntry { let date: String; var liked: Bool? }
 struct State {
+    var writeLog: [String] = []
     var slotRulesVersion = 0
     var forecast: [City] = []
     var futurePlans: [FuturePlan] = []
@@ -109,7 +102,7 @@ final class Store {
         guard let plan = journalInspiration(on: key) else { return nil }
         return journalInspirationContents(plan).pieces.map(\.id)
     }
-    func makeStyleTracks(recordedMaterialsOnly: Bool) -> StyleTrack? { nil }
+
     struct InputShift { var tempShift: Int }
     struct V11 { var todayInput: [String:InputShift] = [:]; var skipped: [String:[String]] = [:] }
     var v11 = V11()
@@ -318,12 +311,15 @@ struct Input {
         context.state = card.state
         context.state.profile.bodyPhotos = ["other"]
         precondition(context.curation?.reason == "实测理由")
-        context.state.profile.legStatus = "short"
+        context.state.profile.height = 165
         precondition(context.curation?.reason == "实测理由")
-        context.state.profile.legMeasured = true
+        context.state.profile.legLengthCm = 90
         precondition(context.curation?.reason != "实测理由")
         context.state = card.state
-        context.state.profile.preferredStyleTags = [Evidence(styles: ["简约"])]
+        context.state.profile.preferredStyleTags = [StyleTagEvidence(date: key, source: "photo", scene: "work", tags: StyleTagSet(styles: ["极简"]))]
+        let profileData = try JSONEncoder().encode(context.state.profile)
+        context.state.profile = try JSONDecoder().decode(Profile.self, from: profileData)
+        precondition(context.makeStyleTracks(recordedMaterialsOnly: true)?.track(for: key).personalTags.styles == ["极简"])
         precondition(context.curation?.reason != "实测理由")
         context.state = card.state
         context.state.commuteMode = "骑行"
@@ -344,6 +340,25 @@ struct Input {
         context.state.forecast[0].sky = "小雨"
         precondition(context.curation?.reason != "晴天理由" && context.plan == restored)
         print("PASS: learning off, style, measured cue, travel, rain, photo and hourly controls")
+        var cloudOnly = State()
+        let adoptedKey = card.curationKey(restored)
+        CloudSync.mergePlans(local: card.state, into: &cloudOnly)
+        precondition(cloudOnly.plans[key] == restored)
+        precondition(cloudOnly.curations[adoptedKey] == card.state.curations[adoptedKey], "merge lost local adopted reason")
+        context.state = cloudOnly
+        precondition(context.curation?.reason == "实测理由")
+        context.state.personalization = false
+        precondition(context.curation?.reason != "实测理由")
+        var conflict = State()
+        conflict.plans[key] = original
+        CloudSync.mergePlans(local: card.state, into: &conflict)
+        precondition(conflict.plans[key] == original && conflict.curations[adoptedKey] == nil)
+        var unrelated = card.state
+        unrelated.curations[adoptedKey]?.ids = ["wrong"]
+        var mismatchCloud = State()
+        CloudSync.mergePlans(local: unrelated, into: &mismatchCloud)
+        precondition(mismatchCloud.plans[key] == restored && mismatchCloud.curations[adoptedKey] == nil)
+        print("PASS: local-only adoption, synchronized learning change, cloud conflict, mismatched IDs")
         let edit = Store()
         edit.state = card.state
         var shirt = edit.state.items[0]
@@ -404,6 +419,7 @@ struct Input {
         blocked()
         let calendar = Screen()
         let evening = calendar.store
+        evening.state.profile.portraitVersion = 3
         evening.instant.addTimeInterval(60)
         let dress = Item(id: "dress", slot: .top, isOnePiece: true)
         evening.state.items = [dress, s.state.items[2]]

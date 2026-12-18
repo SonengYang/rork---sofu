@@ -22,8 +22,21 @@ parts += [decl(core_models, prefix) for prefix in (
     "enum StylingGarmentRole:", "enum GarmentAvailability:", "enum GarmentFitObservation:",
     "struct StylingGarment:", "nonisolated func plannerMaterialFeel(", "nonisolated func styleFitTag(")]
 parts.append((core / "LegacyItemAdapter.swift").read_text())
+# Keep the real decoded Profile, derived proportions and dated style tracks.
+styles = (app / "Engine/StyleProfileEngine.swift").read_text()
+proportions = (app / "Engine/Proportion.swift").read_text()
+parts.append(styles.split("    static func anchorBonus(")[0].replace("nonisolated ", "") + "}")
+parts.append(proportions.split("    static func parseThree(")[0].replace("nonisolated ", "") + "}")
+parts.extend([decl(models, "nonisolated struct PortraitInfo:").removeprefix("nonisolated "),
+              decl(models, "struct Profile:"), decl((app / "Models/Models+V11.swift").read_text(), "extension Profile {"),
+              decl(core_models, "nonisolated func recordedMaterialTag("), decl(core_models, "nonisolated func styleColorTag("),
+              decl((core / "LegacyStylingInputAdapter.swift").read_text(), "extension StyleTrack {")])
+profile_store = (app / "Store/SofuStore+StyleProfile.swift").read_text()
+methods.extend([decl(profile_store, "    private func likedDayEvidence("), decl(profile_store, "    func makeStyleTracks(")])
+parts.append("enum CloudSync {\n" + decl((app / "Store/CloudSync.swift").read_text(), "    static func mergePlans(") + "\n}")
 parts.append(decl((app / "Models/TasteModels.swift").read_text(), "nonisolated struct Curation:").removeprefix("nonisolated "))
 methods.append(decl((app / "Store/SofuStore+V8.swift").read_text(), "    static func stableHash("))
+methods.append(decl(store, "    static func planCurationKey("))
 methods.append(decl(store, "    func memo<T>("))
 methods += [decl(store, "    private func inspirationStamp("), decl(store, "    func inspirationContext("),
             decl(v11, "    func shifted("), decl((app / "Store/SofuStore+V10.swift").read_text(), "    static func autoOccasion(")]
