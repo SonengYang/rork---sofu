@@ -126,12 +126,21 @@ struct StylingPreviewSnapshot {
 struct StylingPreviewView: View {
     var compareLegacy = true
     @State private var addingItem = false
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var planDate = ""
     @State private var refreshID = UUID()
     private struct Request: Hashable {
+        let date: String
         let session: StylingPreviewSession
         let refreshID: UUID
     }
-    private var request: Request { Request(session: session, refreshID: refreshID) }
+    private var request: Request {
+        Request(date: planDate, session: session, refreshID: refreshID)
+    }
+
+    private func isCurrent(_ candidate: Request) -> Bool {
+        candidate == request && candidate.date == store.displayKey
+    }
 
     @Environment(SofuStore.self) private var store
     @State private var context = ""
@@ -146,7 +155,7 @@ struct StylingPreviewView: View {
         let token: UUID
         let ids: [String]
         let occasion: Occasion
-        let session: StylingPreviewSession
+        let request: Request
         let portraitVersion: Int
         let sourceRefs: [String]
     }
@@ -214,6 +223,17 @@ struct StylingPreviewView: View {
         .sheet(isPresented: $addingItem, onDismiss: { refreshID = UUID() }) {
             AddItemSheet().presentationBackground(Palette.canvas)
         }
+        .background {
+            // Observe the existing Store day boundary even if no other state changes.
+            TimelineView(.everyMinute) { tick in
+                Color.clear.onChange(of: tick.date) { _, _ in
+                    if scenePhase == .active { syncPlanDate() }
+                }
+            }
+        }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            if phase == .active { syncPlanDate() }
+        }
         .task(id: request) { [current = request] in await compare(current) }
         .onDisappear { clearTryOn() }
         .onChange(of: session) { clearTryOn() }
@@ -248,8 +268,29 @@ struct StylingPreviewView: View {
         }
     }
 
+    private func syncPlanDate() {
+        let date = store.displayKey
+        guard date != planDate else { return }
+        planDate = date
+        refreshID = UUID()
+        session = StylingPreviewSession()
+        confirmAdoption = false
+        proposal = nil
+        adoptionMessage = ""
+        clearTryOn()
+        displayedRequest = nil
+        displayedInput = nil
+        displayedPlan = nil
+        displayedLock = nil
+        displayedOccasion = nil
+        availableLocks = []
+        context = date
+        legacy = nil
+        shadow = nil
+    }
+
     private func offerAdoption(_ look: StylingPreviewResults.Look) {
-        guard !compareLegacy, displayedRequest == request, let input = displayedInput else { return }
+        guard !compareLegacy, displayedRequest == request, let input = displayedInput, input.dateKey == store.displayKey else { return }
         let selected = Set(look.ids)
         let pieces = input.items.filter { selected.contains($0.id) }
         guard pieces.count == selected.count, selected.count == look.ids.count, Set(pieces.map(\.id)) == selected else {
@@ -265,7 +306,7 @@ struct StylingPreviewView: View {
 
     private func adopt(_ choice: Adoption) {
         defer { proposal = nil }
-        guard !compareLegacy, choice.request == request, displayedRequest == request,
+        guard !compareLegacy, isCurrent(choice.request), displayedRequest == request,
               shadow?.looks.contains(where: { $0.ids == choice.pieces.map(\.id) }) == true else {
             adoptionMessage = "搭配已变化，请重新选择。"
             return
@@ -290,14 +331,14 @@ struct StylingPreviewView: View {
     }
 
     private func matches(_ selection: TryOnSelection) -> Bool {
-        store.tryOnReady && selection.session == session
+        store.tryOnReady && isCurrent(selection.request)
             && store.state.profile.portraitVersion == selection.portraitVersion
             && store.state.profile.bodyPhotos.prefix(3).elementsEqual(selection.sourceRefs)
     }
 
     private func offerTryOn(_ ids: [String]) {
-        guard requestedTryOn == nil, store.tryOnReady, let displayedOccasion else { return }
-        proposedTryOn = TryOnSelection(token: UUID(), ids: ids, occasion: displayedOccasion, session: session,
+        guard requestedTryOn == nil, store.tryOnReady, let displayedRequest, isCurrent(displayedRequest), let displayedOccasion else { return }
+        proposedTryOn = TryOnSelection(token: UUID(), ids: ids, occasion: displayedOccasion, request: displayedRequest,
                                       portraitVersion: store.state.profile.portraitVersion,
                                       sourceRefs: Array(store.state.profile.bodyPhotos.prefix(3)))
         confirmTryOn = true
@@ -465,15 +506,16 @@ struct StylingPreviewView: View {
     }
 
     private func compare(_ current: Request) async {
-        guard !Task.isCancelled, current == request else { return }
+        guard !Task.isCancelled, isCurrent(current) else { return }
         let ticket = gate.begin()
         let coalesce = displayedRequest?.refreshID == current.refreshID
             && displayedRequest?.session != current.session
-        guard await gate.ready(ticket, coalesce: coalesce), current == request else { return }
+        guard await gate.ready(ticket, coalesce: coalesce), isCurrent(current) else { return }
         legacy = nil
         shadow = nil
         let snapshot = StylingPreviewSnapshot(store: store, session: current.session)
         let input = snapshot.input
+        guard input.dateKey == current.date else { syncPlanDate(); return }
         displayedInput = compareLegacy ? nil : input
         displayedPlan = store.state.plans[input.dateKey]
         displayedRequest = current
@@ -510,15 +552,15 @@ struct StylingPreviewView: View {
             } catch {
                 result = .init(looks: [], emptyMessage: "暂时没能算出搭配，请重新计算。")
             }
-            guard gate.accepts(ticket), request == current else { return }
+            guard gate.accepts(ticket), isCurrent(current) else { return }
             shadow = result
             return
         }
         await StylingPreviewResults.compare(
             legacy: { await snapshot.legacy() },
             shadow: { try await snapshot.shadow() },
-            showLegacy: { if self.gate.accepts(ticket), self.request == current { self.legacy = $0 } },
-            showShadow: { if self.gate.accepts(ticket), self.request == current { self.shadow = $0 } }
+            showLegacy: { if self.gate.accepts(ticket), self.isCurrent(current) { self.legacy = $0 } },
+            showShadow: { if self.gate.accepts(ticket), self.isCurrent(current) { self.shadow = $0 } }
         )
     }
 }

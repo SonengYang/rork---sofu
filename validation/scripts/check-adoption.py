@@ -26,7 +26,11 @@ methods.append(clock.replace("let now = Date.now", "let now = instant"))
 for prefix in ["func tryOnKey(", "static func completeInspiration(", "func inspirationIssue(", "func items(baseOnly:", "func items(_ dayPlan:", "private static func resolvedItems(",
                "var curation: Curation?", "private func syncWornPlans(", "static func backfilledWearLog("]:
     methods.append(decl(store, "    " + prefix))
-ui = [decl(view, "    private struct Adoption {"), decl(view, "    private func offerAdoption("),
+parts.append(decl(view, "struct StylingPreviewSession:"))
+ui = [decl(view, "    private " + prefix) for prefix in (
+    "struct Request:", "var request:", "func isCurrent(", "func syncPlanDate(",
+    "struct TryOnSelection:", "func clearTryOn(", "func matches(", "func offerTryOn(")]
+ui += [decl(view, "    private struct Adoption {"), decl(view, "    private func offerAdoption("),
       decl(view, "    private func adopt(")]
 fixture = (here / "AdoptionFixture.swift").read_text()
 v4 = (app / "Store/SofuStore+V4.swift").read_text()

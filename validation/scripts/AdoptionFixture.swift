@@ -29,7 +29,7 @@ struct Curation: Codable, Equatable {
 }
 enum TasteEngine { static let wore = 1 }
 // MODELS
-struct Profile { var portraitVersion = 3 }
+struct Profile { var portraitVersion = 3; var bodyPhotos = ["synthetic"] }
 enum SceneBook { static func marker(_ text: String?) -> String? { nil } }
 struct TasteProfile {}
 struct Stylist {
@@ -55,6 +55,7 @@ struct State {
 }
 final class Store {
     let stylist = Stylist()
+    let tryOnReady = true
     func clearV8Learning() {}
     var state = State()
     var instant = ISO8601DateFormatter().date(from: "2026-12-18T19:59:00+08:00")!
@@ -85,7 +86,6 @@ struct StylingPreviewResults {
     struct Look { let ids: [String]; let reasons = ["实测理由"] }
     var looks: [Look]
 }
-typealias Request = Int
 struct Input {
     var items: [Item]
     let dateKey: String
@@ -101,13 +101,23 @@ struct Input {
     var displayedInput: Input?
     var displayedPlan: DayPlan?
     var shadow: StylingPreviewResults?
-    var request = 1, displayedRequest = 1
+    var planDate = "", context = ""
+    var session = StylingPreviewSession()
+    var displayedLock: String?, displayedOccasion: Occasion?
+    var availableLocks: [String] = []
+    var legacy: StylingPreviewResults?
+    private var displayedRequest: Request?
+    private var proposedTryOn: TryOnSelection?, requestedTryOn: TryOnSelection?
+    var confirmTryOn = false
+    var tryOnFailure: String?, previewResult: String?
     var compareLegacy = false, confirmAdoption = false
     var adoptionMessage = "", refreshID = UUID()
     private var proposal: Adoption?
     // VIEW
     static func main() throws {
         let ui = Screen(), key = ui.store.displayKey
+        ui.syncPlanDate()
+        ui.displayedRequest = ui.request
         let s = ui.store
         let original = DayPlan(date: key, occasion: .commute, baseItemIds: ["old"], overrides: ["top":"swap"])
         s.state.plans[key] = original
@@ -124,13 +134,53 @@ struct Input {
         ui.proposal = nil
         ui.offerAdoption(look)
         let proposal = ui.proposal!
+        let clock = Screen()
+        clock.syncPlanDate()
+        clock.session = StylingPreviewSession(occasion: .casual, lockID: "shirt", useSavedLock: false)
+        clock.session.skip(["pants", "other"])
+        let before = clock.request
+        clock.displayedRequest = before
+        clock.displayedOccasion = .casual
+        clock.displayedInput = ui.displayedInput
+        clock.shadow = ui.shadow
+        clock.offerAdoption(look)
+        clock.offerTryOn(look.ids)
+        let trial = clock.proposedTryOn!
+        clock.requestedTryOn = trial
+        clock.previewResult = "old"
+        precondition(clock.matches(trial) && clock.confirmAdoption && clock.confirmTryOn)
+        clock.syncPlanDate()
+        precondition(clock.request == before && clock.matches(trial))
+        clock.store.instant.addTimeInterval(60)
+        // A late result can arrive before the foreground or timeline callback.
+        precondition(!clock.isCurrent(before) && !clock.matches(trial))
+        clock.syncPlanDate()
+        precondition(clock.request.date == "2026-12-19" && !clock.isCurrent(before))
+        precondition(clock.session.skipped.isEmpty && clock.session.useSavedLock && clock.session.lockID == nil)
+        precondition(clock.shadow == nil && clock.displayedInput == nil && clock.proposal == nil)
+        precondition(!clock.confirmAdoption && !clock.confirmTryOn && clock.previewResult == nil && clock.requestedTryOn == nil)
+        clock.session.lockID = "shoe"
+        clock.session.useSavedLock = false
+        clock.session.skip(look.ids)
+        let tomorrowRequest = clock.request
+        clock.store.instant = ISO8601DateFormatter().date(from: "2026-12-19T00:01:00+08:00")!
+        clock.syncPlanDate()
+        precondition(clock.request == tomorrowRequest && clock.isCurrent(tomorrowRequest))
+        clock.store.instant.addTimeInterval(86400)
+        clock.syncPlanDate()
+        precondition(clock.request.date == "2026-12-20" && !clock.isCurrent(tomorrowRequest))
+        precondition(clock.store.state.plans.isEmpty && clock.store.state.logs.isEmpty)
+        print("PASS: 19:59 → 20:00, midnight stable, next foreground, stale delivery and try-on fences")
         func blocked() {
+            // Replay independent conflicts against the same displayed snapshot.
+            let savedID = ui.refreshID
+            defer { ui.refreshID = savedID }
             let plans = s.state.plans, logs = s.state.logs, curations = s.state.curations
             ui.adopt(proposal)
             precondition(s.state.plans == plans && s.state.logs == logs && s.state.curations == curations)
         }
         let earlier = s.instant; s.instant.addTimeInterval(60); blocked(); s.instant = earlier
-        ui.request = 2; blocked(); ui.request = 1
+        let originalID = ui.refreshID; ui.refreshID = UUID(); blocked(); ui.refreshID = originalID
         s.state.plans[key]?.worn = true; blocked()
         s.state.plans[key] = original
         s.state.logs = [WearLog(date: key, itemIds: ["old"])]; blocked(); s.state.logs = []
