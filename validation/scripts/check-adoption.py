@@ -39,6 +39,12 @@ methods.append(decl(v4, "    func weather("))
 for name in ("futurePlan", "chooseFuture", "applyChosenFuturePlan", "journalInspiration", "journalInspirationContents"):
     methods.append(decl(v4, "    func " + name + "("))
 methods.append(next(line for line in v4.splitlines() if line.startswith("    func journalEntry(")))
+# Exercise the actual home card condition. The fixture records SixScore calls, not scores.
+today = (app / "Views/Today/TodayView.swift").read_text()
+[condition] = [line.strip() for line in today.splitlines() if "store.outfitScore(items.map" in line]
+assert condition.startswith("if ") and condition.endswith("{")
+fixture = fixture.replace("// HOME_SCORE", condition)
+methods.append(decl(store, "    func outfitScore("))
 journal_source = (app / "Views/Journal/JournalView.swift").read_text()
 parts.append(decl(journal_source, "enum JournalRoute:"))
 fixture = fixture.replace("// OPEN_DAY", decl(journal_source, "    private func open("))

@@ -211,7 +211,8 @@ struct TodayView: View {
                     .padding(.top, 18)
                 }
 
-                if let score = store.outfitScore(items.map(\.id), occasion: plan.occasion) {
+                // Inspiration saves the selected reasons, not a SixScore evaluation.
+                if plan.source != "inspiration", let score = store.outfitScore(items.map(\.id), occasion: plan.occasion) {
                     ScorePanel(score: score, anchorStyle: store.curation?.anchorStyle)
                         .padding(.top, 16)
                 }

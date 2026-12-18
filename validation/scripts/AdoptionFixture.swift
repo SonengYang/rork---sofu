@@ -54,7 +54,22 @@ struct State {
     var logs: [WearLog] = []
     var items = [Item(id: "shirt", slot: .top), Item(id: "pants", slot: .bottom), Item(id: "shoe", slot: .shoes)]
 }
+// Spy on the legacy scoring boundary without inventing a numeric result.
+typealias SixResult = [String]
+enum SixScore {
+    static func score(_ items: [Item], _ context: Occasion) -> SixResult { items.map(\.id) }
+}
 final class Store {
+    func memo(_ key: String, _ build: () -> SixResult) -> SixResult { build() }
+    func sixContext(occasion: Occasion, intent: DayIntent?) -> Occasion { occasion }
+    func homePanel(_ plan: DayPlan) -> SixResult? {
+        let store = self
+        let items = store.items(plan)
+        // HOME_SCORE
+            return score
+        }
+        return nil
+    }
     let stylist = Stylist()
     let tryOnReady = true
     func clearV8Learning() {}
@@ -268,6 +283,23 @@ struct Input {
         let restored = try JSONDecoder().decode(DayPlan.self, from: JSONEncoder().encode(p))
         precondition(restored == p && s.isPicked(restored))
         s.state.plans[key] = restored
+        let card = Store()
+        card.state = s.state
+        precondition(card.curation?.reason == "实测理由")
+        precondition(card.homePanel(restored) == nil, "adopted card invokes legacy SixScore")
+        var daily = restored
+        daily.source = "daily"
+        card.state.plans[key] = daily
+        precondition(card.homePanel(daily)?.sorted() == look.ids.sorted())
+        var swapped = restored
+        swapped.overrides["top"] = "other"
+        card.state.items.append(Item(id: "other", slot: .top))
+        card.state.plans[key] = swapped
+        precondition(card.homePanel(swapped) == nil && card.curation?.reason == "fresh")
+        card.state.plans[key] = restored
+        card.state.items.removeAll { $0.id == "shoe" }
+        precondition(card.homePanel(restored) == nil && card.curation == nil)
+        print("PASS: adopted, swapped and deleted items keep legacy panel off; daily retains SixScore")
         s.setPersonalization(false)
         s.setPersonalization(true)
         precondition(s.state.plans[key] == restored, "learning toggle overwrote adopted plan")
