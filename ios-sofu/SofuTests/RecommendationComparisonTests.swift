@@ -81,6 +81,56 @@ struct RecommendationComparisonTests {
         #expect(fallback.candidates.map(\.signature) == ["pants|picked|shoe"])
     }
 
+    @Test func selectedLookBecomesCalendarPlanBeforeWear() async throws {
+        let (fixture, _) = commuteFixture(lockShirt: true)
+        var state = AppState()
+        state.items = fixture.items
+        state.personalization = false
+        state.portraitConsent = false
+        let store = SofuStore(previewFixture: state)
+        let key = store.displayKey
+        var city = fixture.city
+        city.forDate = key
+        store.state.forecast = [city]
+        let session = StylingPreviewSession(occasion: .commute, lockID: "blue", useSavedLock: false)
+        let snapshot = StylingPreviewSnapshot(store: store, session: session)
+        let results = try await snapshot.shadow()
+        let look = try #require(results.looks.first)
+        let pieces = look.ids.compactMap { store.itemsById[$0] }
+        #expect(look.ids.contains("blue"))
+        #expect(store.state.plans[key] == nil && store.state.logs.isEmpty)
+        let error = store.adoptInspiration(date: key, expected: nil, occasion: .commute,
+                                           intent: nil, lock: "blue", pieces: pieces, reasons: look.reasons)
+        #expect(error == nil)
+        let home = try #require(store.state.plans[key])
+        #expect(home.baseItemIds == look.ids && home.picked == true && !home.worn)
+        let planned = try #require(store.journalInspiration(on: key))
+        #expect(planned == home)
+        let contents = store.journalInspirationContents(planned)
+        #expect(contents.issue == nil)
+        #expect(contents.pieces.map(\.id).sorted() == look.ids.sorted())
+        #expect(store.state.logs.isEmpty)
+        #expect((store.previewSaveAttempts ?? 0) > 0)
+
+        // After 20:00, first prove tomorrow cannot be worn. Re-date only
+        // the in-memory fixture for the same confirmation on today's key.
+        let today = store.todayKey
+        if today != key {
+            store.toggleWear(key)
+            #expect(store.state.logs.isEmpty && store.state.plans[key] == home)
+            var due = home
+            due.date = today
+            store.state.plans[today] = due
+        }
+        #expect(store.journalInspiration(on: today) != nil)
+        store.toggleWear(today)
+        #expect(store.state.plans[today]?.worn == true)
+        #expect(store.journalInspiration(on: today) == nil)
+        #expect(store.state.logs.count == 1)
+        let log = try #require(store.state.logs.first)
+        #expect(log.date == today && log.itemIds.sorted() == look.ids.sorted())
+    }
+
     // Synthetic only. Exercise the actual view layout and the session behind its controls.
     // This does not launch the normal app or synthesize taps.
     @Test func debugPreviewLayoutAndPairedSessionResults() async throws {

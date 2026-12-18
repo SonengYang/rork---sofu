@@ -26,6 +26,7 @@ SUITES = {
         "debugProfileEvidenceChangesScoreForRecordedHighWaistOnly",
         "debugSessionPassesSceneLockAndWholeLookSkipWithoutSaving",
         "debugPreviewLayoutAndPairedSessionResults",
+        "selectedLookBecomesCalendarPlanBeforeWear",
         "quietPreviewKeepsSafetyAndFormEvidence",
         "previewLabelsPartialLookAndPreservesTravelAdvice",
         "commute",

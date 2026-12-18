@@ -33,6 +33,7 @@ MARKERS = {
         "func debugProfileEvidenceChangesScoreForRecordedHighWaistOnly(": "host",
         "func debugSessionPassesSceneLockAndWholeLookSkipWithoutSaving(": "host",
         "func debugPreviewLayoutAndPairedSessionResults(": "host",
+        "func selectedLookBecomesCalendarPlanBeforeWear(": "host",
         "func previewLeavesStoreAndSaveQueueUntouched(": "host",
         "func previewRejectsFallbackWeatherAndKeepsSameDayShift(": "host",
         "func recentHistoryOmitsOnlySeparatelyDecidedAccessories(": "host",

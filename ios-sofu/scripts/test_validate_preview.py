@@ -108,6 +108,7 @@ class PreviewGuardTests(unittest.TestCase):
                 "debugProfileEvidenceChangesScoreForRecordedHighWaistOnly",
                 "debugSessionPassesSceneLockAndWholeLookSkipWithoutSaving",
                 "debugPreviewLayoutAndPairedSessionResults",
+                "selectedLookBecomesCalendarPlanBeforeWear",
                 "quietPreviewKeepsSafetyAndFormEvidence",
                 "previewLabelsPartialLookAndPreservesTravelAdvice",
                 "commute",
