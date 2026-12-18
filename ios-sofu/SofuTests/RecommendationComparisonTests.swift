@@ -293,6 +293,22 @@ struct RecommendationComparisonTests {
         state.personalization = true
         let withTexture = StylingPreviewSnapshot(store: SofuStore(previewFixture: state), session: session)
         #expect(withTexture.input.styleTrack?.materials["垂坠"] == 1)
+        // Use a fixed workday regardless of the simulator's current weekday.
+        let day = "2026-12-18"
+        let textureOnly = StyleTagEvidence(date: day, source: "photo", scene: "work",
+                                           tags: StyleTagSet(materials: ["垂坠"]))
+        let built = try #require(StyleProfileEngine.build([textureOnly], today: day))
+        let work = built.track(for: day)
+        #expect(work.styles["极简"] == 0.3)
+        #expect(work.styles["干练"] == 0.3)
+        let projected = LegacyStylingInputAdapter.preferences(profile: state.profile, track: work)
+        #expect(projected.preferredStyleFamilies.isEmpty)
+        #expect(projected.preferredMaterials == ["垂坠"])
+        let liked = StyleTagEvidence(date: day, source: "journal", scene: "work",
+                                     tags: StyleTagSet(styles: ["极简"]))
+        let actual = try #require(StyleProfileEngine.build([textureOnly, liked], today: day))
+        let personal = LegacyStylingInputAdapter.preferences(profile: state.profile, track: actual.workday)
+        #expect(personal.preferredStyleFamilies == ["极简"])
         let textureLooks = try await withTexture.shadow()
         let drape = try #require(textureLooks.looks.first { $0.ids.contains("unknown") })
         #expect(drape.reasons.joined().contains("「另一条裤子」记录的材质感「垂坠」"))

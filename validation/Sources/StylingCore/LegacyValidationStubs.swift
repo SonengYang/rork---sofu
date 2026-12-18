@@ -45,7 +45,7 @@ struct FiveInput {
 struct Profile { var bodyPains: [String]? = nil; var preferredStyleTags: [StyleTagEvidence]? = nil }
 struct StyleTagSet { var styles: [String]; var colors: [String]; var fits: [String] }
 struct StyleTagEvidence { var tags: StyleTagSet }
-struct StyleTrack { var kind: String = "weekend"; var styles: [String: Double]; var colors: [String: Double]; var materials: [String: Double] = [:]; var fits: [String: Double]
+struct StyleTrack { var kind: String = "weekend"; var styles: [String: Double]; var stylesBeforePrior: [String: Double]? = nil; var colors: [String: Double]; var materials: [String: Double] = [:]; var fits: [String: Double]
     // Match StyleProfileEngine.swift including the evidence threshold and tie order.
     static func top(_ d: [String: Double], _ n: Int) -> [String] {
         d.filter { $0.value >= 0.2 }.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.prefix(n).map(\.key)

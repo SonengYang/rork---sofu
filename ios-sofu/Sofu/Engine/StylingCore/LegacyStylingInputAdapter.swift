@@ -1,5 +1,13 @@
 import Foundation
 
+extension StyleTrack {
+    // The legacy weekday track contains both evidence and a contextual prior.
+    // Share the producer's contribution, never exclude a style by its name.
+    nonisolated static var workdayStylePrior: (keys: [String], weight: Double) {
+        (["极简", "干练"], 0.3)
+    }
+}
+
 /// Converts the existing app's daily recommendation context into the new styling vocabulary.
 /// This is a one-way adapter: persisted legacy models remain unchanged during migration.
 enum LegacyStylingInputAdapter {
@@ -129,9 +137,20 @@ enum LegacyStylingInputAdapter {
         guard personalizationEnabled else {
             return StylingPreferenceProfile(explicitlyAvoidedGarmentIDs: explicitlyAvoidedGarmentIDs)
         }
-        let trackStyles = track.map { StyleTrack.top($0.styles, 5) } ?? []
-        let evidenceStyles = (profile.preferredStyleTags ?? []).flatMap { $0.tags.styles }
-        let styleFamilies = uniquePreservingOrder(trackStyles + evidenceStyles)
+        let styleFamilies: [String]
+        if let track {
+            // Apply the normal threshold to evidence alone. Photos are already
+            // included in the dated track and must not bypass decay here.
+            var styles = track.stylesBeforePrior ?? track.styles
+            // Only a mixed track without producer metadata needs reconstruction.
+            if track.stylesBeforePrior == nil && track.kind == "workday" {
+                let prior = StyleTrack.workdayStylePrior
+                for key in prior.keys { styles[key, default: 0] -= prior.weight }
+            }
+            styleFamilies = StyleTrack.top(styles, 5)
+        } else {
+            styleFamilies = uniquePreservingOrder((profile.preferredStyleTags ?? []).flatMap { $0.tags.styles })
+        }
 
         // A synchronized track already includes photo evidence. Respect its threshold
         // and exclude the workday-only black/white/gray default from learned taste.

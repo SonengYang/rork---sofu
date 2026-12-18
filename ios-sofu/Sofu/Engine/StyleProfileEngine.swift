@@ -25,6 +25,8 @@ nonisolated struct StyleTrack: Sendable, Hashable {
     /// workday / weekend
     var kind: String
     var styles: [String: Double] = [:]
+    /// Transient evidence before the legacy weekday boost is capped at 1.
+    var stylesBeforePrior: [String: Double]? = nil
     var colors: [String: Double] = [:]
     var materials: [String: Double] = [:]
     var fits: [String: Double] = [:]
@@ -104,7 +106,9 @@ nonisolated enum StyleProfileEngine {
                 func bias(_ d: inout [String: Double], _ keys: [String], _ v: Double) {
                     for k in keys { d[k] = min(1, (d[k] ?? 0) + v) }
                 }
-                bias(&t.styles, ["极简", "干练"], 0.3)
+                t.stylesBeforePrior = t.styles
+                let prior = StyleTrack.workdayStylePrior
+                bias(&t.styles, prior.keys, prior.weight)
                 bias(&t.fits, ["合身", "修身"], 0.3)
                 bias(&t.colors, ["黑", "白", "灰"], 0.2)
             }

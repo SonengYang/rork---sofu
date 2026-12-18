@@ -508,6 +508,63 @@ struct StylingIntegrationTests {
         #expect(unknownBefore == unknownAfter)
     }
 
+    @Test func workdayStyleDefaultsAreNotPersonalEvidence() async throws {
+        var input = fixture()
+        input.items = BusinessWardrobe.items(2)
+        input.excluding = []
+        input.dateKey = "2026-12-18"
+        input.occasion = .commute
+        input.ctx.occasion = .commute
+        input.intent = nil
+        input.ctx.intent = nil
+        let runner = LegacyStylingShadowRunner.outfitPlanner
+        let empty = try await runner.run(input: input, profile: Profile())
+        var track = StyleTrack(kind: "workday", styles: ["极简": 0.3, "干练": 0.3],
+                               colors: ["黑": 0.2, "白": 0.2, "灰": 0.2], materials: ["垂坠": 1],
+                               fits: ["合身": 0.3, "修身": 0.3])
+        input.styleTrack = track
+        let material = try await runner.run(input: input, profile: Profile())
+        func report(_ label: String, _ result: StylingEngineResult) throws -> Double {
+            let evaluation = try #require(result.evaluations.first)
+            let style = try #require(evaluation.dimensionScores.first { $0.dimension == .personalStyle })
+            print("PRIOR", label, result.candidates.first?.signature ?? "", style.score, evaluation.weightedScore, style.explanation)
+            return style.score
+        }
+        let neutralScore = try report("empty", empty)
+        let materialScore = try report("material", material)
+        #expect(neutralScore == 75)
+        #expect(materialScore == neutralScore)
+        #expect(material == empty)
+        #expect(LegacyStylingInputAdapter.preferences(profile: Profile(), track: track).preferredMaterials == ["垂坠"])
+        for family in ["极简", "干练"] {
+            var preferred = track
+            preferred.styles[family] = 1
+            input.styleTrack = preferred
+            let result = try await runner.run(input: input, profile: Profile())
+            let personal = try report(family, result)
+            #expect(personal == 94)
+            #expect(result.candidates.first?.styleDirection == family)
+            let disabled = try await runner.run(input: input, profile: Profile(), personalizationEnabled: false)
+            #expect(disabled == empty)
+        }
+        let photo = Profile(preferredStyleTags: [.init(tags: .init(styles: ["极简"], colors: [], fits: []))])
+        track.styles["极简"] = 0.49
+        #expect(LegacyStylingInputAdapter.preferences(profile: photo, track: track).preferredStyleFamilies.isEmpty)
+        track.styles["极简"] = 0.5
+        #expect(LegacyStylingInputAdapter.preferences(profile: photo, track: track).preferredStyleFamilies == ["极简"])
+        #expect(LegacyStylingInputAdapter.preferences(profile: photo).preferredStyleFamilies == ["极简"])
+        // Both scores hit the legacy cap, but the observed order must survive.
+        track.styles = ["极简": 1, "干练": 1, "复古": 0.9]
+        track.stylesBeforePrior = ["极简": 1, "干练": 0.8, "复古": 0.9]
+        let observed = LegacyStylingInputAdapter.preferences(profile: photo, track: track)
+        #expect(observed.preferredStyleFamilies == ["极简", "复古", "干练"])
+        let explicit = StylingPreferenceProfile(preferredStyleFamilies: ["极简"])
+        let direct = try await StylingEngine().recommend(garments: LegacyStylingInputAdapter.garments(from: input),
+            preferences: explicit, request: LegacyStylingInputAdapter.request(from: input))
+        let directScore = try report("explicit", direct)
+        #expect(directScore == 94)
+    }
+
     @Test func pinnedShirtRespectsAppStyleTrackThreshold() async throws {
         var input = fixture()
         input.excluding = []
