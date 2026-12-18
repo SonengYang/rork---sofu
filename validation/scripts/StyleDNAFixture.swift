@@ -5,13 +5,14 @@ struct UIImage {
     let ref: String
     func jpeg(maxEdge: Int) -> String? { ref }
 }
-struct JournalEntry { let id: String }
+struct JournalEntry { let id: String; var date = ""; var img = ""; var toonImg: String? }
 struct Profile { var bodyPhotos = ["A"]; var preferredStyleTags: String? }
 struct AppState {
     var personalization = true
     var portraitConsent: Bool? = true
     var photoConsent: Bool? = true
     var journalConsent: Bool? = true
+    var logs: [Log] = []
     var journal = [JournalEntry(id: "entry")]
     var profile = Profile()
     var likePhotos: [String]?
@@ -36,10 +37,13 @@ struct AppState {
     func scheduleSave() {}
     func refreshInspirationsIfNeeded() async {}
     static func loadImage(_ ref: String) -> UIImage? { ref == "missing" ? nil : UIImage(ref: ref) }
+    var tasks: [String: Task<Void, Never>] = [:]
+    var v8 = V8()
     // STORE_METHODS
 }
 @main struct Probe {
     @MainActor static func main() async {
+        await checkReviews()
         let s = Store()
         func start() async -> Task<Void, Never> {
             let task = Task { await s.analyzeStyleDNA() }

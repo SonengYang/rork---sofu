@@ -13,6 +13,13 @@ for prefix in ["var likePhotos:", "var canReadLikes:"]:
 for name in ["analyzeStyleDNA", "refineStyleDNA"]:
     code += declaration(s, "    func " + name + "(") + "\n"
 fixture = Path(__file__).with_name("StyleDNAFixture.swift").read_text()
+v8 = (root / "ios-sofu/Sofu/Store/SofuStore+V8.swift").read_text()
+# Retain the existing unstructured task handle solely to await its actual completion.
+add = declaration(s, "    func addJournalPhoto(")
+assert add.count("        Task {") == 1
+code += add.replace("        Task {", "        tasks[image.ref] = Task {") + "\n"
+review = declaration(v8, "    func readJournalPhoto(")
+fixture += Path(__file__).with_name("JournalReviewFixture.swift").read_text().replace("// REVIEW_METHOD", review)
 with tempfile.TemporaryDirectory() as temp:
     src = Path(temp) / "Probe.swift"
     src.write_text(fixture.replace("// STORE_METHODS", code))

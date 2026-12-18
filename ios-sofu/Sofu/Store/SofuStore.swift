@@ -10,6 +10,9 @@ final class SofuStore {
         didSet {
             // Retire immediately, including off → on and A → B → A transitions.
             if let job = dnaRequest, !acceptsDNA(job) { dnaRequest = nil }
+            if !journalReviews.isEmpty {
+                journalReviews = journalReviews.filter { matchesJournalSource($0.value) }
+            }
             itemsCache = nil
             derived.removeAll(keepingCapacity: true)
             scheduleSave()
@@ -107,6 +110,26 @@ final class SofuStore {
                   state.journal.contains(where: { $0.id == id }) else { return false }
         }
         return job.own == dnaOwnRefs && job.likes == dnaLikeRefs
+    }
+
+    // One in-flight review per entry. Consent loss retires the token even if
+    // the same entry and permission are restored before the response arrives.
+    struct JournalReview {
+        let id = UUID()
+        let entryId: String
+        let date: String
+        let photo: String
+    }
+    private var journalReviews: [String: JournalReview] = [:]
+
+    private func matchesJournalSource(_ review: JournalReview) -> Bool {
+        state.journalConsent == true && state.journal.contains {
+            $0.id == review.entryId && $0.date == review.date && $0.img == review.photo
+        }
+    }
+
+    func acceptsJournalReview(_ review: JournalReview) -> Bool {
+        !Task.isCancelled && journalReviews[review.entryId]?.id == review.id && matchesJournalSource(review)
     }
 
     var tripBusy = false
@@ -1951,10 +1974,17 @@ final class SofuStore {
         }
         // 日记照只在用户同意“AI 点评日记照”后才发给 AI。
         guard state.journalConsent == true else { return }
+        let review = JournalReview(entryId: entryId, date: key, photo: real)
+        journalReviews[entryId] = review
         Task {
+            defer {
+                if journalReviews[entryId]?.id == review.id { journalReviews[entryId] = nil }
+            }
+            guard acceptsJournalReview(review) else { return }
             await checkJournalPortrait(image)
+            guard acceptsJournalReview(review) else { return }
             await refineStyleDNA(image, entryId: entryId)
-            await readJournalPhoto(image, entryId: entryId, date: key)
+            await readJournalPhoto(image, review: review)
         }
     }
 

@@ -385,13 +385,16 @@ extension SofuStore {
 
     // MARK: Journal recognition
 
-    func readJournalPhoto(_ image: UIImage, entryId: String, date: String) async {
+    func readJournalPhoto(_ image: UIImage, review: JournalReview) async {
         // 日记照有自己的同意开关：同意存穿搭截图不等于同意日记照也发给 AI。
-        guard state.journalConsent == true,
+        guard acceptsJournalReview(review),
               let data = image.jpeg(maxEdge: 768) else { return }
+        let entryId = review.entryId
+        let date = review.date
         let map = itemsById
         let outfit = state.logs.first { $0.date == date }?.itemIds.compactMap { map[$0] }.map(StyleCurator.describe) ?? []
-        guard let note = try? await JournalPraiser.read(photo: data, outfit: outfit, persona: personaPrompt, used: recentPraises) else { return }
+        guard let note = try? await JournalPraiser.read(photo: data, outfit: outfit, persona: personaPrompt, used: recentPraises),
+              acceptsJournalReview(review) else { return }
         var s = v8
         s.journalNotes[entryId] = note
         if !note.praise.isEmpty { s.praises.append(SaidLine(date: todayKey, text: note.praise)) }
