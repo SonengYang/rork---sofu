@@ -15,7 +15,11 @@ struct StyleDNAView: View {
 
     var body: some View {
         SubPage(title: "你的风格") {
-            if let dna = store.state.styleDNA {
+            let tracks = store.makeStyleTracks(recordedMaterialsOnly: true)
+            if !store.state.personalization {
+                Text("已关闭「按我的习惯学习」，当前不使用学习到的偏好。")
+                    .foregroundStyle(Palette.secondary)
+            } else if let dna = store.state.styleDNA {
                 summaryCard(dna)
                 section("常这样穿", dna.signatures)
                 section("一直保留", dna.keep)
@@ -25,9 +29,9 @@ struct StyleDNAView: View {
                 }
             } else if store.analyzingDNA {
                 analyzing
-            } else {
+            } else if tracks == nil {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("还没读懂你的穿法")
+                    Text("暂无足够的偏好记录")
                         .font(.serif(20))
                         .foregroundStyle(Palette.ink)
                     Text("加几张日常穿搭照，或者下面加几张喜欢的穿搭截图")
@@ -38,13 +42,13 @@ struct StyleDNAView: View {
                 .card(padding: 18)
             }
 
-            if let tracks = store.styleTracks {
+            if let tracks {
                 tracksCard(tracks)
             }
 
             likesGrid
 
-            if store.state.styleDNA != nil && store.analyzingDNA {
+            if store.state.personalization && store.state.styleDNA != nil && store.analyzingDNA {
                 analyzing
             } else if canAnalyze {
                 Button(store.state.styleDNA == nil ? "开始分析" : "重新分析") {
@@ -95,14 +99,13 @@ struct StyleDNAView: View {
     }
 
     private func trackRow(_ title: String, _ icon: String, _ track: StyleTrack) -> some View {
-        let words = StyleTrack.top(track.styles, 2) + StyleTrack.top(track.colors, 2)
-            + StyleTrack.top(track.materials, 1) + StyleTrack.top(track.fits, 1)
+        let words = track.profileWords
         return VStack(alignment: .leading, spacing: 8) {
             Label(title, systemImage: icon)
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Palette.green)
             if words.isEmpty {
-                Text("还在了解中").font(.system(size: 14)).foregroundStyle(Palette.secondary)
+                Text("暂无足够的偏好记录").font(.system(size: 14)).foregroundStyle(Palette.secondary)
             } else {
                 FlowChips(options: words, selected: nil) { _ in }
                     .allowsHitTesting(false)

@@ -508,6 +508,29 @@ struct StylingIntegrationTests {
         #expect(unknownBefore == unknownAfter)
     }
 
+    @Test func profileWordsUsePlannerEvidenceAcrossBothTracks() {
+        var work = StyleTrack(kind: "workday", styles: ["极简": 0.3, "干练": 0.3],
+                              colors: ["灰": 0.2, "白": 0.2, "黑": 0.2], fits: ["修身": 0.3, "合身": 0.3])
+        #expect(work.profileWords.isEmpty)
+        work.materials = ["垂坠": 1]
+        #expect(work.profileWords == ["垂坠"])
+        work.stylesBeforePrior = ["极简": 1]
+        work.colorsBeforePrior = ["灰": 0.1, "白": 0.8]
+        work.fitsBeforePrior = ["修身": 0.9]
+        work.styles["极简"] = 1
+        work.colors = ["灰": 0.3, "白": 1, "黑": 0.2]
+        work.fits["修身"] = 1
+        let weekend = StyleTrack(kind: "weekend", styles: ["复古": 1], colors: ["灰": 0.2], fits: [:])
+        #expect(weekend.profileWords == ["复古", "灰"])
+        #expect(work.profileWords == ["极简", "白", "垂坠", "修身"])
+        let planner = LegacyStylingInputAdapter.preferences(profile: Profile(), track: work)
+        #expect(planner.preferredStyleFamilies == ["极简"])
+        #expect(planner.likedColors == ["白"])
+        #expect(planner.preferredSilhouettes == ["修身"])
+        let off = LegacyStylingInputAdapter.preferences(profile: Profile(), track: work, personalizationEnabled: false)
+        #expect(off.preferredStyleFamilies.isEmpty && off.likedColors.isEmpty && off.preferredSilhouettes.isEmpty)
+    }
+
     @Test func workdayStyleDefaultsAreNotPersonalEvidence() async throws {
         var input = fixture()
         input.items = BusinessWardrobe.items(2)

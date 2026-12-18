@@ -6,6 +6,35 @@ extension StyleTrack {
     nonisolated static var workdayStylePrior: (keys: [String], weight: Double) {
         (["极简", "干练"], 0.3)
     }
+
+    // Keep the legacy daily track intact. Both the planner and the profile
+    // read the evidence before contextual boosts and saturation.
+    nonisolated var personalTags: (styles: [String], colors: [String], materials: [String], fits: [String]) {
+        var observedStyles = stylesBeforePrior ?? styles
+        var observedColors = colorsBeforePrior ?? colors
+        var observedFits = fitsBeforePrior ?? fits
+        // Mixed tracks constructed without a pre-boost snapshot.
+        if kind == "workday" {
+            if stylesBeforePrior == nil {
+                let prior = Self.workdayStylePrior
+                for key in prior.keys { observedStyles[key, default: 0] -= prior.weight }
+            }
+            if colorsBeforePrior == nil {
+                for key in ["黑", "白", "灰"] { observedColors[key, default: 0] -= 0.2 }
+            }
+            if fitsBeforePrior == nil {
+                for key in ["合身", "修身"] { observedFits[key, default: 0] -= 0.3 }
+            }
+        }
+        return (Self.top(observedStyles, 5), Self.top(observedColors, 5),
+                Self.top(materials, 5), Self.top(observedFits, 5))
+    }
+
+    nonisolated var profileWords: [String] {
+        let tags = personalTags
+        return Array(tags.styles.prefix(2)) + Array(tags.colors.prefix(2))
+            + Array(tags.materials.prefix(1)) + Array(tags.fits.prefix(1))
+    }
 }
 
 /// Converts the existing app's daily recommendation context into the new styling vocabulary.
@@ -137,45 +166,12 @@ enum LegacyStylingInputAdapter {
         guard personalizationEnabled else {
             return StylingPreferenceProfile(explicitlyAvoidedGarmentIDs: explicitlyAvoidedGarmentIDs)
         }
-        let styleFamilies: [String]
-        if let track {
-            // Apply the normal threshold to evidence alone. Photos are already
-            // included in the dated track and must not bypass decay here.
-            var styles = track.stylesBeforePrior ?? track.styles
-            // Only a mixed track without producer metadata needs reconstruction.
-            if track.stylesBeforePrior == nil && track.kind == "workday" {
-                let prior = StyleTrack.workdayStylePrior
-                for key in prior.keys { styles[key, default: 0] -= prior.weight }
-            }
-            styleFamilies = StyleTrack.top(styles, 5)
-        } else {
-            styleFamilies = uniquePreservingOrder((profile.preferredStyleTags ?? []).flatMap { $0.tags.styles })
-        }
-
-        // A synchronized track already includes photo evidence. Respect its threshold
-        // and exclude the workday-only black/white/gray default from learned taste.
-        let likedColors: [String]
-        if let track {
-            let recorded = track.colors.filter { key, value in
-                !(track.kind == "workday" && ["黑", "白", "灰"].contains(key) && value <= 0.2)
-            }
-            likedColors = StyleTrack.top(recorded, 5)
-        } else {
-            likedColors = uniquePreservingOrder((profile.preferredStyleTags ?? []).flatMap { $0.tags.colors })
-        }
-
-        let silhouettes: [String]
-        if let track {
-            // Remove the workday prior before applying the existing evidence threshold.
-            // Don't re-add raw photo tags already included in the weighted track.
-            var fits = track.fits
-            if track.kind == "workday" {
-                for key in ["合身", "修身"] { fits[key, default: 0] -= 0.3 }
-            }
-            silhouettes = StyleTrack.top(fits, 5)
-        } else {
-            silhouettes = uniquePreservingOrder((profile.preferredStyleTags ?? []).flatMap { $0.tags.fits })
-        }
+        // Never re-add raw photos when the dated track already applied decay.
+        let tags = track?.personalTags
+        let photos = profile.preferredStyleTags ?? []
+        let styleFamilies = tags?.styles ?? uniquePreservingOrder(photos.flatMap { $0.tags.styles })
+        let likedColors = tags?.colors ?? uniquePreservingOrder(photos.flatMap { $0.tags.colors })
+        let silhouettes = tags?.fits ?? uniquePreservingOrder(photos.flatMap { $0.tags.fits })
 
         return StylingPreferenceProfile(
             preferredStyleFamilies: styleFamilies,
@@ -184,7 +180,7 @@ enum LegacyStylingInputAdapter {
             dislikedColors: [],
             preferredSilhouettes: silhouettes,
             // The dated track includes photo and liked-day evidence, with no material prior.
-            preferredMaterials: track.map { StyleTrack.top($0.materials, 5) },
+            preferredMaterials: tags?.materials,
             comfortNotes: [],
             explicitlyAvoidedGarmentIDs: explicitlyAvoidedGarmentIDs,
             defaultExpression: .understated
