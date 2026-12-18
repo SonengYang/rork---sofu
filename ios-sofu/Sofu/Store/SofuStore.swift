@@ -548,11 +548,40 @@ final class SofuStore {
         state.plans[displayKey]?.makeupId = id
     }
 
-    /// Marks the day's outfit as worn (or un-marks it). In the evening this marks tomorrow's;
-    /// its wear log is written that morning.
+    /// Reuse the adoption boundary after wardrobe edits. A missing optional bag
+    /// or accessory changes the explanation but does not invalidate the outfit.
+    static func completeInspiration(_ pieces: [Item]) -> Bool {
+        pieces.contains { $0.slot == .shoes }
+            && pieces.contains { $0.slot == .top }
+            && pieces.contains { $0.slot == .bottom || ($0.slot == .top && $0.isOnePiece) }
+    }
+
+    func inspirationIssue(_ plan: DayPlan, pieces: [Item]) -> String? {
+        guard plan.source == "inspiration", !plan.worn else { return nil }
+        let required: [Slot] = [.top, .bottom, .shoes]
+        for slot in required {
+            if let id = plan.overrides[slot.rawValue], itemsById[id]?.slot != slot {
+                return "换过的单品已不在原位置，请重新选一套。"
+            }
+        }
+        if !pieces.contains(where: { $0.slot == .shoes }) {
+            return "这套搭配的鞋已不在衣橱，原计划已保留，请重新选一套。"
+        }
+        return Self.completeInspiration(pieces) ? nil : "这套搭配缺少必要衣物，原计划已保留，请重新选一套。"
+    }
+
+    /// Legacy evening plans support advance marking. An adopted look is only
+    /// a selection until its own local day.
     func toggleWear(_ key: String? = nil) {
         let key = key ?? displayKey
         guard var plan = state.plans[key] else { return }
+        if plan.source == "inspiration" {
+            guard plan.date == key, key == todayKey else { return }
+            if !plan.worn {
+                guard !state.logs.contains(where: { $0.date == key }),
+                      inspirationIssue(plan, pieces: items(plan)) == nil else { return }
+            }
+        }
         state.logs.removeAll { $0.date == key }
         if plan.worn {
             plan.worn = false
@@ -685,7 +714,9 @@ final class SofuStore {
     var curation: Curation? {
         guard let plan, !plan.baseItemIds.isEmpty else { return nil }
         let outfit = items()
-        if let saved = state.curations[curationKey(plan)], saved.ids == plan.baseItemIds, plan.overrides.isEmpty {
+        if inspirationIssue(plan, pieces: outfit) != nil { return nil }
+        if let saved = state.curations[curationKey(plan)], saved.ids == plan.baseItemIds, plan.overrides.isEmpty,
+           plan.source != "inspiration" || outfit.count == saved.ids.count {
             return saved
         }
         let why = Copywriter.reason(outfit: outfit, occasion: plan.occasion, city: displayCity, lucky: lucky).why
@@ -739,9 +770,7 @@ final class SofuStore {
         guard ids.count == selected.count, available.count == ids.count,
               Set(available) == Set(pieces), pieces.allSatisfy({
                   $0.inRecPool && ($0.id == lock || Self.usable($0, skip: skip))
-              }), pieces.contains(where: { $0.slot == .shoes }),
-              pieces.contains(where: { $0.slot == .top && $0.isOnePiece })
-                || (pieces.contains(where: { $0.slot == .top }) && pieces.contains(where: { $0.slot == .bottom })),
+              }), Self.completeInspiration(pieces),
               lock.map({ selected.contains($0) }) ?? true,
               saved?.rejected?.contains(where: { $0.sorted() == ids.sorted() }) != true else {
             return "单品或可用状态已变化，请重新计算搭配。"

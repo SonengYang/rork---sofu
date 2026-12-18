@@ -112,7 +112,17 @@ struct TodayView: View {
                     .padding(.top, 12)
             }
 
-            if store.needsColdStart && !(plan.source == "inspiration" && plan.picked == true && !items.isEmpty) {
+            if let issue = store.inspirationIssue(plan, pieces: items) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(issue).foregroundStyle(Palette.secondary)
+                    #if SOFU_OUTFIT_PLANNER || (DEBUG && !SOFU_RORK_TRIAL)
+                    NavigationLink("重新选择搭配") { StylingPreviewView(compareLegacy: false) }
+                        .buttonStyle(.borderedProminent)
+                    #endif
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 18)
+            } else if store.needsColdStart && !(plan.source == "inspiration" && plan.picked == true && !items.isEmpty) {
                 ColdStartCard()
                     .padding(.top, 18)
             } else if !store.canDress || items.isEmpty {
@@ -184,15 +194,22 @@ struct TodayView: View {
                 wardrobeStrip(plan: plan)
                     .padding(.top, 14)
 
-                Button {
-                    withAnimation(.snappy) { store.toggleWear() }
-                } label: {
-                    Text(plan.worn ? "记下了 ✓" : "今天穿了")
-                        .contentTransition(.opacity)
+                if plan.source == "inspiration" && plan.date != store.todayKey {
+                    Text("已采用为明日计划，明天穿过后再记录。")
+                        .foregroundStyle(Palette.secondary)
+                        .padding(.top, 18)
+                } else {
+                    Button {
+                        guard store.plan == plan else { return }
+                        withAnimation(.snappy) { store.toggleWear(plan.date) }
+                    } label: {
+                        Text(plan.worn ? "记下了 ✓" : "今天穿了")
+                            .contentTransition(.opacity)
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .sensoryFeedback(.success, trigger: plan.worn) { _, new in new }
+                    .padding(.top, 18)
                 }
-                .buttonStyle(PrimaryButtonStyle())
-                .sensoryFeedback(.success, trigger: plan.worn) { _, new in new }
-                .padding(.top, 18)
 
                 if let score = store.outfitScore(items.map(\.id), occasion: plan.occasion) {
                     ScorePanel(score: score, anchorStyle: store.curation?.anchorStyle)
@@ -743,11 +760,14 @@ struct TodayView: View {
     private var wornSheet: some View {
         let plan = store.state.plans[store.todayKey]
         let outfit = plan.map { store.items($0) } ?? []
+        let issue = plan.flatMap { store.inspirationIssue($0, pieces: outfit) }
         return VStack(alignment: .leading, spacing: 18) {
             Text("今天穿的")
                 .font(.serif(20))
                 .foregroundStyle(Palette.ink)
-            if outfit.isEmpty {
+            if let issue {
+                Text(issue).foregroundStyle(Palette.secondary)
+            } else if outfit.isEmpty {
                 Text("今天没有配好的穿搭")
                     .font(.system(size: 15))
                     .foregroundStyle(Palette.secondary)
@@ -762,13 +782,14 @@ struct TodayView: View {
                 }
             }
             Button {
+                guard let plan, store.state.plans[store.todayKey] == plan else { showWorn = false; return }
                 store.toggleWear(store.todayKey)
                 showWorn = false
             } label: {
                 Text(plan?.worn == true ? "记下了 ✓" : "记下了")
             }
             .buttonStyle(PrimaryButtonStyle())
-            .disabled(outfit.isEmpty)
+            .disabled(outfit.isEmpty || issue != nil)
         }
         .padding(20)
         .presentationDetents([.medium])

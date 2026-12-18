@@ -2,9 +2,20 @@ import Foundation
 
 enum Occasion: String, Codable { case commute, casual }
 enum DayIntent: String, Codable { case clean; static func read(_ text: String?) -> Self? { nil } }
-typealias TripPlan = String
+struct TripPlan: Codable, Hashable { var text: String }
+enum Layering {
+    static func level(_ item: Item) -> Int { 0 }
+    static func wearOrder(_ items: [Item]) -> [Item] { items }
+}
+enum Copywriter {
+    struct Text { let why = "fresh" }
+    static func reason(outfit: [Item], occasion: Occasion, city: Int, lucky: Int) -> Text { Text() }
+}
+enum FinishingAdvisor {
+    static func rules(outfit: [Item], occasion: Occasion, profile: Profile, look: Int) -> [String] { [] }
+}
 typealias AccPack = String
-enum Slot { case top, bottom, shoes, bag }
+enum Slot: String { case top, bottom, shoes, bag, acc, outer }
 struct Item: Hashable {
     let id: String
     let slot: Slot
@@ -17,12 +28,16 @@ struct Curation: Codable, Equatable {
 }
 enum TasteEngine { static let wore = 1 }
 // MODELS
+struct Profile { var portraitVersion = 3 }
+enum SceneBook { static func marker(_ text: String?) -> String? { nil } }
 struct TasteProfile {}
 struct Stylist {
+    static func isSkirt(_ item: Item) -> Bool { false }
     let itemIds = ["recomputed"]
     func recommend(_ occasion: Occasion, excluding: [[String]]) -> Self { self }
 }
 struct State {
+    var profile = Profile()
     var personalization = true
     var taste = TasteProfile()
     var styleDNA: String?
@@ -38,14 +53,23 @@ final class Store {
     let stylist = Stylist()
     func clearV8Learning() {}
     var state = State()
-    var todayKey = "2026-12-18", displayKey = "2026-12-18"
+    var instant = ISO8601DateFormatter().date(from: "2026-12-18T19:59:00+08:00")!
+    var todayKey: String { DateKey.string(instant) }
+    var plan: DayPlan? { state.plans[displayKey] }
+    var itemsById: [String:Item] { Dictionary(uniqueKeysWithValues: state.items.map { ($0.id, $0) }) }
+    let displayCity = 0, lucky = 0, look = 0
+    func restart() { syncWornPlans() }
     var future: String?
     func futurePlan(on date: String) -> String? { future }
     struct V11 { var skipped: [String:[String]] = [:] }
     var v11 = V11()
     var learning = 0, dirt = 0, milestones = 0
-    func tryOnKey(_ ids: [String], date: String) -> String { "" }
-    func items(_ p: DayPlan) -> [Item] { p.baseItemIds.compactMap { id in state.items.first { $0.id == id } } }
+    func journalIDs(_ key: String) -> [String] {
+        let store = self
+        // JOURNAL_READS
+        return items.map(\.id)
+    }
+
     func settleDirt(_ key: String, plan: DayPlan, worn: Bool) { dirt += 1 }
     func learn(_ pieces: [Item], weight: Int) { learning += 1 }
     func checkMilestones() { milestones += 1 }
@@ -96,7 +120,7 @@ struct Input {
             ui.adopt(proposal)
             precondition(s.state.plans == plans && s.state.logs == logs && s.state.curations == curations)
         }
-        s.displayKey = "2026-12-19"; blocked(); s.displayKey = key
+        let earlier = s.instant; s.instant.addTimeInterval(60); blocked(); s.instant = earlier
         ui.request = 2; blocked(); ui.request = 1
         s.state.plans[key]?.worn = true; blocked()
         s.state.plans[key] = original
@@ -121,10 +145,10 @@ struct Input {
         s.setPersonalization(true)
         precondition(s.state.plans[key] == restored, "learning toggle overwrote adopted plan")
         s.toggleWear()
-        precondition(s.state.logs.map(\.itemIds) == [look.ids] && s.learning == 1 && s.dirt == 1)
+        precondition(s.state.logs.map(\.itemIds) == [["shirt", "pants", "shoe"]] && s.learning == 1 && s.dirt == 1)
         blocked()
         let evening = Store()
-        evening.displayKey = "2026-12-19"
+        evening.instant.addTimeInterval(60)
         let dress = Item(id: "dress", slot: .top, isOnePiece: true)
         evening.state.items = [dress, s.state.items[2]]
         func adoptNew(_ lock: String?) -> String? {
@@ -135,6 +159,55 @@ struct Input {
         precondition(adoptNew("dress") == nil && evening.state.plans[key] == nil)
         precondition(evening.state.plans[evening.displayKey]?.baseItemIds == ["dress", "shoe"])
         precondition(evening.state.logs.isEmpty && evening.learning == 0)
+        precondition(s.displayKey == key && evening.displayKey == "2026-12-19")
+        let tomorrow = evening.displayKey
+        evening.state.plans[key] = DayPlan(date: key, occasion: .casual, baseItemIds: ["dress", "shoe"])
+        evening.toggleWear()
+        let premature = evening.plan?.worn == true || evening.dirt != 0 || evening.learning != 0
+        evening.toggleWear(evening.todayKey)
+        precondition(evening.state.logs.map(\.date) == [key])
+        evening.instant = ISO8601DateFormatter().date(from: "2026-12-19T00:01:00+08:00")!
+        evening.restart()
+        let backfilled = evening.state.logs.contains { $0.date == tomorrow }
+        let incomplete = Store()
+        incomplete.state.plans[key] = restored
+        incomplete.state.curations = s.state.curations
+        incomplete.state.items.removeAll { $0.id == "shoe" }
+        let stale = incomplete.curation?.reason == "实测理由"
+        incomplete.toggleWear()
+        let partialWear = !incomplete.state.logs.isEmpty || incomplete.state.plans[key] != restored || incomplete.dirt != 0
+        print("premature=\(premature) backfilled=\(backfilled) stale=\(stale) partialWear=\(partialWear)")
+        precondition(!premature && !backfilled && !stale && !partialWear)
+        precondition(evening.journalIDs(tomorrow).isEmpty)
+        let displayed = evening.items().map(\.id)
+        precondition(evening.tryOnKey(displayed) == "2026-12-19|v3|dress,shoe")
+        evening.toggleWear()
+        precondition(evening.journalIDs(tomorrow) == displayed)
+        let history = evening.state.logs
+        evening.state.items.removeAll()
+        evening.restart()
+        precondition(evening.state.logs == history)
+        precondition(evening.state.logs.map(\.date) == [key, tomorrow] && evening.dirt == 2 && evening.learning == 2)
+        let optional = Store()
+        optional.state.items.append(Item(id: "bag", slot: .bag))
+        precondition(optional.adoptInspiration(date: key, expected: nil, occasion: .casual, intent: nil,
+                    lock: nil, pieces: optional.state.items, reasons: ["bag"]) == nil)
+        optional.state.items.removeLast()
+        precondition(optional.curation?.reason != "bag")
+        optional.toggleWear()
+        precondition(optional.state.logs.first?.itemIds == ["shirt", "pants", "shoe"])
+        let legacy = Store()
+        legacy.instant.addTimeInterval(60)
+        legacy.state.plans[tomorrow] = DayPlan(date: tomorrow, occasion: .commute, baseItemIds: ["shirt","pants"])
+        legacy.toggleWear()
+        precondition(legacy.plan?.worn == true && legacy.state.logs.isEmpty)
+        let noTop = Store()
+        noTop.state.plans[key] = restored
+        noTop.state.items.removeFirst()
+        noTop.toggleWear()
+        precondition(noTop.state.logs.isEmpty && noTop.state.plans[key] == restored && noTop.milestones == 0)
+        print("PASS: missing top, home/try-on key/journal, existing wear log, legacy advance marking")
+        print("PASS: 19:59 / 20:00 / 00:01, explicit today, missing shoes, optional bag, actual resolved IDs")
         print("PASS: learning toggle, new evening plan, dress, explicit lock")
         print("PASS: read-only comparison, cancel, date/session, conflicts, unavailable, partial, exact adoption, Codable, wear")
     }

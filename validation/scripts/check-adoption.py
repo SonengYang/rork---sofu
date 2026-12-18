@@ -1,5 +1,6 @@
 """Offline Store/selection probe. Actual DayPlan Codable, no SwiftUI or user data."""
 from pathlib import Path
+import os
 import subprocess
 import tempfile
 from swift_declaration import declaration as decl
@@ -15,13 +16,26 @@ parts = [decl(models, "struct DayPlan:"), decl(models, "extension DayPlan {"),
 methods = [decl(store, "    func " + name + "(") for name in
            ("curationKey", "adoptInspiration", "toggleWear", "isPicked", "setPersonalization")]
 methods.append(decl(v11, "    static func usable("))
+parts.append(decl((app / "Models/Seed.swift").read_text(), "nonisolated enum DateKey {").removeprefix("nonisolated "))
+# Only the clock and cache collaborators are synthetic. Run the actual local rollover.
+methods.append(next(line for line in store.splitlines() if "static let eveningStartHour" in line))
+clock = decl(store, "    var displayKey: String {")
+assert clock.count("let now = Date.now") == 1
+methods.append(clock.replace("let now = Date.now", "let now = instant"))
+for prefix in ["func tryOnKey(", "static func completeInspiration(", "func inspirationIssue(", "func items(baseOnly:", "func items(_ dayPlan:", "private static func resolvedItems(",
+               "var curation: Curation?", "private func syncWornPlans(", "static func backfilledWearLog("]:
+    methods.append(decl(store, "    " + prefix))
 ui = [decl(view, "    private struct Adoption {"), decl(view, "    private func offerAdoption("),
       decl(view, "    private func adopt(")]
 fixture = (here / "AdoptionFixture.swift").read_text()
+journal = (app / "Views/Journal/JournalView.swift").read_text().splitlines()
+reads = [line for line in journal if line.strip().startswith(("let log = store.state.logs.first", "let items = (log?.itemIds"))]
+assert len(reads) == 2
+fixture = fixture.replace("// JOURNAL_READS", "\n".join(reads))
 code = fixture.replace("// MODELS", "\n".join(parts)).replace("// STORE", "\n".join(methods)).replace("// VIEW", "\n".join(ui))
 with tempfile.TemporaryDirectory() as temp:
     src = Path(temp) / "Adoption.swift"
     src.write_text(code)
     exe = src.with_suffix("")
     subprocess.run(["swiftc", "-parse-as-library", "-swift-version", "6", str(src), "-o", str(exe)], check=True)
-    subprocess.run([str(exe)], check=True)
+    subprocess.run([str(exe)], check=True, env={**os.environ, "TZ": "Asia/Shanghai"})
