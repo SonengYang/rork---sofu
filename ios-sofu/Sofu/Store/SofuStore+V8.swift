@@ -253,12 +253,14 @@ extension SofuStore {
 
     var buildingDirections: Bool { generatingTryOns.contains("directions#") }
 
+    var needsNewDirections: Bool {
+        guard let set = v8.directionSet, !set.directions.isEmpty else { return true }
+        return set.date < DateKey.string(today.addingTimeInterval(-7 * 86_400))
+    }
+
     func buildDirections() async {
         guard !buildingDirections, state.curatorConsent == true else { return }
-        if let set = v8.directionSet, set.date >= DateKey.string(today.addingTimeInterval(-7 * 86_400)), !set.directions.isEmpty {
-            await drawDirectionImages()
-            return
-        }
+        guard needsNewDirections else { return }
         generatingTryOns.insert("directions#")
         tryOnFailed.remove("directions#")
         defer { generatingTryOns.remove("directions#") }
@@ -281,6 +283,7 @@ extension SofuStore {
             persona: personaPrompt, finishing: Array(p.finishing).sorted())
         do {
             let raw = try await DirectionAdvisor.advise(input)
+            guard state.curatorConsent == true, !Task.isCancelled else { return }
             let directions = raw.directions.prefix(3).compactMap { d -> StyleDirection? in
                 var ids: [String] = []
                 for c in d.items {
@@ -311,20 +314,23 @@ extension SofuStore {
 
     /// Try-ons for the three directions and close-ups of the hairstyles, drawn in parallel.
     func drawDirectionImages() async {
-        guard tryOnReady, let set = v8.directionSet else { return }
+        guard state.curatorConsent == true, tryOnReady, let set = v8.directionSet else { return }
         await withTaskGroup(of: Void.self) { group in
             for d in set.directions {
-                group.addTask { @MainActor in await self.generateDirectionTryOn(d) }
+                group.addTask { await self.generateDirectionTryOn(d) }
             }
             for h in set.hairs {
-                group.addTask { @MainActor in await self.generateHairIdea(h) }
+                group.addTask { await self.generateHairIdea(h) }
             }
         }
     }
 
-    private func generateDirectionTryOn(_ d: StyleDirection) async {
+    func generateDirectionTryOn(_ d: StyleDirection) async {
         let key = directionKey(d)
-        guard tryOnReady, state.tryOns[key] == nil, !generatingTryOns.contains(key) else { return }
+        func isActive() -> Bool {
+            state.curatorConsent == true && v8.directionSet?.directions.contains(d) == true
+        }
+        guard isActive(), tryOnReady, availableTryOn(key) == nil, !generatingTryOns.contains(key) else { return }
         let items = d.itemIds.compactMap { itemsById[$0] }
         let person = state.profile.bodyPhotos.prefix(3).compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
         guard !items.isEmpty, !person.isEmpty else { return }
@@ -342,12 +348,12 @@ extension SofuStore {
                                                           styleChoice: d.hair,
                                                           facialHair: state.profile.portraitInfo?.facialHair,
                                                           details: TryOnDetail.text(items))
-            guard isCurrentTryOn(job, key: key) else { return }
+            guard isActive(), isCurrentTryOn(job, key: key) else { return }
             let fixed = await ColorCalibrator.calibrateOutfit(image, pieces: Self.calibrationPieces(items))
-            guard isCurrentTryOn(job, key: key) else { return }
+            guard isActive(), isCurrentTryOn(job, key: key) else { return }
             if let ref = Self.saveImage(fixed, prefix: "tryon") { state.tryOns[key] = ref }
         } catch {
-            guard isCurrentTryOn(job, key: key) else { return }
+            guard isActive(), isCurrentTryOn(job, key: key) else { return }
             tryOnFailed.insert(key)
         }
     }
@@ -366,10 +372,6 @@ extension SofuStore {
         } catch {
             tryOnFailed.insert(key)
         }
-    }
-
-    func retryDirectionImages() {
-        Task { await drawDirectionImages() }
     }
 
     /// The user picks a direction (and optionally a hairstyle); daily looks start moving towards it.

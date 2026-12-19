@@ -33,6 +33,7 @@ private struct State {
 
 @MainActor private final class Store {
     var state = State()
+    var v8 = DirectionFixture()
     var todayKey: String { "today" }
     var tryOnReady: Bool { state.portraitConsent == true && !state.profile.bodyPhotos.isEmpty }
     static var writes: [String] = []

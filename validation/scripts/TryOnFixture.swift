@@ -11,8 +11,8 @@ private struct AccPack {}
 private struct Plan { var source = "inspiration", date = "today", imageStamp = "A"; var occasion: Occasion = .casual; var baseItemIds: [String]; var pack: AccPack? }
 private struct Choice { var ids: [String]; var pack: AccPack?; var wear: String? }
 private struct Item { var id = "shirt"; var isAccent = false }
-private struct StyleDirection {
-    let id = "day", itemIds = ["shirt"], hair = "hair", makeup = "makeup"
+private struct StyleDirection: Equatable, Sendable {
+    var id = "day", itemIds = ["shirt"], hair = "hair", makeup = "makeup"
 }
 private typealias Style = DailyStyle
 private enum Layering { static func wearOrder(_ items: [Item]) -> [Item] { items } }
@@ -46,7 +46,7 @@ private extension Store {
     func tryOnSetting(key: String, occasion: Occasion) -> String { "" }
     func pruneTryOns() {}
     func run(_ direction: Bool) async {
-        if direction { await generateDirectionTryOn(StyleDirection()) }
+        if direction { state.curatorConsent = true; await generateDirectionTryOn(StyleDirection()) }
         else { await generateTryOn(items: [Item()], key: "today|v0|shirt", occasion: .commute) }
     }
 }
@@ -348,5 +348,79 @@ extension TryOnTests {
         #expect(await Service.next() == "done")
         #expect(Service.writes == ["A"] && store.state.tryOns[key] == "A")
         #expect(store.state.tryOns["yesterday|v0|shirt"] == ref)
+    }
+}
+
+private struct DirectionFixture {
+    struct SetOfLooks {
+        var directions = [StyleDirection()]
+        let hairs: [String] = []
+    }
+    var directionSet: SetOfLooks? = SetOfLooks()
+}
+private extension Store {
+    func generateHairIdea(_ h: String) async { Issue.record("unexpected hair generation") }
+}
+extension TryOnTests {
+    @Test func restoredBatchKeepsExistingAndRetriesOnlyMissing() async throws {
+        Service.writes = []
+        let store = Store()
+        store.state.profile.bodyPhotos = ["A"]
+        store.state.curatorConsent = true
+        let ready = StyleDirection(id: "ready")
+        let missing = StyleDirection()
+        store.v8.directionSet?.directions = [ready, missing]
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data([1]).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let ref = "file:" + file.lastPathComponent
+        store.state.tryOns[store.directionKey(ready)] = ref
+        let key = store.directionKey(missing)
+        store.state.tryOns[key] = ref + "-absent"
+        Task {
+            await store.drawDirectionImages()
+            Service.events.continuation.yield("batch-done")
+        }
+        try #require(await Service.next() == "generate-A")
+        Service.finish("generate-A")
+        #expect(await Service.next() == "calibrate-A")
+        Service.finish("calibrate-A")
+        #expect(await Service.next() == "batch-done")
+        #expect(store.state.tryOns[store.directionKey(ready)] == ref)
+        #expect(store.state.tryOns[key] == "A" && Service.writes == ["A"])
+    }
+}
+extension TryOnTests {
+    @Test func singleRetryRejectsReplacedDirectionAndRestoredOriginal() async throws {
+        Service.writes = []
+        let store = Store()
+        store.state.profile.bodyPhotos = ["A"]
+        let look = StyleDirection()
+        let other = StyleDirection(id: "other")
+        store.v8.directionSet?.directions = [look, other]
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let ref = "file:" + file.lastPathComponent
+        let key = store.directionKey(look)
+        store.state.tryOns[key] = ref
+        store.state.curatorConsent = false
+        await store.generateDirectionTryOn(look)
+        #expect(Service.paused.isEmpty)
+        store.state.curatorConsent = true
+        for restore in [false, true] {
+            store.v8.directionSet?.directions = [look, other]
+            let task = Task { await store.generateDirectionTryOn(look) }
+            #expect(await Service.next() == "generate-A")
+            await store.generateDirectionTryOn(look)
+            Service.finish("generate-A")
+            #expect(await Service.next() == "calibrate-A")
+            if restore { try Data([1]).write(to: file) }
+            else { store.v8.directionSet?.directions = [other] }
+            Service.finish("calibrate-A")
+            await task.value
+            #expect(store.generatingTryOns.isEmpty && store.tryOnFailed.isEmpty)
+            #expect(store.state.tryOns == [key: ref] && Service.writes.isEmpty)
+        }
+        #expect(store.availableTryOn(key) == ref)
     }
 }

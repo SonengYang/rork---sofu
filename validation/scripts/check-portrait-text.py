@@ -22,7 +22,7 @@ models = (package.parent / "ios-sofu/Sofu/Models/Models.swift").read_text()
 fixture = fixture.replace("// PORTRAIT_RESULTS", models[models.index("    struct PortraitStamp:"):models.index("    // End portrait results")])
 v8 = (package.parent / "ios-sofu/Sofu/Store/SofuStore+V8.swift").read_text()
 for source, prefix in [(store, "    static func hasTryOnFile("), (store, "    func availableTryOn("), (store, "    func currentAdoptedTryOn("), (store, "    func generateTryOn("), (v8, "    func reusableTryOn("),
-                       (v8, "    func directionKey("), (v8, "    private func generateDirectionTryOn(")]:
+                       (v8, "    func directionKey("), (v8, "    func drawDirectionImages("), (v8, "    func generateDirectionTryOn(")]:
     code += "\n" + declaration(source, prefix)
 engine = package.parent / "ios-sofu/Sofu/Engine"
 book = (engine / "Stylist.swift").read_text()

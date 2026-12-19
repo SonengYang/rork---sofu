@@ -17,23 +17,15 @@ struct DirectionView: View {
                         .foregroundStyle(Palette.ink)
                         .padding(.top, 8)
 
-                    if let set = store.v8.directionSet {
+                    if let set = store.v8.directionSet, !set.directions.isEmpty {
                         ForEach(set.directions) { d in directionCard(d) }
                         if !set.hairs.isEmpty {
                             SectionTitle(text: "发型可以这样换")
                                 .padding(.top, 8)
                             ForEach(set.hairs) { h in hairCard(h) }
                         }
-                    } else if store.tryOnFailed.contains("directions#") {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("这次没挑出来")
-                                .font(.system(size: 16, weight: .medium))
-                                .foregroundStyle(Palette.ink)
-                            Button("再试一次") { Task { await store.buildDirections() } }
-                                .buttonStyle(OutlineButtonStyle())
-                        }
-                        .card(padding: 16)
-                    } else {
+                    }
+                    if store.buildingDirections {
                         HStack(spacing: 12) {
                             ProgressView().tint(Palette.green)
                             Text("正在用你的衣橱搭三个方向")
@@ -41,6 +33,16 @@ struct DirectionView: View {
                                 .foregroundStyle(Palette.ink)
                         }
                         .frame(maxWidth: .infinity, minHeight: 160)
+                    } else if store.needsNewDirections {
+                        if store.state.curatorConsent == true {
+                            if store.tryOnFailed.contains("directions#") { Text("这次没挑出来，请再试一次。") }
+                            Button(store.tryOnReady ? "生成搭配方向、上身图和发型图" : "生成搭配方向") {
+                                Task { await store.buildDirections() }
+                            }
+                            .buttonStyle(OutlineButtonStyle())
+                        } else {
+                            Text("开启造型师授权后，可以生成搭配方向。")
+                        }
                         .card(padding: 16)
                     }
                 }
@@ -71,22 +73,22 @@ struct DirectionView: View {
             .sensoryFeedback(.selection, trigger: chosen)
             .sensoryFeedback(.selection, trigger: hair)
         }
-        .task { await store.buildDirections() }
     }
 
     private func directionCard(_ d: StyleDirection) -> some View {
         let on = chosen == d.id
         let key = store.directionKey(d)
         let items = d.itemIds.compactMap { store.itemsById[$0] }
-        let failed = store.tryOnReady && store.tryOnFailed.contains(key)
-            && store.state.tryOns[key] == nil && !store.generatingTryOns.contains(key)
+        let image = store.availableTryOn(key)
+        let canDraw = store.tryOnReady && store.state.curatorConsent == true
+            && image == nil && !store.generatingTryOns.contains(key)
         return VStack(alignment: .leading, spacing: 12) {
             Button {
                 chosen = on ? nil : d.id
             } label: {
                 VStack(alignment: .leading, spacing: 12) {
                     Group {
-                        if let ref = store.state.tryOns[key] {
+                        if let ref = image {
                             RefImage(ref: ref)
                                 .frame(maxWidth: .infinity)
                                 .aspectRatio(3 / 4, contentMode: .fit)
@@ -117,8 +119,10 @@ struct DirectionView: View {
             .buttonStyle(PressableStyle())
             .accessibilityAddTraits(on ? .isSelected : [])
 
-            if failed {
-                Button("上身图没出来，再试一次") { store.retryDirectionImages() }
+            if canDraw {
+                Button(store.tryOnFailed.contains(key) || store.state.tryOns[key] != nil ? "重新生成这套上身图" : "生成这套上身图") {
+                    Task { await store.generateDirectionTryOn(d) }
+                }
                     .buttonStyle(OutlineButtonStyle())
             }
         }
