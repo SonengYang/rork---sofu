@@ -15,8 +15,14 @@ parts = [decl(models, name) for name in ("nonisolated enum Occasion:", "nonisola
     "nonisolated struct City:", "struct FuturePlan:", "extension FuturePlan {")]
 parts.append(decl((app / "Models/Seed.swift").read_text(), "nonisolated enum DateKey {"))
 parts.append(stylist[stylist.index("nonisolated enum OccasionBook"):stylist.index("    static func readback(")] + "\n}")
-methods = [decl(store, "    var city: City {")]
-methods.extend(decl(v4, "    " + name) for name in ("func weather(", "func addFuturePlan(", "private func scheduleWeather(",
+methods = [decl(store, "    var city: City {"),
+           next(line for line in store.splitlines() if "static let eveningStartHour =" in line),
+           decl(store, "    var displayKey: String {").replace("let now = Date.now", "let now = instant"),
+           next(line for line in store.splitlines() if line.startswith("    var displayCity: City"))]
+# Exercise the actual weather argument used when seeding a dated DayPlan.
+seed = next(line for line in store.splitlines() if line.startswith("        let dayCity = "))
+methods.append("    func initialCity(_ key: String) -> City {\n" + seed + "\n        return dayCity\n    }")
+methods.extend(decl(v4, "    " + name) for name in ("private static func cityName(", "func weather(", "func addFuturePlan(", "private func scheduleWeather(",
     "static func occasion(", "func outfits(", "func tuneFuturePlans("))
 filters = [decl(stylist, "    func passesHardFilter("), decl(stylist, "    static func signature(")]
 code = (here / "FutureWeatherFixture.swift").read_text().replace("// MODELS", "\n".join(parts).replace("nonisolated ", ""))

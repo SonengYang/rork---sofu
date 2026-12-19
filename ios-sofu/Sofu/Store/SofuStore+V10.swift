@@ -63,7 +63,7 @@ extension SofuStore {
         // 锁定单品不适合目的：直接告诉用户，不默默换掉（温度不合适只提醒，照样用）
         if let lockedId, let locked = itemsById[lockedId] {
             let rule = OccasionBook.rule(occasion)
-            let city = weather(on: key) ?? displayCity
+            let city = weather(on: key) ?? .unknown
             if let why = FivePipeline.reject(locked, rule: rule, city: city) {
                 if why.contains("场景禁止") || why.contains("不够正式") || why == "洗护中" {
                     return "「\(locked.name)」不适合「\(purpose)」：\(why)。换一件再生成。"
@@ -100,7 +100,7 @@ extension SofuStore {
         }
         let (recentSets, wornPen) = wearInputs(key: key)
         var input = FiveInput(items: state.items, occasion: occasion, intent: nil,
-                              city: weather(on: key) ?? displayCity, ctx: ctx,
+                              city: weather(on: key) ?? .unknown, ctx: ctx,
                               anchors: AnchorLibrary.current(), dateKey: key,
                               excluding: Set(exclSoft), isMale: isMale,
                               styleGroup: style, lockedItemId: lockedId)

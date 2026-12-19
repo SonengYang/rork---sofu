@@ -23,7 +23,7 @@ extension SofuStore {
     /// group：只算这个风格大类的锚点（12-13 提速：生成时只需要所选风格，不再把全部锚点试穿一遍）。
     func buildableStyles(for key: String, group: String? = nil) -> (ok: [InspirationAnchor], value: [String]) {
         let anchors = AnchorLibrary.current()
-        let city = weather(on: key) ?? displayCity
+        let city = weather(on: key) ?? .unknown
         let chosen = chainOccasion
         let preferred = Self.autoOccasion(for: key)
         let tried = triedAnchorIds
@@ -76,7 +76,7 @@ extension SofuStore {
         // 12-13 四改：去哪和风格没有共同锚点时，单品从这个性别的全部整套锚点里找。
         if anchors.isEmpty { anchors = DressChain.pool(AnchorLibrary.current(), isMale: isMale) }
         let items = tomorrowLockCandidates
-        let city = weather(on: displayKey) ?? displayCity
+        let city = displayCity
         // 12-13 提速：视图每次重画都会读，按（锚点、场合、天气、候选单品）缓存，任一项变了就重算。
         let sig = [anchors.map(\.id).joined(separator: ","), chainOccasion?.rawValue ?? "-",
                    "\(city.coldest)/\(city.warmest)",

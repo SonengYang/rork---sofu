@@ -429,7 +429,8 @@ struct RecommendationComparisonTests {
             city.forDate = date
             state.liveCity = city
             let store = SofuStore(previewFixture: state)
-            #expect(store.displayCity.sky == "小雨")
+            #expect(store.displayCity.isUnknown)
+            #expect(store.fiveInput(state.plans[key]!).city.isUnknown)
             let preview = StylingPreviewSnapshot(store: store)
             #expect(preview.input.city.isUnknown)
             #expect(preview.input.ctx.coldest == nil)

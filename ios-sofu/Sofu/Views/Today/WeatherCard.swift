@@ -80,16 +80,17 @@ struct WeatherCard: View {
 
     private var locate: some View {
         let denied = WeatherService.shared.isDenied
+        let authorized = WeatherService.shared.isAuthorized
         return HStack(spacing: 12) {
-            Image(systemName: "location.slash")
+            Image(systemName: authorized ? "cloud" : "location.slash")
                 .font(.system(size: 22))
                 .foregroundStyle(Palette.secondary)
                 .frame(width: 34)
             VStack(alignment: .leading, spacing: 3) {
-                Text(denied ? "定位已关闭" : "还没定位")
+                Text(authorized ? "暂无当天预报" : (denied ? "定位已关闭" : "还没定位"))
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Palette.ink)
-                Text("按当地体感温度配厚薄")
+                Text(authorized ? "出门前请核对气温和降雨" : "按当地体感温度配厚薄")
                     .font(.system(size: 13))
                     .foregroundStyle(Palette.secondary)
             }
@@ -108,7 +109,7 @@ struct WeatherCard: View {
                 if asking {
                     ProgressView().tint(Palette.green)
                 } else {
-                    Text(denied ? "去设置" : "开启定位")
+                    Text(authorized ? "刷新" : (denied ? "去设置" : "开启定位"))
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Palette.green)
                         .padding(.horizontal, 14)

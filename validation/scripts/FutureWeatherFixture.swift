@@ -35,7 +35,8 @@ struct Stylist {
     var state = State()
     let effectiveTaste = 0
     var itemsById: [String:Item] { ["凉鞋": Item()] }
-    var todayKey = "2026-12-18"
+    var instant = ISO8601DateFormatter().date(from: "2026-12-18T19:59:00+08:00")!
+    var todayKey: String { DateKey.string(instant) }
     // STORE
 }
 @main struct Probe {
@@ -86,12 +87,37 @@ struct Stylist {
         s.state.liveCity = cold
         hot.sky = "天气未知"
         await check("sky missing", [hot], hot)
-        s.todayKey = target
+        s.instant = date
         s.state.liveCity = tomorrowCold
         await check("same day live", [], tomorrowCold)
         date = ISO8601DateFormatter().date(from: "2026-12-19T23:59:00+08:00")!
         await check("before midnight", [tomorrowCold], tomorrowCold)
+        func daily(_ time: String, _ forecast: [City], _ live: City?, _ expected: City?) {
+            s.instant = ISO8601DateFormatter().date(from: time + "+08:00")!
+            s.state.liveCity = live
+            s.state.forecast = forecast
+            let c = s.displayCity
+            let shoes = s.outfits(for: .commute, weather: c, date: DateKey.date(s.displayKey)!, count: 1)
+            if c != (expected ?? .unknown) || s.initialCity(s.displayKey) != c ||
+                shoes.isEmpty != ((expected?.coldest ?? 30) <= 8) {
+                issues.append("\(time): \(c.name) \(c.sky) shoes=\(shoes)")
+            }
+        }
+        hot.sky = "晴"
+        daily("2026-12-18T19:59:00", [], cold, cold)
+        daily("2026-12-18T20:00:00", [cold], cold, nil)
+        daily("2026-12-18T20:01:00", [cold, hot], cold, hot)
+        daily("2026-12-18T20:02:00", [cold, tomorrowCold], cold, tomorrowCold)
+        daily("2026-12-18T20:03:00", [cold, away], cold, nil)
+        daily("2026-12-18T20:04:00", [hot], nil, hot)
+        if !s.initialCity("2026-12-18").isUnknown { issues.append("tomorrow leaked into today") }
+        daily("2026-12-18T23:59:00", [cold], cold, nil)
+        daily("2026-12-19T00:01:00", [], cold, nil)
+        daily("2026-12-19T00:02:00", [hot], hot, hot)
+        var sample = cold; sample.forDate = nil
+        daily("2026-12-19T00:03:00", [], sample, nil)
         precondition(issues.isEmpty, issues.joined(separator: "; "))
+        print("PASS: 10 daily weather cases and reverse-date seed isolation")
         print("PASS: 15 calendar weather cases, including actual Stylist shoe filter")
     }
 }

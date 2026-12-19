@@ -397,12 +397,13 @@ final class SofuStore {
         memo("stylist|\(todayKey)|\(displayKey)") { makeStylist() }
     }
 
-    private func makeStylist() -> Stylist {
+    private func makeStylist(for key: String? = nil) -> Stylist {
+        let displayKey = key ?? self.displayKey
         // 排今天的搭配时不算今天已穿的记录；晚上排明天（displayKey 是明天）时要看到今天穿了什么，
         // 否则“不和最近两天穿过的上下装重复”就瞎了一天。
         let logs = displayKey == todayKey ? state.logs.filter { $0.date != todayKey } : state.logs
         let skip = Set(state.v11?.skipped[displayKey] ?? [])
-        return Stylist(items: skip.isEmpty ? state.items : state.items.filter { !skip.contains($0.id) }, logs: logs, city: displayCity, date: displayDate,
+        return Stylist(items: skip.isEmpty ? state.items : state.items.filter { !skip.contains($0.id) }, logs: logs, city: weather(on: displayKey) ?? .unknown, date: DateKey.date(displayKey) ?? today,
                 taste: effectiveTaste, profile: state.profile,
                 design: effectiveDesign)
     }
@@ -420,7 +421,7 @@ final class SofuStore {
         return DateKey.string(calendar.date(byAdding: .day, value: offset, to: now) ?? now)
     }
     var displayDate: Date { DateKey.date(displayKey) ?? today }
-    var displayCity: City { weather(on: displayKey) ?? city }
+    var displayCity: City { weather(on: displayKey) ?? .unknown }
 
     func ensurePlan() {
         guard state.onboarded else { return }
@@ -430,10 +431,10 @@ final class SofuStore {
     func ensurePlan(for key: String) {
         // 10.0 固化：已有记录只读，不重挑。删衣只影响显示（items 里少一件），不整套重来。
         if state.plans[key] != nil { return }
-        let dayCity = weather(on: key) ?? displayCity
+        let dayCity = weather(on: key) ?? .unknown
         let dayDate = DateKey.date(key) ?? displayDate
         let rec = outfits(for: .commute, weather: dayCity, date: dayDate, count: 1).first
-            ?? stylist.recommend(.commute).itemIds
+            ?? makeStylist(for: key).recommend(.commute).itemIds
         var p = DayPlan(date: key, occasion: .commute, baseItemIds: rec,
                                    makeupId: Copywriter.suggestedLook(for: .commute))
         p.solid = true; p.source = "routine"
@@ -996,7 +997,7 @@ final class SofuStore {
     /// 9.0 五步流程的输入：衣橱快照、场景、意图、天气、身形、锚点。
     func fiveInput(_ plan: DayPlan, recordedMaterialsOnly: Bool = false) -> FiveInput {
         let intent = plan.effectiveIntent
-        var input = FiveInput(items: state.items, occasion: plan.occasion, intent: intent, city: weather(on: plan.date) ?? displayCity,
+        var input = FiveInput(items: state.items, occasion: plan.occasion, intent: intent, city: weather(on: plan.date) ?? .unknown,
                          ctx: sixContext(occasion: plan.occasion, intent: intent), anchors: AnchorLibrary.current(),
                          dateKey: plan.date, excluding: Set((plan.rejected ?? []).map { $0.sorted() }),
                          isMale: state.profile.gender == "male", styleGroup: plan.date == displayKey && eveningMode ? state.tomorrowStyle : nil,

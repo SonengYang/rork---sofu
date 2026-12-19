@@ -52,8 +52,8 @@ extension SofuStore {
         let text = ti?.text ?? plan.occasionText ?? ""
         if let ti, ti.tempShift != 0 {
             input.city = shifted(input.city, ti.tempShift)
-            input.ctx.coldest = input.city.isUnknown ? nil : input.city.coldest
         }
+        input.ctx.coldest = input.city.isUnknown ? nil : input.city.coldest
         if input.styleGroup == nil, let g = ti?.styleGroup { input.styleGroup = g }
         input.occasionText = plan.occasionText ?? (text.isEmpty ? nil : text)
         input.avoid = Set(s.skipped[plan.date] ?? [])
@@ -165,7 +165,7 @@ extension SofuStore {
     func settleDirt(_ key: String, plan: DayPlan, worn: Bool) {
         var s = v11
         if worn {
-            let c = shifted(weather(on: key) ?? displayCity, 0)
+            let c = shifted(weather(on: key) ?? .unknown, 0)
             let text = s.todayInput[key]?.text ?? plan.occasionText ?? ""
             let add = DirtEngine.settle(items: items(plan), warmest: c.isUnknown ? nil : c.warmest,
                                         humidity: c.humidity, text: text)

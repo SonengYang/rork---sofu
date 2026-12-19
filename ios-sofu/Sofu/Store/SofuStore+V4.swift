@@ -5,8 +5,20 @@ import UIKit
 extension SofuStore {
     // MARK: Weather by day
 
-    func weather(on key: String) -> City? {
-        state.forecast.first { $0.forDate == key }
+    private static func cityName(_ raw: String) -> String {
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return name.hasSuffix("市") ? String(name.dropLast()) : name
+    }
+
+    func weather(on key: String, matching place: String = "") -> City? {
+        let current = state.liveCity ?? state.forecast.first { $0.forDate == todayKey }
+        let expected = place.isEmpty ? current.map { Self.cityName($0.name) } : Self.cityName(place)
+        func matches(_ city: City) -> Bool {
+            guard city.forDate == key, !city.isUnknown else { return false }
+            let name = Self.cityName(city.name)
+            return !name.isEmpty && (expected == nil || name == expected)
+        }
+        return state.forecast.first(where: { matches($0) }) ?? current.flatMap { matches($0) ? $0 : nil }
     }
 
     // MARK: Days ahead
@@ -56,29 +68,17 @@ extension SofuStore {
     private func scheduleWeather(on date: Date, place: String?) async -> City {
         guard let place else { return .unknown }
         let key = DateKey.string(date)
-        func cityName(_ raw: String) -> String {
-            let name = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            return name.hasSuffix("市") ? String(name.dropLast()) : name
-        }
-        let requested = cityName(place)
+        let requested = Self.cityName(place)
         if !place.isEmpty {
             guard !requested.isEmpty else { return .unknown }
             if let there = await WeatherService.forecast(place: place, date: date),
-               there.forDate == key, cityName(there.name) == requested, !there.isUnknown {
+               there.forDate == key, Self.cityName(there.name) == requested, !there.isUnknown {
                 return there
             }
         }
         // Only fall back to a forecast that independently matches the request.
         // Re-read the local source after the destination lookup may have suspended.
-        let current = state.liveCity ?? weather(on: todayKey)
-        let expected = place.isEmpty ? current.map { cityName($0.name) } : requested
-        for candidate in [weather(on: key), current].compactMap({ $0 }) {
-            let name = cityName(candidate.name)
-            guard candidate.forDate == key, !candidate.isUnknown, !name.isEmpty,
-                  expected == nil || name == expected else { continue }
-            return candidate
-        }
-        return .unknown
+        return weather(on: key, matching: place) ?? .unknown
     }
 
     static func occasion(forTag tag: String?) -> Occasion {

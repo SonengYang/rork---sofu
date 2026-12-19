@@ -61,6 +61,7 @@ struct JournalEntry { let date: String; var liked: Bool? }
 struct State {
     var writeLog: [String] = []
     var slotRulesVersion = 0
+    var liveCity: City?
     var forecast: [City] = []
     var futurePlans: [FuturePlan] = []
     var journal: [JournalEntry] = []
