@@ -50,7 +50,7 @@ enum ItemAttrs {
     static func text(_ item: Item) -> String { fatalError() }
     static func structure(_ item: Item, _ text: String) -> String { fatalError() }
 }
-enum SceneBook { static func marker(_ text: String?) -> String? { nil } }
+
 struct TasteProfile {}
 struct Stylist {
     static func isSkirt(_ item: Item) -> Bool { false }
@@ -381,25 +381,63 @@ struct Input {
         fitting.state.tryOns[imageKey] = "synthetic-old"
         fitting.state.items[0].color = "#112233"
         precondition(fitting.state.tryOns[fitting.tryOnKey(look.ids)] == nil, "old fitting reused for recolored shirt")
-        precondition(!fitting.currentAdoptedTryOn(imageKey))
+        precondition(!fitting.currentDayTryOn(imageKey))
         fitting.state = card.state
         precondition(fitting.tryOnKey(look.ids.reversed()) == imageKey)
         fitting.state.items[0].img = "changed-shirt"
-        precondition(!fitting.currentAdoptedTryOn(imageKey))
+        precondition(!fitting.currentDayTryOn(imageKey))
         fitting.state = card.state
         fitting.state.profile.bodyPhotos = ["new-person-ref"]
         let replacement = fitting.tryOnKey(look.ids)
-        precondition(replacement != imageKey && fitting.currentAdoptedTryOn(replacement))
+        precondition(replacement != imageKey && fitting.currentDayTryOn(replacement))
         precondition(!replacement.contains("new-person-ref"))
         let wornLook = WearLog(date: key, itemIds: look.ids)
         precondition(fitting.journalTryOn(wornLook) == nil)
         fitting.state.tryOns[replacement] = "new"
         precondition(fitting.journalTryOn(wornLook) == "new")
         fitting.state.items.append(Item(id: "other", slot: .bag))
-        precondition(fitting.currentAdoptedTryOn(replacement))
+        precondition(fitting.currentDayTryOn(replacement))
         fitting.state.plans[key]?.source = "daily"
-        precondition(fitting.tryOnKey(look.ids) == key + "|v0|pants,shirt,shoe")
-        print("PASS: adopted image color, garment ref, portrait ref, unrelated item, ordinary key")
+        fitting.state.plans[key] = DayPlan(date: key, occasion: .commute, baseItemIds: look.ids)
+        fitting.state.tryOns = [:]
+        let dailyKey = fitting.tryOnKey(look.ids)
+        fitting.state.tryOns[dailyKey] = "daily-image"
+        let priorDay = "2026-12-17"
+        fitting.state.plans[priorDay] = DayPlan(date: priorDay, occasion: .commute, baseItemIds: look.ids)
+        let priorKey = fitting.tryOnKey(look.ids, date: priorDay)
+        fitting.state.tryOns[priorKey] = "prior-image"
+        precondition(fitting.reusableTryOn(for: dailyKey) == "prior-image")
+        let dailyInputs = fitting.state
+        var reused = [String]()
+        for change in ["color", "photo", "portrait", "scene", "material"] {
+            switch change {
+            case "color": fitting.state.items[0].color = "#112233"
+            case "photo": fitting.state.items[0].img = "changed"
+            case "portrait": fitting.state.profile.bodyPhotos = ["B"]
+            case "scene": fitting.state.plans[key]?.occasion = .casual
+            default: fitting.state.items[0].materialText = "linen"
+            }
+            let live = fitting.tryOnKey(look.ids)
+            if fitting.availableTryOn(live) != nil { reused.append("today-" + change) }
+            if fitting.reusableTryOn(for: live) != nil { reused.append("prior-" + change) }
+            precondition(fitting.journalTryOn(WearLog(date: priorDay, itemIds: look.ids)) == "prior-image")
+            fitting.state = dailyInputs
+        }
+        precondition(reused.isEmpty, reused.joined(separator: ","))
+        fitting.state.plans[key]?.occasionText = "面试"
+        fitting.state.plans[priorDay]?.occasionText = "面试"
+        fitting.state.tryOns[fitting.tryOnKey(look.ids, date: priorDay)] = "interview"
+        precondition(fitting.reusableTryOn(for: fitting.tryOnKey(look.ids)) == nil)
+        fitting.state = dailyInputs
+        fitting.state.items[0].img = "changed"
+        precondition(!fitting.currentDayTryOn(dailyKey))
+        precondition(fitting.isPicked(fitting.plan!), "editing the shirt lost the daily selection")
+        fitting.state = dailyInputs
+        fitting.state.tryOns = [priorKey: "prior-image"]
+        precondition(!fitting.isPicked(fitting.plan!), "prior day incorrectly settles today")
+        fitting.state.tryOns = [key + "|v0|pants,shirt,shoe": "legacy"]
+        precondition(fitting.isPicked(fitting.plan!) && fitting.availableTryOn(dailyKey) == nil)
+        print("PASS: adopted and daily input stamps, cross-day match, scene exclusion, historical image and legacy choice")
         let edit = Store()
         edit.state = card.state
         var shirt = edit.state.items[0]

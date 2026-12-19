@@ -32,7 +32,8 @@ private extension Store {
     // Key construction is exercised separately by check-adoption.py.
     func items(_ plan: Plan) -> [Item] { plan.baseItemIds.map { Item(id: $0) } }
     func tryOnKey(_ ids: [String], date: String) -> String {
-        date + "|v0|adopt:" + (plan?.imageStamp ?? "") + "|" + ids.sorted().joined(separator: ",")
+        let kind = plan?.source == "inspiration" ? "adopt:" : "daily:"
+        return date + "|v0|" + kind + (plan?.imageStamp ?? "") + "|" + ids.sorted().joined(separator: ",")
     }
     func items() -> [Item] { (plan?.baseItemIds ?? []).map { Item(id: $0) } }
     var dailyStyle: Style {
@@ -519,6 +520,35 @@ extension TryOnTests {
             #expect(store.tryOnFailed.isEmpty && store.generatingTryOns.isEmpty)
             #expect(Service.writes == (phase == "current" ? ["A"] : []))
             #expect(store.state.tryOns[key] == (phase == "current" ? "A" : nil))
+        }
+    }
+}
+
+extension TryOnTests {
+    @Test func dailyEditsRetireDelayedImagesAndErrors() async throws {
+        for phase in ["service", "calibration", "failure", "valid"] {
+            Service.writes = []
+            let s = Store()
+            s.state.profile.bodyPhotos = ["A"]
+            s.state.plans[s.todayKey] = Plan(source: "routine", baseItemIds: ["shirt"])
+            let key = s.tryOnKey(["shirt"], date: s.todayKey)
+            let job = Task {
+                await s.generateTryOn(items: [Item()], key: key, occasion: .casual)
+                Service.events.continuation.yield("returned")
+            }
+            try #require(await Service.next() == "generate-A")
+            if phase == "service" || phase == "failure" { s.state.plans[s.todayKey]?.imageStamp = "B" }
+            Service.finish("generate-A", success: phase != "failure")
+            if phase == "calibration" || phase == "valid" {
+                try #require(await Service.next() == "calibrate-A")
+                if phase == "calibration" { s.state.plans[s.todayKey]?.baseItemIds = ["other"] }
+                Service.finish("calibrate-A")
+            }
+            try #require(await Service.next() == "returned")
+            await job.value
+            #expect(s.generatingTryOns.isEmpty && s.tryOnFailed.isEmpty)
+            #expect(Service.writes == (phase == "valid" ? ["A"] : []))
+            #expect(s.state.tryOns[key] == (phase == "valid" ? "A" : nil))
         }
     }
 }

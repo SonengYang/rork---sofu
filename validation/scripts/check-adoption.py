@@ -35,6 +35,8 @@ profile_store = (app / "Store/SofuStore+StyleProfile.swift").read_text()
 methods.extend([decl(profile_store, "    private func likedDayEvidence("), decl(profile_store, "    func makeStyleTracks(")])
 parts.append("enum CloudSync {\n" + decl((app / "Store/CloudSync.swift").read_text(), "    static func mergePlans(") + "\n}")
 parts.append(decl((app / "Models/TasteModels.swift").read_text(), "nonisolated struct Curation:").removeprefix("nonisolated "))
+parts.append((app / "Engine/SceneBook.swift").read_text().replace("nonisolated enum SceneBook", "enum SceneBook"))
+methods.append(decl((app / "Store/SofuStore+V8.swift").read_text(), "    func reusableTryOn("))
 methods.append(decl((app / "Store/SofuStore+V8.swift").read_text(), "    static func stableHash("))
 methods.append(decl(store, "    static func planCurationKey("))
 methods.append(decl(store, "    func memo<T>("))
@@ -56,7 +58,7 @@ assert clock.count("let now = Date.now") == 1
 methods.append(clock.replace("let now = Date.now", "let now = instant"))
 portrait = next(path for path in app.rglob("Portrait.swift") if "enum TryOnGenerator" in path.read_text())
 parts.append("enum TryOnGenerator {\n" + decl(portrait.read_text(), "    static func describe(") + "\n}")
-for prefix in ["func tryOnInputStamp(", "static func hasTryOnFile(", "func availableTryOn(", "func journalTryOn(", "func currentAdoptedTryOn(", "func tryOnKey(", "static func completeInspiration(", "func inspirationIssue(", "func items(baseOnly:", "func items(_ dayPlan:", "private static func resolvedItems(",
+for prefix in ["func tryOnInputStamp(", "static func hasTryOnFile(", "func availableTryOn(", "func journalTryOn(", "func currentDayTryOn(", "func tryOnKey(", "static func completeInspiration(", "func inspirationIssue(", "func items(baseOnly:", "func items(_ dayPlan:", "private static func resolvedItems(",
                "var curation: Curation?", "private func syncWornPlans(", "static func backfilledWearLog("]:
     methods.append(decl(store, "    " + prefix))
 parts.append(decl(view, "struct StylingPreviewSession:"))

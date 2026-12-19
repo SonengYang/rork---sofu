@@ -67,7 +67,7 @@ final class SofuStore {
 
     func isCurrentTryOn(_ job: TryOnJob, key: String) -> Bool {
         tryOnJobs[key] == job.id && tryOnReady && state.tryOns[key] == job.priorImage
-            && availableTryOn(key) == nil && currentAdoptedTryOn(key)
+            && availableTryOn(key) == nil && currentDayTryOn(key)
             && state.profile.portraitVersion == job.version
             && state.profile.bodyPhotos.prefix(3).elementsEqual(job.refs)
     }
@@ -803,7 +803,20 @@ final class SofuStore {
         if plan.picked == true { return true }
         let key = curationKey(plan)
         if state.choiceSets[key] == nil, state.curations[key] != nil { return true }
-        if state.choiceSets[key] == nil, state.tryOns[tryOnKey(plan.baseItemIds, date: plan.date)] != nil { return true }
+        if state.choiceSets[key] == nil {
+            if state.tryOns[tryOnKey(plan.baseItemIds, date: plan.date)] != nil { return true }
+            // Preserve legacy choice evidence across visual edits, without
+            // allowing an older image to stand in for the current outfit.
+            if plan.source != "inspiration", !plan.baseItemIds.isEmpty {
+                let legacy = tryOnKey(plan.baseItemIds, date: plan.date, legacySelection: true)
+                if state.tryOns[legacy] != nil { return true }
+                let suffix = "|" + plan.baseItemIds.sorted().joined(separator: ",")
+                let prefix = legacy.dropLast(suffix.count) + "|daily:"
+                return memo("picked|" + legacy) {
+                    state.tryOns.keys.contains { $0.hasPrefix(prefix) && $0.hasSuffix(suffix) }
+                }
+            }
+        }
         return false
     }
 
@@ -1431,19 +1444,19 @@ final class SofuStore {
 
     /// Keyed by the plan's own date, so an outfit picked the evening before keeps its image past midnight.
     /// 7.8: a day with a written plan (“面试” “约会”) carries its scene in the key, so a new plan draws a new picture.
-    func tryOnKey(_ ids: [String], date: String? = nil, trip: Bool = false) -> String {
+    func tryOnKey(_ ids: [String], date: String? = nil, trip: Bool = false, legacySelection: Bool = false) -> String {
         let day = date ?? displayKey
         let text = trip ? state.plans[day]?.trip?.text : state.plans[day]?.occasionText
         let scene = SceneBook.marker(text).map { "s:\($0)|" } ?? ""
         let prefix = "\(day)|\(trip ? "trip|" : "")\(scene)v\(state.profile.portraitVersion)|"
         let sorted = ids.sorted()
         let suffix = sorted.joined(separator: ",")
-        guard !trip, let saved = state.plans[day], saved.source == "inspiration",
+        guard !trip, !legacySelection, let saved = state.plans[day],
               saved.date == day, items(saved).map(\.id).sorted() == sorted else { return prefix + suffix }
-        // Preserve historical keys. Only a current adoption needs a visual input stamp.
-        return memo("adoptedImage|" + prefix + suffix) {
+        let kind = saved.source == "inspiration" ? "adopt:" : "daily:"
+        return memo(kind + prefix + suffix) {
             let stamp = tryOnInputStamp(items(saved), occasion: saved.occasion, text: saved.occasionText)
-            return prefix + "adopt:" + stamp + "|" + suffix
+            return prefix + kind + stamp + "|" + suffix
         }
     }
 
@@ -1484,9 +1497,9 @@ final class SofuStore {
         guard !log.itemIds.isEmpty else { return nil }
         let key = tryOnKey(log.itemIds, date: log.date)
         if let exact = availableTryOn(key) { return exact }
-        // A current adoption must not borrow a stale variant. Keep access
+        // A live plan must not borrow a stale variant. Keep access
         // to unambiguous historical images without guessing among variants.
-        if key.contains("|adopt:") && log.date >= todayKey { return nil }
+        if log.date >= todayKey && (key.contains("|adopt:") || key.contains("|daily:")) { return nil }
         let suffix = "|" + log.itemIds.sorted().joined(separator: ",")
         let images = Set(state.tryOns.compactMap { entry in
             entry.key.hasPrefix(log.date + "|") && entry.key.contains("|v") && entry.key.hasSuffix(suffix)
@@ -1496,9 +1509,9 @@ final class SofuStore {
         return ref
     }
 
-    func currentAdoptedTryOn(_ key: String) -> Bool {
-        guard key.contains("|adopt:") else { return true }
-        guard let plan, plan.source == "inspiration" else { return false }
+    func currentDayTryOn(_ key: String) -> Bool {
+        guard key.contains("|adopt:") || key.contains("|daily:") else { return true }
+        guard let plan else { return false }
         return key == tryOnKey(items(plan).map(\.id), date: plan.date)
     }
 
@@ -1557,7 +1570,7 @@ final class SofuStore {
                        stillCurrent: @MainActor () -> Bool = { true },
                        preview: (@MainActor (UIImage) -> Void)? = nil) async {
         let isPreview = preview != nil
-        guard tryOnReady, stillCurrent(), !items.isEmpty, currentAdoptedTryOn(key), availableTryOn(key) == nil, !generatingTryOns.contains(key),
+        guard tryOnReady, stillCurrent(), !items.isEmpty, currentDayTryOn(key), availableTryOn(key) == nil, !generatingTryOns.contains(key),
               !isPreview || !Task.isCancelled else { return }
         // 8.0: the same clothes were already drawn on another day — show that picture, no new image.
         if !isPreview, let kept = reusableTryOn(for: key) {
