@@ -764,6 +764,7 @@ final class SofuStore {
         state.curations[curationKey(plan)] = nil
         state.choiceSets[curationKey(plan)] = nil
         curateFailed.remove(curationKey(plan))
+        logWrite("reject \(key)")
         #if DEBUG
         print("reject_today rejected=\(rejected.count) next=\(plan.baseItemIds.count)")
         #endif
@@ -936,6 +937,7 @@ final class SofuStore {
         let choice = Curation(ids: ids, reason: reasons.joined(separator: " "), finishing: [], byAI: false, inspirationStamp: stamp)
         state.curations[curationKey(next)] = choice
         state.plans[date] = next
+        logWrite("adopt \(date)")
         return nil
     }
 
@@ -950,6 +952,7 @@ final class SofuStore {
         plan.picked = true
         state.plans[displayKey] = plan
         state.curations[key] = chosen
+        logWrite("pick \(plan.date)")
         learn(chosen.ids.compactMap { itemsById[$0] }, weight: TasteEngine.swapIn)
         notePick(chosen, among: sets)
         // 7.9: how far the small step may go follows what the user actually picks.

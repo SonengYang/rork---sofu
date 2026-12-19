@@ -15,7 +15,7 @@ parts = [decl(models, "struct FuturePlan:"), decl(models, "extension FuturePlan 
          decl(models, "struct DayPlan:"), decl(models, "extension DayPlan {"),
          decl(models, "struct WearLog:"), decl(models, "extension WearLog {")]
 methods = [decl(store, "    func " + name + "(") for name in
-           ("curationKey", "adoptInspiration", "toggleWear", "isPicked", "setPersonalization")]
+           ("logWrite", "rejectToday", "curationKey", "adoptInspiration", "toggleWear", "isPicked", "setPersonalization")]
 # Synchronous active-scene calls only. Weather and cloud tasks never run.
 root = (app / "ContentView.swift").read_text()
 resume = root.split("if phase == .active, store.state.onboarded {", 1)[1].split("Task {", 1)[0]
@@ -95,6 +95,7 @@ ui = [decl(view, "    private " + prefix) for prefix in (
 ui += [decl(view, "    private struct Adoption {"), decl(view, "    private func offerAdoption("),
       decl(view, "    private func adopt(")]
 fixture = (here / "AdoptionFixture.swift").read_text()
+fixture = fixture.replace("    // SIGNATURE", decl((app / "Engine/Stylist.swift").read_text(), "    static func signature("))
 fixture = fixture.replace("    // REC_POOL", next(line for line in models.splitlines() if line.startswith("    var inRecPool:")))
 v4 = (app / "Store/SofuStore+V4.swift").read_text()
 parts.append(decl(models, "nonisolated struct City:").removeprefix("nonisolated "))

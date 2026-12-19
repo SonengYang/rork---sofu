@@ -349,7 +349,10 @@ final class CloudSync {
         var plans = cloud.plans
         var curations = cloud.curations
         var choiceSets = cloud.choiceSets
+        let recordedDays = Set(cloud.logs.map(\.date))
         for (date, lp) in local.plans {
+            // A newer planning action cannot replace an actual wear record.
+            if !lp.worn && (plans[date]?.worn == true || recordedDays.contains(date)) { continue }
             guard plans[date] != nil else {
                 plans[date] = lp
                 // Keep only the selected reason with a local-only adoption.
@@ -365,6 +368,13 @@ final class CloudSync {
             // 本机最后一次写这天比云端晚，才留本机；否则用云端（另一台手机的最后操作）
             if lastWrite(local.writeLog, date) > lastWrite(cloud.writeLog, date) {
                 plans[date] = lp
+                // The active key counts skips, not their identities. Respect a
+                // local invalidation even if the other device has a cache hit.
+                let active = SofuStore.planCurationKey(lp)
+                if lp.date == date {
+                    curations[active] = local.curations[active]
+                    choiceSets[active] = local.choiceSets[active]
+                }
                 for (k2, v) in local.curations where k2.hasPrefix(date + "|") { curations[k2] = v }
                 for (k2, v) in local.choiceSets where k2.hasPrefix(date + "|") { choiceSets[k2] = v }
             }

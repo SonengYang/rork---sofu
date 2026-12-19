@@ -53,6 +53,7 @@ enum ItemAttrs {
 
 struct TasteProfile {}
 struct Stylist {
+    // SIGNATURE
     static func isSkirt(_ item: Item) -> Bool { false }
     let itemIds = ["recomputed"]
     func recommend(_ occasion: Occasion, excluding: [[String]]) -> Self { self }
@@ -97,6 +98,9 @@ final class Store {
     }
     func ensurePlan() {} // Fixture already has a plan.
     let stylist = Stylist()
+    var curateFailed = Set<String>()
+    func noteRedo(_ key: String) {}
+    func decorated(_ items: [Item], plan: DayPlan) -> ([Item], AccPack?) { (items, nil) }
     var tryOnReady = true
     func clearV8Learning() {}
     var state = State() { didSet { derived.removeAll(keepingCapacity: true) } }
@@ -418,6 +422,58 @@ struct Input {
         precondition(context.curation?.reason != "实测理由")
         var conflict = State()
         conflict.plans[key] = original
+        conflict.writeLog = card.state.writeLog // Tied clocks still prefer the cloud.
+        var stalePeer = State()
+        stalePeer.plans[key] = original
+        stalePeer.writeLog = ["100 routine \(key) old"]
+        let screenA = Screen()
+        screenA.syncPlanDate()
+        screenA.store.state = stalePeer
+        screenA.store.state.plans[key]?.lockedItemId = "shoe"
+        let lockedRequest = screenA.request
+        var unlocked = stalePeer
+        unlocked.writeLog.append("101 tomorrow \(key) pants+shirt+shoe")
+        CloudSync.mergePlans(local: screenA.store.state, into: &unlocked)
+        screenA.store.state = unlocked
+        precondition(lockedRequest.effectiveLock == "shoe" && screenA.request.effectiveLock == nil)
+        print("PASS: merged later unlocked daily plan reaches open preview")
+        var remote = card.state
+        CloudSync.mergePlans(local: stalePeer, into: &remote)
+        precondition(remote.plans[key] == restored, "older routine replaced newer cloud adoption")
+        var reverse = stalePeer
+        CloudSync.mergePlans(local: card.state, into: &reverse)
+        precondition(reverse.plans[key] == restored && reverse.curations[adoptedKey]?.reason == "实测理由")
+        var wornCloud = stalePeer
+        wornCloud.plans[key]?.worn = true
+        wornCloud.logs = [WearLog(date: key, itemIds: ["old"])]
+        CloudSync.mergePlans(local: card.state, into: &wornCloud)
+        precondition(wornCloud.plans[key]?.worn == true && wornCloud.logs.first?.itemIds == ["old"])
+        let rejecting = Store()
+        rejecting.state = card.state
+        rejecting.state.writeLog = stalePeer.writeLog
+        rejecting.rejectToday()
+        let opened = Screen()
+        opened.syncPlanDate()
+        opened.store.state = stalePeer
+        let beforeSkip = opened.request
+        var skipCloud = rejecting.state
+        CloudSync.mergePlans(local: stalePeer, into: &skipCloud)
+        opened.store.state = skipCloud
+        precondition(!opened.isCurrent(beforeSkip) && opened.request.rejected.contains(look.ids.sorted()))
+        var peer = stalePeer
+        // Same date, occasion and rejection count, but an independent rejection.
+        var otherPlan = rejecting.plan!
+        otherPlan.rejected = [["different"]]
+        peer.plans[key] = otherPlan
+        let activeKey = rejecting.curationKey(otherPlan)
+        let losingChoice = card.state.curations[adoptedKey]!
+        peer.choiceSets[activeKey] = [losingChoice]
+        peer.curations[activeKey] = losingChoice
+        CloudSync.mergePlans(local: rejecting.state, into: &peer)
+        precondition(peer.choiceSets[activeKey] == nil && peer.curations[activeKey] == nil,
+                     "losing device restored rejected choice via same-count cache")
+        precondition(peer.plans[key]?.rejected == skipCloud.plans[key]?.rejected && peer.logs.isEmpty)
+        print("PASS: bidirectional adoption and rejection, open request expiry, cloud wear protection")
         CloudSync.mergePlans(local: card.state, into: &conflict)
         precondition(conflict.plans[key] == original && conflict.curations[adoptedKey] == nil)
         var unrelated = card.state
