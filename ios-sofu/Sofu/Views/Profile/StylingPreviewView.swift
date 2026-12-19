@@ -243,7 +243,7 @@ struct StylingPreviewView: View {
                     .font(.subheadline).foregroundStyle(Palette.secondary)
                 controls
                 if !store.tryOnReady {
-                    NavigationLink("设置真人试穿 · 日常穿搭照") { DailyPhotosView() }
+                    NavigationLink(store.state.portraitConsent == true ? "添加日常穿搭照后试穿" : "设置真人试穿授权与日常穿搭照") { DailyPhotosView() }
                         .font(.subheadline)
                 }
                 let result = displayedRequest == request ? shadow : nil
@@ -381,8 +381,21 @@ struct StylingPreviewView: View {
             && store.state.profile.bodyPhotos.prefix(3).elementsEqual(selection.sourceRefs)
     }
 
+    // Mirror generateTryOn's three source slots. Check only on explicit action,
+    // so a restored file can be retried without reloading the recommendation.
+    private func checkLocalSources(_ ids: [String]) -> Bool {
+        guard store.state.profile.bodyPhotos.prefix(3).contains(where: { SofuStore.hasTryOnFile($0) }) else {
+            clearTryOn()
+            tryOnFailure = (ids, "本机暂时找不到试穿用的本人照片。请等待照片恢复，或检查日常穿搭照中的前三张，再点「试穿这套」。")
+            return false
+        }
+        return true
+    }
+
     private func offerTryOn(_ ids: [String]) {
         guard requestedTryOn == nil, store.tryOnReady, let displayedRequest, isCurrent(displayedRequest), let displayedOccasion else { return }
+        guard checkLocalSources(ids) else { return }
+        tryOnFailure = nil
         proposedTryOn = TryOnSelection(token: UUID(), ids: ids, occasion: displayedOccasion, request: displayedRequest,
                                       portraitVersion: store.state.profile.portraitVersion,
                                       sourceRefs: Array(store.state.profile.bodyPhotos.prefix(3)))
@@ -398,7 +411,7 @@ struct StylingPreviewView: View {
                 requestedTryOn = nil
             }
         }
-        guard matches(selection), !Task.isCancelled else { return }
+        guard matches(selection), !Task.isCancelled, checkLocalSources(selection.ids) else { return }
         let items = selection.ids.compactMap { store.itemsById[$0] }
         guard !selection.ids.isEmpty, Set(selection.ids).count == selection.ids.count,
               items.count == selection.ids.count, items.allSatisfy(\.inRecPool) else {
@@ -541,6 +554,7 @@ struct StylingPreviewView: View {
             ProgressView("正在生成试穿图…")
         } else if let failure = tryOnFailure, failure.ids == look.ids {
             Text(failure.message).font(.caption)
+            NavigationLink("检查日常穿搭照") { DailyPhotosView() }.font(.subheadline)
         }
         if let previewResult, previewResult.selection.ids == look.ids,
            matches(previewResult.selection) {

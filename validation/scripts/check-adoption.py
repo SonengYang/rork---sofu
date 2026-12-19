@@ -91,10 +91,12 @@ for prefix in ["func tryOnInputStamp(", "static func hasTryOnFile(", "func avail
 parts.append(decl(view, "struct StylingPreviewSession:"))
 ui = [decl(view, "    private " + prefix) for prefix in (
     "struct Forecast:", "struct Request:", "var request:", "func isCurrent(", "func syncPlanDate(",
-    "struct TryOnSelection:", "func clearTryOn(", "func matches(", "func offerTryOn(")]
+    "struct TryOnSelection:", "func clearTryOn(", "func matches(", "func checkLocalSources(", "func offerTryOn(")]
+ui.append("    @MainActor\n" + decl(view, "    private func renderTryOn("))
 ui += [decl(view, "    private struct Adoption {"), decl(view, "    private func offerAdoption("),
       decl(view, "    private func adopt(")]
 fixture = (here / "AdoptionFixture.swift").read_text()
+fixture = fixture.replace("    // READY", next(line for line in store.splitlines() if line.startswith("    var tryOnReady:")))
 fixture = fixture.replace("    // SIGNATURE", decl((app / "Engine/Stylist.swift").read_text(), "    static func signature("))
 fixture = fixture.replace("    // REC_POOL", next(line for line in models.splitlines() if line.startswith("    var inRecPool:")))
 v4 = (app / "Store/SofuStore+V4.swift").read_text()

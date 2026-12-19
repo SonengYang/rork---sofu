@@ -60,13 +60,14 @@ struct Stylist {
 }
 struct JournalEntry { let date: String; var liked: Bool? }
 struct State {
+    var portraitConsent: Bool? = true
     var writeLog: [String] = []
     var slotRulesVersion = 0
     var liveCity: City?
     var forecast: [City] = []
     var futurePlans: [FuturePlan] = []
     var journal: [JournalEntry] = []
-    var profile = Profile()
+    var profile: Profile = { var p = Profile(); p.bodyPhotos = ["fixture"]; return p }()
     var commuteMode: String?, commuteLength: String?, outdoorTime: String?
     var personalization = true, noGuidance = false
     var taste = TasteProfile()
@@ -101,7 +102,13 @@ final class Store {
     var curateFailed = Set<String>()
     func noteRedo(_ key: String) {}
     func decorated(_ items: [Item], plan: DayPlan) -> ([Item], AccPack?) { (items, nil) }
-    var tryOnReady = true
+    // READY
+    var previewCalls = 0
+    var previewImage: String?
+    @MainActor func generateTryOn(items: [Item], key: String, occasion: Occasion, preview: @MainActor (String) -> Void) async {
+        previewCalls += 1
+        if let previewImage { preview(previewImage) }
+    }
     func clearV8Learning() {}
     var state = State() { didSet { derived.removeAll(keepingCapacity: true) } }
     var instant = ISO8601DateFormatter().date(from: "2026-12-18T19:59:00+08:00")!
@@ -168,7 +175,8 @@ struct Input {
     private var displayedRequest: Request?
     private var proposedTryOn: TryOnSelection?, requestedTryOn: TryOnSelection?
     var confirmTryOn = false
-    var tryOnFailure: String?, previewResult: String?
+    var tryOnFailure: (ids: [String], message: String)?
+    private var previewResult: (selection: TryOnSelection, image: String)?
     var compareLegacy = false, confirmAdoption = false
     var adoptionMessage = "", refreshID = UUID()
     private var proposal: Adoption?
@@ -213,6 +221,45 @@ struct Input {
         ui.proposal = nil
         ui.offerAdoption(look)
         let proposal = ui.proposal!
+        let recovery = Screen()
+        recovery.syncPlanDate()
+        recovery.session = StylingPreviewSession(occasion: .casual, lockID: "shirt", useSavedLock: false)
+        let heldSession = recovery.session
+        let file = Store.tryOnDirectory.appending(path: UUID().uuidString + ".jpg")
+        let ref = "file:" + file.lastPathComponent
+        recovery.store.state.profile.bodyPhotos = [ref]
+        recovery.displayedRequest = recovery.request
+        recovery.displayedOccasion = .casual
+        recovery.store.state.portraitConsent = false
+        recovery.offerTryOn(look.ids)
+        precondition(!recovery.confirmTryOn)
+        recovery.store.state.portraitConsent = true
+        recovery.offerTryOn(look.ids)
+        precondition(!recovery.confirmTryOn && recovery.proposedTryOn == nil, "missing local photo still opens paid confirmation")
+        precondition(recovery.tryOnFailure?.message.contains("本机") == true)
+        try Data([1]).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        recovery.offerTryOn(look.ids)
+        precondition(recovery.confirmTryOn && recovery.tryOnFailure == nil && recovery.store.previewCalls == 0)
+        let firstTry = recovery.proposedTryOn!
+        try FileManager.default.removeItem(at: file)
+        recovery.requestedTryOn = firstTry
+        await recovery.renderTryOn(firstTry)
+        precondition(recovery.store.previewCalls == 0 && recovery.requestedTryOn == nil && !recovery.confirmTryOn)
+        try Data([1]).write(to: file)
+        recovery.offerTryOn(look.ids)
+        let restoredTry = recovery.proposedTryOn!
+        recovery.requestedTryOn = restoredTry
+        await recovery.renderTryOn(restoredTry)
+        precondition(recovery.tryOnFailure?.message.contains("重试") == true && recovery.requestedTryOn == nil)
+        recovery.store.previewImage = "synthetic"
+        recovery.offerTryOn(look.ids)
+        let retry = recovery.proposedTryOn!
+        recovery.requestedTryOn = retry
+        await recovery.renderTryOn(retry)
+        precondition(recovery.previewResult?.image == "synthetic" && recovery.store.previewCalls == 2)
+        precondition(recovery.session == heldSession && recovery.store.state.plans.isEmpty)
+        print("PASS: consent, missing local file, explicit restore retry, transient failure, original lock retained")
         let clock = Screen()
         clock.syncPlanDate()
         clock.session = StylingPreviewSession(occasion: .casual, lockID: "shirt", useSavedLock: false)
@@ -226,7 +273,7 @@ struct Input {
         clock.offerTryOn(look.ids)
         let trial = clock.proposedTryOn!
         clock.requestedTryOn = trial
-        clock.previewResult = "old"
+        clock.previewResult = (trial, "old")
         precondition(clock.matches(trial) && clock.confirmAdoption && clock.confirmTryOn)
         clock.syncPlanDate()
         precondition(clock.request == before && clock.matches(trial))
@@ -874,7 +921,7 @@ struct Input {
                 switch change {
                 case "garment": x.state.items[1].color = "#112233"
                 case "bag": x.state.items.removeAll { $0.id == "bag" }
-                case "consent": x.tryOnReady = false
+                case "consent": x.state.portraitConsent = false
                 case "person": x.state.profile.bodyPhotos = ["B"]
                 case "delete": x.state.futurePlans = []
                 default: x.state.futurePlans[0].text = "面试"
