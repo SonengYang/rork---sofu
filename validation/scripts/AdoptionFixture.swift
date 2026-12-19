@@ -426,6 +426,35 @@ struct Input {
         var stalePeer = State()
         stalePeer.plans[key] = original
         stalePeer.writeLog = ["100 routine \(key) old"]
+        var tiedChoice = card.state
+        tiedChoice.writeLog = ["100 routine \(key) old", "100 adopt \(key)"]
+        var automatic = stalePeer
+        automatic.plans[key] = DayPlan(date: key, occasion: .commute, baseItemIds: ["old"])
+        automatic.plans[key]?.source = "routine"
+        func mergedDay(_ local: State, _ cloud: State) -> DayPlan? {
+            var result = cloud
+            CloudSync.mergePlans(local: local, into: &result)
+            return result.plans[key]
+        }
+        precondition(mergedDay(tiedChoice, automatic) == restored, "same-second routine erased confirmed adoption")
+        precondition(mergedDay(automatic, tiedChoice) == restored)
+        var pickedPeer = automatic
+        pickedPeer.plans[key]?.picked = true
+        pickedPeer.writeLog.append("100 pick \(key)")
+        precondition(mergedDay(tiedChoice, pickedPeer) == pickedPeer.plans[key])
+        precondition(mergedDay(pickedPeer, tiedChoice) == restored)
+        precondition(mergedDay(pickedPeer, automatic) == pickedPeer.plans[key])
+        var ambiguous = automatic
+        ambiguous.writeLog.append("100 reject \(key)")
+        precondition(mergedDay(tiedChoice, ambiguous) == ambiguous.plans[key])
+        var recordedPeer = automatic
+        recordedPeer.logs = [WearLog(date: key, itemIds: ["old"])]
+        precondition(mergedDay(tiedChoice, recordedPeer) == recordedPeer.plans[key])
+        var undatedChoice = tiedChoice, legacyRoutine = automatic
+        undatedChoice.writeLog = ["adopt \(key)"]
+        legacyRoutine.writeLog = []
+        precondition(mergedDay(undatedChoice, legacyRoutine) == legacyRoutine.plans[key])
+        print("PASS: same-second explicit vs routine, two picks, ambiguous rejection, wear and undated legacy tie")
         let screenA = Screen()
         screenA.syncPlanDate()
         screenA.store.state = stalePeer

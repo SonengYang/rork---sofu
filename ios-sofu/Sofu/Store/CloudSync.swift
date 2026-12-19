@@ -353,7 +353,7 @@ final class CloudSync {
         for (date, lp) in local.plans {
             // A newer planning action cannot replace an actual wear record.
             if !lp.worn && (plans[date]?.worn == true || recordedDays.contains(date)) { continue }
-            guard plans[date] != nil else {
+            guard let remote = plans[date] else {
                 plans[date] = lp
                 // Keep only the selected reason with a local-only adoption.
                 // The Store checks its stamp against the merged inputs on read.
@@ -365,8 +365,29 @@ final class CloudSync {
                 }
                 continue
             }
-            // 本机最后一次写这天比云端晚，才留本机；否则用云端（另一台手机的最后操作）
-            if lastWrite(local.writeLog, date) > lastWrite(cloud.writeLog, date) {
+            let localTime = lastWrite(local.writeLog, date)
+            let cloudTime = lastWrite(cloud.writeLog, date)
+            // 合并过的日志已经排序，不能用同秒条目的排列推断跨设备先后。
+            // 仅明确选定对纯自动方案时打破平局，其余同秒或无时间记录仍取云端。
+            func confirmedOverAutomatic() -> Bool {
+                guard localTime > 0, localTime == cloudTime, lp.date == date, remote.date == date,
+                      lp.picked == true, !lp.worn, remote.picked != true,
+                      remote.source == "routine" || remote.source == "auto",
+                      remote.lockedItemId == nil, remote.favoriteItemId == nil,
+                      remote.overrides.isEmpty, remote.rejected?.isEmpty != false else { return false }
+                func actions(_ log: [String]) -> Set<String> {
+                    Set(log.compactMap { line in
+                        let fields = line.split(separator: " ", maxSplits: 3)
+                        guard fields.count >= 3, fields[2] == date, Int(fields[0]) == localTime else { return nil }
+                        return String(fields[1])
+                    })
+                }
+                let localActions = actions(local.writeLog)
+                let cloudActions = actions(cloud.writeLog)
+                return (localActions.contains("pick") || (lp.source == "inspiration" && localActions.contains("adopt")))
+                    && !cloudActions.isEmpty && cloudActions.isSubset(of: ["routine", "auto"])
+            }
+            if localTime > cloudTime || confirmedOverAutomatic() {
                 plans[date] = lp
                 // The active key counts skips, not their identities. Respect a
                 // local invalidation even if the other device has a cache hit.
