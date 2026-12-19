@@ -14,12 +14,14 @@ block += declaration(store, "    private func acceptsJournalPortrait(") + "\n"
 methods = ["setPortraitConsent", "setBodyPhotos", "addBodyPhotos", "removeBodyPhoto",
            "analyzePortrait", "declinePendingPortrait", "acceptPendingPortrait", "checkJournalPortrait"]
 block += declaration(store, "    private func retirePortraitText(") + "\n"
-code = block + "\n".join(declaration(store, "    func " + name + "(") for name in methods)
+code = block.replace("@ObservationIgnored ", "") + "\n".join(declaration(store, "    func " + name + "(") for name in methods)
 v4 = (package.parent / "ios-sofu/Sofu/Store/SofuStore+V4.swift").read_text()
+code += "\n" + declaration(v4, "    func generateFlat(") + "\n"
 code += "\n" + v4[v4.index("    // MARK: Portrait images"):v4.index("    // MARK:", v4.index("    func deletePortraitAndPhotos"))]
 fixture = Path(__file__).with_name("PortraitTextFixture.swift").read_text()
 retire = next(line.strip() for line in store.splitlines() if " { retireDirectionJobs() }" in line)
-fixture = fixture.replace("var state = State()", "var state = State() { didSet { " + retire + " } }")
+assert "itemsCache = nil\n            retireStaleFlats()" in store
+fixture = fixture.replace("var state = State()", "var state = State() { didSet { " + retire + "; retireStaleFlats() } }")
 models = (package.parent / "ios-sofu/Sofu/Models/Models.swift").read_text()
 fixture = fixture.replace("// PORTRAIT_RESULTS", models[models.index("    struct PortraitStamp:"):models.index("    // End portrait results")])
 v8 = (package.parent / "ios-sofu/Sofu/Store/SofuStore+V8.swift").read_text()

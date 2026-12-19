@@ -39,6 +39,7 @@ struct AppState {
     var itemsCache: Int?
     var derived: [String:Int] = [:]
     func scheduleSave() {}
+    func retireStaleFlats() {} // No flat-lay jobs in the DNA probe.
     func refreshInspirationsIfNeeded() async {}
     static func loadImage(_ ref: String) -> UIImage? { ref == "missing" ? nil : UIImage(ref: ref) }
     var tasks: [String: Task<Void, Never>] = [:]

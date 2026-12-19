@@ -10,7 +10,11 @@ private enum LuckyColor { static func of(_ date: Date) -> String { "雾蓝" } }
 private struct AccPack {}
 private struct Plan { var source = "inspiration", date = "today", imageStamp = "A"; var occasion: Occasion = .casual; var baseItemIds: [String]; var pack: AccPack? }
 private struct Choice { var ids: [String]; var pack: AccPack?; var wear: String? }
-private struct Item { var id = "shirt"; var isAccent = false }
+private enum Slot { case top, shoes }
+private struct Item {
+    var id = "shirt", isAccent = false, name = "shirt", img = "cut"
+    var originalImg: String? = "original", flatImg: String? = "previous", slot = Slot.top
+}
 private struct StyleDirection: Equatable, Sendable {
     var id = "day", itemIds = ["shirt"], hair = "hair", makeup = "makeup"
 }
@@ -40,7 +44,7 @@ private extension Store {
         DailyStyler.rules(outfit: items(), occasion: plan?.occasion ?? .casual, profile: state.profile, date: displayDate)
     }
     var genderPrompt: String { "" }
-    var itemsById: [String: Item] { ["shirt": Item()] }
+    var itemsById: [String: Item] { Dictionary(uniqueKeysWithValues: state.items.map { ($0.id, $0) }) }
     static func tryOnPiece(_ item: Item, in ordered: [Item]) -> String { item.id }
     static func calibrationPieces(_ items: [Item]) -> [Item] { items }
     static func setting(_ occasion: Occasion) -> String { "" }
@@ -63,7 +67,18 @@ private enum TryOnGenerator {
         return UIImage(ref: ref)
     }
 }
+private extension Imagery {
+    static func flatLay(_ data: Data, name: String, isShoe: Bool) async throws -> UIImage {
+        let label = String(decoding: data, as: UTF8.self)
+        guard await Service.pause("flat-" + label) else { throw Failure() }
+        return UIImage(ref: label)
+    }
+}
 private enum ColorCalibrator {
+    static func calibrateFlat(_ image: UIImage, reference: UIImage) async -> UIImage {
+        _ = await Service.pause("color-" + image.ref)
+        return image
+    }
     static func calibrateOutfit(_ image: UIImage, pieces: [Item]) async -> UIImage {
         _ = await Service.pause("calibrate-" + image.ref)
         return image
@@ -71,6 +86,7 @@ private enum ColorCalibrator {
 }
 
 @MainActor private enum Service {
+    static var flatWrites: [String] = []
     static var writes: [String] = []
     static var lastAccessory = ""
     static var lastMakeup = ""
@@ -99,6 +115,77 @@ private enum ColorCalibrator {
 }
 
 @Suite(.serialized) @MainActor struct TryOnTests {
+    @Test func revokedFlatStopsBeforeCalibration() async {
+        let store = Store()
+        store.state.aiConsent = true
+        Service.flatWrites = []
+        let job = Task {
+            let output = await store.generateFlat(itemId: "shirt", photo: UIImage(ref: "A"))
+            Service.events.continuation.yield("finished")
+            return output
+        }
+        #expect(await Service.next() == "flat-A")
+        store.state.aiConsent = false
+        store.state.aiConsent = true
+        #expect(store.generatingTryOns.isEmpty)
+        Service.finish("flat-A")
+        let event = await Service.next()
+        #expect(event == "finished")
+        if event == "color-A" { Service.finish(event); _ = await Service.next() }
+        #expect(await job.value == nil)
+        #expect(Service.flatWrites.isEmpty && store.state.items[0].flatImg == "previous")
+    }
+
+    @Test func flatCommitChecksSourceAndPermissionAfterCalibration() async {
+        for mode in ["valid", "regrant", "delete", "replace", "rename", "restore", "new-flat"] {
+            let store = Store()
+            store.state.aiConsent = true
+            Service.flatWrites = []
+            let task = Task { await store.generateFlat(itemId: "shirt", photo: UIImage(ref: "A")) }
+            #expect(await Service.next() == "flat-A")
+            Service.finish("flat-A")
+            #expect(await Service.next() == "color-A")
+            switch mode {
+            case "regrant": store.state.aiConsent = false; store.state.aiConsent = true
+            case "delete": store.state.items.removeAll()
+            case "replace": store.state.items[0].originalImg = "B"
+            case "rename": store.state.items[0].name = "jacket"
+            case "restore": store.state.items[0].img = "B"; store.state.items[0].img = "cut"
+            case "new-flat": store.state.items[0].flatImg = "synced"
+            default: break
+            }
+            let expected = mode == "valid" ? "A" : store.state.items.first?.flatImg
+            Service.finish("color-A")
+            let output = await task.value
+            #expect(output == (mode == "valid" ? "A" : nil))
+            #expect(Service.flatWrites == (mode == "valid" ? ["A"] : []), "\(mode)")
+            #expect(store.state.items.first?.flatImg == expected, "\(mode)")
+            #expect(store.generatingTryOns.isEmpty)
+        }
+    }
+
+    @Test func oldFlatDoesNotClearNewJob() async {
+        let store = Store()
+        store.state.aiConsent = true
+        Service.flatWrites = []
+        let old = Task { await store.generateFlat(itemId: "shirt", photo: UIImage(ref: "A")) }
+        #expect(await Service.next() == "flat-A")
+        Service.finish("flat-A")
+        #expect(await Service.next() == "color-A")
+        store.state.items[0].originalImg = "B"
+        let new = Task { await store.generateFlat(itemId: "shirt", photo: UIImage(ref: "B")) }
+        #expect(await Service.next() == "flat-B")
+        Service.finish("color-A")
+        #expect(await old.value == nil)
+        #expect(store.generatingTryOns.contains("flat#shirt") && Service.flatWrites.isEmpty)
+        Service.finish("flat-B")
+        #expect(await Service.next() == "color-B")
+        Service.finish("color-B")
+        #expect(await new.value == "B")
+        #expect(Service.flatWrites == ["B"] && store.state.items[0].flatImg == "B")
+        #expect(store.generatingTryOns.isEmpty)
+    }
+
     @Test func editedAdoptedGarmentRejectsLateCalibrationAndAllowsRetry() async {
         Service.writes = []
         let store = Store()

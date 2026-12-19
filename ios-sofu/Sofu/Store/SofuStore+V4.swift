@@ -350,22 +350,37 @@ extension SofuStore {
     var generatingFlats: Set<String> { generatingTryOns.filter { $0.hasPrefix("flat#") } }
 
     /// Draws the flat lay in the background; replaces the cut-out when ready.
-    func generateFlat(itemId: String, photo: UIImage) async {
-        guard state.aiConsent == true, let data = photo.jpeg(maxEdge: 1024) else { return }
-        let busy = "flat#\(itemId)"
+    @discardableResult
+    func generateFlat(itemId: String, photo: UIImage) async -> String? {
+        guard state.aiConsent == true, !Task.isCancelled, let item = itemsById[itemId],
+              flatJobs[itemId] == nil, let data = photo.jpeg(maxEdge: 1024) else { return nil }
+        let busy = "flat#" + itemId
+        let id = UUID(), source = FlatSource(item)
+        flatJobs[itemId] = (id, source)
         generatingTryOns.insert(busy)
-        defer { generatingTryOns.remove(busy) }
-        let name = itemsById[itemId]?.name ?? "衣服"
+        defer {
+            if flatJobs[itemId]?.id == id {
+                flatJobs[itemId] = nil
+                generatingTryOns.remove(busy)
+            }
+        }
+        func current() -> Bool {
+            !Task.isCancelled && state.aiConsent == true && flatJobs[itemId]?.id == id
+                && itemsById[itemId].map(FlatSource.init) == source
+        }
         do {
-            let img = try await Imagery.flatLay(data, name: name, isShoe: itemsById[itemId]?.slot == .shoes)
+            let img = try await Imagery.flatLay(data, name: source.name, isShoe: source.slot == .shoes)
+            guard current() else { return nil }
             let fixed = await ColorCalibrator.calibrateFlat(img, reference: photo)
-            guard let ref = Self.saveImage(fixed, prefix: "flat"),
-                  let i = state.items.firstIndex(where: { $0.id == itemId }) else { return }
+            guard current(), let i = state.items.firstIndex(where: { $0.id == itemId }),
+                  let ref = Self.saveImage(fixed, prefix: "flat") else { return nil }
             state.items[i].flatImg = ref
+            return ref
         } catch {
             #if DEBUG
-            print("flat_failed \(error.localizedDescription)")
+            if current() { print("flat_failed \(error.localizedDescription)") }
             #endif
+            return nil
         }
     }
 
@@ -377,14 +392,16 @@ extension SofuStore {
         var done = Set(UserDefaults.standard.stringArray(forKey: doneKey + ".ids") ?? [])
         let shoes = state.items.filter { $0.owned && $0.slot == .shoes && $0.flatImg != nil && !done.contains($0.id) }
         for shoe in shoes {
+            guard state.aiConsent == true, let live = itemsById[shoe.id], live.owned,
+                  FlatSource(live) == FlatSource(shoe) else { return }
             let source = shoe.originalImg ?? (shoe.isPlaceholderImage ? nil : shoe.img)
             guard let photo = source.flatMap({ Self.loadImage($0, maxEdge: 1024) }) else {
                 done.insert(shoe.id)
                 continue
             }
             let old = shoe.flatImg
-            await generateFlat(itemId: shoe.id, photo: photo)
-            guard let now = itemsById[shoe.id]?.flatImg, now != old else { return } // failed or offline: retry next launch
+            guard let now = await generateFlat(itemId: shoe.id, photo: photo),
+                  now != old, itemsById[shoe.id]?.flatImg == now else { return } // failed or offline: retry next launch
             if let old { Self.deleteImage(old) }
             done.insert(shoe.id)
             UserDefaults.standard.set(Array(done), forKey: doneKey + ".ids")

@@ -19,6 +19,7 @@ final class SofuStore {
                 }
             }
             itemsCache = nil
+            retireStaleFlats()
             derived.removeAll(keepingCapacity: true)
             scheduleSave()
         }
@@ -47,6 +48,32 @@ final class SofuStore {
     /// Try-on images being generated, and the ones that failed this session.
     var generatingTryOns: Set<String> = []
     var tryOnFailed: Set<String> = []
+
+    // Only the flat-lay source, prompt inputs and destination matter here.
+    struct FlatSource: Equatable {
+        let name: String, image: String, original: String?, previous: String?
+        let slot: Slot
+
+        init(_ item: Item) {
+            name = item.name
+            image = item.img
+            original = item.originalImg
+            previous = item.flatImg
+            slot = item.slot
+        }
+    }
+    @ObservationIgnored var flatJobs: [String: (id: UUID, source: FlatSource)] = [:]
+
+    private func retireStaleFlats() {
+        guard !flatJobs.isEmpty else { return }
+        for (key, job) in flatJobs {
+            if state.aiConsent != true || itemsById[key].map(FlatSource.init) != job.source {
+                flatJobs[key] = nil
+                generatingTryOns.remove("flat#" + key)
+            }
+        }
+    }
+
     // Ordinary try-ons, direction images and hairstyle ideas own these tokens. Other previews
     // share generatingTryOns and must keep their own loading state.
     struct TryOnJob {

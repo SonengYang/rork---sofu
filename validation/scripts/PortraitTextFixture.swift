@@ -21,6 +21,7 @@ private struct Profile {
 private struct State {
     struct Entry { let id = "entry", date = "day", img = "journal" }
     var journal = [Entry()]
+    var items = [Item()]
     var plans: [String: Plan] = [:]
     var profile = Profile()
     var portraitConsent: Bool? = true, journalConsent: Bool? = true
@@ -43,6 +44,7 @@ private struct State {
     func analyzeStyleDNA() async {}
     static func deleteImage(_ ref: String) {}
     static func saveImage(_ image: UIImage, prefix: String) -> String? {
+        if prefix == "flat" { Service.flatWrites.append(image.ref); return image.ref }
         if prefix == "tryon" { Service.writes.append(image.ref); return image.ref }
         if prefix == "body" { return image.ref }
         writes.append(prefix + ":" + image.ref)
