@@ -297,6 +297,21 @@ struct Input {
         live.displayedOccasion = .commute
         live.offerTryOn(look.ids)
         let pending = live.proposedTryOn!
+        live.displayedInput = Input(items: live.store.state.items, dateKey: syncedPlanDate)
+        live.displayedPlan = changedPlan
+        live.shadow = .init(looks: [look])
+        live.store.v11.skipped["2099-10-02"] = ["shirt"]
+        precondition(live.matches(pending))
+        live.store.v11.skipped[syncedPlanDate] = ["shirt"]
+        live.offerAdoption(look)
+        precondition(!live.matches(pending) && live.proposal == nil && !live.isCurrent(pending.request),
+                     "same-day item skip left stale try-on or adoption available")
+        let filteredRequest = live.request
+        live.store.v11.skipped[syncedPlanDate] = ["shirt", "shirt"]
+        precondition(live.isCurrent(filteredRequest))
+        live.store.v11.skipped.removeAll()
+        precondition(!live.isCurrent(filteredRequest) && live.matches(pending))
+        print("PASS: same-day item skip invalidates pending result, try-on and adoption; other date and duplicates ignored")
         changedPlan.lockedItemId = "other"
         live.store.state.plans[syncedPlanDate] = changedPlan
         let lockExpired = !live.matches(pending)

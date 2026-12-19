@@ -156,6 +156,7 @@ struct StylingPreviewView: View {
         let effectiveLock: String?
         let effectiveIntent: DayIntent?
         let rejected: Set<[String]>
+        let skippedItems: Set<String>
         let personalization: Bool
         let noGuidance: Bool
         let profile: Profile
@@ -175,6 +176,7 @@ struct StylingPreviewView: View {
         return Request(reasonContext: planDate.isEmpty ? nil : store.inspirationContext(date: planDate, occasion: occasion),
                 effectiveLock: plan.lockedItemId, effectiveIntent: plan.effectiveIntent,
                 rejected: Set((plan.rejected ?? []).map { $0.sorted() }).union(session.skipped),
+                skippedItems: Set(store.v11.skipped[planDate] ?? []),
                 personalization: store.state.personalization, noGuidance: store.state.noGuidance,
                 profile: store.state.profile, items: store.state.items,
                 forecast: Forecast(store.weather(on: planDate)), date: planDate,
