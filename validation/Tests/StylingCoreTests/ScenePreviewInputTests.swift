@@ -4,6 +4,50 @@ import Testing
 
 struct ScenePreviewInputTests {
     #if DEBUG
+    @Test func datedRainFollowsRecordedShoeFabricAndKeepsLockedFallback() async throws {
+        var base = fixture(nil, length: "full")
+        base.lockedItemId = nil
+        base.items[2].name = "棕色短靴"
+        base.items[2].fabric = "麂皮"
+        var other = base.items[2]
+        other.id = "shoe2"
+        other.name = "普通短靴"
+        other.fabric = nil
+        base.items.append(other)
+        func check(_ sky: String, dated: Bool = true, risk: Bool, expected: String) async throws {
+            base.city = City(forDate: dated ? base.dateKey : "2026-05-17", sky: sky,
+                             feelsLike: 21, humidity: 55, wind: 1, isUnknown: false)
+            let daily = StylingPreviewResults.datedInput(base)
+            let trip = StylingPreviewResults.trip(daily, mode: "步行", length: "20分钟内", outdoor: nil)
+            let input = StylingPreviewResults.sceneInput(daily, travel: trip)
+            let result = try await LegacyStylingShadowRunner.outfitPlanner.run(input: input, profile: Profile(), noGuidance: true)
+            let card = try #require(StylingPreviewResults.shadow(result, noGuidance: true, trip: (trip, input.items))
+                .withTripAdvice(trip, items: input.items).markingVariants(of: input).looks.first)
+            let weather = try #require(result.evaluations.first { $0.candidateID == result.candidates.first?.id }?
+                .dimensionScores.first { $0.dimension == .lifestyleFit })
+            let text = card.reasons.joined()
+            print("rain shoe", sky, dated, card.ids, weather.score, card.score ?? -1, text)
+            #expect(card.ids.contains(expected))
+            #expect(weather.score == (risk ? 84 : 88))
+            #expect(text.contains("「棕色短靴」") && text.contains("沾水") || !risk)
+            #expect(text.contains("沾水") == risk)
+        }
+        try await check("小雨", risk: false, expected: "shoe2")
+        base.lockedItemId = "shoe"
+        try await check("小雨", risk: true, expected: "shoe")
+        try await check("晴", risk: false, expected: "shoe")
+        try await check("小雨", dated: false, risk: false, expected: "shoe")
+        try await check("未知", risk: false, expected: "shoe")
+        base.items[2].material = "皮革"
+        try await check("小雨", risk: false, expected: "shoe")
+        base.items[2].material = "非麂皮"
+        try await check("小雨", risk: false, expected: "shoe")
+        base.items[2].material = "帆布"
+        base.items.removeLast()
+        base.lockedItemId = nil
+        try await check("雷阵雨", risk: true, expected: "shoe")
+    }
+
     @Test func cyclingRanksEquivalentFlatsBeforeHeelsRegardlessOfID() async throws {
         var base = fixture(nil, length: "full")
         var second = base.items[2]

@@ -84,6 +84,7 @@ enum LegacyStylingInputAdapter {
     static func garments(from input: FiveInput) -> [StylingGarment] {
         input.items.map { item in
             var garment = LegacyItemAdapter.project(item)
+            garment.wetShoePenalty = TravelAdvisor.recordedWetShoePenalty(item)
             if commuteMode(input.commuteMode) == .cycling, garment.role == .shoes {
                 garment.cyclingHeelPenalty = TravelAdvisor.cyclingHeelPenalty(item)
             }

@@ -51,8 +51,20 @@ nonisolated enum TravelAdvisor {
     static func cyclingHeelPenalty(_ item: Item) -> Double? {
         isHeel(item) ? 5 : nil
     }
+    private static let delicateFabrics = ["麂皮", "翻毛", "帆布"]
+    private static let wetShoePenalty = 4.0
+
     static func isDelicateShoe(_ i: Item) -> Bool {
-        i.slot == .shoes && ["麂皮", "翻毛", "帆布"].contains(where: text(i).contains)
+        i.slot == .shoes && delicateFabrics.contains(where: text(i).contains)
+    }
+
+    // The planner needs positive material evidence, not a substring in a
+    // name or description. Prefer the edited material over legacy fabric.
+    static func recordedWetShoePenalty(_ item: Item) -> Double? {
+        guard item.slot == .shoes,
+              let fabric = item.materialText?.trimmingCharacters(in: .whitespacesAndNewlines),
+              delicateFabrics.contains(fabric) else { return nil }
+        return wetShoePenalty
     }
     static func isSandal(_ i: Item) -> Bool {
         i.slot == .shoes && ["凉鞋", "拖鞋", "凉拖"].contains(where: text(i).contains)
@@ -73,7 +85,7 @@ nonisolated enum TravelAdvisor {
             let light = isLight(i)
             if c.dirtRisk, light, i.slot == .bottom || i.slot == .shoes { p += 4 }
             if c.topDirtRisk, light, i.slot == .top || i.slot == .outer { p += 2 }
-            if c.rain, isDelicateShoe(i) { p += 4 }
+            if c.rain, isDelicateShoe(i) { p += wetShoePenalty }
             if c.rain, isSandal(i) { p += 3 }
             if c.bike {
                 if Stylist.isSkirt(i) { p += 4 }

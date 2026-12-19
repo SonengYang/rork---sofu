@@ -283,6 +283,11 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             }
         }
         if context.weather.isRaining == true || (context.weather.precipitationProbability ?? 0) >= 60 {
+            if let shoe = garments.first(where: { $0.role == .shoes && $0.wetShoePenalty != nil }),
+               let penalty = shoe.wetShoePenalty, let fabric = shoe.fabric {
+                result -= penalty
+                notes.append("「\(shoe.name)」记录为\(fabric)，雨天请留意沾水，可备一双替换鞋")
+            }
             if garments.contains(where: { $0.role == .bottom && isLightColor($0.colorFamily) }) {
                 result -= 5
                 notes.append("雨天浅色下装需要考虑泥水清洁")
