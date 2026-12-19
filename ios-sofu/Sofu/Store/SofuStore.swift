@@ -1567,7 +1567,7 @@ final class SofuStore {
     }
 
     func generateTryOn(items: [Item], key: String, occasion: Occasion, pack: AccPack? = nil,
-                       stillCurrent: @MainActor () -> Bool = { true },
+                       plannedDate: Date? = nil, stillCurrent: @MainActor () -> Bool = { true },
                        preview: (@MainActor (UIImage) -> Void)? = nil) async {
         let isPreview = preview != nil
         guard tryOnReady, stillCurrent(), !items.isEmpty, currentDayTryOn(key), availableTryOn(key) == nil, !generatingTryOns.contains(key),
@@ -1582,13 +1582,21 @@ final class SofuStore {
         // 8.1: layers from the skin out, each with its role, plus the stylist's own wearing note.
         let ordered = Layering.wearOrder(items)
         let idSet = Set(items.map(\.id))
-        let wearing = isPreview ? nil : choices.first(where: { Set($0.ids) == idSet })?.wear
-        let usedPack = isPreview ? pack : (pack ?? choices.first(where: { Set($0.ids) == idSet })?.pack
+        // Calendar outfits have their own context. Matching IDs alone do
+        // not make today's instructions or another day's accessory pack valid.
+        let independent = isPreview || plannedDate != nil
+        let wearing = independent ? nil : choices.first(where: { Set($0.ids) == idSet })?.wear
+        let usedPack = independent ? pack : (pack ?? choices.first(where: { Set($0.ids) == idSet })?.pack
             ?? state.plans.values.first(where: { Set($0.baseItemIds) == idSet && $0.pack != nil })?.pack)
         let pieces = ordered.map { Self.tryOnPiece($0, in: ordered) }
         // Grooming can carry over within a scene. Accessory advice belongs
         // to the exact outfit, including layers and swaps.
-        var style = dailyStyle
+        var style: DailyStyle
+        if let plannedDate {
+            style = DailyStyler.rules(outfit: items, occasion: occasion, profile: state.profile, date: plannedDate)
+        } else {
+            style = dailyStyle
+        }
         if isPreview {
             if plan?.occasion != occasion {
                 style = DailyStyler.rules(outfit: items, occasion: occasion, profile: state.profile, date: displayDate)

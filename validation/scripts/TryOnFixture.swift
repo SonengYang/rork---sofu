@@ -552,3 +552,28 @@ extension TryOnTests {
         }
     }
 }
+
+extension TryOnTests {
+    @Test func calendarTripUsesPlannedSceneAndActualGarments() async throws {
+        let store = Store()
+        store.state.profile.bodyPhotos = ["A"]
+        store.state.profile.skinTone = "warm"
+        store.state.plans[store.todayKey] = Plan(baseItemIds: ["weekend"])
+        let outfit = [Item(id: "red-shirt", isAccent: true), Item(id: "trousers"), Item(id: "shoes")]
+        let day = Date(timeIntervalSince1970: 86400)
+        let expected = DailyStyler.rules(outfit: outfit, occasion: .business, profile: store.state.profile, date: day)
+        let key = "1970-01-02|plan|v0|planned:true:fixture|red-shirt,shoes,trousers"
+        let job = Task {
+            await store.generateTryOn(items: outfit, key: key, occasion: .business, plannedDate: day, stillCurrent: { true })
+        }
+        try #require(await Service.next() == "generate-A")
+        #expect(Service.lastPieces == outfit.map(\.id))
+        #expect(Service.lastMakeup == expected.makeup)
+        #expect(Service.lastAccessory == expected.accessory)
+        Service.finish("generate-A")
+        try #require(await Service.next() == "calibrate-A")
+        Service.finish("calibrate-A")
+        await job.value
+        #expect(store.state.tryOns[key] == "A")
+    }
+}

@@ -106,8 +106,10 @@ final class Store {
     let displayCity = 0, lucky = 0, look = 0
     var requested: [[String]] = []
     var beforeResult: ((Store) -> Void)?
-    @MainActor func generateTryOn(items: [Item], key: String, occasion: Occasion, stillCurrent: @MainActor () -> Bool) async {
+    var requestedDate: String?
+    @MainActor func generateTryOn(items: [Item], key: String, occasion: Occasion, plannedDate: Date, stillCurrent: @MainActor () -> Bool) async {
         guard stillCurrent(), availableTryOn(key) == nil else { return }
+        requestedDate = DateKey.string(plannedDate)
         requested.append(items.map(\.id))
         beforeResult?(self)
         guard stillCurrent() else { return }
@@ -630,10 +632,11 @@ struct Input {
         }
         let originalInputs = detail.state
         var collisions = [String]()
-        for change in ["color", "photo", "person", "scene"] {
+        for change in ["color", "photo", "person", "accent", "scene"] {
             switch change {
             case "color": detail.state.items[1].color = "#112233"
             case "photo": detail.state.items[1].img = "replacement"
+            case "accent": detail.state.items[1].isAccent.toggle()
             case "person": detail.state.profile.bodyPhotos = ["new-person"]
             default: detail.state.futurePlans[0].text = "面试"
             }
@@ -674,6 +677,7 @@ struct Input {
         await detail.drawFutureTryOn(savedFuture, index: 1, expectedKey: fullKey)
         precondition(detail.requested.isEmpty)
         await detail.drawFutureTryOn(savedFuture, index: 1, expectedKey: remainingKey)
+        precondition(detail.requestedDate == tomorrow)
         precondition(detail.requested == [["second", "shoe"]] && detail.availableTryOn(remainingKey) == "fixture-only")
         precondition(detail.state.tryOns[fullKey] == "old-with-bag")
         detail.state.futurePlans[0].chosen = nil

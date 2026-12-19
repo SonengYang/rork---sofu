@@ -124,7 +124,7 @@ extension SofuStore {
     func drawFutureTryOn(_ preview: FuturePlan, index: Int, expectedKey: String) async {
         guard availableTryOn(expectedKey) == nil,
               let plan = state.futurePlans.first(where: { $0.id == preview.id }), plan == preview,
-              futureSelectionIssue(plan, index: index) == nil,
+              let plannedDate = DateKey.date(plan.date), futureSelectionIssue(plan, index: index) == nil,
               let items = futurePieces(plan, index: index),
               futureTryOnKey(plan, pieces: items) == expectedKey else { return }
         func currentIndex() -> Int? {
@@ -138,7 +138,7 @@ extension SofuStore {
             return i
         }
         await generateTryOn(items: items, key: expectedKey, occasion: plan.occasion,
-                            stillCurrent: { currentIndex() != nil })
+                            plannedDate: plannedDate, stillCurrent: { currentIndex() != nil })
         guard let i = currentIndex(), let ref = availableTryOn(expectedKey) else { return }
         while state.futurePlans[i].tryOns.count <= index { state.futurePlans[i].tryOns.append(nil) }
         state.futurePlans[i].tryOns[index] = ref
@@ -146,7 +146,10 @@ extension SofuStore {
 
     func futureTryOnKey(_ plan: FuturePlan, pieces: [Item]) -> String {
         let stamp = tryOnInputStamp(pieces, occasion: plan.occasion, text: plan.text)
-        return "\(plan.date)|plan|v\(state.profile.portraitVersion)|input:\(stamp)|\(pieces.map(\.id).sorted().joined(separator: ","))"
+        // Earlier calendar images could carry today's grooming. Include the
+        // exact accent signal consumed by DailyStyler in the corrected key.
+        let accent = pieces.contains { $0.isAccent }
+        return "\(plan.date)|plan|v\(state.profile.portraitVersion)|planned:\(accent):\(stamp)|\(pieces.map(\.id).sorted().joined(separator: ","))"
     }
 
     func chooseFuture(_ preview: FuturePlan, index: Int, expected: DayPlan?) -> String? {
