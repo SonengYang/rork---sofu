@@ -41,7 +41,17 @@ extension SofuStore {
     /// Up to 40 per launch, one at a time; an item is marked checked so it is never read twice.
     func backfillAttrsIfNeeded() async {
         guard state.aiConsent == true, attrBatchID == nil, !Task.isCancelled else { return }
-        let todo = state.items.filter { $0.owned && ItemAttrs.missing($0) }.prefix(40)
+        func photoRef(_ item: Item) -> String? {
+            item.originalImg ?? (item.isPlaceholderImage ? nil : item.img)
+        }
+        // Missing local originals may still be restoring. Do not spend the batch on them.
+        var todo: [Item] = []
+        var queued = Set<String>()
+        for item in state.items where item.owned && ItemAttrs.missing(item) {
+            guard let ref = photoRef(item), Self.hasTryOnFile(ref), queued.insert(item.id).inserted else { continue }
+            todo.append(item)
+            if todo.count == 40 { break }
+        }
         guard !todo.isEmpty else { return }
         let batch = UUID()
         attrBatchID = batch
@@ -58,41 +68,35 @@ extension SofuStore {
         var read = 0
         // 9.0: results are written in batches, so 40 reads cause a few redraws and saves, not 40.
         var pending: [String: Item] = [:]
-        var checked: Set<String> = []
         func flush() {
-            guard active(), !pending.isEmpty || !checked.isEmpty else { return }
+            guard active(), !pending.isEmpty else { return }
             var items = state.items
             var changed = false
             for i in items.indices {
                 let id = items[i].id
-                guard attrSources[id] != nil, pending[id] != nil || checked.contains(id) else { continue }
+                guard attrSources[id] != nil, let u = pending[id] else { continue }
                 attrSources[id] = nil
                 changed = true
-                if let u = pending[id] {
-                    // Only the read fields, onto the current item, so an edit made meanwhile is kept.
-                    items[i].waistRise = items[i].waistRise ?? u.waistRise
-                    items[i].legLength = items[i].legLength ?? u.legLength
-                    items[i].coatLength = items[i].coatLength ?? u.coatLength
-                    items[i].structure = items[i].structure ?? u.structure
-                    items[i].sheen = items[i].sheen ?? u.sheen
-                    items[i].knit = items[i].knit ?? u.knit
-                    items[i].neckline = items[i].neckline ?? u.neckline
-                    items[i].attrsChecked = true
-                } else if checked.contains(id) { items[i].attrsChecked = true }
+                // Only the read fields, onto the current item, so an edit made meanwhile is kept.
+                items[i].waistRise = items[i].waistRise ?? u.waistRise
+                items[i].legLength = items[i].legLength ?? u.legLength
+                items[i].coatLength = items[i].coatLength ?? u.coatLength
+                items[i].structure = items[i].structure ?? u.structure
+                items[i].sheen = items[i].sheen ?? u.sheen
+                items[i].knit = items[i].knit ?? u.knit
+                items[i].neckline = items[i].neckline ?? u.neckline
+                items[i].attrsChecked = true
             }
             if changed { state.items = items }
-            pending.removeAll(); checked.removeAll()
+            pending.removeAll()
         }
         defer { flush() }
         for item in todo {
-            if pending.count + checked.count >= 10 { flush() }
+            if pending.count >= 10 { flush() }
             guard active() else { return }
-            guard attrSources[item.id] == item, pending[item.id] == nil, !checked.contains(item.id) else { continue }
-            let source = item.originalImg ?? (item.isPlaceholderImage ? nil : item.img)
-            guard let jpeg = source.flatMap({ Self.loadImage($0, maxEdge: 768) })?.jpegForUpload(maxBytes: 600_000) else {
-                checked.insert(item.id)
-                continue
-            }
+            guard attrSources[item.id] == item, pending[item.id] == nil else { continue }
+            guard let source = photoRef(item),
+                  let jpeg = Self.loadImage(source, maxEdge: 768)?.jpegForUpload(maxBytes: 600_000) else { continue }
             do {
                 let g = try await GarmentRecognizer.readAttrs(jpeg: jpeg, item: item, actionId: "attrs-\(item.id)")
                 guard active() else { return }
@@ -111,8 +115,8 @@ extension SofuStore {
                 pending[item.id] = updated
                 read += 1
             } catch RecognizeError.unreadable {
-                guard active() else { return }
-                if attrSources[item.id] != nil { checked.insert(item.id) }
+                // A malformed reply is not a successful, empty assessment. Never retry in this batch.
+                continue
             } catch {
                 break // offline or busy: try again next launch
             }
@@ -120,10 +124,5 @@ extension SofuStore {
         #if DEBUG
         print("attrs_backfill read=\(read) queued=\(todo.count)")
         #endif
-    }
-
-    private func markAttrsChecked(_ id: String) {
-        guard let idx = state.items.firstIndex(where: { $0.id == id }) else { return }
-        state.items[idx].attrsChecked = true
     }
 }

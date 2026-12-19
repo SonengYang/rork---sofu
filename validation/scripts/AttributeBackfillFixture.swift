@@ -5,14 +5,15 @@ struct State {
     var items = ["a", "b", "c"].map { Item(img: $0, id: $0, slot: .bottom) }
 }
 struct Photo {
-    func jpegForUpload(maxBytes: Int) -> Data { Data() }
+    let encodable: Bool
+    func jpegForUpload(maxBytes: Int) -> Data? { encodable ? Data() : nil }
 }
 enum ItemAttrs {
     // Fixed eligibility for three synthetic legacy rows.
     static func missing(_ item: Item) -> Bool { item.attrsChecked != true }
     // OPTIONS
 }
-enum RecognizeError: Error { case unreadable }
+enum RecognizeError: Error { case unreadable, busy }
 struct GarmentGuess {
     var waistRise = "high", legLength = "floor", structure = "crisp"
     var coatLength = "", sheen = "", knit = "", neckline = "", silhouette = "", sleeveType = ""
@@ -20,19 +21,25 @@ struct GarmentGuess {
 }
 @MainActor enum GarmentRecognizer {
     static var calls = [String]()
+    static var empty = false
     static var onRead: (String) throws -> Void = { _ in }
     static func readAttrs(jpeg: Data, item: Item, actionId: String) async throws -> GarmentGuess {
         calls.append(item.id)
         await Task.yield()
         try onRead(item.id)
-        return GarmentGuess()
+        return empty ? GarmentGuess(waistRise: "", legLength: "", structure: "") : GarmentGuess()
     }
     // APPLY
 }
 @MainActor final class Store {
     var state = State() { didSet { /* OBSERVE */ } }
-    var itemsById: [String:Item] { Dictionary(uniqueKeysWithValues: state.items.map { ($0.id, $0) }) }
-    static func loadImage(_ ref: String, maxEdge: Int) -> Photo? { Photo() }
+    var itemsById: [String:Item] { Dictionary(state.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }) }
+    static var absent = Set<String>(), corrupt = Set<String>(), cannotEncode = Set<String>()
+    static func hasTryOnFile(_ ref: String) -> Bool { !absent.contains(ref) && !ref.isEmpty }
+    static func loadImage(_ ref: String, maxEdge: Int) -> Photo? {
+        guard hasTryOnFile(ref), !corrupt.contains(ref) else { return nil }
+        return Photo(encodable: !cannotEncode.contains(ref))
+    }
     // JOB
     // BATCH
 }
@@ -87,7 +94,59 @@ struct GarmentGuess {
                 }
             }
         }
+        let recovery = ["absent", "decode", "encode", "busy", "malformed", "empty", "placeholder", "legacy", "budget", "duplicate"]
+        for mode in recovery {
+            let s = Store()
+            let ref = "file:original"
+            s.state.items[0].originalImg = ref
+            s.state.items[0].waistRise = "low"
+            if mode == "duplicate" { s.state.items.append(s.state.items[0]) }
+            Store.absent = mode == "absent" ? [ref] : []
+            Store.corrupt = mode == "decode" ? [ref] : []
+            Store.cannotEncode = mode == "encode" ? [ref] : []
+            if mode == "legacy" { s.state.items[0].attrsChecked = true }
+            if mode == "placeholder" { s.state.items[0].originalImg = nil; s.state.items[0].img = "symbol:shirt" }
+            if mode == "budget" {
+                Store.absent = [ref]
+                s.state.items.insert(contentsOf: (0..<40).map { Item(img: ref, id: "missing-\($0)", slot: .bottom) }, at: 0)
+            }
+            GarmentRecognizer.calls = []
+            GarmentRecognizer.empty = mode == "empty"
+            GarmentRecognizer.onRead = { id in
+                if id == "a" && mode == "busy" { throw RecognizeError.busy }
+                if id == "a" && ["malformed", "duplicate"].contains(mode) { throw RecognizeError.unreadable }
+            }
+            await s.backfillAttrsIfNeeded()
+            let first = GarmentRecognizer.calls
+            if mode == "duplicate" {
+                if first != ["a", "b", "c"] { failures.append("duplicate model request") }
+                continue
+            }
+            if mode == "budget" {
+                if first != ["b", "c"] { failures.append("missing refs starved valid rows") }
+                continue
+            }
+            let retry = !["legacy", "empty", "placeholder"].contains(mode)
+            if retry && s.state.items[0].attrsChecked == true { failures.append(mode + ": false completion") }
+            if mode == "empty" && (s.state.items[0].legLength != nil || s.state.items[0].attrsChecked != true) { failures.append("empty") }
+            Store.absent = []; Store.corrupt = []; Store.cannotEncode = []
+            GarmentRecognizer.empty = false
+            GarmentRecognizer.onRead = { _ in }
+            s.state.aiConsent = false
+            await s.backfillAttrsIfNeeded()
+            precondition(GarmentRecognizer.calls == first)
+            s.state.aiConsent = true
+            await s.backfillAttrsIfNeeded()
+            let second = Array(GarmentRecognizer.calls.dropFirst(first.count))
+            if second.contains("a") != retry || (retry && s.state.items[0].legLength != "floor") { failures.append(mode + ": recovery") }
+            precondition(s.state.items[0].waistRise == "low")
+            let calls = GarmentRecognizer.calls
+            await s.backfillAttrsIfNeeded()
+            precondition(calls == GarmentRecognizer.calls)
+            for id in ["b", "c"] { precondition(calls.filter { $0 == id }.count == 1) }
+        }
         precondition(failures.isEmpty, failures.joined(separator: ", "))
+        print("PASS: \(recovery.count) restoration, no findings, permission, legacy and budget cases")
         print("PASS: \(scenarios.count) attribute batch cases with real Store method and LegacyItemAdapter")
     }
 }
