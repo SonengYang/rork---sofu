@@ -102,6 +102,7 @@ struct StylingPreviewResults {
         let ids: [String]
         let reasons: [String]
         let score: Double?
+        var sameFoundation = false
 
         init(ids: [String], reasons: [String], score: Double? = nil) {
             self.ids = ids
@@ -110,11 +111,32 @@ struct StylingPreviewResults {
         }
 
         func title(number: Int, shoeIDs: Set<String>) -> String {
-            shoeIDs.isDisjoint(with: ids) ? "第 \(number) 组 · 部分搭配 · 未含鞋" : "第 \(number) 套"
+            let base = shoeIDs.isDisjoint(with: ids) ? "第 \(number) 组 · 部分搭配 · 未含鞋" : "第 \(number) 套"
+            return sameFoundation ? base + " · 主体未变，仅调整鞋包或配饰" : base
         }
     }
     let looks: [Look]
     let emptyMessage: String
+
+    // Compare only fully identifiable looks. A missing old ID could be a
+    // removed layer, so it cannot establish a shoes/accessories-only change.
+    func markingVariants(of input: FiveInput) -> Self {
+        guard !input.excluding.isEmpty, !looks.isEmpty else { return self }
+        let relevant = Set(input.excluding.flatMap { $0 } + looks.flatMap(\.ids))
+        let roles = Dictionary(grouping: input.items.filter { relevant.contains($0.id) }, by: \.id)
+            .compactMapValues { items -> StylingGarmentRole? in
+                guard items.count == 1 else { return nil }
+                return LegacyItemAdapter.project(items[0]).role
+            }
+        let identity = StylingClothingIdentity(rolesByID: roles)
+        let skipped = Set(input.excluding.compactMap { identity.clothing($0) })
+        return Self(looks: looks.map { look in
+            guard let body = identity.clothing(look.ids), skipped.contains(body) else { return look }
+            var variant = look
+            variant.sameFoundation = true
+            return variant
+        }, emptyMessage: emptyMessage)
+    }
 
     // Saved ranges describe a usual trip, not measured outdoor exposure.
     static func trip(_ base: FiveInput, mode: String?, length: String?, outdoor: String?) -> TravelAdvisor.Context {

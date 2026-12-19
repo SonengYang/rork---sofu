@@ -120,6 +120,7 @@ struct StylingPreviewSnapshot {
         return StylingPreviewResults.shadow(result, formStyle: formStyle, noGuidance: noGuidance,
                                             trip: (travel, input.items))
             .withTripAdvice(travel, items: input.items)
+            .markingVariants(of: input)
     }
 }
 

@@ -3,6 +3,45 @@ import Testing
 @testable import StylingCore
 
 struct SmallClosetTests {
+    @Test func plannerLabelsBagOnlySwapUntilExplicitRestore() async throws {
+        var input = fixture()
+        input.lockedItemId = "linen"
+        var bag = input.items[2]
+        bag.id = "bag"
+        bag.name = "手提包"
+        bag.slot = .bag
+        input.items.append(bag)
+        func display(_ snapshot: FiveInput) async throws -> StylingPreviewResults {
+            let result = try await LegacyStylingShadowRunner.outfitPlanner.run(input: snapshot, profile: Profile())
+            let trip = StylingPreviewResults.trip(snapshot, mode: nil, length: nil, outdoor: nil)
+            let cards = StylingPreviewResults.shadow(result, trip: (trip, snapshot.items))
+                .withTripAdvice(trip, items: snapshot.items)
+                .markingVariants(of: snapshot)
+            #expect(cards.looks.map(\.ids) == result.candidates.map(\.garmentIDs))
+            #expect(cards.looks.compactMap(\.score) == result.evaluations.map(\.weightedScore))
+            return cards
+        }
+        let first = try #require(try await display(input).looks.first)
+        let shoes: Set<String> = ["flats"]
+        #expect(first.title(number: 1, shoeIDs: shoes) == "第 1 套")
+        input.excluding = [first.ids.sorted()]
+        let variant = try #require(try await display(input).looks.first)
+        #expect(Set(variant.ids).symmetricDifference(first.ids) == ["bag"])
+        #expect(variant.ids.contains("linen") && variant.ids.contains("flats"))
+        #expect(!variant.reasons.isEmpty)
+        #expect(variant.title(number: 1, shoeIDs: shoes).contains("主体未变"))
+        #expect(variant.title(number: 1, shoeIDs: shoes).contains("鞋包或配饰"))
+        input.excluding.insert(variant.ids.sorted())
+        let exhausted = try await display(input)
+        #expect(exhausted.looks.isEmpty && exhausted.emptyMessage.contains("已跳过"))
+        input.excluding = []
+        let restored = try #require(try await display(input).looks.first)
+        #expect(restored.ids == first.ids && restored.title(number: 1, shoeIDs: shoes) == "第 1 套")
+        input.excluding = [["linen", "deleted"]]
+        let unknown = try #require(try await display(input).looks.first)
+        #expect(!unknown.title(number: 1, shoeIDs: shoes).contains("主体未变"))
+    }
+
     @Test func rejectedDressKeepsPinnedShoesUntilTheyBecomeUnavailable() async throws {
         var input = fixture()
         input.lockedItemId = "flats"
