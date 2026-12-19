@@ -203,7 +203,7 @@ extension SofuStore {
             return c
         }
         // An explicit choice may have arrived while the old generator awaited its result.
-        if state.plans[key]?.source == "inspiration" { return "已保留刚采用的搭配。" }
+        if let current = state.plans[key], current.source == "inspiration" || current.picked == true || current.worn { return "已保留刚选定的搭配。" }
         state.choiceSets[key2] = Array(curations.prefix(daily ? 1 : 2))
         if var p2 = state.plans[key] {
             p2.baseItemIds = curations[0].ids

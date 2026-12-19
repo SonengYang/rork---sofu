@@ -291,11 +291,21 @@ final class SofuStore {
         TasteEngine.learn(&state.taste, items: items, weight: weight)
     }
 
+    // At midnight displayKey may not change: it already showed tomorrow at 20:00.
+    @ObservationIgnored private var activatedDay: String?
+
+    func activateDayIfNeeded(restoring: Bool = false) {
+        let day = todayKey
+        guard restoring || day != activatedDay else { return }
+        activatedDay = day
+        applyChosenFuturePlan()
+        ensurePlan()
+    }
+
     func startup() async {
         releaseWashed()
         syncWornPlans()
-        applyChosenFuturePlan()
-        ensurePlan()
+        activateDayIfNeeded(restoring: true)
         checkMilestones()
         async let weather: Void = refreshWeather()
         async let brands: Void = BrandLibrary.shared.refreshIfNeeded()

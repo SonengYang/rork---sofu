@@ -220,8 +220,11 @@ extension SofuStore {
         if let p = state.plans[key], (p.source == "inspiration" && p.picked == true) || p.occasionText == fp.text { return }
         let chosen = fp.chosen ?? 0
         guard let pieces = futurePieces(fp, index: chosen) else { return }
-        state.plans[key] = DayPlan(date: key, occasion: fp.occasion, occasionText: fp.text,
-                                        baseItemIds: pieces.map(\.id), makeupId: Copywriter.suggestedLook(for: fp.occasion))
+        var plan = DayPlan(date: key, occasion: fp.occasion, occasionText: fp.text,
+                           baseItemIds: pieces.map(\.id), makeupId: Copywriter.suggestedLook(for: fp.occasion))
+        // Only a confirmed calendar choice is settled. The implicit first look remains a suggestion.
+        if fp.chosen != nil { plan.picked = true }
+        state.plans[key] = plan
     }
 
     // MARK: 360°

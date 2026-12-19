@@ -16,6 +16,20 @@ parts = [decl(models, "struct FuturePlan:"), decl(models, "extension FuturePlan 
          decl(models, "struct WearLog:"), decl(models, "extension WearLog {")]
 methods = [decl(store, "    func " + name + "(") for name in
            ("curationKey", "adoptInspiration", "toggleWear", "isPicked", "setPersonalization")]
+# Synchronous active-scene calls only. Weather and cloud tasks never run.
+root = (app / "ContentView.swift").read_text()
+resume = root.split("if phase == .active, store.state.onboarded {", 1)[1].split("Task {", 1)[0]
+startup = decl(store, "    func startup(").split("async {", 1)[1].split("        checkMilestones()", 1)[0]
+methods.append(next(line for line in store.splitlines() if "private var activatedDay:" in line).replace("@ObservationIgnored ", ""))
+methods.append(decl(store, "    func activateDayIfNeeded("))
+methods.append("    func resume() { let store = self\n" + resume + "\n    }")
+methods.append("    func restart() {\n" + startup + "\n    }")
+chain = (app / "Store/SofuStore+Chain.swift").read_text()
+gate = chain.split("        guard let p = state.plans[key]", 1)[1].split("else { return }", 1)[0]
+methods.append("    func mayAutoReplace(_ key: String) -> Bool { guard let p = state.plans[key]" + gate + "else { return false }; return true }")
+generation = decl((app / "Store/SofuStore+V10.swift").read_text(), "    func generateDress(")
+fence = generation.split("// An explicit choice may have arrived while the old generator awaited its result.", 1)[1].split("state.choiceSets[key2] =", 1)[0]
+methods.append("    func lateResultIssue(_ key: String) -> String? {" + fence + "return nil\n    }")
 core = app / "Engine/StylingCore"
 core_models = (core / "StylingCoreModels.swift").read_text()
 parts += [decl(core_models, prefix) for prefix in (

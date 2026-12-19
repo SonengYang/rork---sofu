@@ -116,7 +116,7 @@ final class Store {
         guard stillCurrent() else { return }
         state.tryOns[key] = "fixture-only"
     }
-    func restart() { syncWornPlans(); applyChosenFuturePlan() }
+    func releaseWashed() {} // No timers in this probe.
     func plannedIDs(_ key: String) -> [String]? {
         guard let plan = journalInspiration(on: key) else { return nil }
         return journalInspirationContents(plan).pieces.map(\.id)
@@ -607,6 +607,43 @@ struct Input {
             return x
         }
         let complete = ["second", "shoe", "bag"]
+        let resumed = try scheduled(complete)
+        let ordinary = DayPlan(date: tomorrow, occasion: .commute, baseItemIds: ["dress", "shoe"])
+        resumed.state.plans[tomorrow] = ordinary
+        resumed.restart()
+        resumed.resume()
+        precondition(resumed.plan == ordinary && resumed.todayKey != tomorrow && resumed.displayKey == tomorrow)
+        resumed.instant = midnight
+        resumed.resume()
+        let cold = try scheduled(complete)
+        cold.instant = midnight
+        cold.restart()
+        precondition(resumed.plan == cold.plan && resumed.plan?.baseItemIds == complete,
+                     "foreground=\(resumed.plan?.baseItemIds ?? []) cold=\(cold.plan?.baseItemIds ?? [])")
+        precondition(!resumed.mayAutoReplace(tomorrow), "auto daily can overwrite selected schedule")
+        precondition(resumed.lateResultIssue(tomorrow) != nil && resumed.plan?.worn == false)
+        resumed.state.plans[tomorrow] = ordinary
+        precondition(resumed.lateResultIssue(tomorrow) == nil)
+        resumed.resume()
+        precondition(resumed.plan == ordinary && resumed.state.logs.isEmpty && resumed.mayAutoReplace(tomorrow))
+        for label in ["adopted", "worn", "logged", "missing", "optional"] {
+            let x = try scheduled(complete)
+            x.state.plans[tomorrow] = ordinary
+            x.restart()
+            switch label {
+            case "adopted": x.state.plans[tomorrow] = untouched[tomorrow]
+            case "worn": x.state.plans[tomorrow]?.worn = true
+            case "logged": x.state.logs = [WearLog(date: tomorrow, itemIds: ["shoe"])]
+            case "missing": x.state.items.removeAll { $0.id == "shoe" }
+            default: x.state.items.removeAll { $0.id == "bag" }
+            }
+            let before = x.plan, logs = x.state.logs
+            x.instant = midnight
+            x.resume()
+            precondition(label == "optional" ? x.plan?.baseItemIds == ["second", "shoe"] : x.plan == before, label)
+            precondition(x.state.logs == logs && x.learning == 0 && x.dirt == 0)
+        }
+        print("PASS: active after midnight vs startup, same-day edit, automatic replacement, adoption, wear, logs and availability")
         for issue in ["deleted", "washing", "skip", "midnight"] {
             let x = try scheduled(complete)
             x.state.futurePlans[0].chosen = nil

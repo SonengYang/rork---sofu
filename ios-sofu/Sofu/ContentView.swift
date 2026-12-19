@@ -29,6 +29,7 @@ struct ContentView: View {
             // Back from the background: refresh the weather when it is over an hour old.
             if phase == .active, store.state.onboarded {
                 store.releaseWashed()
+                store.activateDayIfNeeded()
                 Task { await store.refreshWeather() }
             }
             if phase == .active { Task { await sync.refresh() } }
