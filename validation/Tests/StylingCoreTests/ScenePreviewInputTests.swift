@@ -326,6 +326,53 @@ struct ScenePreviewInputTests {
         }
     }
 
+    #if DEBUG
+    @Test func cyclingDressUsesOnlyRecordedFloorHem() async throws {
+        var base = fixture(nil, length: "full")
+        base.city.sky = "晴"
+        base.lockedItemId = nil
+        var dress = base.items[0]
+        dress.id = "dress"
+        dress.name = "藏蓝长连衣裙"
+        dress.tags = ["onepiece"]
+        dress.length = "floor"
+        #expect(LegacyItemAdapter.project(dress).role == .onePiece)
+        base.items.append(dress)
+        func check(_ mode: String, _ source: FiveInput, risk: Bool) async throws -> Double {
+            let trip = StylingPreviewResults.trip(source, mode: mode, length: nil, outdoor: nil)
+            let input = StylingPreviewResults.sceneInput(source, travel: trip)
+            let result = try await LegacyStylingShadowRunner().run(input: input, profile: Profile(), noGuidance: true)
+            let looks = StylingPreviewResults.shadow(result, noGuidance: true, trip: (trip, input.items))
+                .withTripAdvice(trip, items: input.items).looks
+            let look = try #require(looks.first { $0.ids.contains("dress") })
+            let candidate = try #require(result.candidates.first { $0.garmentIDs.contains("dress") })
+            let evaluation = try #require(result.evaluations.first { $0.candidateID == candidate.id })
+            let practical = try #require(evaluation.dimensionScores.first { $0.dimension == .practicality })
+            #expect(evaluation.isEligible)
+            #expect(practical.score == (risk ? 66 : 88))
+            #expect(look.reasons.filter { $0.contains("藏蓝长连衣裙") && $0.contains("卷入车轮") }.count == (risk ? 1 : 0))
+            if risk && source.lockedItemId == nil && source.items.count == 4 {
+                #expect(looks.first?.ids.contains("pants") == true)
+                #expect(looks.first?.reasons.contains { $0.contains("卷入车轮") } == false)
+            }
+            return try #require(look.score)
+        }
+        let car = try await check("开车", base, risk: false)
+        let bike = try await check("骑行", base, risk: true)
+        print("Floor hem dress scores: driving=\(car), cycling=\(bike)")
+        #expect(bike < car)
+        base.lockedItemId = "dress"
+        _ = try await check("骑行", base, risk: true)
+        base.items = [dress, base.items[2]]
+        base.lockedItemId = nil
+        _ = try await check("骑行", base, risk: true)
+        base.items[0].length = nil
+        _ = try await check("骑行", base, risk: false)
+        base.items[0].length = "long"
+        _ = try await check("骑行", base, risk: false)
+    }
+    #endif
+
     @Test func cyclingUsesRecordedSkirtHemWithoutGuessingFromFabricOrFit() async throws {
         var base = fixture(nil, length: "full")
         base.lockedItemId = nil

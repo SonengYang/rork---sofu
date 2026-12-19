@@ -356,7 +356,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         var result = Self.practicalityBaseline
         var notes: [String] = []
         if context.commuteMode == .cycling || context.commuteMode == .motorcycle {
-            if let long = garments.first(where: { ($0.role == .bottom || $0.role == .outerwear) && $0.length == "floor" }) {
+            if let long = garments.first(where: { ($0.role == .bottom || $0.role == .onePiece || $0.role == .outerwear) && $0.length == "floor" }) {
                 result -= 22
                 notes.append("「\(long.name)」记录为拖地长度，骑行时请留意衣摆或裤脚卷入车轮。")
             }
