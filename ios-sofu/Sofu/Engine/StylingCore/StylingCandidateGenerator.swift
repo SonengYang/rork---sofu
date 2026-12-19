@@ -61,6 +61,14 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         // Give each foundation a turn before spending the remaining budget on variants.
         // Only retain productive bases, bounded by maximumCandidates.
         guard !pieces.isEmpty || pairCount > 0 else {
+            // A dress cannot complete a pinned separate. Diagnose only after
+            // availability filtering, without relaxing the lock or any skip.
+            if !requiredTops.isEmpty && bottomChoices.isEmpty {
+                return StylingSearchResult(candidates: [], emptyReason: "已锁定上装，缺少可用下装。可以向衣橱添加下装，或解除本次锁定。")
+            }
+            if !requiredBottoms.isEmpty && topChoices.isEmpty {
+                return StylingSearchResult(candidates: [], emptyReason: "已锁定下装，缺少可用上装。可以向衣橱添加上装，或解除本次锁定。")
+            }
             return StylingSearchResult(candidates: [], emptyReason: "当前条件下凑不齐一套。请检查可用的上装和下装，或连身单品。")
         }
         var encounteredSkip = false

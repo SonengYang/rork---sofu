@@ -3,6 +3,44 @@ import Testing
 @testable import StylingCore
 
 struct SmallClosetTests {
+    @Test func separatesLockExplainsMissingCounterpartEvenWithAnAvailableDress() async throws {
+        for slot in [Slot.top, .bottom] {
+            var input = fixture()
+            var separate = input.items[0]
+            separate.tags = []
+            separate.id = "pin"
+            separate.slot = slot
+            separate.name = slot == .top ? "短袖衬衫" : "直筒裤"
+            input.items.append(separate)
+            input.lockedItemId = separate.id
+            input.excluding = [["flats", "knit"]]
+            let planner = LegacyStylingShadowRunner.outfitPlanner
+            func display(_ source: FiveInput) async throws -> StylingPreviewResults {
+                let result = try await planner.run(input: source, profile: Profile())
+                return StylingPreviewResults.shadow(result)
+            }
+            let blocked = try await display(input)
+            #expect(blocked.looks.isEmpty)
+            #expect(blocked.emptyMessage.contains(slot == .top ? "缺少可用下装" : "缺少可用上装"))
+            #expect(blocked.emptyMessage.contains("解除本次锁定"))
+            #expect(!blocked.emptyMessage.contains("已跳过"))
+            var unlocked = input
+            unlocked.lockedItemId = nil
+            let alternative = try await display(unlocked)
+            #expect(alternative.looks.map(\.ids) == [["flats", "linen"]])
+            var other = separate
+            other.slot = slot == .top ? .bottom : .top
+            other.id = "other"
+            other.name = slot == .top ? "直筒裤" : "短袖衬衫"
+            input.items.append(other)
+            let completed = try await display(input)
+            #expect(completed.looks.map(\.ids) == [["flats", "other", "pin"]])
+            input.excluding.insert(["flats", "other", "pin"])
+            let exhausted = try await display(input)
+            #expect(exhausted.looks.isEmpty && exhausted.emptyMessage.contains("已跳过"))
+        }
+    }
+
     @Test func plannerLabelsBagOnlySwapUntilExplicitRestore() async throws {
         var input = fixture()
         input.lockedItemId = "linen"
