@@ -304,13 +304,29 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             case "drape", "soft": return "fluid"
             default: break
             }
-            let raw = [garment.materialFeel, garment.fabric].compactMap { $0 }.joined(separator: " ")
-                .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            guard !raw.isEmpty else { return nil }
-            if ["挺括", "硬挺", "结构感", "crisp", "structured"].contains(where: raw.contains) { return "structured" }
-            if ["柔软", "垂坠", "飘逸", "soft", "drapey", "fluid"].contains(where: raw.contains) { return "fluid" }
-            if ["粗糙", "肌理", "纹理", "textured", "rough"].contains(where: raw.contains) { return "textured" }
-            if ["光滑", "细腻", "smooth", "sleek"].contains(where: raw.contains) { return "smooth" }
+            // Legacy labels can also occur in the editable fabric field.
+            // Only accept standalone English descriptors, not substrings of
+            // e.g. "unstructured" or "softshell". Ambiguous prose is neutral.
+            for value in [garment.materialFeel, garment.fabric] {
+                guard let raw = value?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+                      !raw.isEmpty else { continue }
+                switch raw {
+                case "crisp", "structured": return "structured"
+                case "soft", "drapey", "fluid": return "fluid"
+                case "textured", "rough": return "textured"
+                case "smooth", "sleek": return "smooth"
+                default: break
+                }
+                guard !["不", "没", "无", "非", "未知", "可能", "疑似", "或", "?", "？"].contains(where: raw.contains)
+                else { continue }
+                let groups: [String] = [
+                    (["挺括", "硬挺", "结构感"], "structured"),
+                    (["柔软", "垂坠", "飘逸"], "fluid"),
+                    (["粗糙", "肌理", "纹理"], "textured"),
+                    (["光滑", "细腻"], "smooth")
+                ].compactMap { words, group in words.contains(where: raw.contains) ? group : nil }
+                if groups.count == 1 { return groups.first }
+            }
             return nil
         }
         let profiles = garments.compactMap { garment -> (group: String, detail: String)? in

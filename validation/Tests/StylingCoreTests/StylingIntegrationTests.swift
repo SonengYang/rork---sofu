@@ -3,6 +3,35 @@ import Testing
 @testable import StylingCore
 
 struct StylingIntegrationTests {
+    @Test func plannerDoesNotTurnTentativeFabricTextIntoAConfirmedFeel() async throws {
+        var base = fixture()
+        base.excluding = []
+        base.items[0].fitFeedback = nil
+        base.items[0].materialFeel = "crisp"
+        base.items[1].name = "柔软长裤"
+        func check(_ text: String?, feel: String? = nil, expected: Double) async throws {
+            var input = base
+            input.items[1].fabric = text
+            input.items[1].materialFeel = feel
+            #expect(LegacyItemAdapter.project(input.items[1]).fabric == text)
+            let result = try await LegacyStylingShadowRunner.outfitPlanner.run(input: input, profile: Profile())
+            let evaluation = try #require(result.evaluations.first)
+            let basis = try #require(evaluation.dimensionScores.first { $0.dimension == .materialHarmony })
+            let look = try #require(StylingPreviewResults.shadow(result).looks.first)
+            #expect(basis.score == expected, "\(text ?? "-") / \(feel ?? "-")")
+            #expect(look.reasons.joined().contains("面料触感") == (expected != 75))
+            #expect(look.score == evaluation.weightedScore)
+        }
+        for text in [nil, "棉，不挺括", "不确定是否柔软", "not structured", "possibly soft",
+                     "柔软或挺括？", "不光滑", "not shiny", "unstructured", "softshell"] {
+            try await check(text, expected: 75)
+        }
+        try await check("挺括棉", expected: 82)
+        try await check("柔软针织", expected: 86)
+        try await check("挺括棉", feel: "drapey", expected: 86)
+        try await check("柔软针织", feel: "crisp", expected: 82)
+    }
+
     @Test func plannerCardExplainsRecordedLayerContrastOnlyOnTheMatchingLook() async throws {
         var input = fixture()
         input.excluding = []
