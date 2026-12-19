@@ -790,8 +790,12 @@ final class SofuStore {
     // Reuse the planner's effective tags and measured cue, never the photos,
     // measurements or logs. Store mutations already clear memoized values.
     func inspirationContext(date: String, occasion: Occasion) -> String? {
-        // Memoize a nonoptional value: a missing Any? can cast to Optional.none.
-        let digest: String = memo("inspirationContext|\(todayKey)|\(date)|\(occasion.rawValue)") {
+        let digest = inspirationEvidence(date: date, occasion: occasion).digest
+        return digest.isEmpty ? nil : digest
+    }
+
+    private func inspirationEvidence(date: String, occasion: Occasion) -> (digest: String, checksHeels: Bool) {
+        memo("inspirationContext|\(todayKey)|\(date)|\(occasion.rawValue)") {
             let track = makeStyleTracks(recordedMaterialsOnly: true)?.track(for: date)
             let preferences = LegacyStylingInputAdapter.preferences(
                 profile: state.profile, track: track, personalizationEnabled: state.personalization)
@@ -811,14 +815,23 @@ final class SofuStore {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
             guard let facts = try? encoder.encode(context),
-                  let tags = try? encoder.encode(preferences) else { return "" }
-            return Self.stableHash(String(decoding: facts + tags, as: UTF8.self))
+                  let tags = try? encoder.encode(preferences) else { return ("", false) }
+            let trip = TravelAdvisor.Context(mode: mode, length: length, outdoor: outdoor,
+                                             humidity: humidity, sky: city.sky, warmest: city.warmest)
+            return (Self.stableHash(String(decoding: facts + tags, as: UTF8.self)), trip.bike || trip.muchWalking)
         }
-        return digest.isEmpty ? nil : digest
     }
 
     private func inspirationStamp(_ pieces: [Item], plan: DayPlan) -> String? {
-        guard let context = inspirationContext(date: plan.date, occasion: plan.occasion) else { return nil }
+        let evidence = inspirationEvidence(date: plan.date, occasion: plan.occasion)
+        guard !evidence.digest.isEmpty else { return nil }
+        // Material is already projected. Heel evidence also uses legacy tags
+        // and construction text. Stamp only the resolved signal for relevant
+        // trips, including false so pre-check stamps cannot revive old advice.
+        var context = evidence.digest
+        if evidence.checksHeels {
+            context += pieces.contains(where: { TravelAdvisor.isHeel($0) }) ? "|heel:1" : "|heel:0"
+        }
         let garments = LegacyItemAdapter.project(pieces).sorted { $0.id < $1.id }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]

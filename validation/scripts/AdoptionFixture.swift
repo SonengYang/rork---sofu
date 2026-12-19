@@ -27,7 +27,8 @@ struct Item: Hashable {
     var tags = [String]()
     var isPlaceholderImage: Bool { img.hasPrefix("symbol:") }
     var name = "单品", color = "#ffffff", colorName = "白色", img = ""
-    var color2: String?, brand: String?, styleName: String?, materialText: String?, materialFeel: String?
+    var color2: String?, brand: String?, styleName: String?, material: String?, materialFeel: String?, thickness: String?
+    var materialText: String? { material ?? fabric }
     var silhouette: String?, fit: String?, fitExtreme: String?, fitFeedback: String?
     var length: String?, legLength: String?, coatLength: String?, waistRise: String?
     var seasons: String?, occasions: String?, warmth: Int?
@@ -468,6 +469,63 @@ struct Input {
         context.state.forecast[0].sky = "小雨"
         precondition(context.curation?.reason != "晴天理由" && context.plan == restored)
         print("PASS: learning off, style, measured cue, travel, rain, photo and hourly controls")
+        let journey = Store()
+        journey.state = card.state
+        journey.state.commuteMode = "骑行"
+        journey.state.forecast = [clear]
+        journey.state.forecast[0].sky = "小雨"
+        journey.state.items[2].tags = ["stiletto"]
+        journey.state.items[2].material = "麂皮"
+        let warning = "骑行踩踏不便，麂皮留意沾水"
+        let journeyItems = look.ids.compactMap { journey.itemsById[$0] }
+        precondition(journey.adoptInspiration(date: key, expected: restored, occasion: restored.occasion,
+            intent: restored.intent, lock: nil, pieces: journeyItems, reasons: [warning]) == nil)
+        precondition(journey.curation?.reason == warning)
+        journey.state.items[2].img = "changed-photo"
+        journey.state.items[2].tags.append("unrelated")
+        journey.state.logs.append(WearLog(date: "2001-01-01", itemIds: ["old"]))
+        precondition(journey.curation?.reason == warning)
+        let savedJourney = journey.state
+        for field in ["material", "weather", "mode", "heel"] {
+            journey.state = savedJourney
+            switch field {
+            case "material": journey.state.items[2].material = "皮革"
+            case "weather": journey.state.forecast[0].sky = "晴"
+            case "mode": journey.state.commuteMode = "开车"
+            default:
+                var updated = journey.state.items[2]
+                updated.tags = []
+                journey.updateItem(updated)
+            }
+            precondition(journey.plan == restored && journey.state.logs == savedJourney.logs)
+            precondition(journey.plannedIDs(key) == ["shirt", "pants", "shoe"])
+            precondition(journey.curation?.reason.contains("无法核实") == true, "stale home warning: \(field)")
+        }
+        // Recreate the previous v2 digest (no heel bit) with the old encoding.
+        journey.state = savedJourney
+        let oldEncoder = JSONEncoder()
+        oldEncoder.outputFormatting = [.sortedKeys]
+        let oldPieces = LegacyItemAdapter.project(journeyItems).sorted { $0.id < $1.id }
+        let oldData = try oldEncoder.encode(oldPieces)
+        let previousContext = journey.inspirationContext(date: key, occasion: restored.occasion)!
+        journey.state.curations[journey.curationKey(restored)]?.inspirationStamp =
+            "v2-" + Store.stableHash(previousContext + String(decoding: oldData, as: UTF8.self))
+        journey.state.items[2].tags = []
+        precondition(journey.curation?.reason.contains("无法核实") == true && journey.plan == restored)
+        for mode in ["步行", "开车"] {
+            journey.state = savedJourney
+            journey.state.commuteMode = mode
+            journey.state.commuteLength = "1小时以上"
+            journey.state.items[2].tags = []
+            let regular = look.ids.compactMap { journey.itemsById[$0] }
+            precondition(journey.adoptInspiration(date: key, expected: restored, occasion: .commute,
+                intent: restored.intent, lock: nil, pieces: regular, reasons: ["原有理由"]) == nil)
+            precondition(journey.curation?.reason == "原有理由")
+            journey.state.items[2].styleName = "细跟"
+            precondition((journey.curation?.reason == "原有理由") == (mode == "开车"))
+        }
+        print("PASS: old stamp fallback, walking styleName change and driving control")
+        print("PASS: same-ID heel, material, date weather and mode invalidate only the reason")
         var cloudOnly = State()
         let adoptedKey = card.curationKey(restored)
         CloudSync.mergePlans(local: card.state, into: &cloudOnly)
@@ -608,7 +666,7 @@ struct Input {
             case "photo": fitting.state.items[0].img = "changed"
             case "portrait": fitting.state.profile.bodyPhotos = ["B"]
             case "scene": fitting.state.plans[key]?.occasion = .casual
-            default: fitting.state.items[0].materialText = "linen"
+            default: fitting.state.items[0].material = "linen"
             }
             let live = fitting.tryOnKey(look.ids)
             if fitting.availableTryOn(live) != nil { reused.append("today-" + change) }
@@ -643,7 +701,7 @@ struct Input {
             var changed = shirt
             switch field {
             case "color": changed.color = "#111111"; changed.colorName = "黑色"
-            case "material": changed.materialText = "羊毛"
+            case "material": changed.material = "羊毛"
             default: changed.fit = "loose"
             }
             if field == "material" {
