@@ -3,6 +3,40 @@ import Testing
 @testable import StylingCore
 
 struct StylingIntegrationTests {
+    @Test func plannerExplainsOnlyTheSelectedLayersAccentDeduction() async throws {
+        var input = fixture()
+        input.excluding = []
+        input.items[0].name = "朱红衬衫"
+        input.items[0].fitFeedback = nil
+        input.items[0].colorName = "朱红"
+        input.items[0].color = "#ED3018"
+        input.items[0].isAccent = true
+        var coat = input.items[0]
+        coat.id = "coat"
+        coat.name = "橙红外套"
+        coat.slot = .outer
+        coat.colorName = "橙红"
+        coat.color = "#FA4A10"
+        input.items.append(coat)
+        let result = try await LegacyStylingShadowRunner.outfitPlanner.run(input: input, profile: Profile())
+        let cards = StylingPreviewResults.shadow(result).looks
+        #expect(cards.count == 2)
+        for card in cards {
+            let layered = card.ids.contains("coat")
+            let candidate = try #require(result.candidates.first { $0.garmentIDs == card.ids })
+            let evaluation = try #require(result.evaluations.first { $0.candidateID == candidate.id })
+            let color = try #require(evaluation.dimensionScores.first { $0.dimension == .visualHarmony })
+            #expect(color.score == (layered ? 86 : 89))
+            #expect(card.score == evaluation.weightedScore)
+            let text = card.reasons.joined()
+            #expect(text.contains("朱红衬衫"))
+            #expect(text.contains("橙红外套") == layered)
+            #expect(text.contains("多处亮色") == layered)
+            #expect(text.contains("扣分") == layered)
+            #expect(text.contains(color.explanation))
+        }
+    }
+
     @Test func plannerReservesOuterwearBudgetForDistinctEvidence() async throws {
         var input = fixture()
         input.excluding = []

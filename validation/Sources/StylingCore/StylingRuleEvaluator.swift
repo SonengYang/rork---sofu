@@ -227,8 +227,12 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             else if relationships.contains(2) { notes.append("\(pieces)中有接近互补的颜色，视觉对比更明显。") }
             else { notes.append("\(pieces)色相有区分，没有强烈的高饱和冲突。") }
         }
-        let accents = garments.filter(\.isAccent).count
-        if accents > 1 { result -= Double(accents - 1) * 3 }
+        let accents = garments.filter(\.isAccent)
+        if accents.count > 1 {
+            result -= Double(accents.count - 1) * 3
+            let names = accents.map(\.name).joined(separator: "、")
+            notes.append("\(names)都标为亮色，多处亮色可能分散视觉重点，配色有扣分。")
+        }
         return (clamp(result), notes.joined(separator: "；"), 0.55)
     }
 
