@@ -4,6 +4,7 @@ enum Occasion: String, Codable { case commute, casual }
 enum DayIntent: String, Codable { case clean; static func read(_ text: String?) -> Self? { nil } }
 struct TripPlan: Codable, Hashable { var text: String }
 enum Layering {
+    static func tryOnRole(_ i: Item, in ordered: [Item]) -> String? { nil }
     static func level(_ item: Item) -> Int { 0 }
     static func wearOrder(_ items: [Item]) -> [Item] { items }
 }
@@ -17,9 +18,14 @@ enum FinishingAdvisor {
 }
 typealias AccPack = String
 enum Slot: String { case top, bottom, shoes, bag, acc, outer }
+extension Slot { var label: String { rawValue } }
+enum ColorScience { static func isValidHex(_ s: String) -> Bool { s.hasPrefix("#") } }
 enum ClothingStatus { case clean, dirty, washing, stored }
 enum BrandNames { static func canonical(_ value: String?, known: [String]) -> String? { value } }
 struct Item: Hashable {
+    var flatImg: String?, kind: String?, fabric: String?, collar: String?, sleeve: String?
+    var tags = [String]()
+    var isPlaceholderImage: Bool { img.hasPrefix("symbol:") }
     var name = "单品", color = "#ffffff", colorName = "白色", img = ""
     var color2: String?, brand: String?, styleName: String?, materialText: String?, materialFeel: String?
     var silhouette: String?, fit: String?, fitExtreme: String?, fitFeedback: String?
@@ -359,6 +365,31 @@ struct Input {
         CloudSync.mergePlans(local: unrelated, into: &mismatchCloud)
         precondition(mismatchCloud.plans[key] == restored && mismatchCloud.curations[adoptedKey] == nil)
         print("PASS: local-only adoption, synchronized learning change, cloud conflict, mismatched IDs")
+        let fitting = Store()
+        fitting.state = card.state
+        let imageKey = fitting.tryOnKey(look.ids)
+        fitting.state.tryOns[imageKey] = "synthetic-old"
+        fitting.state.items[0].color = "#112233"
+        precondition(fitting.state.tryOns[fitting.tryOnKey(look.ids)] == nil, "old fitting reused for recolored shirt")
+        precondition(!fitting.currentAdoptedTryOn(imageKey))
+        fitting.state = card.state
+        precondition(fitting.tryOnKey(look.ids.reversed()) == imageKey)
+        fitting.state.items[0].img = "changed-shirt"
+        precondition(!fitting.currentAdoptedTryOn(imageKey))
+        fitting.state = card.state
+        fitting.state.profile.bodyPhotos = ["new-person-ref"]
+        let replacement = fitting.tryOnKey(look.ids)
+        precondition(replacement != imageKey && fitting.currentAdoptedTryOn(replacement))
+        precondition(!replacement.contains("new-person-ref"))
+        let wornLook = WearLog(date: key, itemIds: look.ids)
+        precondition(fitting.journalTryOn(wornLook) == nil)
+        fitting.state.tryOns[replacement] = "new"
+        precondition(fitting.journalTryOn(wornLook) == "new")
+        fitting.state.items.append(Item(id: "other", slot: .bag))
+        precondition(fitting.currentAdoptedTryOn(replacement))
+        fitting.state.plans[key]?.source = "daily"
+        precondition(fitting.tryOnKey(look.ids) == key + "|v0|pants,shirt,shoe")
+        print("PASS: adopted image color, garment ref, portrait ref, unrelated item, ordinary key")
         let edit = Store()
         edit.state = card.state
         var shirt = edit.state.items[0]
@@ -533,7 +564,8 @@ struct Input {
         let displayed = evening.items().map(\.id)
         calendar.open(key: tomorrow, day: targetDay)
         precondition(calendar.path.last == .day(tomorrow) && evening.plannedIDs(tomorrow) == displayed)
-        precondition(evening.tryOnKey(displayed) == "2026-12-19|v3|dress,shoe")
+        precondition(evening.tryOnKey(displayed).hasPrefix("2026-12-19|v3|adopt:"))
+        precondition(evening.tryOnKey(displayed).hasSuffix("|dress,shoe"))
         evening.toggleWear()
         precondition(evening.journalIDs(tomorrow) == displayed && evening.plannedIDs(tomorrow) == nil)
         print("PASS: calendar day routing, agenda/photo/log priority, no writes, missing shoe, planned → worn")

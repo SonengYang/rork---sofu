@@ -54,7 +54,9 @@ methods.append(next(line for line in store.splitlines() if "static let eveningSt
 clock = decl(store, "    var displayKey: String {")
 assert clock.count("let now = Date.now") == 1
 methods.append(clock.replace("let now = Date.now", "let now = instant"))
-for prefix in ["func tryOnKey(", "static func completeInspiration(", "func inspirationIssue(", "func items(baseOnly:", "func items(_ dayPlan:", "private static func resolvedItems(",
+portrait = next(path for path in app.rglob("Portrait.swift") if "enum TryOnGenerator" in path.read_text())
+parts.append("enum TryOnGenerator {\n" + decl(portrait.read_text(), "    static func describe(") + "\n}")
+for prefix in ["func journalTryOn(", "func currentAdoptedTryOn(", "func tryOnKey(", "static func completeInspiration(", "func inspirationIssue(", "func items(baseOnly:", "func items(_ dayPlan:", "private static func resolvedItems(",
                "var curation: Curation?", "private func syncWornPlans(", "static func backfilledWearLog("]:
     methods.append(decl(store, "    " + prefix))
 parts.append(decl(view, "struct StylingPreviewSession:"))

@@ -64,7 +64,7 @@ final class SofuStore {
     }
 
     func isCurrentTryOn(_ job: TryOnJob, key: String) -> Bool {
-        tryOnJobs[key] == job.id && tryOnReady && state.tryOns[key] == nil
+        tryOnJobs[key] == job.id && tryOnReady && state.tryOns[key] == nil && currentAdoptedTryOn(key)
             && state.profile.portraitVersion == job.version
             && state.profile.bodyPhotos.prefix(3).elementsEqual(job.refs)
     }
@@ -1424,7 +1424,50 @@ final class SofuStore {
         let day = date ?? displayKey
         let text = trip ? state.plans[day]?.trip?.text : state.plans[day]?.occasionText
         let scene = SceneBook.marker(text).map { "s:\($0)|" } ?? ""
-        return "\(day)|\(trip ? "trip|" : "")\(scene)v\(state.profile.portraitVersion)|\(ids.sorted().joined(separator: ","))"
+        let prefix = "\(day)|\(trip ? "trip|" : "")\(scene)v\(state.profile.portraitVersion)|"
+        let sorted = ids.sorted()
+        let suffix = sorted.joined(separator: ",")
+        guard !trip, let saved = state.plans[day], saved.source == "inspiration",
+              saved.date == day, items(saved).map(\.id).sorted() == sorted else { return prefix + suffix }
+        // Preserve historical keys. Only a current adoption needs a visual input stamp.
+        return memo("adoptedImage|" + prefix + suffix) {
+            let ordered = Layering.wearOrder(items(saved))
+            let profile = state.profile
+            var evidence: [[String?]] = [
+                [saved.occasion.rawValue, saved.occasionText, profile.gender, profile.styleChoice,
+                 profile.portraitInfo?.facialHair, profile.portraitInfo?.undertone ?? profile.skinTone],
+                profile.bodyPhotos.prefix(3).map { Optional($0) }
+            ]
+            for piece in ordered {
+                evidence.append([piece.id, piece.img, piece.isPlaceholderImage ? piece.flatImg : nil,
+                                 TryOnGenerator.describe(piece, in: ordered), piece.materialText,
+                                 piece.materialFeel, piece.silhouette, piece.length, piece.legLength, piece.coatLength])
+            }
+            let data = try? JSONEncoder().encode(evidence)
+            let stamp = data.map { Self.stableHash(String(decoding: $0, as: UTF8.self)) } ?? UUID().uuidString
+            return prefix + "adopt:" + stamp + "|" + suffix
+        }
+    }
+
+    func journalTryOn(_ log: WearLog) -> String? {
+        guard !log.itemIds.isEmpty else { return nil }
+        let key = tryOnKey(log.itemIds, date: log.date)
+        if let exact = state.tryOns[key] { return exact }
+        // A current adoption must not borrow a stale variant. Keep access
+        // to unambiguous historical images without guessing among variants.
+        if key.contains("|adopt:") && log.date >= todayKey { return nil }
+        let suffix = "|" + log.itemIds.sorted().joined(separator: ",")
+        let images = Set(state.tryOns.compactMap { entry in
+            entry.key.hasPrefix(log.date + "|") && entry.key.contains("|v") && entry.key.hasSuffix(suffix)
+                ? entry.value : nil
+        })
+        return images.count == 1 ? images.first : nil
+    }
+
+    func currentAdoptedTryOn(_ key: String) -> Bool {
+        guard key.contains("|adopt:") else { return true }
+        guard let plan, plan.source == "inspiration" else { return false }
+        return key == tryOnKey(items(plan).map(\.id), date: plan.date)
     }
 
     /// Where the picture is taken: the plan the user wrote for that day, else the occasion's own scene.
@@ -1481,7 +1524,7 @@ final class SofuStore {
     func generateTryOn(items: [Item], key: String, occasion: Occasion, pack: AccPack? = nil,
                        preview: (@MainActor (UIImage) -> Void)? = nil) async {
         let isPreview = preview != nil
-        guard tryOnReady, !items.isEmpty, state.tryOns[key] == nil, !generatingTryOns.contains(key),
+        guard tryOnReady, !items.isEmpty, currentAdoptedTryOn(key), state.tryOns[key] == nil, !generatingTryOns.contains(key),
               !isPreview || !Task.isCancelled else { return }
         // 8.0: the same clothes were already drawn on another day — show that picture, no new image.
         if !isPreview, let kept = reusableTryOn(for: key) {

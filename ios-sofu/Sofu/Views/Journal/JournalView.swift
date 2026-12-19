@@ -434,7 +434,7 @@ struct PastDayView: View {
                     .transition(.opacity)
                 }
 
-                if let ref = store.state.tryOns.first(where: { $0.key.hasPrefix(key + "|") && $0.key.contains("|v") && !(log?.itemIds.isEmpty ?? true) && $0.key.hasSuffix("|" + (log?.itemIds.sorted().joined(separator: ",") ?? "")) })?.value {
+                if let log, let ref = store.journalTryOn(log) {
                     VStack(alignment: .leading, spacing: 10) {
                         SectionTitle(text: "那天的上身图")
                         RefImage(ref: ref)

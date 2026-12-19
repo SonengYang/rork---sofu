@@ -8,7 +8,7 @@ private extension String {
 }
 private enum LuckyColor { static func of(_ date: Date) -> String { "雾蓝" } }
 private struct AccPack {}
-private struct Plan { var occasion: Occasion = .casual; var baseItemIds: [String]; var pack: AccPack? }
+private struct Plan { var source = "inspiration", date = "today", imageStamp = "A"; var occasion: Occasion = .casual; var baseItemIds: [String]; var pack: AccPack? }
 private struct Choice { var ids: [String]; var pack: AccPack?; var wear: String? }
 private struct Item { var id = "shirt"; var isAccent = false }
 private struct StyleDirection {
@@ -29,6 +29,11 @@ private extension Store {
     var choices: [Choice] { [] }
     var displayDate: Date { Date(timeIntervalSince1970: 0) }
     var plan: Plan? { state.plans[todayKey] }
+    // Key construction is exercised separately by check-adoption.py.
+    func items(_ plan: Plan) -> [Item] { plan.baseItemIds.map { Item(id: $0) } }
+    func tryOnKey(_ ids: [String], date: String) -> String {
+        date + "|v0|adopt:" + (plan?.imageStamp ?? "") + "|" + ids.sorted().joined(separator: ",")
+    }
     func items() -> [Item] { (plan?.baseItemIds ?? []).map { Item(id: $0) } }
     var dailyStyle: Style {
         DailyStyler.rules(outfit: items(), occasion: plan?.occasion ?? .casual, profile: state.profile, date: displayDate)
@@ -93,6 +98,31 @@ private enum ColorCalibrator {
 }
 
 @Suite(.serialized) @MainActor struct TryOnTests {
+    @Test func editedAdoptedGarmentRejectsLateCalibrationAndAllowsRetry() async {
+        Service.writes = []
+        let store = Store()
+        store.state.profile.bodyPhotos = ["A"]
+        store.state.plans[store.todayKey] = Plan(baseItemIds: ["shirt"])
+        let old = store.tryOnKey(["shirt"], date: store.todayKey)
+        let job = Task { await store.generateTryOn(items: [Item()], key: old, occasion: .casual) }
+        #expect(await Service.next() == "generate-A")
+        Service.finish("generate-A")
+        #expect(await Service.next() == "calibrate-A")
+        store.state.plans[store.todayKey]?.imageStamp = "B"
+        Service.finish("calibrate-A")
+        await job.value
+        #expect(store.state.tryOns.isEmpty && Service.writes.isEmpty && store.generatingTryOns.isEmpty)
+        let fresh = store.tryOnKey(["shirt"], date: store.todayKey)
+        let retry = Task { await store.generateTryOn(items: [Item()], key: fresh, occasion: .casual) }
+        #expect(await Service.next() == "generate-A")
+        Service.finish("generate-A")
+        #expect(await Service.next() == "calibrate-A")
+        Service.finish("calibrate-A")
+        await retry.value
+        #expect(store.state.tryOns[old] == nil && store.state.tryOns[fresh] != nil)
+        #expect(Service.writes.count == 1 && store.generatingTryOns.isEmpty)
+    }
+
     @Test func previewBusinessSceneDoesNotInheritCasualMakeup() async {
         Service.writes = []
         let store = Store()
