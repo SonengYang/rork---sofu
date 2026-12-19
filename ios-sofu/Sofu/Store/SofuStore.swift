@@ -1442,22 +1442,26 @@ final class SofuStore {
               saved.date == day, items(saved).map(\.id).sorted() == sorted else { return prefix + suffix }
         // Preserve historical keys. Only a current adoption needs a visual input stamp.
         return memo("adoptedImage|" + prefix + suffix) {
-            let ordered = Layering.wearOrder(items(saved))
-            let profile = state.profile
-            var evidence: [[String?]] = [
-                [saved.occasion.rawValue, saved.occasionText, profile.gender, profile.styleChoice,
-                 profile.portraitInfo?.facialHair, profile.portraitInfo?.undertone ?? profile.skinTone],
-                profile.bodyPhotos.prefix(3).map { Optional($0) }
-            ]
-            for piece in ordered {
-                evidence.append([piece.id, piece.img, piece.isPlaceholderImage ? piece.flatImg : nil,
-                                 TryOnGenerator.describe(piece, in: ordered), piece.materialText,
-                                 piece.materialFeel, piece.silhouette, piece.length, piece.legLength, piece.coatLength])
-            }
-            let data = try? JSONEncoder().encode(evidence)
-            let stamp = data.map { Self.stableHash(String(decoding: $0, as: UTF8.self)) } ?? UUID().uuidString
+            let stamp = tryOnInputStamp(items(saved), occasion: saved.occasion, text: saved.occasionText)
             return prefix + "adopt:" + stamp + "|" + suffix
         }
+    }
+
+    func tryOnInputStamp(_ pieces: [Item], occasion: Occasion, text: String?) -> String {
+        let ordered = Layering.wearOrder(pieces)
+        let profile = state.profile
+        var evidence: [[String?]] = [
+            [occasion.rawValue, text, profile.gender, profile.styleChoice,
+             profile.portraitInfo?.facialHair, profile.portraitInfo?.undertone ?? profile.skinTone],
+            profile.bodyPhotos.prefix(3).map { Optional($0) }
+        ]
+        for piece in ordered {
+            evidence.append([piece.id, piece.img, piece.isPlaceholderImage ? piece.flatImg : nil,
+                             TryOnGenerator.describe(piece, in: ordered), piece.materialText,
+                             piece.materialFeel, piece.silhouette, piece.length, piece.legLength, piece.coatLength])
+        }
+        let data = try? JSONEncoder().encode(evidence)
+        return data.map { Self.stableHash(String(decoding: $0, as: UTF8.self)) } ?? UUID().uuidString
     }
 
     static var tryOnDirectory: URL { .documentsDirectory }
@@ -1550,9 +1554,10 @@ final class SofuStore {
     }
 
     func generateTryOn(items: [Item], key: String, occasion: Occasion, pack: AccPack? = nil,
+                       stillCurrent: @MainActor () -> Bool = { true },
                        preview: (@MainActor (UIImage) -> Void)? = nil) async {
         let isPreview = preview != nil
-        guard tryOnReady, !items.isEmpty, currentAdoptedTryOn(key), availableTryOn(key) == nil, !generatingTryOns.contains(key),
+        guard tryOnReady, stillCurrent(), !items.isEmpty, currentAdoptedTryOn(key), availableTryOn(key) == nil, !generatingTryOns.contains(key),
               !isPreview || !Task.isCancelled else { return }
         // 8.0: the same clothes were already drawn on another day — show that picture, no new image.
         if !isPreview, let kept = reusableTryOn(for: key) {
@@ -1597,9 +1602,9 @@ final class SofuStore {
                                                             height: state.profile.height, weight: state.profile.weight,
                                                             outfit: items),
                                                           avoid: TryOnDetail.avoid(usedPack))
-            guard isCurrentTryOn(job, key: key), !isPreview || !Task.isCancelled else { return }
+            guard isCurrentTryOn(job, key: key), stillCurrent(), !isPreview || !Task.isCancelled else { return }
             let fixed = await ColorCalibrator.calibrateOutfit(image, pieces: Self.calibrationPieces(items))
-            guard isCurrentTryOn(job, key: key), !isPreview || !Task.isCancelled else { return }
+            guard isCurrentTryOn(job, key: key), stillCurrent(), !isPreview || !Task.isCancelled else { return }
             if let preview {
                 // Only the requesting session can display this image. No official cache or history writes.
                 preview(fixed)
@@ -1609,7 +1614,7 @@ final class SofuStore {
             state.tryOns[key] = ref
             pruneTryOns()
         } catch {
-            guard !isPreview, isCurrentTryOn(job, key: key) else { return }
+            guard !isPreview, isCurrentTryOn(job, key: key), stillCurrent() else { return }
             tryOnFailed.insert(key)
             #if DEBUG
             print("tryon_failed \(error.localizedDescription)")

@@ -491,3 +491,34 @@ extension TryOnTests {
         }
     }
 }
+
+extension TryOnTests {
+    @Test func futureRequestFenceChecksServiceCalibrationAndErrors() async throws {
+        for phase in ["service", "calibration", "failure", "current"] {
+            Service.writes = []
+            let store = Store()
+            store.state.profile.bodyPhotos = ["A"]
+            let key = "tomorrow|plan|v0|input:fixture|shirt"
+            let task = Task {
+                await store.generateTryOn(items: [Item()], key: key, occasion: .commute,
+                                          stillCurrent: { store.state.plans.isEmpty })
+                Service.events.continuation.yield("returned")
+            }
+            try #require(await Service.next() == "generate-A")
+            if phase == "service" || phase == "failure" {
+                store.state.plans["changed"] = Plan(baseItemIds: ["other"])
+            }
+            Service.finish("generate-A", success: phase != "failure")
+            if phase == "calibration" || phase == "current" {
+                try #require(await Service.next() == "calibrate-A")
+                if phase == "calibration" { store.state.plans["changed"] = Plan(baseItemIds: ["other"]) }
+                Service.finish("calibrate-A")
+            }
+            try #require(await Service.next() == "returned")
+            await task.value
+            #expect(store.tryOnFailed.isEmpty && store.generatingTryOns.isEmpty)
+            #expect(Service.writes == (phase == "current" ? ["A"] : []))
+            #expect(store.state.tryOns[key] == (phase == "current" ? "A" : nil))
+        }
+    }
+}

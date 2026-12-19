@@ -96,7 +96,7 @@ final class Store {
     }
     func ensurePlan() {} // Fixture already has a plan.
     let stylist = Stylist()
-    let tryOnReady = true
+    var tryOnReady = true
     func clearV8Learning() {}
     var state = State() { didSet { derived.removeAll(keepingCapacity: true) } }
     var instant = ISO8601DateFormatter().date(from: "2026-12-18T19:59:00+08:00")!
@@ -105,8 +105,12 @@ final class Store {
     var itemsById: [String:Item] { Dictionary(uniqueKeysWithValues: state.items.map { ($0.id, $0) }) }
     let displayCity = 0, lucky = 0, look = 0
     var requested: [[String]] = []
-    @MainActor func generateTryOn(items: [Item], key: String, occasion: Occasion) async {
+    var beforeResult: ((Store) -> Void)?
+    @MainActor func generateTryOn(items: [Item], key: String, occasion: Occasion, stillCurrent: @MainActor () -> Bool) async {
+        guard stillCurrent(), availableTryOn(key) == nil else { return }
         requested.append(items.map(\.id))
+        beforeResult?(self)
+        guard stillCurrent() else { return }
         state.tryOns[key] = "fixture-only"
     }
     func restart() { syncWornPlans(); applyChosenFuturePlan() }
@@ -582,6 +586,47 @@ struct Input {
         let savedFuture = detail.state.futurePlans[0]
         let fullKey = detail.futureTryOnKey(savedFuture, pieces: detail.futurePieces(savedFuture, index: 1)!)
         detail.state.tryOns[fullKey] = "old-with-bag"
+        func liveKey() -> String {
+            let fp = detail.state.futurePlans[0]
+            return detail.futureTryOnKey(fp, pieces: detail.futurePieces(fp, index: 1)!)
+        }
+        let originalInputs = detail.state
+        var collisions = [String]()
+        for change in ["color", "photo", "person", "scene"] {
+            switch change {
+            case "color": detail.state.items[1].color = "#112233"
+            case "photo": detail.state.items[1].img = "replacement"
+            case "person": detail.state.profile.bodyPhotos = ["new-person"]
+            default: detail.state.futurePlans[0].text = "面试"
+            }
+            if detail.availableTryOn(liveKey()) != nil { collisions.append(change) }
+            detail.state = originalInputs
+        }
+        precondition(collisions.isEmpty, "stale future image: " + collisions.joined(separator: ","))
+        precondition(detail.availableTryOn(liveKey()) == "old-with-bag")
+        let legacyKey = tomorrow + "|plan|v" + String(detail.state.profile.portraitVersion) + "|bag,second,shoe"
+        detail.state.tryOns[legacyKey] = "legacy"
+        await detail.drawFutureTryOn(savedFuture, index: 1, expectedKey: fullKey)
+        precondition(detail.requested.isEmpty && detail.state.tryOns[legacyKey] == "legacy" && fullKey != legacyKey)
+        for change in ["garment", "bag", "consent", "plan", "person", "delete"] {
+            let flight = try scheduled(complete)
+            let fp = flight.state.futurePlans[0]
+            let k = flight.futureTryOnKey(fp, pieces: flight.futurePieces(fp, index: 1)!)
+            flight.beforeResult = { x in
+                switch change {
+                case "garment": x.state.items[1].color = "#112233"
+                case "bag": x.state.items.removeAll { $0.id == "bag" }
+                case "consent": x.tryOnReady = false
+                case "person": x.state.profile.bodyPhotos = ["B"]
+                case "delete": x.state.futurePlans = []
+                default: x.state.futurePlans[0].text = "面试"
+                }
+            }
+            await flight.drawFutureTryOn(fp, index: 1, expectedKey: k)
+            precondition(flight.requested == [complete] && flight.state.tryOns.isEmpty)
+            precondition(flight.state.futurePlans.allSatisfy { $0.tryOns.isEmpty })
+        }
+        print("PASS: future image key, legacy preservation, recovery, six changes during generation")
         detail.state.items.removeAll { $0.id == "bag" }
         let remaining = detail.futurePieces(savedFuture, index: 1)!
         let remainingKey = detail.futureTryOnKey(savedFuture, pieces: remaining)

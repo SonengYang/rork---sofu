@@ -122,22 +122,31 @@ extension SofuStore {
     }
 
     func drawFutureTryOn(_ preview: FuturePlan, index: Int, expectedKey: String) async {
-        guard let plan = state.futurePlans.first(where: { $0.id == preview.id }), plan == preview,
+        guard availableTryOn(expectedKey) == nil,
+              let plan = state.futurePlans.first(where: { $0.id == preview.id }), plan == preview,
               futureSelectionIssue(plan, index: index) == nil,
               let items = futurePieces(plan, index: index),
               futureTryOnKey(plan, pieces: items) == expectedKey else { return }
-        await generateTryOn(items: items, key: expectedKey, occasion: plan.occasion)
-        guard let ref = availableTryOn(expectedKey),
-              let i = state.futurePlans.firstIndex(where: { $0.id == plan.id }),
-              state.futurePlans[i].outfits == plan.outfits, state.futurePlans[i].date == plan.date,
-              let current = futurePieces(state.futurePlans[i], index: index),
-              futureTryOnKey(plan, pieces: current) == expectedKey else { return }
+        func currentIndex() -> Int? {
+            guard tryOnReady, let i = state.futurePlans.firstIndex(where: { $0.id == plan.id }) else { return nil }
+            let live = state.futurePlans[i]
+            guard live.date == plan.date, live.outfits.indices.contains(index),
+                  live.outfits[index] == plan.outfits[index],
+                  futureSelectionIssue(live, index: index) == nil,
+                  let current = futurePieces(live, index: index),
+                  futureTryOnKey(live, pieces: current) == expectedKey else { return nil }
+            return i
+        }
+        await generateTryOn(items: items, key: expectedKey, occasion: plan.occasion,
+                            stillCurrent: { currentIndex() != nil })
+        guard let i = currentIndex(), let ref = availableTryOn(expectedKey) else { return }
         while state.futurePlans[i].tryOns.count <= index { state.futurePlans[i].tryOns.append(nil) }
         state.futurePlans[i].tryOns[index] = ref
     }
 
     func futureTryOnKey(_ plan: FuturePlan, pieces: [Item]) -> String {
-        "\(plan.date)|plan|v\(state.profile.portraitVersion)|\(pieces.map(\.id).sorted().joined(separator: ","))"
+        let stamp = tryOnInputStamp(pieces, occasion: plan.occasion, text: plan.text)
+        return "\(plan.date)|plan|v\(state.profile.portraitVersion)|input:\(stamp)|\(pieces.map(\.id).sorted().joined(separator: ","))"
     }
 
     func chooseFuture(_ preview: FuturePlan, index: Int, expected: DayPlan?) -> String? {
