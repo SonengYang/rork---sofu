@@ -646,9 +646,18 @@ struct FuturePlanView: View {
 
                     let saved = store.state.plans[plan.date]
                     let adopted = saved?.source == "inspiration" && saved?.picked == true
-                    let selected = plan.chosen == page && plan.outfits.indices.contains(page)
-                        && (!adopted || (saved?.baseItemIds == plan.outfits[page] && saved?.overrides.isEmpty == true))
-                    if adopted && !selected {
+                    let issue = store.futureSelectionIssue(plan, index: page)
+                    let ids = store.futurePieces(plan, index: page)?.map(\.id)
+                    let selected = issue == nil && plan.chosen == page
+                        && (!adopted || (saved?.baseItemIds == ids && saved?.overrides.isEmpty == true))
+                    if let previous = plan.chosen, previous != page,
+                       store.futurePieces(plan, index: previous) == nil {
+                        Text("原先选的搭配已不可用，请重新选择。")
+                            .font(.subheadline).foregroundStyle(Palette.secondary)
+                    }
+                    if let issue {
+                        Text(issue).font(.subheadline).foregroundStyle(Palette.secondary)
+                    } else if adopted && !selected {
                         Text("首页已有采用的搭配。点「就穿这套」才会替换，不会记为已穿。")
                             .font(.subheadline).foregroundStyle(Palette.secondary)
                     }
@@ -656,6 +665,7 @@ struct FuturePlanView: View {
                         selectionError = store.chooseFuture(plan, index: page, expected: saved)
                     }
                     .buttonStyle(PrimaryButtonStyle(filled: !selected))
+                    .disabled(issue != nil)
                     .sensoryFeedback(.success, trigger: plan.chosen)
                 }
             }
@@ -685,13 +695,15 @@ struct FuturePlanView: View {
     }
 
     private func outfitCard(_ plan: FuturePlan, _ i: Int) -> some View {
-        let key = store.futureTryOnKey(plan, i)
-        let items = plan.outfits[i].compactMap { store.itemsById[$0] }
-        let image = store.state.tryOns[key]
+        let items = store.futurePieces(plan, index: i) ?? []
+        let key = store.futureTryOnKey(plan, pieces: items)
+        let image = items.isEmpty ? nil : store.availableTryOn(key)
         let generating = store.generatingTryOns.contains(key)
         return VStack(alignment: .leading, spacing: 12) {
             ZStack {
-                if let image {
+                if items.isEmpty {
+                    Text("搭配已不可用，请重新选择").foregroundStyle(Palette.secondary)
+                } else if let image {
                     RefImage(ref: image)
                 } else {
                     Palette.surface
@@ -715,9 +727,9 @@ struct FuturePlanView: View {
                 if image != nil { AIBadge().padding(10) }
             }
             .overlay(alignment: .bottomTrailing) {
-                if image == nil && !generating && store.tryOnReady {
+                if image == nil && !generating && store.tryOnReady && store.futureSelectionIssue(plan, index: i) == nil {
                     Button {
-                        Task { await store.drawFutureTryOn(planId: plan.id, index: i) }
+                        Task { await store.drawFutureTryOn(plan, index: i, expectedKey: key) }
                     } label: {
                         Label(store.tryOnFailed.contains(key) ? "再试一次" : "看上身", systemImage: "sparkles")
                             .font(.system(size: 14, weight: .semibold))

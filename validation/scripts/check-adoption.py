@@ -70,7 +70,8 @@ fixture = fixture.replace("    // REC_POOL", next(line for line in models.splitl
 v4 = (app / "Store/SofuStore+V4.swift").read_text()
 parts.append(decl(models, "nonisolated struct City:").removeprefix("nonisolated "))
 methods.append(decl(v4, "    func weather("))
-for name in ("updateItem", "futurePlan", "chooseFuture", "applyChosenFuturePlan", "journalInspiration", "journalInspirationContents"):
+methods.append("    @MainActor\n" + decl(v4, "    func drawFutureTryOn("))
+for name in ("updateItem", "futurePlan", "futurePieces", "futureSelectionIssue", "futureTryOnKey", "chooseFuture", "applyChosenFuturePlan", "journalInspiration", "journalInspirationContents"):
     methods.append(decl(v4, "    func " + name + "("))
 methods.append(next(line for line in v4.splitlines() if line.startswith("    func journalEntry(")))
 # Exercise the actual home card condition. The fixture records SixScore calls, not scores.

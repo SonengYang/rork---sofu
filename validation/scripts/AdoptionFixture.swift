@@ -104,6 +104,11 @@ final class Store {
     var plan: DayPlan? { state.plans[displayKey] }
     var itemsById: [String:Item] { Dictionary(uniqueKeysWithValues: state.items.map { ($0.id, $0) }) }
     let displayCity = 0, lucky = 0, look = 0
+    var requested: [[String]] = []
+    @MainActor func generateTryOn(items: [Item], key: String, occasion: Occasion) async {
+        requested.append(items.map(\.id))
+        state.tryOns[key] = "fixture-only"
+    }
     func restart() { syncWornPlans(); applyChosenFuturePlan() }
     func plannedIDs(_ key: String) -> [String]? {
         guard let plan = journalInspiration(on: key) else { return nil }
@@ -157,7 +162,7 @@ struct Input {
     var adoptionMessage = "", refreshID = UUID()
     private var proposal: Adoption?
     // VIEW
-    static func main() throws {
+    static func main() async throws {
         let ui = Screen(), key = ui.store.displayKey
         ui.syncPlanDate()
         ui.displayedRequest = ui.request
@@ -557,6 +562,46 @@ struct Input {
             return x
         }
         let complete = ["second", "shoe", "bag"]
+        for issue in ["deleted", "washing", "skip", "midnight"] {
+            let x = try scheduled(complete)
+            x.state.futurePlans[0].chosen = nil
+            switch issue {
+            case "deleted": x.state.items.removeAll { $0.id == "shoe" }
+            case "washing":
+                x.state.items[x.state.items.firstIndex { $0.id == "second" }!].status = .washing
+            case "skip": x.v11.skipped[tomorrow] = ["second"]
+            default: x.instant = midnight
+            }
+            let live = x.state.futurePlans[0]
+            if x.chooseFuture(live, index: 1, expected: nil) == nil || x.state.futurePlans[0] != live {
+                failures.append("accepted " + issue)
+            }
+            precondition(x.state.logs.isEmpty && x.state.plans[tomorrow] == nil)
+        }
+        let detail = try scheduled(complete)
+        let savedFuture = detail.state.futurePlans[0]
+        let fullKey = detail.futureTryOnKey(savedFuture, pieces: detail.futurePieces(savedFuture, index: 1)!)
+        detail.state.tryOns[fullKey] = "old-with-bag"
+        detail.state.items.removeAll { $0.id == "bag" }
+        let remaining = detail.futurePieces(savedFuture, index: 1)!
+        let remainingKey = detail.futureTryOnKey(savedFuture, pieces: remaining)
+        precondition(remainingKey != fullKey && detail.futureSelectionIssue(savedFuture, index: 1) == nil)
+        detail.state.tryOns[remainingKey] = "file:" + UUID().uuidString
+        precondition(detail.availableTryOn(remainingKey) == nil)
+        await detail.drawFutureTryOn(savedFuture, index: 1, expectedKey: fullKey)
+        precondition(detail.requested.isEmpty)
+        await detail.drawFutureTryOn(savedFuture, index: 1, expectedKey: remainingKey)
+        precondition(detail.requested == [["second", "shoe"]] && detail.availableTryOn(remainingKey) == "fixture-only")
+        precondition(detail.state.tryOns[fullKey] == "old-with-bag")
+        detail.state.futurePlans[0].chosen = nil
+        detail.v11.skipped[key] = ["second"] // today does not veto tomorrow
+        precondition(detail.chooseFuture(detail.state.futurePlans[0], index: 1, expected: nil) == nil)
+        detail.state.items.removeAll { $0.id == "shoe" }
+        let outdated = detail.state.futurePlans[0]
+        precondition(detail.futureSelectionIssue(outdated, index: 1) != nil && outdated.chosen == 1)
+        await detail.drawFutureTryOn(outdated, index: 1, expectedKey: remainingKey)
+        precondition(detail.requested.count == 1 && detail.state.logs.isEmpty)
+        print("PASS: calendar detail, selection date, stale choice, optional bag, missing file and exact manual retry")
         for id in complete {
             let x = try scheduled(complete)
             x.state.items.removeAll { $0.id == id }

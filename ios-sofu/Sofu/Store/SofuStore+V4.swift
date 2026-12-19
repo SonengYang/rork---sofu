@@ -82,19 +82,62 @@ extension SofuStore {
         return
     }
 
-    func drawFutureTryOn(planId: String, index: Int) async {
-        guard let plan = state.futurePlans.first(where: { $0.id == planId }), index < plan.outfits.count else { return }
+    func futurePieces(_ fp: FuturePlan, index: Int) -> [Item]? {
+        guard fp.outfits.indices.contains(index) else { return nil }
+        let ids = fp.outfits[index]
         let map = itemsById
-        let items = plan.outfits[index].compactMap { map[$0] }
-        let key = "\(plan.date)|plan|v\(state.profile.portraitVersion)|\(plan.outfits[index].sorted().joined(separator: ","))"
-        await generateTryOn(items: items, key: key, occasion: plan.occasion)
-        guard let ref = state.tryOns[key], let i = state.futurePlans.firstIndex(where: { $0.id == planId }) else { return }
+        let skip = Set(v11.skipped[fp.date] ?? [])
+        let known = ids.compactMap { map[$0] }
+        let pieces = known.filter { Self.usable($0, skip: skip) }
+        // The legacy stylist can intentionally omit shoes. Once an ID is
+        // missing we cannot infer its slot, so require a complete remaining look.
+        guard Set(ids).count == ids.count,
+              known.allSatisfy({ $0.slot == .bag || $0.slot == .acc || Self.usable($0, skip: skip) }),
+              Self.completeInspiration(pieces) || (known.count == ids.count
+                  && pieces.contains { $0.slot == .top }
+                  && pieces.contains { $0.slot == .bottom || ($0.slot == .top && $0.isOnePiece) }) else { return nil }
+        return pieces
+    }
+
+    func futureSelectionIssue(_ fp: FuturePlan, index: Int) -> String? {
+        guard fp.date > todayKey else { return "安排日期已到，请回到首页查看当天搭配。" }
+        let plan = state.plans[fp.date]
+        guard plan?.worn != true, !state.logs.contains(where: { $0.date == fp.date }) else {
+            return "这天已有穿着记录，已保留原搭配。"
+        }
+        guard let pieces = futurePieces(fp, index: index) else {
+            return "这套搭配有必要单品缺失或不可用，请重新选一套。"
+        }
+        if let plan, plan.source == "inspiration", plan.picked == true {
+            let ids = pieces.map(\.id)
+            let selected = Set(ids)
+            guard fp.date == displayKey, plan.date == fp.date, Self.completeInspiration(pieces),
+                  plan.lockedItemId.map({ selected.contains($0) }) ?? true,
+                  plan.favoriteItemId.map({ selected.contains($0) }) ?? true,
+                  plan.rejected?.contains(where: { $0.sorted() == ids.sorted() }) != true else {
+                return "日期、单品或锁定条件已变化，已保留原搭配。"
+            }
+        }
+        return nil
+    }
+
+    func drawFutureTryOn(_ preview: FuturePlan, index: Int, expectedKey: String) async {
+        guard let plan = state.futurePlans.first(where: { $0.id == preview.id }), plan == preview,
+              futureSelectionIssue(plan, index: index) == nil,
+              let items = futurePieces(plan, index: index),
+              futureTryOnKey(plan, pieces: items) == expectedKey else { return }
+        await generateTryOn(items: items, key: expectedKey, occasion: plan.occasion)
+        guard let ref = availableTryOn(expectedKey),
+              let i = state.futurePlans.firstIndex(where: { $0.id == plan.id }),
+              state.futurePlans[i].outfits == plan.outfits, state.futurePlans[i].date == plan.date,
+              let current = futurePieces(state.futurePlans[i], index: index),
+              futureTryOnKey(plan, pieces: current) == expectedKey else { return }
         while state.futurePlans[i].tryOns.count <= index { state.futurePlans[i].tryOns.append(nil) }
         state.futurePlans[i].tryOns[index] = ref
     }
 
-    func futureTryOnKey(_ plan: FuturePlan, _ index: Int) -> String {
-        "\(plan.date)|plan|v\(state.profile.portraitVersion)|\(plan.outfits[index].sorted().joined(separator: ","))"
+    func futureTryOnKey(_ plan: FuturePlan, pieces: [Item]) -> String {
+        "\(plan.date)|plan|v\(state.profile.portraitVersion)|\(pieces.map(\.id).sorted().joined(separator: ","))"
     }
 
     func chooseFuture(_ preview: FuturePlan, index: Int, expected: DayPlan?) -> String? {
@@ -103,24 +146,11 @@ extension SofuStore {
         let fp = state.futurePlans[i]
         let key = fp.date
         guard preview == fp, state.plans[key] == expected else { return "安排或首页计划已变化，请重新选择。" }
-        guard state.plans[key]?.worn != true, !state.logs.contains(where: { $0.date == key }) else {
-            return "这天已有穿着记录，已保留原搭配。"
-        }
+        if let issue = futureSelectionIssue(fp, index: index) { return issue }
         // Only this live tap establishes that the calendar choice is newer.
-        // Keep the adopted plan's date, wear safeguards and unrelated fields.
         if var plan = state.plans[key], plan.source == "inspiration", plan.picked == true {
-            let ids = fp.outfits[index]
-            let selected = Set(ids)
-            let pieces = ids.compactMap { itemsById[$0] }
-            let skip = Set(v11.skipped[key] ?? [])
-            guard key == displayKey, plan.date == key, ids.count == selected.count,
-                  pieces.count == ids.count, Self.completeInspiration(pieces),
-                  pieces.allSatisfy({ Self.usable($0, skip: skip) }),
-                  plan.lockedItemId.map({ selected.contains($0) }) ?? true,
-                  plan.favoriteItemId.map({ selected.contains($0) }) ?? true,
-                  plan.rejected?.contains(where: { $0.sorted() == ids.sorted() }) != true else {
-                return "日期、单品或锁定条件已变化，已保留原搭配。"
-            }
+            guard let pieces = futurePieces(fp, index: index) else { return "请重新选择搭配。" }
+            let ids = pieces.map(\.id)
             plan.occasion = fp.occasion
             plan.occasionText = fp.text
             plan.intent = nil
@@ -149,19 +179,7 @@ extension SofuStore {
         // first suggestion) over an adoption; chooseFuture handles new taps.
         if let p = state.plans[key], (p.source == "inspiration" && p.picked == true) || p.occasionText == fp.text { return }
         let chosen = fp.chosen ?? 0
-        guard fp.outfits.indices.contains(chosen) else { return }
-        let ids = fp.outfits[chosen]
-        let map = itemsById
-        let skip = Set(v11.skipped[key] ?? [])
-        let known = ids.compactMap { map[$0] }
-        let pieces = known.filter { Self.usable($0, skip: skip) }
-        // The legacy stylist can intentionally omit shoes. Once an ID is
-        // missing we cannot infer its slot, so require a complete remaining look.
-        guard Set(ids).count == ids.count,
-              known.allSatisfy({ $0.slot == .bag || $0.slot == .acc || Self.usable($0, skip: skip) }),
-              Self.completeInspiration(pieces) || (known.count == ids.count
-                  && pieces.contains { $0.slot == .top }
-                  && pieces.contains { $0.slot == .bottom || ($0.slot == .top && $0.isOnePiece) }) else { return }
+        guard let pieces = futurePieces(fp, index: chosen) else { return }
         state.plans[key] = DayPlan(date: key, occasion: fp.occasion, occasionText: fp.text,
                                         baseItemIds: pieces.map(\.id), makeupId: Copywriter.suggestedLook(for: fp.occasion))
     }
