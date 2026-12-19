@@ -49,7 +49,10 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         if distinctOutfits {
             let unrestricted = eligible.filter { candidate in
                 evaluationByID[candidate.id]?.dimensionScores.contains {
-                    $0.dimension == .practicality && $0.score < StylingRuleEvaluator.practicalityBaseline
+                    // Reserve this fallback gate for dragging hems. A heel
+                    // affects the weighted score, never removes a different outfit.
+                    $0.dimension == .practicality &&
+                        $0.score <= StylingRuleEvaluator.practicalityBaseline - StylingRuleEvaluator.draggingHemPenalty
                 } != true
             }
             if !unrestricted.isEmpty { eligible = unrestricted }

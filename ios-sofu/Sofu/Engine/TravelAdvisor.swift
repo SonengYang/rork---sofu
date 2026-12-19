@@ -48,6 +48,9 @@ nonisolated enum TravelAdvisor {
     static func isHeel(_ i: Item) -> Bool {
         i.slot == .shoes && (i.tags.contains("stiletto") || ["高跟", "细跟", "尖头高"].contains(where: text(i).contains))
     }
+    static func cyclingHeelPenalty(_ item: Item) -> Double? {
+        isHeel(item) ? 5 : nil
+    }
     static func isDelicateShoe(_ i: Item) -> Bool {
         i.slot == .shoes && ["麂皮", "翻毛", "帆布"].contains(where: text(i).contains)
     }
@@ -74,7 +77,7 @@ nonisolated enum TravelAdvisor {
             if c.rain, isSandal(i) { p += 3 }
             if c.bike {
                 if Stylist.isSkirt(i) { p += 4 }
-                if isHeel(i) { p += 5 }
+                p += cyclingHeelPenalty(i) ?? 0
                 if isLongCoat(i) { p += 2 }
             }
             if c.muchWalking, isHeel(i) { p += 4 }

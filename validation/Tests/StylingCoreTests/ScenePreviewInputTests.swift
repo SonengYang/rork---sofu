@@ -4,6 +4,49 @@ import Testing
 
 struct ScenePreviewInputTests {
     #if DEBUG
+    @Test func cyclingRanksEquivalentFlatsBeforeHeelsRegardlessOfID() async throws {
+        var base = fixture(nil, length: "full")
+        var second = base.items[2]
+        second.id = "shoe2"
+        base.items.append(second)
+        func run(_ mode: String?) async throws -> (String, Double, Double) {
+            let input = StylingPreviewResults.sceneInput(base, mode: mode)
+            let result = try await LegacyStylingShadowRunner.outfitPlanner.run(input: input, profile: Profile())
+            let candidate = try #require(result.candidates.first)
+            #expect(!input.excluding.contains(candidate.garmentIDs.sorted()))
+            let evaluation = try #require(result.evaluations.first { $0.candidateID == candidate.id })
+            let practical = try #require(evaluation.dimensionScores.first { $0.dimension == .practicality })
+            let shoe = try #require(candidate.garmentIDs.first { $0.hasPrefix("shoe") })
+            print("shoe comparison", mode ?? "unknown", shoe, practical.score, evaluation.weightedScore)
+            return (shoe, practical.score, evaluation.weightedScore)
+        }
+        for heel in [2, 3] {
+            let flat = 5 - heel
+            base.items[heel].tags = ["stiletto"]
+            base.items[flat].tags = []
+            base.lockedItemId = nil
+            let bike = try await run("骑行")
+            #expect(bike.0 == base.items[flat].id && bike.1 == 88)
+            base.lockedItemId = base.items[heel].id
+            let locked = try await run("骑行")
+            #expect(locked.0 == base.items[heel].id && locked.1 == 83 && locked.2 < bike.2)
+            for mode: String? in ["开车", nil] {
+                let control = try await run(mode)
+                #expect(control.1 == 88 && control.2 == bike.2)
+            }
+        }
+        base.items.remove(at: 2)
+        base.lockedItemId = nil
+        let only = try await run("骑行")
+        #expect(only.0 == "shoe2" && only.1 == 83)
+        var alternate = base.items[0]
+        alternate.id = "second-shirt"
+        base.items.append(alternate)
+        base.excluding = [["shirt", "pants", "shoe2"].sorted()]
+        let swapped = try await run("骑行")
+        #expect(swapped.0 == "shoe2" && swapped.1 == 83)
+    }
+
     @Test func cyclingHeelWarningFollowsTheActualLockedShoe() async throws {
         var base = fixture(nil, length: "full")
         var heel = base.items[2]
@@ -27,6 +70,7 @@ struct ScenePreviewInputTests {
             #expect(card.ids.contains(lock) && card.reasons.count <= 2)
             #expect(text.contains("「黑色细跟鞋」骑行") == warns)
             #expect(text.contains("拖地") == floor)
+            #expect(text.components(separatedBy: "踩踏").count == (warns ? 2 : 1))
             if warns { #expect(text.contains("骑行") && !text.contains("没有发现明显的日常行动限制")) }
         }
     }

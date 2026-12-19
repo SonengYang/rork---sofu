@@ -382,17 +382,24 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
     }
 
     static let practicalityBaseline = 88.0
+    static let draggingHemPenalty = 22.0
 
     private func practicality(_ garments: [StylingGarment], context: StylingLifestyleContext) -> (Double, String, Double) {
         var result = Self.practicalityBaseline
         var notes: [String] = []
         if context.commuteMode == .cycling || context.commuteMode == .motorcycle {
             if let long = garments.first(where: { ($0.role == .bottom || $0.role == .onePiece || $0.role == .outerwear) && $0.length == "floor" }) {
-                result -= 22
+                result -= Self.draggingHemPenalty
                 notes.append("「\(long.name)」记录为拖地长度，骑行时请留意衣摆或裤脚卷入车轮。")
             }
         }
-        return (clamp(result), notes.isEmpty ? "没有发现明显的日常行动限制。" : notes.joined(separator: "；"), 0.55)
+        if context.commuteMode == .cycling,
+           let heel = garments.first(where: { $0.role == .shoes && $0.cyclingHeelPenalty != nil }),
+           let penalty = heel.cyclingHeelPenalty {
+            result -= penalty
+            notes.append("「\(heel.name)」骑行时踩踏可能不便，可换平底鞋。")
+        }
+        return (clamp(result), notes.isEmpty ? "没有发现明显的日常行动限制。" : notes.joined(separator: " "), 0.55)
     }
 
     private func wardrobeDiscovery(_ candidate: StylingCandidate, garments: [StylingGarment]) -> (Double, String, Double) {

@@ -71,6 +71,7 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
     var silhouette: String?
     var fit: String?
     var recordedFitTag: String?
+    var cyclingHeelPenalty: Double?
     var fitObservation: GarmentFitObservation
 
     // A size report about footwear or accessories is not a clothing silhouette.

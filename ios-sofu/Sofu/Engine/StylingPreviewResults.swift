@@ -225,6 +225,7 @@ struct StylingPreviewResults {
             if let dimension = result.explanationDimension,
                let basis = evaluation?.dimensionScores.first(where: { $0.dimension == dimension }),
                !basis.explanation.isEmpty {
+                reasons.removeAll { $0 == basis.explanation }
                 reasons.insert(basis.explanation, at: 0)
             } else if let harmony = evaluation?.dimensionScores.first(where: { $0.dimension == .visualHarmony }),
                !harmony.explanation.isEmpty {
@@ -265,18 +266,6 @@ struct StylingPreviewResults {
             // Multiple comfort findings can push the cycling check past the two visible lines.
             if let mobility, !reasons.prefix(2).contains(where: { $0.contains(mobility) }) {
                 reasons[0] += " " + mobility
-            }
-            // TravelAdvisor already flags heels for cycling. Keep this separate
-            // from walking fatigue and preserve the evaluated hem warning.
-            if let trip, trip.context.bike, let heel = trip.items.first(where: {
-                candidate.garmentIDs.contains($0.id) && TravelAdvisor.isHeel($0)
-            }) {
-                let note = "「\(heel.name)」骑行时踩踏可能不便，可换平底鞋。"
-                if result.explanationDimension == .practicality, limitation == nil,
-                   let basis = evaluation?.dimensionScores.first(where: { $0.dimension == .practicality }) {
-                    reasons.removeAll { $0 == basis.explanation }
-                }
-                if reasons.isEmpty { reasons.append(note) } else { reasons[0] += " " + note }
             }
             if let formStyle, !formStyle.principleIDs.isDisjoint(with: candidate.principleIDs) {
                 let note = "这套参考的风格包含当前表单里的「\(formStyle.label)」。"

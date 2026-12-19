@@ -82,8 +82,11 @@ enum LegacyStylingInputAdapter {
     // An explicit lock applies only to this request. Keep the stored item mute,
     // ownership and availability intact; the generator still enforces the latter two.
     static func garments(from input: FiveInput) -> [StylingGarment] {
-        LegacyItemAdapter.project(input.items).map { projected in
-            var garment = projected
+        input.items.map { item in
+            var garment = LegacyItemAdapter.project(item)
+            if commuteMode(input.commuteMode) == .cycling, garment.role == .shoes {
+                garment.cyclingHeelPenalty = TravelAdvisor.cyclingHeelPenalty(item)
+            }
             if garment.id == input.lockedItemId {
                 garment.isMutedByUser = false
             }
