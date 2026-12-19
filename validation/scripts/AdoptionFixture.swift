@@ -1174,6 +1174,10 @@ struct Input {
         repair.syncPlanDate()
         precondition(repair.request.date != key && !repair.isCurrent(repair.request))
         precondition(repair.store.state.plans.count == 1 && repair.store.state.plans[key]?.baseItemIds == repairedLook.ids)
+        precondition(repair.store.plannedIDs(key) == ["shirt", "pants", "flats"])
+        repair.store.toggleWear(key)
+        precondition(repair.store.journalIDs(key) == ["shirt", "pants", "flats"])
+        precondition(repair.store.plannedIDs(key) == nil && repair.store.state.logs.count == 1)
         print("PASS: explicit reselect replaces unavailable saved pin only on confirmation")
         let washing = Store()
         washing.state.plans[key] = restored
@@ -1227,6 +1231,19 @@ struct Input {
         optional.state.items.append(Item(id: "bag", slot: .bag))
         precondition(optional.adoptInspiration(date: key, expected: nil, occasion: .casual, intent: nil,
                     lock: nil, pieces: optional.state.items, reasons: ["bag"]) == nil)
+        let bagIndex = optional.state.items.count - 1
+        optional.state.items[bagIndex].status = .washing
+        let pendingBag = optional.plan
+        let visible = optional.plannedIDs(key)
+        optional.toggleWear()
+        let actual = ["shirt", "pants", "shoe"]
+        precondition(optional.journalIDs(key) == actual, "unavailable bag recorded as worn")
+        precondition(visible == actual && optional.items().map(\.id) == actual)
+        optional.state.items[bagIndex].status = .clean
+        precondition(optional.items().map(\.id) == actual && optional.journalIDs(key) == actual)
+        optional.toggleWear()
+        precondition(optional.plan == pendingBag && optional.items().last?.id == "bag")
+        print("PASS: unavailable optional bag omitted from plan and wear, restoration respects history and undo")
         optional.state.items.removeLast()
         precondition(optional.curation?.reason != "bag")
         precondition(optional.plannedIDs(key) == ["shirt", "pants", "shoe"])

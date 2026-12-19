@@ -535,7 +535,16 @@ final class SofuStore {
     }
 
     func items(_ dayPlan: DayPlan, baseOnly: Bool = false) -> [Item] {
-        Self.resolvedItems(dayPlan, map: itemsById, baseOnly: baseOnly)
+        let pieces = Self.resolvedItems(dayPlan, map: itemsById, baseOnly: baseOnly)
+        guard !baseOnly, dayPlan.source == "inspiration" else { return pieces }
+        // Keep required pieces visible to inspirationIssue. Optional accessories
+        // follow availability until confirmation, then the actual wear record.
+        let recorded = dayPlan.worn ? state.logs.first { $0.date == dayPlan.date } : nil
+        return pieces.filter { item in
+            guard item.slot == .bag || item.slot == .acc else { return true }
+            if dayPlan.worn { return recorded?.itemIds.contains(item.id) ?? true }
+            return item.inRecPool
+        }
     }
 
     private static func resolvedItems(_ dayPlan: DayPlan, map: [String: Item], baseOnly: Bool = false) -> [Item] {
@@ -663,10 +672,12 @@ final class SofuStore {
             plan.worn = false
             settleDirt(key, plan: plan, worn: false)
         } else {
-            plan.worn = true
+            // Resolve the same selection shown before dirt settlement changes availability.
+            let confirmed = plan.source == "inspiration" ? items(plan) : nil
             settleDirt(key, plan: plan, worn: true)
+            plan.worn = true
             if key == todayKey {
-                let worn = items(plan)
+                let worn = confirmed ?? items(plan)
                 state.logs.append(WearLog(date: key, itemIds: worn.map(\.id), unchanged: plan.overrides.isEmpty))
                 learn(worn, weight: TasteEngine.wore)
             }
