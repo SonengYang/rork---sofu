@@ -413,12 +413,39 @@ struct Input {
         let partial = s.adoptInspiration(date: key, expected: original, occasion: .casual, intent: nil,
                                         lock: nil, pieces: Array(s.state.items.prefix(2)), reasons: [])
         precondition(partial != nil && s.state.plans[key] == original)
+        ui.adoptionMessage = ""
         ui.adopt(proposal)
         let p = s.state.plans[key]!
         precondition(p.picked == true && p.solid == true && !p.worn && p.overrides.isEmpty && p.baseItemIds == look.ids)
         precondition(s.state.curations[s.curationKey(p)]?.reason == "实测理由")
         ui.adopt(proposal)
         precondition(s.state.plans[key] == p && s.state.logs.isEmpty && s.learning == 0 && s.dirt == 0 && s.milestones == 0)
+        ui.confirmAdoption = false
+        ui.displayedRequest = ui.request
+        ui.offerAdoption(look)
+        precondition(!ui.confirmAdoption && ui.proposal == nil, "unchanged adopted look reopened confirmation")
+        precondition(ui.alreadyAdopted(look.ids))
+        let sameScene = Screen()
+        sameScene.syncPlanDate()
+        sameScene.store.state.plans[key] = DayPlan(date: key, occasion: .casual, baseItemIds: ["old"])
+        sameScene.store.state.plans[key]?.intent = .clean
+        sameScene.displayedPlan = sameScene.store.plan
+        sameScene.displayedInput = ui.displayedInput
+        sameScene.shadow = ui.shadow
+        sameScene.displayedRequest = sameScene.request
+        sameScene.offerAdoption(look)
+        sameScene.adopt(sameScene.proposal!)
+        precondition(sameScene.alreadyAdopted(look.ids) && sameScene.adoptionMessage.isEmpty)
+        precondition(!ui.alreadyAdopted(["shirt", "other", "shoe"]))
+        let beforeEdit = s.state
+        s.state.items[0].color = "#987654"
+        precondition(!ui.alreadyAdopted(look.ids))
+        ui.displayedRequest = ui.request
+        ui.displayedInput = Input(items: s.state.items, dateKey: key)
+        ui.offerAdoption(look)
+        precondition(ui.confirmAdoption && ui.proposal != nil)
+        s.state = beforeEdit
+        print("PASS: verified adoption is inline, alternative and changed evidence remain actionable")
         let restored = try JSONDecoder().decode(DayPlan.self, from: JSONEncoder().encode(p))
         precondition(restored == p && s.isPicked(restored))
         s.state.plans[key] = restored

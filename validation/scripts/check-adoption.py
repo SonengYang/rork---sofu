@@ -94,7 +94,7 @@ ui = [decl(view, "    private " + prefix) for prefix in (
     "struct Forecast:", "struct Request:", "var request:", "func isCurrent(", "func syncPlanDate(",
     "struct TryOnSelection:", "func clearTryOn(", "func matches(", "func checkLocalSources(", "func offerTryOn(")]
 ui.append("    @MainActor\n" + decl(view, "    private func renderTryOn("))
-ui += [decl(view, "    private struct Adoption {"), decl(view, "    private func offerAdoption("),
+ui += [decl(view, "    private func alreadyAdopted("), decl(view, "    private struct Adoption {"), decl(view, "    private func offerAdoption("),
       decl(view, "    private func adopt(")]
 fixture = (here / "AdoptionFixture.swift").read_text()
 fixture = fixture.replace("    // READY", next(line for line in store.splitlines() if line.startswith("    var tryOnReady:")))

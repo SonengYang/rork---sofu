@@ -16,6 +16,7 @@ MARKERS = {
         "struct StylingPreviewSnapshot {": "preview",
         "struct StylingPreviewView: View": "preview",
         'Button("确认生成")': "preview",
+        'Label("已采用", systemImage: "checkmark")': "preview",
         'Button("换掉这套")': "preview",
         'Button("试穿这套")': "preview",
         'Picker("穿搭场景"': "preview",
@@ -66,7 +67,7 @@ def probe(root, debug, host, trial=False, planner=False):
                 checks.append(f"typealias Required{name} = {name} // {path}:{number}"
                               if active[group] else declaration)
         for marker, count in counts.items():
-            expected = 2 if marker == "previewSaveAttempts = count + 1" else 1
+            expected = 2 if marker in ("previewSaveAttempts = count + 1", "DailyPhotosView()") else 1
             if count != expected:
                 raise ValueError(f"{path}: expected {expected} occurrences of {marker}, found {count}")
     return "\n".join(source + checks)

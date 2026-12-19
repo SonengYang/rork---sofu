@@ -334,8 +334,18 @@ struct StylingPreviewView: View {
         shadow = nil
     }
 
+    private func alreadyAdopted(_ ids: [String]) -> Bool {
+        guard let input = displayedInput, input.dateKey == store.displayKey,
+              let plan = store.plan, plan.date == input.dateKey,
+              plan.source == "inspiration", plan.picked == true, plan.overrides.isEmpty,
+              plan.occasion == input.occasion, plan.intent == input.intent,
+              plan.baseItemIds == ids else { return false }
+        // Store returns a stamp only while it can verify the saved evidence.
+        return store.curation?.inspirationStamp != nil
+    }
+
     private func offerAdoption(_ look: StylingPreviewResults.Look) {
-        guard !compareLegacy, displayedRequest == request, let input = displayedInput, input.dateKey == store.displayKey else { return }
+        guard !compareLegacy, !alreadyAdopted(look.ids), displayedRequest == request, let input = displayedInput, input.dateKey == store.displayKey else { return }
         let selected = Set(look.ids)
         let pieces = input.items.filter { selected.contains($0.id) }
         guard pieces.count == selected.count, selected.count == look.ids.count, Set(pieces.map(\.id)) == selected else {
@@ -363,7 +373,9 @@ struct StylingPreviewView: View {
             refreshID = UUID()
         } else {
             displayedPlan = store.state.plans[choice.date]
-            adoptionMessage = "已采用到 \(choice.date) 的首页计划。实际穿着后再点「今天穿了」。"
+            if !isCurrent(choice.request) || !alreadyAdopted(choice.pieces.map(\.id)) {
+                adoptionMessage = "已采用到 \(choice.date) 的首页计划。实际穿着后再点「今天穿了」。"
+            }
         }
     }
 
@@ -498,7 +510,16 @@ struct StylingPreviewView: View {
                 ForEach(result.looks.indices, id: \.self) { index in
                     let look = result.looks[index]
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(look.title(number: index + 1, shoeIDs: shoeIDs)).font(.caption.bold()).foregroundStyle(Palette.green)
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(look.title(number: index + 1, shoeIDs: shoeIDs)).foregroundStyle(Palette.green)
+                            Spacer(minLength: 4)
+                            if let score = look.score {
+                                Text("\(score, format: .number.precision(.fractionLength(1))) 分")
+                                    .fixedSize()
+                                    .accessibilityLabel("引擎评分 \(score, format: .number.precision(.fractionLength(1)))")
+                            }
+                        }
+                        .font(.caption.bold())
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(alignment: .top, spacing: 8) {
                                 ForEach(look.ids.indices, id: \.self) { position in
@@ -515,22 +536,14 @@ struct StylingPreviewView: View {
                                 }
                             }
                         }
-                        if let score = look.score {
-                            Text(score, format: .number.precision(.fractionLength(1)))
-                                .font(.caption.bold())
-                                .accessibilityLabel("引擎评分 \(score, format: .number.precision(.fractionLength(1)))")
-                        }
                         ForEach(look.reasons.indices, id: \.self) { i in
                             Text(look.reasons[i]).font(.subheadline).foregroundStyle(Palette.secondary)
                         }
                         if editable {
-                            if !compareLegacy && !shoeIDs.isDisjoint(with: look.ids) {
-                                Button("采用这套") { offerAdoption(look) }
-                                    .buttonStyle(.borderedProminent)
-                                    .disabled(requestedTryOn != nil)
+                            ViewThatFits(in: .horizontal) {
+                                HStack { outfitActions(look) }.fixedSize(horizontal: true, vertical: false)
+                                VStack(alignment: .leading) { outfitActions(look) }
                             }
-                            Button("换掉这套") { session.skip(look.ids) }
-                                .buttonStyle(.bordered)
                             tryOnControls(for: look)
                         }
                     }
@@ -544,12 +557,29 @@ struct StylingPreviewView: View {
     }
 
     @ViewBuilder
-    private func tryOnControls(for look: StylingPreviewResults.Look) -> some View {
+    private func outfitActions(_ look: StylingPreviewResults.Look) -> some View {
+        if !compareLegacy && !shoeIDs.isDisjoint(with: look.ids) {
+            if alreadyAdopted(look.ids) {
+                Label("已采用", systemImage: "checkmark")
+                    .foregroundStyle(Palette.green)
+                    .accessibilityLabel("已采用到首页计划")
+            } else {
+                Button("采用这套") { offerAdoption(look) }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(requestedTryOn != nil)
+            }
+        }
+        Button("换掉这套") { session.skip(look.ids) }
+            .buttonStyle(.bordered)
         if store.tryOnReady, !shoeIDs.isDisjoint(with: look.ids) {
             Button("试穿这套") { offerTryOn(look.ids) }
                 .buttonStyle(.bordered)
                 .disabled(requestedTryOn != nil)
         }
+    }
+
+    @ViewBuilder
+    private func tryOnControls(for look: StylingPreviewResults.Look) -> some View {
         if requestedTryOn?.ids == look.ids {
             ProgressView("正在生成试穿图…")
         } else if let failure = tryOnFailure, failure.ids == look.ids {
