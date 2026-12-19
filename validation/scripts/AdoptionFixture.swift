@@ -236,6 +236,34 @@ struct Input {
         sync.offerAdoption(look)
         sync.offerTryOn(look.ids)
         let savedChoice = sync.proposal!, savedTrial = sync.proposedTryOn!
+        let live = Screen()
+        live.syncPlanDate()
+        let syncedPlanDate = live.store.displayKey
+        var changedPlan = DayPlan(date: syncedPlanDate, occasion: .commute, baseItemIds: look.ids)
+        live.store.state.plans[syncedPlanDate] = changedPlan
+        live.displayedRequest = live.request
+        live.displayedOccasion = .commute
+        live.offerTryOn(look.ids)
+        let pending = live.proposedTryOn!
+        changedPlan.lockedItemId = "other"
+        live.store.state.plans[syncedPlanDate] = changedPlan
+        let lockExpired = !live.matches(pending)
+        let pinned = live.request
+        changedPlan.intent = .clean
+        live.store.state.plans[syncedPlanDate] = changedPlan
+        let intentExpired = !live.isCurrent(pinned)
+        live.session = clock.session
+        let overridden = live.request
+        changedPlan.lockedItemId = nil
+        live.store.state.plans[syncedPlanDate] = changedPlan
+        precondition(live.isCurrent(overridden))
+        changedPlan.recordSkip(look.ids.sorted())
+        live.store.state.plans[syncedPlanDate] = changedPlan
+        let skipExpired = !live.isCurrent(overridden)
+        precondition(lockExpired && intentExpired && skipExpired,
+                     "expired: lock=\(lockExpired) intent=\(intentExpired) skip=\(skipExpired)")
+        precondition(live.session == clock.session && live.store.state.logs.isEmpty)
+        print("PASS: same-date saved lock, intent, skip, pending try-on and local lock override")
         let current = sync.request
         let initial = sync.store.state
         var cloud = initial
