@@ -205,7 +205,7 @@ extension SofuStore {
         let parts = key.split(separator: "|", maxSplits: 1).map(String.init)
         guard parts.count == 2, parts[1].hasPrefix("v") else { return nil }
         let tail = "|" + parts[1]
-        return state.tryOns.first { $0.key != key && $0.key.hasSuffix(tail) && !$0.key.contains("|trip|") && !$0.key.contains("|s:") }?.value
+        return state.tryOns.first { $0.key != key && $0.key.hasSuffix(tail) && !$0.key.contains("|trip|") && !$0.key.contains("|s:") && Self.hasTryOnFile($0.value) }?.value
     }
 
     /// Keeps every image, up to a generous cap; the oldest go first.

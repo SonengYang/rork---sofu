@@ -826,7 +826,7 @@ struct TodayView: View {
                 FlatLay(items: items)
             }
             .overlay(alignment: .bottomLeading) {
-                if store.state.tryOns[key] != nil {
+                if store.availableTryOn(key) != nil {
                     Button {
                         share = store.sharePoster().map(PosterShare.init)
                     } label: {
@@ -843,7 +843,7 @@ struct TodayView: View {
                 }
             }
             .overlay(alignment: .bottomTrailing) {
-                if store.state.tryOns[key] != nil {
+                if store.availableTryOn(key) != nil {
                     Button { showSpin = true } label: {
                         Text("360°")
                             .font(.system(size: 13, weight: .semibold))
@@ -1389,7 +1389,7 @@ struct TryOnFrame<Fallback: View>: View {
 
     var body: some View {
         Group {
-            if let ref = store.state.tryOns[key] {
+            if let ref = store.availableTryOn(key) {
                 RefImage(ref: ref)
                     .frame(maxWidth: .infinity)
                     .aspectRatio(3 / 4, contentMode: .fit)

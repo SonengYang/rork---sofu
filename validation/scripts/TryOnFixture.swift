@@ -312,3 +312,41 @@ private enum ColorCalibrator {
         }
     }
 }
+
+private extension Store {
+    static var tryOnDirectory: URL { FileManager.default.temporaryDirectory }
+}
+
+extension TryOnTests {
+    @Test func missingCloudImageAllowsManualRetryAndProtectsRestoration() async throws {
+        Service.writes = []
+        let store = Store()
+        store.state.profile.bodyPhotos = ["A"]
+        let key = "today|v0|shirt"
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let ref = "file:" + file.lastPathComponent
+        store.state.tryOns["yesterday|v0|shirt"] = ref
+        store.state.tryOns[key] = ref
+        #expect(store.reusableTryOn(for: key) == nil)
+        Service.launch(store, false)
+        let started = await Service.next()
+        try #require(started == "generate-A")
+        Service.finish(started)
+        #expect(await Service.next() == "calibrate-A")
+        try Data([1]).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        Service.finish("calibrate-A")
+        #expect(await Service.next() == "done")
+        #expect(Service.writes.isEmpty && store.state.tryOns[key] == ref)
+        #expect(store.reusableTryOn(for: key) == ref)
+        try FileManager.default.removeItem(at: file)
+        Service.launch(store, false)
+        #expect(await Service.next() == "generate-A")
+        Service.finish("generate-A")
+        #expect(await Service.next() == "calibrate-A")
+        Service.finish("calibrate-A")
+        #expect(await Service.next() == "done")
+        #expect(Service.writes == ["A"] && store.state.tryOns[key] == "A")
+        #expect(store.state.tryOns["yesterday|v0|shirt"] == ref)
+    }
+}

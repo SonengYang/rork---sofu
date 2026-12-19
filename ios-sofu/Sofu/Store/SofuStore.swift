@@ -52,11 +52,12 @@ final class SofuStore {
         let id = UUID()
         let refs: [String]
         let version: Int
+        let priorImage: String?
     }
     private var tryOnJobs: [String: UUID] = [:]
 
     func beginTryOn(_ key: String) -> TryOnJob {
-        let job = TryOnJob(refs: Array(state.profile.bodyPhotos.prefix(3)), version: state.profile.portraitVersion)
+        let job = TryOnJob(refs: Array(state.profile.bodyPhotos.prefix(3)), version: state.profile.portraitVersion, priorImage: state.tryOns[key])
         tryOnJobs[key] = job.id
         generatingTryOns.insert(key)
         tryOnFailed.remove(key)
@@ -64,7 +65,8 @@ final class SofuStore {
     }
 
     func isCurrentTryOn(_ job: TryOnJob, key: String) -> Bool {
-        tryOnJobs[key] == job.id && tryOnReady && state.tryOns[key] == nil && currentAdoptedTryOn(key)
+        tryOnJobs[key] == job.id && tryOnReady && state.tryOns[key] == job.priorImage
+            && availableTryOn(key) == nil && currentAdoptedTryOn(key)
             && state.profile.portraitVersion == job.version
             && state.profile.bodyPhotos.prefix(3).elementsEqual(job.refs)
     }
@@ -1449,10 +1451,26 @@ final class SofuStore {
         }
     }
 
+    static var tryOnDirectory: URL { .documentsDirectory }
+
+    // A restored snapshot may include an image that never uploaded (vault 404).
+    // Check only file metadata and leave the reference intact until success.
+    static func hasTryOnFile(_ ref: String) -> Bool {
+        guard ref.hasPrefix("file:") else { return !ref.isEmpty }
+        let name = String(ref.dropFirst(5))
+        guard !name.isEmpty, !name.contains("/"), name != ".", name != ".." else { return false }
+        return FileManager.default.fileExists(atPath: tryOnDirectory.appending(path: name).path(percentEncoded: false))
+    }
+
+    func availableTryOn(_ key: String) -> String? {
+        guard let ref = state.tryOns[key], Self.hasTryOnFile(ref) else { return nil }
+        return ref
+    }
+
     func journalTryOn(_ log: WearLog) -> String? {
         guard !log.itemIds.isEmpty else { return nil }
         let key = tryOnKey(log.itemIds, date: log.date)
-        if let exact = state.tryOns[key] { return exact }
+        if let exact = availableTryOn(key) { return exact }
         // A current adoption must not borrow a stale variant. Keep access
         // to unambiguous historical images without guessing among variants.
         if key.contains("|adopt:") && log.date >= todayKey { return nil }
@@ -1461,7 +1479,8 @@ final class SofuStore {
             entry.key.hasPrefix(log.date + "|") && entry.key.contains("|v") && entry.key.hasSuffix(suffix)
                 ? entry.value : nil
         })
-        return images.count == 1 ? images.first : nil
+        guard images.count == 1, let ref = images.first, Self.hasTryOnFile(ref) else { return nil }
+        return ref
     }
 
     func currentAdoptedTryOn(_ key: String) -> Bool {
@@ -1524,7 +1543,7 @@ final class SofuStore {
     func generateTryOn(items: [Item], key: String, occasion: Occasion, pack: AccPack? = nil,
                        preview: (@MainActor (UIImage) -> Void)? = nil) async {
         let isPreview = preview != nil
-        guard tryOnReady, !items.isEmpty, currentAdoptedTryOn(key), state.tryOns[key] == nil, !generatingTryOns.contains(key),
+        guard tryOnReady, !items.isEmpty, currentAdoptedTryOn(key), availableTryOn(key) == nil, !generatingTryOns.contains(key),
               !isPreview || !Task.isCancelled else { return }
         // 8.0: the same clothes were already drawn on another day — show that picture, no new image.
         if !isPreview, let kept = reusableTryOn(for: key) {

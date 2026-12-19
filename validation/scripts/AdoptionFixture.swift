@@ -83,6 +83,7 @@ enum SixScore {
     static func score(_ items: [Item], _ context: Occasion) -> SixResult { items.map(\.id) }
 }
 final class Store {
+    static var tryOnDirectory: URL { FileManager.default.temporaryDirectory }
     private var derived: [String: Any] = [:]
     func sixContext(occasion: Occasion, intent: DayIntent?) -> Occasion { occasion }
     func homePanel(_ plan: DayPlan) -> SixResult? {
