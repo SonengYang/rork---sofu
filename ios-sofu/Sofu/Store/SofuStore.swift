@@ -9,6 +9,7 @@ final class SofuStore {
     var state: AppState {
         didSet {
             // Retire immediately, including off → on and A → B → A transitions.
+            if state.curatorConsent != true || state.portraitConsent != true { retireDirectionJobs() }
             if let job = dnaRequest, !acceptsDNA(job) { dnaRequest = nil }
             if !journalReviews.isEmpty {
                 journalReviews = journalReviews.filter { matchesJournalSource($0.value) }
@@ -46,7 +47,7 @@ final class SofuStore {
     /// Try-on images being generated, and the ones that failed this session.
     var generatingTryOns: Set<String> = []
     var tryOnFailed: Set<String> = []
-    // Only ordinary and direction try-ons own these tokens. Other previews
+    // Ordinary try-ons, direction images and hairstyle ideas own these tokens. Other previews
     // share generatingTryOns and must keep their own loading state.
     struct TryOnJob {
         let id = UUID()
@@ -75,6 +76,14 @@ final class SofuStore {
         guard tryOnJobs[key] == job.id else { return }
         tryOnJobs[key] = nil
         generatingTryOns.remove(key)
+    }
+
+    func retireDirectionJobs() {
+        let keys = tryOnJobs.keys.filter { $0.hasPrefix("idea|") || $0.hasPrefix("dir|") }
+        for key in keys {
+            tryOnJobs[key] = nil
+            generatingTryOns.remove(key)
+        }
     }
 
     func retireTryOnJobs() {

@@ -358,18 +358,32 @@ extension SofuStore {
         }
     }
 
-    private func generateHairIdea(_ h: HairIdea) async {
+    func availableHairIdea(_ key: String) -> String? {
+        guard let ref = state.closeups[key], Self.hasTryOnFile(ref) else { return nil }
+        return ref
+    }
+
+    func generateHairIdea(_ h: HairIdea) async {
         let key = hairIdeaKey(h)
-        guard tryOnReady, state.closeups[key] == nil, !generatingTryOns.contains(key) else { return }
+        let previous = state.closeups[key]
+        let selected = v8.direction?.direction
+        func isActive() -> Bool {
+            state.curatorConsent == true && tryOnReady && !Task.isCancelled
+                && v8.direction?.direction == selected && v8.directionSet?.hairs.contains(h) == true
+                && state.closeups[key] == previous && availableHairIdea(key) == nil
+        }
+        guard isActive(), !generatingTryOns.contains(key) else { return }
         let person = state.profile.bodyPhotos.prefix(3).compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
         guard !person.isEmpty else { return }
-        generatingTryOns.insert(key)
-        tryOnFailed.remove(key)
-        defer { generatingTryOns.remove(key) }
+        let job = beginTryOn(key)
+        defer { finishTryOn(job, key: key) }
         do {
             let img = try await Imagery.closeup(person: Array(person), kind: "hair", text: "\(h.name)：\(h.barber)")
+            guard isActive(), isCurrentTryOn(job, key: key) else { return }
             if let ref = Self.saveImage(img, prefix: "close") { state.closeups[key] = ref }
+            else { tryOnFailed.insert(key) }
         } catch {
+            guard isActive(), isCurrentTryOn(job, key: key) else { return }
             tryOnFailed.insert(key)
         }
     }

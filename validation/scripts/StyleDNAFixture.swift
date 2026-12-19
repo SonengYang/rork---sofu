@@ -10,6 +10,7 @@ struct Profile { var portraitInfo: String?; var bodyPhotos = ["A"]; var preferre
 struct AppState {
     var pendingPortraitPhoto, pendingPortrait: String?
     var personalization = true
+    var curatorConsent: Bool? = true
     var portraitConsent: Bool? = true
     var photoConsent: Bool? = true
     var journalConsent: Bool? = true
@@ -32,6 +33,8 @@ struct AppState {
     }
 }
 @MainActor final class Store {
+    private var tryOnJobs: [String: UUID] = [:]
+    var generatingTryOns: Set<String> = []
     init() { state = AppState() }
     var itemsCache: Int?
     var derived: [String:Int] = [:]

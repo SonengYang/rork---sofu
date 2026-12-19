@@ -144,49 +144,59 @@ struct DirectionView: View {
     private func hairCard(_ h: HairIdea) -> some View {
         let on = hair == h.id
         let key = store.hairIdeaKey(h)
-        return Button {
-            hair = on ? nil : h.id
-        } label: {
-            HStack(alignment: .top, spacing: 14) {
-                Group {
-                    if let ref = store.state.closeups[key] {
-                        RefImage(ref: ref)
-                    } else if store.generatingTryOns.contains(key) {
-                        Palette.canvas.overlay { ProgressView().controlSize(.small).tint(Palette.green) }
-                    } else {
-                        Palette.canvas.overlay {
-                            Image(systemName: "comb")
-                                .font(.system(size: 22))
-                                .foregroundStyle(Palette.secondary)
+        let image = store.availableHairIdea(key)
+        return VStack(alignment: .leading, spacing: 10) {
+            Button {
+                hair = on ? nil : h.id
+            } label: {
+                HStack(alignment: .top, spacing: 14) {
+                    Group {
+                        if let ref = image {
+                            RefImage(ref: ref)
+                        } else if store.generatingTryOns.contains(key) {
+                            Palette.canvas.overlay { ProgressView().controlSize(.small).tint(Palette.green) }
+                        } else {
+                            Palette.canvas.overlay {
+                                Image(systemName: "comb")
+                                    .font(.system(size: 22))
+                                    .foregroundStyle(Palette.secondary)
+                            }
                         }
                     }
-                }
-                .frame(width: 92, height: 116)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .frame(width: 92, height: 116)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(h.name)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(Palette.ink)
-                    Text(h.why)
-                        .font(.system(size: 14))
-                        .foregroundStyle(Palette.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text("跟理发师说：\(h.barber)")
-                        .font(.system(size: 13))
-                        .foregroundStyle(Palette.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if store.state.closeups[key] != nil { AIBadge() }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(h.name)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Palette.ink)
+                        Text(h.why)
+                            .font(.system(size: 14))
+                            .foregroundStyle(Palette.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("跟理发师说：\(h.barber)")
+                            .font(.system(size: 13))
+                            .foregroundStyle(Palette.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if image != nil { AIBadge() }
+                    }
+                    .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
                 }
-                .multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
+                .padding(12)
+                .background(Palette.surface, in: RoundedRectangle(cornerRadius: Layout.radius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Layout.radius, style: .continuous)
+                    .strokeBorder(on ? Palette.green : Palette.hairline, lineWidth: on ? 2 : 1))
             }
-            .padding(12)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: Layout.radius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Layout.radius, style: .continuous)
-                .strokeBorder(on ? Palette.green : Palette.hairline, lineWidth: on ? 2 : 1))
+            .buttonStyle(PressableStyle())
+            .accessibilityAddTraits(on ? .isSelected : [])
+            if image == nil, store.tryOnReady, store.state.curatorConsent == true,
+               !store.generatingTryOns.contains(key) {
+                Button(store.tryOnFailed.contains(key) || store.state.closeups[key] != nil ? "重新生成这张发型图" : "生成这张发型图") {
+                    Task { await store.generateHairIdea(h) }
+                }
+                .buttonStyle(OutlineButtonStyle())
+            }
         }
-        .buttonStyle(PressableStyle())
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

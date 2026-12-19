@@ -354,12 +354,11 @@ extension TryOnTests {
 private struct DirectionFixture {
     struct SetOfLooks {
         var directions = [StyleDirection()]
-        let hairs: [String] = []
+        var hairs: [HairIdea] = []
     }
+    var direction: Pick?
+    struct Pick { var direction: StyleDirection }
     var directionSet: SetOfLooks? = SetOfLooks()
-}
-private extension Store {
-    func generateHairIdea(_ h: String) async { Issue.record("unexpected hair generation") }
 }
 extension TryOnTests {
     @Test func restoredBatchKeepsExistingAndRetriesOnlyMissing() async throws {
@@ -422,5 +421,73 @@ extension TryOnTests {
             #expect(store.state.tryOns == [key: ref] && Service.writes.isEmpty)
         }
         #expect(store.availableTryOn(key) == ref)
+    }
+}
+
+private struct HairIdea: Equatable, Sendable {
+    var id = "h1", name = "短发", barber = "齐耳"
+}
+private extension Imagery {
+    static func closeup(person: [Data], kind: String, text: String) async throws -> UIImage {
+        #expect(kind == "hair" && text == "短发：齐耳")
+        let ref = String(decoding: person[0], as: UTF8.self)
+        guard await Service.pause("hair-" + ref) else { throw Failure() }
+        return UIImage(ref: ref)
+    }
+}
+private extension Store {
+    func startHair(_ idea: HairIdea) {
+        Task {
+            await generateHairIdea(idea)
+            Service.events.continuation.yield("hair-done")
+        }
+    }
+}
+extension TryOnTests {
+    @Test func missingHairFileAndRecoveryDuringRetry() async throws {
+        let s = Store(), h = HairIdea()
+        s.state.curatorConsent = true
+        s.state.profile.bodyPhotos = ["A"]
+        s.v8.directionSet?.hairs = [h]
+        let key = s.hairIdeaKey(h)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let ref = "file:" + file.lastPathComponent
+        s.state.closeups[key] = ref
+        s.startHair(h)
+        try #require(await Service.next() == "hair-A")
+        try Data([1]).write(to: file)
+        Service.finish("hair-A")
+        #expect(await Service.next() == "hair-done")
+        #expect(s.state.closeups[key] == ref)
+        s.startHair(h)
+        #expect(await Service.next() == "hair-done")
+        try FileManager.default.removeItem(at: file)
+        s.startHair(h)
+        try #require(await Service.next() == "hair-A")
+        Service.finish("hair-A")
+        #expect(await Service.next() == "hair-done")
+        #expect(s.state.closeups[key] == "A")
+    }
+
+    @Test func retiredHairResultsCannotWrite() async throws {
+        for change in ["photo", "consent", "curator", "direction", "removed", "late-error"] {
+            let s = Store(), h = HairIdea()
+            s.state.curatorConsent = true
+            s.state.profile.bodyPhotos = ["A"]
+            s.v8.directionSet?.hairs = [h]
+            s.startHair(h)
+            try #require(await Service.next() == "hair-A")
+            switch change {
+            case "photo": s.state.profile.bodyPhotos = ["B"]
+            case "consent": s.setPortraitConsent(false); s.setPortraitConsent(true); s.state.profile.bodyPhotos = ["A"]
+            case "curator": s.state.curatorConsent = false; s.state.curatorConsent = true
+            case "direction": s.v8.direction = .init(direction: StyleDirection())
+            default: s.v8.directionSet = nil
+            }
+            Service.finish("hair-A", success: change != "late-error")
+            #expect(await Service.next() == "hair-done")
+            #expect(s.state.closeups.isEmpty && s.tryOnFailed.isEmpty && s.generatingTryOns.isEmpty, "stale: \(change)")
+        }
     }
 }

@@ -7,6 +7,7 @@ from swift_declaration import declaration
 root = Path(__file__).resolve().parents[2]
 s = (root / "ios-sofu/Sofu/Store/SofuStore.swift").read_text()
 code = declaration(s, "    var state: AppState {")
+code += "\n" + declaration(s, "    func retireDirectionJobs(")
 code += "\n" + s[s.index("    var analyzingDNA"):s.index("    var tripBusy")]
 for prefix in ["var likePhotos:", "var canReadLikes:"]:
     code += next(line for line in s.splitlines() if line.startswith("    " + prefix)) + "\n"
