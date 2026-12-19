@@ -36,7 +36,7 @@ struct Item: Hashable {
     var status = ClothingStatus.clean
     let id: String
     let slot: Slot
-    var inRecPool = true
+    // REC_POOL
     var isOnePiece = false
     var userDisliked: Bool?
 }
@@ -214,7 +214,7 @@ struct Input {
         sync.store.state = cloud
         let removed = !sync.isCurrent(current) && !sync.matches(savedTrial)
         sync.store.state = initial
-        sync.store.state.items[0].inRecPool = false
+        sync.store.state.items[0].status = .dirty
         let poolChanged = !sync.isCurrent(current)
         sync.store.state = initial
         sync.store.setPersonalization(false)
@@ -295,7 +295,7 @@ struct Input {
         s.state.plans[key] = original
         s.state.logs = [WearLog(date: key, itemIds: ["old"])]; blocked(); s.state.logs = []
         s.state.plans[key]?.baseItemIds = ["other"]; blocked(); s.state.plans[key] = original
-        s.state.items[0].inRecPool = false; blocked(); s.state.items[0].inRecPool = true
+        s.state.items[0].status = .dirty; blocked(); s.state.items[0].status = .clean
         s.state.futurePlans = [FuturePlan(id: "calendar", date: key, text: "event", occasion: .casual)]; blocked(); s.state.futurePlans = []
         s.v11.skipped[key] = ["pants"]; blocked(); s.v11.skipped = [:]
         let partial = s.adoptInspiration(date: key, expected: original, occasion: .casual, intent: nil,
@@ -535,7 +535,55 @@ struct Input {
         legacyDay.instant = midnight
         legacyDay.state.plans[tomorrow] = nil
         legacyDay.restart()
-        precondition(legacyDay.plan?.baseItemIds == ["other"])
+        var failures = [String]()
+        func checkDay(_ store: Store, _ ids: [String]?, _ label: String) {
+            store.instant = midnight
+            store.restart()
+            store.restart()
+            if store.plan?.baseItemIds != ids {
+                failures.append(label + "=" + (store.plan?.baseItemIds ?? []).joined(separator: ","))
+            }
+            precondition(store.state.logs.isEmpty && store.learning == 0 && store.dirt == 0)
+        }
+        checkDay(legacyDay, nil, "deleted default")
+        func scheduled(_ ids: [String]) throws -> Store {
+            let x = try collision()
+            x.state.plans[tomorrow] = nil
+            x.state.items.append(Item(id: "bag", slot: .bag))
+            x.state.futurePlans[0].outfits[1] = ids
+            let fp = x.state.futurePlans[0]
+            precondition(x.chooseFuture(fp, index: 1, expected: nil) == nil)
+            x.state.futurePlans = try JSONDecoder().decode([FuturePlan].self, from: JSONEncoder().encode(x.state.futurePlans))
+            return x
+        }
+        let complete = ["second", "shoe", "bag"]
+        for id in complete {
+            let x = try scheduled(complete)
+            x.state.items.removeAll { $0.id == id }
+            checkDay(x, id == "bag" ? ["second", "shoe"] : nil, "deleted " + id)
+            precondition(x.state.futurePlans[0].outfits[1] == complete && x.state.futurePlans[0].chosen == 1)
+        }
+        for status in [ClothingStatus.dirty, .washing, .stored] {
+            let x = try scheduled(complete)
+            x.state.items[x.state.items.firstIndex { $0.id == "shoe" }!].status = status
+            checkDay(x, nil, "shoe " + String(describing: status))
+        }
+        let skipped = try scheduled(complete)
+        skipped.v11.skipped[tomorrow] = ["second"]
+        checkDay(skipped, nil, "skipped dress")
+        let routine = try scheduled(complete)
+        routine.state.plans[tomorrow] = DayPlan(date: tomorrow, occasion: .casual, baseItemIds: ["dress", "shoe"])
+        routine.state.items.removeAll { $0.id == "second" }
+        checkDay(routine, ["dress", "shoe"], "existing plan")
+        let normal = try scheduled(complete)
+        normal.state.futurePlans[0].chosen = nil
+        normal.state.futurePlans[0].outfits[0] = ["dress", "shoe"]
+        checkDay(normal, ["dress", "shoe"], "usable default")
+        let shoeFree = try scheduled(["second"])
+        shoeFree.state.items.removeAll { $0.slot == .shoes }
+        checkDay(shoeFree, ["second"], "original shoe-free wardrobe")
+        precondition(failures.isEmpty, failures.joined(separator: "; "))
+        print("PASS: restored future activation, missing dress/shoe/bag, laundry, storage, skip, existing plan and valid defaults")
         let explicit = try collision()
         explicit.state.plans[tomorrow] = nil
         precondition(explicit.chooseFuture(agenda, index: 1, expected: nil) == nil)

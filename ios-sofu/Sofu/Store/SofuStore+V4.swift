@@ -150,8 +150,20 @@ extension SofuStore {
         if let p = state.plans[key], (p.source == "inspiration" && p.picked == true) || p.occasionText == fp.text { return }
         let chosen = fp.chosen ?? 0
         guard fp.outfits.indices.contains(chosen) else { return }
+        let ids = fp.outfits[chosen]
+        let map = itemsById
+        let skip = Set(v11.skipped[key] ?? [])
+        let known = ids.compactMap { map[$0] }
+        let pieces = known.filter { Self.usable($0, skip: skip) }
+        // The legacy stylist can intentionally omit shoes. Once an ID is
+        // missing we cannot infer its slot, so require a complete remaining look.
+        guard Set(ids).count == ids.count,
+              known.allSatisfy({ $0.slot == .bag || $0.slot == .acc || Self.usable($0, skip: skip) }),
+              Self.completeInspiration(pieces) || (known.count == ids.count
+                  && pieces.contains { $0.slot == .top }
+                  && pieces.contains { $0.slot == .bottom || ($0.slot == .top && $0.isOnePiece) }) else { return }
         state.plans[key] = DayPlan(date: key, occasion: fp.occasion, occasionText: fp.text,
-                                        baseItemIds: fp.outfits[chosen], makeupId: Copywriter.suggestedLook(for: fp.occasion))
+                                        baseItemIds: pieces.map(\.id), makeupId: Copywriter.suggestedLook(for: fp.occasion))
     }
 
     // MARK: 360°
