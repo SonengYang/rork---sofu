@@ -339,6 +339,25 @@ struct SmallClosetTests {
         }
     }
 
+    @Test func addingOrRestoringTheOnlyShoeCompletesPlannerLooks() async throws {
+        var input = fixture()
+        let flats = input.items.remove(at: 2)
+        input.lockedItemId = "linen"
+        func displayed() async throws -> [[String]] {
+            let result = try await LegacyStylingShadowRunner.outfitPlanner.run(input: input, profile: Profile())
+            return StylingPreviewResults.shadow(result).looks.map(\.ids)
+        }
+        let partial = try await displayed()
+        #expect(partial == [["linen"]])
+        input.items.append(flats)
+        let complete = try await displayed()
+        #expect(complete.count == 1 && Set(complete[0]) == ["linen", "flats"])
+        input.items[input.items.count - 1].laundry = true
+        #expect(try await displayed() == partial)
+        input.items[input.items.count - 1] = flats
+        #expect(try await displayed() == complete)
+    }
+
     @Test func rainOnlySoftensLightSeparatesInMixedCloset() async throws {
         var input = fixture()
         input.items[1].tags = []

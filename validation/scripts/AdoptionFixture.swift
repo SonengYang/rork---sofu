@@ -204,6 +204,32 @@ struct Input {
         wardrobe.updateItem(draft)
         precondition(wardrobe.state.items[0] == legacyDraft)
         print("PASS: optional draft style, legacy tag, no cut inference, Store edit, projection and removal")
+        let setup = Screen()
+        setup.syncPlanDate()
+        let date = setup.store.displayKey
+        let newShoe = setup.store.state.items.removeLast()
+        var manual = DayPlan(date: date, occasion: .casual, baseItemIds: ["shirt", "pants"])
+        manual.picked = true
+        setup.store.state.plans[date] = manual
+        let partialRequest = setup.request
+        precondition(setup.store.starterPlannerTitle?.contains("未含鞋") == true)
+        setup.store.addTemplates([newShoe])
+        precondition(setup.store.starterPlannerTitle == "用现有衣物搭配" && !setup.isCurrent(partialRequest))
+        precondition(setup.store.plan == manual, "adding a shoe discarded the confirmed plan")
+        precondition(setup.store.state.logs.isEmpty && setup.store.previewCalls == 0 && setup.proposal == nil)
+        let fullRequest = setup.request
+        var washedShoe = newShoe
+        washedShoe.status = .washing
+        setup.store.updateItem(washedShoe)
+        precondition(!setup.isCurrent(fullRequest) && setup.store.starterPlannerTitle?.contains("未含鞋") == true)
+        setup.store.updateItem(newShoe)
+        precondition(setup.store.starterPlannerTitle == "用现有衣物搭配" && setup.store.plan == manual)
+        let starterRoutine = Store()
+        starterRoutine.state.items.removeLast()
+        starterRoutine.state.plans[date] = DayPlan(date: date, occasion: .commute, baseItemIds: ["shirt", "pants"])
+        starterRoutine.addTemplates([newShoe])
+        precondition(starterRoutine.plan == nil) // Unpicked starterRoutine is cleared for ensurePlan (stubbed).
+        print("PASS: starter shoe addition and restoration refresh request without replacing explicit plan")
         let starter = Store()
         precondition(ColdStart.needed(starter.state.items) && starter.starterPlannerTitle == "用现有衣物搭配")
         starter.state.items[2].status = .washing

@@ -383,14 +383,16 @@ extension SofuStore {
     /// 勾完模板：生成对应单品，立刻跑出第一套推荐（当天还没穿时才重来）。
     func addTemplates(_ options: [ColdStart.Option]) {
         guard !options.isEmpty else { return }
-        state.items.append(contentsOf: options.map(ColdStart.item))
+        // Adding inventory is not a request to replace a selected or edited look.
         let key = displayKey
-        if let p = state.plans[key], !p.worn {
+        if let p = state.plans[key], !p.worn, !isPicked(p), p.overrides.isEmpty,
+           p.lockedItemId == nil, p.favoriteItemId == nil, !state.logs.contains(where: { $0.date == key }) {
             let ck = curationKey(p)
             state.choiceSets[ck] = nil
             state.curations[ck] = nil
             state.plans[key] = nil
         }
+        state.items.append(contentsOf: options.map(ColdStart.item))
         ensurePlan()
         logWrite("cold_start \(key) templates=\(options.map(\.id).joined(separator: ","))")
     }
