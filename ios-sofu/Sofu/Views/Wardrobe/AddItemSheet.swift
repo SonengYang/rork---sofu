@@ -464,6 +464,44 @@ struct AddItemSheet: View {
     }
 }
 
+extension Item {
+    mutating func setGarmentStyle(_ label: String, selected: Bool) {
+        guard StyleProfileEngine.styles.contains(label) else { return }
+        if selected {
+            if !style.contains(label) { style.append(label) }
+        } else {
+            style.removeAll { $0 == label }
+        }
+    }
+}
+
+struct GarmentStyleMenu: View {
+    @Binding var item: Item
+
+    var body: some View {
+        Menu {
+            ForEach(StyleProfileEngine.styles, id: \.self) { label in
+                Toggle(label, isOn: Binding(
+                    get: { item.style.contains(label) },
+                    set: { item.setGarmentStyle(label, selected: $0) }
+                ))
+            }
+        } label: {
+            HStack {
+                Text("单品风格（选填）").foregroundStyle(Palette.secondary)
+                Spacer()
+                Text(item.style.isEmpty ? "未填" : item.style.joined(separator: "、"))
+                    .foregroundStyle(item.style.isEmpty ? Palette.secondary : Palette.ink)
+                    .lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down").font(.caption)
+            }
+            .font(.system(size: 15))
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+    }
+}
+
 /// 识别结果的全字段终审表单：分组下拉，每行点开就能改，单件和批量录入共用。
 struct ItemReviewForm: View {
     @Binding var draft: Item
@@ -635,6 +673,7 @@ struct ItemReviewForm: View {
                     menuRow("款式名", value: draft.styleName, options: u.options, flag: "styleName") { draft.styleName = $0 }
                 }
                 colorRow
+                GarmentStyleMenu(item: $draft).padding(.horizontal, 14)
             }
 
             if isGarment {

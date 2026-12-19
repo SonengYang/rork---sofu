@@ -170,6 +170,26 @@ struct Input {
     private var proposal: Adoption?
     // VIEW
     static func main() async throws {
+        let wardrobe = Store()
+        var draft = wardrobe.state.items[0]
+        draft.styleName = "双排扣"
+        draft.silhouette = "straight"
+        draft.materialFeel = "drape"
+        draft.setGarmentStyle("双排扣", selected: true)
+        precondition(LegacyItemAdapter.project(draft).styleCues.isEmpty)
+        draft.style = ["日系"]
+        let legacyDraft = draft
+        draft.setGarmentStyle("干练", selected: true)
+        draft.setGarmentStyle("干练", selected: true)
+        precondition(wardrobe.state.items[0].style.isEmpty && draft.style == ["日系", "干练"])
+        wardrobe.updateItem(draft)
+        let savedItem = wardrobe.state.items[0]
+        precondition(Set(LegacyItemAdapter.project(savedItem).styleCues) == ["日系", "干练"])
+        precondition(StyleProfileEngine.tags(of: [savedItem], recordedMaterialsOnly: true).styles == ["干练"])
+        draft.setGarmentStyle("干练", selected: false)
+        wardrobe.updateItem(draft)
+        precondition(wardrobe.state.items[0] == legacyDraft)
+        print("PASS: optional draft style, legacy tag, no cut inference, Store edit, projection and removal")
         let ui = Screen(), key = ui.store.displayKey
         ui.syncPlanDate()
         ui.displayedRequest = ui.request

@@ -446,6 +446,7 @@ struct ItemEditSheet: View {
             Form {
                 Section {
                     TextField("名称", text: $item.name)
+                    GarmentStyleMenu(item: $item)
                     Picker("品类", selection: Binding(get: { ItemReviewForm.category(item) },
                                                      set: { ItemReviewForm.setCategory($0, on: &item) })) {
                         ForEach(ItemReviewForm.categories, id: \.self) { Text($0).tag($0) }

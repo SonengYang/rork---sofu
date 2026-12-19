@@ -40,6 +40,15 @@ parts += [decl(core_models, prefix) for prefix in (
     "enum StylingGarmentRole:", "enum GarmentAvailability:", "enum GarmentFitObservation:",
     "struct StylingGarment:", "nonisolated func plannerMaterialFeel(", "nonisolated func styleFitTag(")]
 parts.append((core / "LegacyItemAdapter.swift").read_text())
+# Single and batch review share the same draft editor. Existing garments edit a local copy.
+wardrobe = app / "Views/Wardrobe"
+add = (wardrobe / "AddItemSheet.swift").read_text()
+batch = (wardrobe / "BatchAddView.swift").read_text()
+edit = (wardrobe / "ItemDetailView.swift").read_text()
+assert all("ItemReviewForm(draft: $draft" in source for source in (add, batch))
+assert "GarmentStyleMenu(item: $draft)" in add and "GarmentStyleMenu(item: $item)" in edit, "missing optional garment style editor"
+assert "store.updateItem(item)" in edit and "onSave(draft)" in batch
+parts.append("extension Item {\n" + decl(add, "    mutating func setGarmentStyle(") + "\n}")
 # Keep the real decoded Profile, derived proportions and dated style tracks.
 styles = (app / "Engine/StyleProfileEngine.swift").read_text()
 proportions = (app / "Engine/Proportion.swift").read_text()
