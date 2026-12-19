@@ -55,7 +55,7 @@ enum ItemAttrs {
 struct TasteProfile {}
 struct Stylist {
     // SIGNATURE
-    static func isSkirt(_ item: Item) -> Bool { false }
+    // SKIRT
     let itemIds = ["recomputed"]
     func recommend(_ occasion: Occasion, excluding: [[String]]) -> Self { self }
 }

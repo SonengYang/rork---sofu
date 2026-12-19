@@ -45,6 +45,15 @@ struct GarmentGuess {
 }
 @main struct Probe {
     @MainActor static func main() async {
+        var edited = Item(name: "长裤", id: "edited", slot: .bottom)
+        ItemAttrs.set(&edited, "legLength", "full")
+        edited.name = "藏蓝半身裙"
+        ItemAttrs.set(&edited, ItemAttrs.isPants(edited) ? "legLength" : "length", "floor")
+        precondition(edited.legLength == "full" && LegacyItemAdapter.project(edited).length == "floor")
+        edited.name = "短裤"
+        ItemAttrs.set(&edited, "length", "short")
+        precondition(LegacyItemAdapter.project(edited).length == "short")
+        print("PASS: edited skirt and shorts use recorded length despite retained trouser field")
         var failures = [String]()
         let scenarios = ["valid", "source", "revert", "rename", "delete", "queued", "staged", "manual", "regrant", "unreadable", "reinsert", "batch"]
         for mode in scenarios {

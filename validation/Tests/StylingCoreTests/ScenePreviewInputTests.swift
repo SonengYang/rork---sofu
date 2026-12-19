@@ -579,6 +579,30 @@ struct ScenePreviewInputTests {
     }
     #endif
 
+    @Test func editedBottomUsesItsCurrentLengthField() async throws {
+        var input = fixture("骑行", length: "full")
+        input.city.sky = "晴"
+        input.items[1].name = "藏蓝半身裙"
+        func verify(_ hem: String?, _ stale: String, _ expected: Double) async throws {
+            var edited = input
+            edited.items[1].length = hem
+            edited.items[1].legLength = stale
+            #expect(LegacyItemAdapter.project(edited.items[1]).length == hem)
+            let result = try await LegacyStylingShadowRunner.outfitPlanner.run(input: edited, profile: Profile())
+            let evaluation = try #require(result.evaluations.first)
+            #expect(evaluation.dimensionScores.first { $0.dimension == .practicality }?.score == expected)
+            let look = try #require(StylingPreviewResults.shadow(result).looks.first)
+            #expect(look.ids.contains("pants"))
+            #expect(look.reasons.joined().contains("拖地") == (hem == "floor"))
+        }
+        try await verify("floor", "full", 66)
+        try await verify("midi", "floor", 88)
+        try await verify(nil, "floor", 88)
+        input.items[1].name = "长裤"
+        input.items[1].length = "floor"
+        #expect(LegacyItemAdapter.project(input.items[1]).length == "full")
+    }
+
     @Test func cyclingUsesRecordedSkirtHemWithoutGuessingFromFabricOrFit() async throws {
         var base = fixture(nil, length: "full")
         base.lockedItemId = nil

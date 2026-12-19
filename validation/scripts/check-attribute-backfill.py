@@ -2,7 +2,7 @@
 from pathlib import Path
 import subprocess
 import tempfile
-from swift_declaration import declaration as decl
+from swift_declaration import declaration as decl, one_line
 
 here = Path(__file__).resolve().parent
 app = here.parents[1] / "ios-sofu/Sofu"
@@ -15,7 +15,7 @@ attrs = (engine / "ItemAttrs.swift").read_text()
 stub = (here / "AdoptionFixture.swift").read_text()
 item = decl(stub, "struct Item:").replace("// REC_POOL", """
     var originalImg, structure, sheen, knit, neckline, sleeveType, jewelrySub, metal, hatStyle, glassesStyle: String?
-    var attrsChecked: Bool?
+    var attrsChecked, ripped: Bool?
 """)
 parts = [next(l for l in stub.splitlines() if l.startswith("enum Slot:")), next(l for l in stub.splitlines() if l.startswith("enum ClothingStatus")), item,
          (core / "LegacyItemAdapter.swift").read_text()]
@@ -23,6 +23,8 @@ parts += [decl(models, prefix).removeprefix("nonisolated ") for prefix in (
     "enum StylingGarmentRole:", "enum GarmentAvailability:", "enum GarmentFitObservation:",
     "struct StylingGarment:", "nonisolated func plannerMaterialFeel(", "nonisolated func styleFitTag(")]
 code = (here / "AttributeBackfillFixture.swift").read_text().replace("// MODELS", "\n".join(parts))
+code += "\nenum Stylist {\n" + one_line((engine / "Stylist.swift").read_text(), "isSkirt") + "\n}\n"
+code += "extension ItemAttrs {\n" + "\n".join([one_line(attrs, "isPants"), one_line(attrs, "isShorts"), decl(attrs, "    static func set(")]) + "\n}\n"
 code = code.replace("// OPTIONS", attrs[attrs.index("    static let options:"):].split("\n    ]", 1)[0] + "\n    ]")
 code = code.replace("// APPLY", decl((engine / "GarmentRecognizer.swift").read_text(), "    static func applyAttrs("))
 code = code.replace("// BATCH", decl(v9, "    func backfillAttrsIfNeeded("))

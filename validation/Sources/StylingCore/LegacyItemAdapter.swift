@@ -43,7 +43,9 @@ enum LegacyItemAdapter {
         switch role {
         // ItemAttrs records trouser length in legLength and skirt hems in length.
         // Use only a recorded value, never infer a floor hem from a style label.
-        case .bottom: length = item.legLength ?? item.length
+        case .bottom:
+            // Match ItemReviewForm.lengthKey after a category correction.
+            length = ItemAttrs.isPants(item) ? (item.legLength ?? item.length) : item.length
         case .outerwear: length = item.coatLength
         case .top, .onePiece: length = item.length
         case .shoes, .bag, .accessory: length = item.length

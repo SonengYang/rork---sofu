@@ -3,7 +3,7 @@ from pathlib import Path
 import os
 import subprocess
 import tempfile
-from swift_declaration import declaration as decl
+from swift_declaration import declaration as decl, one_line
 
 here = Path(__file__).resolve().parent
 app = here.parents[1] / "ios-sofu/Sofu"
@@ -103,6 +103,9 @@ ui += [decl(view, "    private func alreadyAdopted("), decl(view, "    private s
       decl(view, "    private func adopt(")]
 fixture = (here / "AdoptionFixture.swift").read_text()
 fixture = fixture.replace("    // READY", next(line for line in store.splitlines() if line.startswith("    var tryOnReady:")))
+attrs = (app / "Engine/ItemAttrs.swift").read_text()
+fixture = fixture.replace("enum ItemAttrs {", "enum ItemAttrs {\n" + one_line(attrs, "isPants") + "\n" + one_line(attrs, "isShorts"))
+fixture = fixture.replace("    // SKIRT", one_line((app / "Engine/Stylist.swift").read_text(), "isSkirt"))
 fixture = fixture.replace("    // SIGNATURE", decl((app / "Engine/Stylist.swift").read_text(), "    static func signature("))
 fixture = fixture.replace("    // REC_POOL", next(line for line in models.splitlines() if line.startswith("    var inRecPool:")))
 v4 = (app / "Store/SofuStore+V4.swift").read_text()

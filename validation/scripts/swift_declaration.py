@@ -10,3 +10,9 @@ def declaration(source, prefix):
     if len(matches) != 1:
         raise ValueError(f"Expected one declaration for {prefix!r}")
     return matches[0].group()
+
+
+def one_line(source, name):
+    [line] = [line for line in source.splitlines() if "static func " + name + "(" in line]
+    assert line.endswith("}")
+    return line
