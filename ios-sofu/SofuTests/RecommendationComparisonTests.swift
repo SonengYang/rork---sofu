@@ -81,6 +81,58 @@ struct RecommendationComparisonTests {
         #expect(fallback.candidates.map(\.signature) == ["pants|picked|shoe"])
     }
 
+    // Exercise the manual save used by AddItemSheet and layout without launching
+    // TodayView's automatic tasks. No image, permission or real persistence.
+    @Test func manualWardrobeCompletesEmptyHomePlanAfterConfirmation() async throws {
+        let (fixture, _) = commuteFixture(lockShirt: false)
+        var state = AppState()
+        state.onboarded = true
+        state.personalization = false
+        state.aiConsent = false
+        state.curatorConsent = false
+        state.portraitConsent = false
+        let store = SofuStore(previewFixture: state)
+        let key = store.displayKey
+        let empty = DayPlan(date: key, occasion: .commute, baseItemIds: [])
+        store.state.plans[key] = empty
+        for id in ["blue", "black"] {
+            let draft = try #require(fixture.items.first { $0.id == id })
+            store.addItem(draft, image: nil, recognized: false)
+        }
+        #expect(store.needsColdStart && store.canDress)
+        #expect(store.starterPlannerTitle?.contains("未含鞋") == true)
+        let card = UIHostingController(rootView: ColdStartCard().environment(store))
+        let bounds = CGSize(width: 390, height: 844)
+        #expect(card.sizeThatFits(in: bounds).height > 0)
+        let partial = StylingPreviewSnapshot(store: store)
+        let before = try await partial.shadow()
+        let incomplete = try #require(before.looks.first)
+        #expect(incomplete.title(number: 1, shoeIDs: []).contains("未含鞋"))
+
+        let shoe = try #require(fixture.items.first { $0.slot == .shoes })
+        store.addItem(shoe, image: nil, recognized: false)
+        let savedShoe = try #require(store.state.items.first { $0.slot == .shoes })
+        #expect(savedShoe.id != shoe.id)
+        #expect(store.starterPlannerTitle == "用现有衣物搭配")
+        let page = UIHostingController(rootView: StylingPreviewView(compareLegacy: false).environment(store))
+        #expect(page.sizeThatFits(in: bounds).height > 0)
+        let snapshot = StylingPreviewSnapshot(store: store)
+        let results = try await snapshot.shadow()
+        let look = try #require(results.looks.first)
+        #expect(Set(look.ids) == Set(incomplete.ids + [savedShoe.id]))
+        #expect(snapshot.input.dateKey == key && snapshot.input.occasion == empty.occasion)
+        #expect(store.plan == empty && store.state.logs.isEmpty && !store.tryOnReady)
+
+        let pieces = look.ids.compactMap { store.itemsById[$0] }
+        let issue = store.adoptInspiration(date: key, expected: empty, occasion: snapshot.input.occasion,
+                                           intent: snapshot.input.intent, lock: nil, pieces: pieces, reasons: look.reasons)
+        try #require(issue == nil)
+        let adopted = try #require(store.journalInspiration(on: key))
+        #expect(store.plan == adopted && adopted.baseItemIds == look.ids)
+        #expect(store.items().map(\.id).sorted() == look.ids.sorted())
+        #expect(!adopted.worn && store.state.logs.isEmpty)
+    }
+
     @Test func selectedLookBecomesCalendarPlanBeforeWear() async throws {
         let (fixture, _) = commuteFixture(lockShirt: true)
         var state = AppState()

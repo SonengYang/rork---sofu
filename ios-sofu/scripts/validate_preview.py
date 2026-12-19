@@ -27,6 +27,7 @@ SUITES = {
         "debugSessionPassesSceneLockAndWholeLookSkipWithoutSaving",
         "debugPreviewLayoutAndPairedSessionResults",
         "selectedLookBecomesCalendarPlanBeforeWear",
+        "manualWardrobeCompletesEmptyHomePlanAfterConfirmation",
         "quietPreviewKeepsSafetyAndFormEvidence",
         "previewLabelsPartialLookAndPreservesTravelAdvice",
         "commute",
