@@ -327,6 +327,55 @@ struct ScenePreviewInputTests {
     }
 
     #if DEBUG
+    @Test func lockedShoeSwapKeepsTheRideableFallbackUntilOnlyDraggingHemsRemain() async throws {
+        var input = fixture("骑行", length: "full")
+        input.lockedItemId = "shoe"
+        input.city.sky = "晴"
+        var dragging = input.items[1]
+        dragging.id = "wide"
+        dragging.name = "灰褐阔腿裤"
+        dragging.legLength = "floor"
+        var bag = input.items[2]
+        bag.id = "bag"
+        bag.name = "帆布包"
+        bag.slot = .bag
+        input.items += [dragging, bag]
+        let planner = LegacyStylingShadowRunner.outfitPlanner
+        func looks(_ source: FiveInput) async throws -> [StylingPreviewResults.Look] {
+            let result = try await planner.run(input: source, profile: Profile())
+            let cards = StylingPreviewResults.shadow(result).looks
+            #expect(cards.allSatisfy { $0.ids.contains("shoe") && !source.excluding.contains($0.ids.sorted()) })
+            return cards
+        }
+        let original = try #require(try await looks(input).first)
+        #expect(original.ids.contains("pants"))
+        input.excluding.insert(original.ids.sorted())
+        let swap = try #require(try await looks(input).first)
+        #expect(swap.ids.contains("pants"))
+        #expect(swap.ids.contains("bag") != original.ids.contains("bag"))
+        #expect(!swap.reasons.joined().contains("卷入车轮"))
+        var driving = input
+        driving.commuteMode = "开车"
+        let different = try #require(try await looks(driving).first)
+        #expect(different.ids.contains("wide"))
+        #expect(!different.reasons.joined().contains("卷入车轮"))
+        var more = input
+        var cropped = dragging
+        cropped.id = "cropped"
+        cropped.name = "九分裤"
+        cropped.legLength = "cropped"
+        more.items.append(cropped)
+        let practical = try await looks(more)
+        #expect(practical.count == 1 && practical.first?.ids.contains("cropped") == true)
+
+        input.excluding.insert(swap.ids.sorted())
+        let last = try #require(try await looks(input).first)
+        #expect(last.ids.contains("wide"))
+        #expect(last.reasons.joined().contains("灰褐阔腿裤") && last.reasons.joined().contains("卷入车轮"))
+    }
+    #endif
+
+    #if DEBUG
     @Test func cyclingDressUsesOnlyRecordedFloorHem() async throws {
         var base = fixture(nil, length: "full")
         base.city.sky = "晴"

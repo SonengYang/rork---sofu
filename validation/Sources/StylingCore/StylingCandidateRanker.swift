@@ -38,9 +38,21 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         request: StylingRequest
     ) -> [StylingCandidate] {
         let evaluationByID = Dictionary(evaluations.map { ($0.candidateID, $0) }, uniquingKeysWith: { first, _ in first })
-        let eligible = candidates.filter {
+        var eligible = candidates.filter {
             guard let evaluation = evaluationByID[$0.id] else { return false }
             return evaluation.isEligible && !request.excludedOutfitSignatures.contains($0.signature)
+        }
+        // Resolve mobility before deciding whether a fresh foundation can
+        // displace the last practical variant of a skipped outfit.
+        // Don't fill an extra slot with a known riding limitation. Keep the
+        // evaluated fallback when every viable outfit has the limitation.
+        if distinctOutfits {
+            let unrestricted = eligible.filter { candidate in
+                evaluationByID[candidate.id]?.dimensionScores.contains {
+                    $0.dimension == .practicality && $0.score < StylingRuleEvaluator.practicalityBaseline
+                } != true
+            }
+            if !unrestricted.isEmpty { eligible = unrestricted }
         }
         let identity = StylingClothingIdentity(rolesByID: rolesByID)
         let skipped = identity.skipped(in: request)
@@ -60,16 +72,6 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         // Keep the existing fallback if there is no wearable alternative.
         // Once there is one, don't refill the slate with variants of a skipped outfit.
         var remaining = distinctOutfits && !fresh.isEmpty ? eligible.filter { !seen.contains($0.id) } : eligible
-        // Don't fill an extra slot with a known riding limitation. Keep the
-        // evaluated fallback when every viable outfit has the limitation.
-        if distinctOutfits {
-            let unrestricted = remaining.filter { candidate in
-                evaluationByID[candidate.id]?.dimensionScores.contains {
-                    $0.dimension == .practicality && $0.score < StylingRuleEvaluator.practicalityBaseline
-                } != true
-            }
-            if !unrestricted.isEmpty { remaining = unrestricted }
-        }
         var selected: [StylingCandidate] = []
 
         while !remaining.isEmpty && selected.count < request.requestedLookCount {
