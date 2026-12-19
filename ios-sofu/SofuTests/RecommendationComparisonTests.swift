@@ -365,6 +365,29 @@ struct RecommendationComparisonTests {
         state.personalization = false
         let stopped = try await StylingPreviewSnapshot(store: SofuStore(previewFixture: state), session: session).shadow()
         #expect(stopped.looks.allSatisfy { !$0.reasons.joined().contains("记录的材质感") })
+
+        // The form can explore a preferred direction without the outfit proving it.
+        state.personalization = true
+        state.items.removeAll { $0.id == "unknown" }
+        for index in state.items.indices {
+            state.items[index].style = []
+            state.items[index].styleName = nil
+        }
+        state.profile.preferredStyleTags = [
+            StyleTagEvidence(date: SofuStore(previewFixture: state).displayKey, source: "photo",
+                             scene: "work", tags: StyleTagSet(styles: ["干练"]))
+        ]
+        let proposed = try await StylingPreviewSnapshot(store: SofuStore(previewFixture: state), session: session).shadow()
+        state.items[1].style = ["干练"]
+        let supported = try await StylingPreviewSnapshot(store: SofuStore(previewFixture: state), session: session).shadow()
+        let plain = try #require(proposed.looks.first)
+        let tagged = try #require(supported.looks.first)
+        #expect(Set(plain.ids) == Set(tagged.ids))
+        let plainTotal = try #require(plain.score)
+        let taggedTotal = try #require(tagged.score)
+        #expect(taggedTotal > plainTotal)
+        #expect(!plain.reasons.joined().contains("记录的风格"))
+        #expect(tagged.reasons.joined().contains("「高腰长裤」记录的风格「干练」"))
     }
 
     @Test func debugSessionPassesSceneLockAndWholeLookSkipWithoutSaving() {

@@ -531,6 +531,30 @@ struct StylingIntegrationTests {
         #expect(off.preferredStyleFamilies.isEmpty && off.likedColors.isEmpty && off.preferredSilhouettes.isEmpty)
     }
 
+    @Test func directionAloneIsNotGarmentEvidence() async throws {
+        var input = fixture()
+        input.excluding = []
+        input.items[0].style = []
+        input.styleTrack = StyleTrack(styles: ["干练": 1], colors: [:], fits: [:])
+        let runner = LegacyStylingShadowRunner.outfitPlanner
+        for (cue, expected) in [("", 75.0), ("日系", 68.0), (" 干练 ", 94.0)] {
+            input.items[1].style = cue.isEmpty ? [] : [cue]
+            let result = try await runner.run(input: input, profile: Profile())
+            let look = try #require(result.candidates.first)
+            #expect(look.styleDirection == "干练")
+            #expect(Set(look.garmentIDs) == ["shirt", "trousers", "shoes"])
+            let evaluation = try #require(result.evaluations.first { $0.candidateID == look.id })
+            let style = try #require(evaluation.dimensionScores.first { $0.dimension == .personalStyle })
+            print("ECHO", cue, style.score, evaluation.weightedScore, style.explanation)
+            #expect(style.score == expected)
+            #expect(style.explanation.contains("深色直筒裤") == (expected == 94))
+            #if DEBUG
+            let shown = try #require(StylingPreviewResults.shadow(result).looks.first)
+            #expect(shown.reasons.joined().contains("「深色直筒裤」记录的风格「干练」") == (expected == 94))
+            #endif
+        }
+    }
+
     @Test func workdayStyleDefaultsAreNotPersonalEvidence() async throws {
         var input = fixture()
         input.items = BusinessWardrobe.items(2)
@@ -565,7 +589,15 @@ struct StylingIntegrationTests {
             input.styleTrack = preferred
             let result = try await runner.run(input: input, profile: Profile())
             let personal = try report(family, result)
-            #expect(personal == 94)
+            // The original trousers record 极简 only. Supply real evidence for 干练 too.
+            if family == "干练" {
+                #expect(personal == 68)
+                var recorded = input
+                recorded.items[0].style = [family]
+                let confirmed = try await runner.run(input: recorded, profile: Profile())
+                let confirmedScore = try report("recorded", confirmed)
+                #expect(confirmedScore == 94)
+            } else { #expect(personal == 94) }
             #expect(result.candidates.first?.styleDirection == family)
             let disabled = try await runner.run(input: input, profile: Profile(), personalizationEnabled: false)
             #expect(disabled == empty)

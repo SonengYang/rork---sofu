@@ -137,6 +137,7 @@ struct TechniqueAdviceTests {
         input.items[0].fit = "loose"
         input.items[1].silhouette = "straight"
         input.anchors[0].designParams["fitType"] = "上宽松+下直筒"
+        input.items[0].style = ["通勤"]
         let tags = StyleTagSet(styles: ["通勤"], colors: [], fits: [])
         let profile = Profile(preferredStyleTags: [StyleTagEvidence(tags: tags)])
         let runner = LegacyStylingShadowRunner()

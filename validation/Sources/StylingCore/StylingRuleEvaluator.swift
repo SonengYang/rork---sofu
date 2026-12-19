@@ -103,7 +103,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
     private func personalEvidence(
         _ candidate: StylingCandidate, garments: [StylingGarment], preferences: StylingPreferenceProfile
     ) -> StylingDimensionScore {
-        var basis = score(.personalStyle, personalStyle(candidate, garments: garments, preferences: preferences))
+        var basis = personalStyle(candidate, garments: garments, preferences: preferences)
         guard !preferences.likedColors.isEmpty || !preferences.preferredSilhouettes.isEmpty
                 || preferences.preferredMaterials?.isEmpty == false,
               !preferences.dislikedStyleFamilies.map(styleLabelKey).contains(styleLabelKey(candidate.styleDirection))
@@ -134,6 +134,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         // Color, cut and material share the existing single cue allowance, even across pieces.
         if !evidence.isEmpty {
             basis.score = min(100, basis.score + 5)
+            if basis.matchedStyleGarmentID != nil { evidence.insert(basis.explanation, at: 0) }
             basis.explanation = evidence.joined()
         }
         return basis
@@ -143,18 +144,37 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         _ candidate: StylingCandidate,
         garments: [StylingGarment],
         preferences: StylingPreferenceProfile
-    ) -> (Double, String, Double) {
-        let preferred = preferences.preferredStyleFamilies.map(styleLabelKey)
+    ) -> StylingDimensionScore {
+        let preferred = Set(preferences.preferredStyleFamilies.map(styleLabelKey).filter { !$0.isEmpty })
         let disliked = preferences.dislikedStyleFamilies.map(styleLabelKey)
         let direction = styleLabelKey(candidate.styleDirection)
-        if disliked.contains(direction) { return (25, "该风格方向与用户明确表达的不喜欢偏好冲突。", 0.9) }
-        guard !preferences.preferredStyleFamilies.isEmpty else {
-            return (75, "没有足够的个人风格偏好信息，按中性分评估。", 0.35)
+        if disliked.contains(direction) {
+            return score(.personalStyle, (25, "该风格方向与用户明确表达的不喜欢偏好冲突。", 0.9))
         }
-        if preferred.contains(direction) { return (94, "造型方向符合用户偏好的风格。", 0.9) }
-        let cueMatches = garments.flatMap(\.styleCues).filter { cue in preferred.contains(styleLabelKey(cue)) }.count
-        if cueMatches > 0 { return (80, "单品中包含用户偏好的风格线索。", 0.65) }
-        return (68, "这套没有匹配到已记录的偏好风格。", 0.55)
+        guard !preferred.isEmpty else {
+            return score(.personalStyle, (75, "没有足够的个人风格偏好信息，按中性分评估。", 0.35))
+        }
+        // The generator may propose the preference itself. Only a selected piece can corroborate it.
+        var hasCue = false
+        var partial: StylingDimensionScore?
+        for garment in garments {
+            for cue in garment.styleCues {
+                let key = styleLabelKey(cue)
+                guard !key.isEmpty else { continue }
+                hasCue = true
+                guard preferred.contains(key), !disliked.contains(key) else { continue }
+                let label = cue.trimmingCharacters(in: .whitespacesAndNewlines)
+                let reason = "「\(garment.name)」记录的风格「\(label)」与个人偏好相符。"
+                let aligned = key == direction
+                var match = score(.personalStyle, (aligned ? 94 : 80, reason, aligned ? 0.9 : 0.65))
+                match.matchedStyleGarmentID = garment.id
+                if aligned { return match }
+                if partial == nil { partial = match }
+            }
+        }
+        if let partial { return partial }
+        if !hasCue { return score(.personalStyle, (75, "这套单品缺少风格记录，按中性分评估。", 0.35)) }
+        return score(.personalStyle, (68, "这套单品的风格记录未匹配到个人偏好。", 0.55))
     }
 
     private func visualHarmony(_ garments: [StylingGarment]) -> (Double, String, Double) {
