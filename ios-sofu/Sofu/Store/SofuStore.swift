@@ -20,10 +20,32 @@ final class SofuStore {
             }
             itemsCache = nil
             retireStaleFlats()
+            retireStaleAttrSources()
             derived.removeAll(keepingCapacity: true)
             scheduleSave()
         }
     }
+    // Keep only active batch inputs. Once removed, even an A → B → A edit cannot revive a read.
+    @ObservationIgnored var attrBatchID: UUID?
+    @ObservationIgnored var attrSources: [String: Item] = [:]
+
+    private func retireStaleAttrSources() {
+        guard attrBatchID != nil else { return }
+        guard state.aiConsent == true else {
+            attrBatchID = nil
+            attrSources.removeAll()
+            return
+        }
+        for (id, source) in attrSources {
+            guard let live = itemsById[id], live.owned, live.attrsChecked != true,
+                  live.name == source.name, live.slot == source.slot,
+                  live.originalImg == source.originalImg, live.img == source.img else {
+                attrSources[id] = nil
+                continue
+            }
+        }
+    }
+
     @ObservationIgnored private var itemsCache: [String: Item]?
     /// 8.3: values computed from `state` (stylist, scores, swap lists, filtered wardrobe), kept until the state
     /// changes, so a redraw of the home screen does not re-run the stylist over a hundred pieces.

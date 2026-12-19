@@ -40,17 +40,34 @@ extension SofuStore {
     /// 9.0: older items get the score fields read from their photo once (text answer only, no image is drawn).
     /// Up to 40 per launch, one at a time; an item is marked checked so it is never read twice.
     func backfillAttrsIfNeeded() async {
-        guard state.aiConsent == true else { return }
+        guard state.aiConsent == true, attrBatchID == nil, !Task.isCancelled else { return }
         let todo = state.items.filter { $0.owned && ItemAttrs.missing($0) }.prefix(40)
+        guard !todo.isEmpty else { return }
+        let batch = UUID()
+        attrBatchID = batch
+        attrSources = Dictionary(todo.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        defer {
+            if attrBatchID == batch {
+                attrBatchID = nil
+                attrSources.removeAll()
+            }
+        }
+        func active() -> Bool {
+            attrBatchID == batch && state.aiConsent == true && !Task.isCancelled
+        }
         var read = 0
         // 9.0: results are written in batches, so 40 reads cause a few redraws and saves, not 40.
         var pending: [String: Item] = [:]
         var checked: Set<String> = []
         func flush() {
-            guard !pending.isEmpty || !checked.isEmpty else { return }
+            guard active(), !pending.isEmpty || !checked.isEmpty else { return }
             var items = state.items
+            var changed = false
             for i in items.indices {
                 let id = items[i].id
+                guard attrSources[id] != nil, pending[id] != nil || checked.contains(id) else { continue }
+                attrSources[id] = nil
+                changed = true
                 if let u = pending[id] {
                     // Only the read fields, onto the current item, so an edit made meanwhile is kept.
                     items[i].waistRise = items[i].waistRise ?? u.waistRise
@@ -63,12 +80,14 @@ extension SofuStore {
                     items[i].attrsChecked = true
                 } else if checked.contains(id) { items[i].attrsChecked = true }
             }
-            state.items = items
+            if changed { state.items = items }
             pending.removeAll(); checked.removeAll()
         }
         defer { flush() }
         for item in todo {
             if pending.count + checked.count >= 10 { flush() }
+            guard active() else { return }
+            guard attrSources[item.id] == item, pending[item.id] == nil, !checked.contains(item.id) else { continue }
             let source = item.originalImg ?? (item.isPlaceholderImage ? nil : item.img)
             guard let jpeg = source.flatMap({ Self.loadImage($0, maxEdge: 768) })?.jpegForUpload(maxBytes: 600_000) else {
                 checked.insert(item.id)
@@ -76,7 +95,8 @@ extension SofuStore {
             }
             do {
                 let g = try await GarmentRecognizer.readAttrs(jpeg: jpeg, item: item, actionId: "attrs-\(item.id)")
-                guard let current = state.items.first(where: { $0.id == item.id }) else { continue }
+                guard active() else { return }
+                guard attrSources[item.id] != nil, let current = itemsById[item.id] else { continue }
                 var updated = current
                 // Values the user set by hand stay.
                 let before = updated
@@ -91,7 +111,8 @@ extension SofuStore {
                 pending[item.id] = updated
                 read += 1
             } catch RecognizeError.unreadable {
-                checked.insert(item.id)
+                guard active() else { return }
+                if attrSources[item.id] != nil { checked.insert(item.id) }
             } catch {
                 break // offline or busy: try again next launch
             }
