@@ -2,15 +2,19 @@
 // Same synthetic Store as the portrait probe. Only the two Store methods and
 // direction/cache keys are extracted. No real images, prompts or calibration.
 private extension String { var facialHair: String? { nil } }
-private enum Occasion { case commute }
+private extension String {
+    var hairLength: String? { nil }
+    var undertone: String? { nil }
+}
+private enum LuckyColor { static func of(_ date: Date) -> String { "雾蓝" } }
 private struct AccPack {}
-private struct Plan { var baseItemIds: [String]; var pack: AccPack? }
+private struct Plan { var occasion: Occasion = .casual; var baseItemIds: [String]; var pack: AccPack? }
 private struct Choice { var ids: [String]; var pack: AccPack?; var wear: String? }
-private struct Item { var id = "shirt" }
+private struct Item { var id = "shirt"; var isAccent = false }
 private struct StyleDirection {
     let id = "day", itemIds = ["shirt"], hair = "hair", makeup = "makeup"
 }
-private struct Style { var hair = "", makeup = "" }
+private typealias Style = DailyStyle
 private enum Layering { static func wearOrder(_ items: [Item]) -> [Item] { items } }
 private enum TryOnDetail {
     static func text(_ items: [Item], pack: AccPack? = nil) -> String? { nil }
@@ -23,7 +27,11 @@ private enum ProportionCalculator {
 
 private extension Store {
     var choices: [Choice] { [] }
-    var dailyStyle: Style { Style() }
+    var displayDate: Date { Date(timeIntervalSince1970: 0) }
+    var plan: Plan? { state.plans[todayKey] }
+    var dailyStyle: Style {
+        DailyStyler.rules(outfit: [Item()], occasion: plan?.occasion ?? .casual, profile: state.profile, date: displayDate)
+    }
     var genderPrompt: String { "" }
     var itemsById: [String: Item] { ["shirt": Item()] }
     static func tryOnPiece(_ item: Item, in ordered: [Item]) -> String { item.id }
@@ -42,7 +50,7 @@ private enum TryOnGenerator {
                          actionId: String, styleChoice: String?, facialHair: String?, wearing: String? = nil,
                          details: String?, body: String? = nil, avoid: String? = nil) async throws -> UIImage {
         let ref = String(decoding: person[0], as: UTF8.self)
-        await MainActor.run { Service.lastPieces = pieces }
+        await MainActor.run { Service.lastPieces = pieces; Service.lastMakeup = style.makeup }
         let ok = await Service.pause("generate-" + ref)
         if !ok { throw Imagery.Failure() }
         return UIImage(ref: ref)
@@ -57,6 +65,7 @@ private enum ColorCalibrator {
 
 @MainActor private enum Service {
     static var writes: [String] = []
+    static var lastMakeup = ""
     static var lastPieces: [String] = []
     static var paused: [String: CheckedContinuation<Bool, Never>] = [:]
     static let events = AsyncStream<String>.makeStream()
@@ -82,6 +91,28 @@ private enum ColorCalibrator {
 }
 
 @Suite(.serialized) @MainActor struct TryOnTests {
+    @Test func previewBusinessSceneDoesNotInheritCasualMakeup() async {
+        Service.writes = []
+        let store = Store()
+        store.state.profile.bodyPhotos = ["A"]
+        store.state.profile.skinTone = "warm"
+        store.state.plans[store.todayKey] = Plan(baseItemIds: ["weekend"])
+        let items = ["shirt", "trousers", "coat", "shoes", "bag"].map { Item(id: $0) }
+        let business = DailyStyler.rules(outfit: items, occasion: .business, profile: store.state.profile, date: store.displayDate)
+        #expect(business.makeup != store.dailyStyle.makeup)
+        let job = Task {
+            await store.generateTryOn(items: items, key: "preview-business", occasion: .business, preview: { _ in })
+        }
+        #expect(await Service.next() == "generate-A")
+        #expect(Service.lastPieces == items.map(\.id))
+        #expect(Service.lastMakeup == business.makeup)
+        Service.finish("generate-A")
+        #expect(await Service.next() == "calibrate-A")
+        Service.finish("calibrate-A")
+        await job.value
+        #expect(store.state.tryOns.isEmpty && Service.writes.isEmpty)
+    }
+
     @Test func previewUsesExactPiecesAndDoesNotSave() async {
         Service.writes = []
         let store = Store()

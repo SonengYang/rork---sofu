@@ -24,6 +24,13 @@ v8 = (package.parent / "ios-sofu/Sofu/Store/SofuStore+V8.swift").read_text()
 for source, prefix in [(store, "    func generateTryOn("), (v8, "    func reusableTryOn("),
                        (v8, "    func directionKey("), (v8, "    private func generateDirectionTryOn(")]:
     code += "\n" + declaration(source, prefix)
+engine = package.parent / "ios-sofu/Sofu/Engine"
+book = (engine / "Stylist.swift").read_text()
+for prefix in ("nonisolated enum Occasion:", "nonisolated struct OccasionRule:", "nonisolated struct DailyStyle:"):
+    fixture += "\n" + declaration(models, prefix).removeprefix("nonisolated ")
+fixture += "\nenum OccasionBook {\n" + book[book.index("    static let rules:"):book.index("    static func rule(")]
+fixture += declaration(book, "    static func rule(") + "\n}\n"
+fixture += "private enum DailyStyler {\n" + declaration((engine / "StyleBook.swift").read_text(), "    static func rules(outfit:") + "\n}\n"
 fixture += Path(__file__).with_name("TryOnFixture.swift").read_text()
 with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)

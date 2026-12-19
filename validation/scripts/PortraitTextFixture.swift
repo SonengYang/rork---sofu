@@ -8,6 +8,7 @@ private struct UIImage {
 }
 private typealias PortraitInfo = String
 private struct Profile {
+    var gender = "female", hairLength: String?, skinTone: String?
     var bodyPhotos: [String] = []
     var portraitInfo: PortraitInfo?
     var portraitVersion = 0

@@ -1497,6 +1497,10 @@ final class SofuStore {
         let usedPack = isPreview ? pack : (pack ?? choices.first(where: { Set($0.ids) == idSet })?.pack
             ?? state.plans.values.first(where: { Set($0.baseItemIds) == idSet && $0.pack != nil })?.pack)
         let pieces = ordered.map { Self.tryOnPiece($0, in: ordered) }
+        // Another scene must not inherit the home plan's grooming instructions.
+        let style = isPreview && plan?.occasion != occasion
+            ? DailyStyler.rules(outfit: items, occasion: occasion, profile: state.profile, date: displayDate)
+            : dailyStyle
         let setting = isPreview ? Self.setting(occasion) : tryOnSetting(key: key, occasion: occasion)
         let job = beginTryOn(key)
         defer { finishTryOn(job, key: key) }
@@ -1504,7 +1508,7 @@ final class SofuStore {
         print("tryon_start key=\(key) pieces=\(pieces.count) setting=\(setting.prefix(60))")
         #endif
         do {
-            let image = try await TryOnGenerator.generate(person: Array(person), pieces: pieces, style: dailyStyle,
+            let image = try await TryOnGenerator.generate(person: Array(person), pieces: pieces, style: style,
                                                           gender: genderPrompt, setting: setting,
                                                           actionId: UUID().uuidString,
                                                           styleChoice: state.profile.styleChoice,
@@ -1520,7 +1524,7 @@ final class SofuStore {
             let fixed = await ColorCalibrator.calibrateOutfit(image, pieces: Self.calibrationPieces(items))
             guard isCurrentTryOn(job, key: key), !isPreview || !Task.isCancelled else { return }
             if let preview {
-                // Only the Debug session can display this image. No official cache or history writes.
+                // Only the requesting session can display this image. No official cache or history writes.
                 preview(fixed)
                 return
             }
