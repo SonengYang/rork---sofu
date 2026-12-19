@@ -4,6 +4,33 @@ import Testing
 
 struct ScenePreviewInputTests {
     #if DEBUG
+    @Test func cyclingHeelWarningFollowsTheActualLockedShoe() async throws {
+        var base = fixture(nil, length: "full")
+        var heel = base.items[2]
+        heel.id = "heel"
+        heel.name = "黑色细跟鞋"
+        heel.tags = ["stiletto"]
+        base.items.append(heel)
+        for (mode, lock, floor, warns) in [
+            ("骑行", "heel", false, true), ("开车", "heel", false, false),
+            ("骑行", "shoe", false, false), ("骑行", "heel", true, true)
+        ] {
+            base.lockedItemId = lock
+            base.items[1].legLength = floor ? "floor" : "full"
+            let trip = StylingPreviewResults.trip(base, mode: mode, length: "20分钟内", outdoor: nil)
+            let input = StylingPreviewResults.sceneInput(base, travel: trip)
+            let result = try await LegacyStylingShadowRunner.outfitPlanner.run(input: input, profile: Profile(), noGuidance: true)
+            let card = try #require(StylingPreviewResults.shadow(result, noGuidance: true, trip: (trip, input.items))
+                .withTripAdvice(trip, items: input.items).markingVariants(of: input).looks.first)
+            let text = card.reasons.joined()
+            print("cycle fixture", mode, lock, input.wornPenalty["heel"] ?? 0, card.score ?? -1, text)
+            #expect(card.ids.contains(lock) && card.reasons.count <= 2)
+            #expect(text.contains("「黑色细跟鞋」骑行") == warns)
+            #expect(text.contains("拖地") == floor)
+            if warns { #expect(text.contains("骑行") && !text.contains("没有发现明显的日常行动限制")) }
+        }
+    }
+
     @Test func plannerKeepsSelectedCoatFitWhenWalkingAdviceReplacesLineTwo() async throws {
         var base = fixture(nil, length: "full")
         base.city = City(forDate: base.dateKey, sky: "晴", feelsLike: 8, humidity: 55, wind: 1, isUnknown: false)
