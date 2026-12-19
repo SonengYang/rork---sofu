@@ -1136,6 +1136,29 @@ struct Input {
         evening.instant = ISO8601DateFormatter().date(from: "2026-12-19T00:01:00+08:00")!
         evening.restart()
         let backfilled = evening.state.logs.contains { $0.date == tomorrow }
+        let washing = Store()
+        washing.state.plans[key] = restored
+        washing.state.curations = s.state.curations
+        let shoeIndex = washing.state.items.firstIndex { $0.id == "shoe" }!
+        for status in [ClothingStatus.washing, .dirty, .stored] {
+            washing.state.items[shoeIndex].status = status
+            let pending = washing.journalInspirationContents(restored)
+            let issue = washing.inspirationIssue(restored, pieces: washing.items())
+            precondition(issue != nil && pending.issue == issue && pending.pieces.isEmpty,
+                         "unavailable shoes still presented as ready on Home or calendar")
+            if status == .washing { precondition(issue!.contains("洗护")) }
+            precondition(washing.curation == nil)
+            washing.toggleWear()
+            precondition(washing.plan == restored && washing.state.logs.isEmpty && washing.dirt == 0)
+        }
+        washing.state.items[shoeIndex].status = .clean
+        precondition(washing.inspirationIssue(restored, pieces: washing.items()) == nil)
+        washing.toggleWear()
+        let washingLog = washing.state.logs
+        washing.state.items[shoeIndex].status = .washing
+        precondition(washing.plan!.worn && washing.inspirationIssue(washing.plan!, pieces: washing.items()) == nil)
+        precondition(!washingLog.isEmpty && washing.state.logs == washingLog)
+        print("PASS: unavailable adopted shoes, calendar and wear guard, clean recovery, preserved wear")
         let incomplete = Store()
         incomplete.state.plans[key] = restored
         incomplete.state.curations = s.state.curations

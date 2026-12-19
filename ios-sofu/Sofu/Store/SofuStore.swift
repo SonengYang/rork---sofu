@@ -638,6 +638,11 @@ final class SofuStore {
         if !pieces.contains(where: { $0.slot == .shoes }) {
             return "这套搭配的鞋已不在衣橱，原计划已保留，请重新选一套。"
         }
+        if let item = pieces.first(where: { required.contains($0.slot) && !$0.inRecPool }) {
+            let name = item.name.isEmpty ? "必需单品" : item.name
+            let reason = item.owned && item.status == .washing ? "正在洗护" : "暂不可用"
+            return "「\(name)」\(reason)，原计划已保留，可等恢复或重新选择。"
+        }
         return Self.completeInspiration(pieces) ? nil : "这套搭配缺少必要衣物，原计划已保留，请重新选一套。"
     }
 
