@@ -2,6 +2,19 @@ import Testing
 @testable import StylingCore
 
 struct SearchBudgetTests {
+    @Test func skippingRepresentativesKeepsEveryOtherPairReachable() async throws {
+        var items = group(.top, count: 5) + group(.bottom, count: 3) + group(.shoes, count: 1)
+        for i in items.indices { items[i].colorFamily = "藏蓝" }
+        items[0].length = "short"
+        items[6].fabric = "linen"
+        let all = try await search(items, limit: 15, locked: ["shoes-0"])
+        let first = try await search(items, limit: 4, locked: ["shoes-0"])
+        let skipped = Set(first.map(\.signature))
+        let rest = try await search(items, limit: 11, locked: ["shoes-0"], skipped: skipped)
+        #expect(rest.count == 11)
+        #expect(Set(rest.map(\.signature)) == Set(all.map(\.signature)).subtracting(skipped))
+    }
+
     @Test func styleSpacingCannotBypassDislikesOrSpendExtraSlots() async throws {
         var items = group(.onePiece, count: 1) + group(.shoes, count: 1)
         items[0].styleCues = ["Old  Money", "Smart Casual", " SMART\tCasual ", "复古"]

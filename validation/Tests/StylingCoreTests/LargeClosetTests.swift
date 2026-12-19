@@ -22,6 +22,48 @@ private actor RecordedSearch: StylingCandidateGenerating {
 }
 
 struct LargeClosetTests {
+    @Test func plannerReachesDistinctPairAfterSkippingBasicLook() async throws {
+        var input = fixture()
+        input.items.removeAll { !($0.id.hasPrefix("shirt-") || $0.id.hasPrefix("pants-") || $0.id == "flats") }
+        input.lockedItemId = "flats"
+        input.excluding = [["flats", "pants-0", "shirt-0"]]
+        // Put two small groups beyond the first 900 diagonal pairs. Rotation
+        // depends on IDs and session, not on the recorded garment attributes.
+        let seed = LegacyStylingInputAdapter.request(from: input).requestID
+        func order(_ slot: Slot) -> [Int] {
+            input.items.indices.filter { input.items[$0].slot == slot }.sorted {
+                StylingCandidateGenerator.stableID("\(seed)|\(input.items[$0].id)") <
+                StylingCandidateGenerator.stableID("\(seed)|\(input.items[$1].id)")
+            }
+        }
+        let tops = order(.top), bottoms = order(.bottom)
+        let start = try #require((0..<10).first { n in
+            !tops[n...n+2].contains { input.items[$0].id == "shirt-0" } &&
+            !bottoms[n+27...n+29].contains { input.items[$0].id == "pants-0" }
+        })
+        let shirts = Set(tops[start...start+2].map { input.items[$0].id })
+        let pants = Set(bottoms[start+27...start+29].map { input.items[$0].id })
+        for i in input.items.indices where input.items[i].slot != .shoes {
+            let id = input.items[i].id
+            input.items[i].length = shirts.contains(id) ? "short" : "regular"
+            input.items[i].materialFeel = pants.contains(id) ? "drape" : "crisp"
+            if pants.contains(id) {
+                input.items[i].color = "#333333"
+                input.items[i].colorName = "深灰"
+            }
+        }
+        let planner = LegacyStylingShadowRunner.outfitPlanner
+        let startTime = ContinuousClock.now
+        let result = try await planner.run(input: input, profile: Profile())
+        print("81 items, locked flats, skipped basic: \(startTime.duration(to: .now)), \(result.candidates.map(\.signature))")
+        #expect(result.candidates.count == 3)
+        #expect(result.candidates.contains { !shirts.isDisjoint(with: $0.garmentIDs) && !pants.isDisjoint(with: $0.garmentIDs) })
+        #expect(result.candidates.allSatisfy { $0.garmentIDs.contains("flats") && $0.signature != "flats|pants-0|shirt-0" })
+        input.items.reverse()
+        let reversed = try await planner.run(input: input, profile: Profile())
+        #expect(reversed == result)
+    }
+
     #if DEBUG || SOFU_OUTFIT_PLANNER
     @Test @MainActor func latestRequestAloneRunsAfterBurst() async throws {
         let gate = StylingPreviewResults.RequestGate()

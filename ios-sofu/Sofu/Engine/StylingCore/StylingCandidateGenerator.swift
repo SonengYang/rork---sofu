@@ -86,18 +86,38 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
             return skipped.contains(body)
         }
         var pieceIndex = 0
+        // Only front-load representatives when the regular pass cannot fit.
+        // Keep the original diagonal index for each promoted pair so every
+        // other ID combination remains reachable, even after exact skips.
+        let stressed = pairCount > 0 && pairCount + pieces.count > maximumCandidates
+        let topReps = stressed ? representatives(topChoices) : []
+        let bottomReps = stressed ? representatives(bottomChoices) : []
+        let repCount = topReps.count * bottomReps.count
+        var promoted = Set<Int>()
         var pairIndex = 0
-        while pieceIndex < pieces.count || pairIndex < pairCount {
+        var emitted = 0
+        while pieceIndex < pieces.count || emitted < pairCount {
             var bases: [[StylingGarment]] = []
             if pieceIndex < pieces.count {
                 bases.append([pieces[pieceIndex]])
                 pieceIndex += 1
             }
-            if pairIndex < pairCount {
-                let topIndex = pairIndex % topChoices.count
-                let bottomIndex = (pairIndex / topChoices.count + topIndex) % bottomChoices.count
+            if emitted < pairCount {
+                let topIndex: Int, bottomIndex: Int
+                if emitted < repCount && emitted < maximumCandidates && repCount < pairCount {
+                    let row = emitted % topReps.count
+                    topIndex = topReps[row]
+                    bottomIndex = bottomReps[(emitted / topReps.count + row) % bottomReps.count]
+                    let shift = (bottomIndex + bottomChoices.count - topIndex % bottomChoices.count) % bottomChoices.count
+                    promoted.insert(shift * topChoices.count + topIndex)
+                } else {
+                    while promoted.contains(pairIndex) { pairIndex += 1 }
+                    topIndex = pairIndex % topChoices.count
+                    bottomIndex = (pairIndex / topChoices.count + topIndex) % bottomChoices.count
+                    pairIndex += 1
+                }
+                emitted += 1
                 bases.append([topChoices[topIndex], bottomChoices[bottomIndex]])
-                pairIndex += 1
             }
             for base in bases {
                 // Once a reserve exists, bags and shoes cannot change a known
@@ -268,6 +288,23 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
             .filter { seen.insert(styleLabelKey($0)).inserted }
             .prefix(6)
             .map { $0 }
+    }
+
+    private func representatives(_ choices: [StylingGarment]) -> [Int] {
+        var seen = Set<StylingGarment>()
+        return choices.indices.filter { i in
+            var key = choices[i]
+            // Sparse records keep their own turn. Names alone prove nothing.
+            let facts = [key.silhouette, key.fit, key.length, key.materialFeel, key.fabric, key.colorFamily]
+            guard facts.contains(where: { value in
+                guard let value else { return false }
+                return !["", "unknown", "none", "未知", "不确定"].contains(
+                    value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+            }) else { return true }
+            key.id = ""
+            key.name = ""
+            return seen.insert(key).inserted
+        }
     }
 
     // Apply the existing six-layer cap once per request, before expanding bases.
