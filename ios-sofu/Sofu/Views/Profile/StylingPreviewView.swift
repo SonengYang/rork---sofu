@@ -236,10 +236,11 @@ struct StylingPreviewView: View {
     @State private var shadow: StylingPreviewResults?
 
     var body: some View {
+        let adoptionIssue = compareLegacy ? nil : store.inspirationAdoptionIssue(on: planDate)
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Text(context).font(.headline)
-                Text(compareLegacy ? "新旧推荐用同一份衣橱在本机计算，不保存或替换每日推荐。真人试穿仅在你确认后调用。" : "锁定和换套只在本页有效。确认采用后才更新首页计划，不会记为穿过。")
+                Text(compareLegacy ? "新旧推荐用同一份衣橱在本机计算，不保存或替换每日推荐。真人试穿仅在你确认后调用。" : (adoptionIssue ?? "锁定和换套只在本页有效。确认采用后才更新首页计划，不会记为穿过。"))
                     .font(.subheadline).foregroundStyle(Palette.secondary)
                 controls
                 if !store.tryOnReady {
@@ -247,7 +248,7 @@ struct StylingPreviewView: View {
                         .font(.subheadline)
                 }
                 let result = displayedRequest == request ? shadow : nil
-                section(compareLegacy ? "新版推荐" : "为你搭配", result, editable: true)
+                section(compareLegacy ? "新版推荐" : "为你搭配", result, editable: true, canAdopt: !compareLegacy && adoptionIssue == nil)
                 if let result { recovery(result) }
                 if compareLegacy {
                     section("旧推荐 · 五步流程", displayedRequest == request ? legacy : nil)
@@ -283,6 +284,10 @@ struct StylingPreviewView: View {
             confirmAdoption = false
             proposal = nil
             clearTryOn()
+        }
+        .onChange(of: adoptionIssue) {
+            confirmAdoption = false
+            proposal = nil
         }
         .onChange(of: store.tryOnReady) { clearTryOn() }
         .task(id: requestedTryOn) {
@@ -346,6 +351,7 @@ struct StylingPreviewView: View {
 
     private func offerAdoption(_ look: StylingPreviewResults.Look) {
         guard !compareLegacy, !alreadyAdopted(look.ids), displayedRequest == request, let input = displayedInput, input.dateKey == store.displayKey else { return }
+        guard store.inspirationAdoptionIssue(on: input.dateKey) == nil else { return }
         let selected = Set(look.ids)
         let pieces = input.items.filter { selected.contains($0.id) }
         guard pieces.count == selected.count, selected.count == look.ids.count, Set(pieces.map(\.id)) == selected else {
@@ -500,7 +506,7 @@ struct StylingPreviewView: View {
         session.lockID = id
     }
 
-    private func section(_ title: String, _ result: StylingPreviewResults?, editable: Bool = false) -> some View {
+    private func section(_ title: String, _ result: StylingPreviewResults?, editable: Bool = false, canAdopt: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.headline).foregroundStyle(Palette.green)
             if let result {
@@ -541,8 +547,8 @@ struct StylingPreviewView: View {
                         }
                         if editable {
                             ViewThatFits(in: .horizontal) {
-                                HStack { outfitActions(look) }.fixedSize(horizontal: true, vertical: false)
-                                VStack(alignment: .leading) { outfitActions(look) }
+                                HStack { outfitActions(look, canAdopt: canAdopt) }.fixedSize(horizontal: true, vertical: false)
+                                VStack(alignment: .leading) { outfitActions(look, canAdopt: canAdopt) }
                             }
                             tryOnControls(for: look)
                         }
@@ -557,8 +563,8 @@ struct StylingPreviewView: View {
     }
 
     @ViewBuilder
-    private func outfitActions(_ look: StylingPreviewResults.Look) -> some View {
-        if !compareLegacy && !shoeIDs.isDisjoint(with: look.ids) {
+    private func outfitActions(_ look: StylingPreviewResults.Look, canAdopt: Bool) -> some View {
+        if canAdopt && !shoeIDs.isDisjoint(with: look.ids) {
             if alreadyAdopted(look.ids) {
                 Label("已采用", systemImage: "checkmark")
                     .foregroundStyle(Palette.green)

@@ -900,6 +900,17 @@ final class SofuStore {
         return choices.count >= 2
     }
 
+    // The card and the final commit must agree even after a calendar sync.
+    func inspirationAdoptionIssue(on date: String) -> String? {
+        if state.plans[date]?.worn == true || state.logs.contains(where: { $0.date == date }) {
+            return "这天已记录穿着，可继续试搭。"
+        }
+        if futurePlan(on: date) != nil {
+            return "这天已有安排，请在日历中查看。"
+        }
+        return nil
+    }
+
     /// Commit only the confirmed selection. pickChoice also learns from the
     /// user's choice, and toggleWear separately records actual wear.
     func adoptInspiration(date: String, expected: DayPlan?, occasion: Occasion, intent: DayIntent?,
@@ -908,12 +919,7 @@ final class SofuStore {
             return "首页日期已变化，请重新计算搭配。"
         }
         let saved = state.plans[date]
-        guard saved?.worn != true, !state.logs.contains(where: { $0.date == date }) else {
-            return "这天已有穿着记录，已保留原记录。"
-        }
-        guard futurePlan(on: date) == nil else {
-            return "这天已有日历安排，请在日历中查看，原方案未改动。"
-        }
+        if let issue = inspirationAdoptionIssue(on: date) { return issue }
         let ids = pieces.map(\.id)
         let selected = Set(ids)
         let available = state.items.filter { selected.contains($0.id) }

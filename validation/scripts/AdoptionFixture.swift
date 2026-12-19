@@ -436,6 +436,38 @@ struct Input {
         sameScene.offerAdoption(look)
         sameScene.adopt(sameScene.proposal!)
         precondition(sameScene.alreadyAdopted(look.ids) && sameScene.adoptionMessage.isEmpty)
+        sameScene.confirmAdoption = false
+        sameScene.store.state.items.append(Item(id: "other", slot: .top))
+        let alternative = StylingPreviewResults.Look(ids: ["pants", "other", "shoe"])
+        sameScene.shadow = .init(looks: [look, alternative])
+        sameScene.displayedInput = Input(items: sameScene.store.state.items, dateKey: key)
+        sameScene.displayedRequest = sameScene.request
+        sameScene.offerAdoption(alternative)
+        precondition(sameScene.confirmAdoption)
+        let lateProposal = sameScene.proposal!
+        sameScene.confirmAdoption = false
+        sameScene.store.toggleWear()
+        let confirmedWear = sameScene.store.state.logs
+        precondition(confirmedWear.count == 1 && sameScene.store.plan?.worn == true)
+        sameScene.adopt(lateProposal)
+        precondition(sameScene.store.state.logs == confirmedWear && sameScene.store.plan?.baseItemIds == look.ids)
+        sameScene.displayedRequest = sameScene.request
+        sameScene.displayedPlan = sameScene.store.plan
+        sameScene.offerAdoption(alternative)
+        precondition(!sameScene.confirmAdoption && sameScene.proposal == nil, "worn date still offers replacement")
+        sameScene.store.toggleWear()
+        sameScene.displayedPlan = sameScene.store.plan
+        sameScene.store.state.futurePlans = [FuturePlan(id: "event", date: key, text: "event", occasion: .casual)]
+        sameScene.offerAdoption(alternative)
+        precondition(!sameScene.confirmAdoption && sameScene.proposal == nil)
+        sameScene.store.state.futurePlans = []
+        sameScene.store.state.logs = confirmedWear
+        sameScene.offerAdoption(alternative)
+        precondition(!sameScene.confirmAdoption && sameScene.proposal == nil)
+        sameScene.store.state.logs = []
+        sameScene.offerAdoption(alternative)
+        precondition(sameScene.confirmAdoption && sameScene.store.plan?.baseItemIds == look.ids)
+        print("PASS: adoption, wear during confirmation, reopened worn date, calendar, log-only and restored action")
         precondition(!ui.alreadyAdopted(["shirt", "other", "shoe"]))
         let beforeEdit = s.state
         s.state.items[0].color = "#987654"
