@@ -247,6 +247,13 @@ struct StylingPreviewResults {
                 // Do not displace practical warnings or the measured proportion cue.
                 if reasons.isEmpty { reasons.append(style.explanation) } else { reasons[0] += " " + style.explanation }
             }
+            // Show scored material evidence only in a free line, after practical warnings.
+            if reasons.count < 2,
+               let material = evaluation?.dimensionScores.first(where: { $0.dimension == .materialHarmony }),
+               !material.explanation.isEmpty, material.explanation != StylingRuleEvaluator.unknownMaterialReason,
+               !reasons.contains(where: { $0.contains(material.explanation) }) {
+                reasons.append(material.explanation)
+            }
             return Look(ids: candidate.garmentIDs, reasons: Array(reasons.prefix(2)), score: evaluation?.weightedScore)
         }
         return Self(looks: looks, emptyMessage: result.diagnostics.first(where: { !$0.isEmpty })

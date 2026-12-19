@@ -3,6 +3,37 @@ import Testing
 @testable import StylingCore
 
 struct StylingIntegrationTests {
+    @Test func plannerCardExplainsRecordedLayerContrastOnlyOnTheMatchingLook() async throws {
+        var input = fixture()
+        input.excluding = []
+        input.items[0].fitFeedback = nil
+        input.items[0].materialFeel = "drape"
+        var coat = input.items[0]
+        coat.slot = .outer
+        coat.id = "jacket"
+        coat.name = "白色短外套"
+        coat.materialFeel = "crisp"
+        input.items.append(coat)
+        let planner = LegacyStylingShadowRunner.outfitPlanner
+        let result = try await planner.run(input: input, profile: Profile(), noGuidance: true)
+        let cards = StylingPreviewResults.shadow(result, noGuidance: true).looks
+        #expect(cards.count == 2)
+        for card in cards {
+            let layered = card.ids.contains("jacket")
+            let look = try #require(result.candidates.first { $0.garmentIDs == card.ids })
+            let evaluation = try #require(result.evaluations.first { $0.candidateID == look.id })
+            let material = try #require(evaluation.dimensionScores.first { $0.dimension == .materialHarmony })
+            let text = card.reasons.joined()
+            print("LAYER", card.ids, material.score, evaluation.weightedScore, text)
+            #expect(material.score == (layered ? 86 : 75))
+            #expect(card.score == evaluation.weightedScore)
+            #expect(text.contains(material.explanation) == layered)
+            #expect(text.contains("「白色短外套」挺括") == layered)
+            #expect(text.contains("「宽松白衬衫」垂坠") == layered)
+            #expect(!text.contains("叠穿") && !text.contains("提腰"))
+        }
+    }
+
     @Test func plannerExplainsOnlyTheSelectedLayersAccentDeduction() async throws {
         var input = fixture()
         input.excluding = []

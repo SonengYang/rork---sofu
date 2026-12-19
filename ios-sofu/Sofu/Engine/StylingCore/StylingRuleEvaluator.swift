@@ -291,10 +291,12 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         return (clamp(result), notes.isEmpty ? (context.weather.feelsLikeCelsius == nil ? "体感温度未知，无法核对冷暖。" : "已记录的温度范围未触发冷暖扣分。") : notes.joined(separator: "；"), context.weather.feelsLikeCelsius == nil ? 0.4 : 0.75)
     }
 
+    static let unknownMaterialReason = "面料触感信息不足，不对未知材质作负面判断。"
+
     /// Material is a supporting styling signal, never a mandatory matching rule.
     /// Unknown or ambiguous fabric labels are ignored rather than guessed.
     private func materialHarmony(_ garments: [StylingGarment]) -> (Double, String, Double) {
-        let profiles = garments.compactMap { garment -> String? in
+        func profile(_ garment: StylingGarment) -> String? {
             // Soft and draping fabrics belong to the existing broad harmony group.
             // Their personal preference tags remain distinct.
             switch garment.materialFeel {
@@ -311,17 +313,26 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             if ["光滑", "细腻", "smooth", "sleek"].contains(where: raw.contains) { return "smooth" }
             return nil
         }
-        guard profiles.count >= 2 else {
-            return (75, "面料触感信息不足，不对未知材质作负面判断。", 0.3)
+        let profiles = garments.compactMap { garment -> (group: String, detail: String)? in
+            guard let group = profile(garment) else { return nil }
+            // Only label a specific feel when it actually drove this classification.
+            let tag: String
+            switch garment.materialFeel {
+            case "crisp", "drape", "soft": tag = recordedMaterialTag(garment.materialFeel) ?? ""
+            default: tag = ""
+            }
+            return (group, "「\(garment.name)」" + tag)
         }
-        let unique = Set(profiles)
+        guard profiles.count >= 2 else { return (75, Self.unknownMaterialReason, 0.3) }
+        let unique = Set(profiles.map(\.group))
+        let pieces = profiles.map(\.detail).joined(separator: "、")
         if unique.count == 1 {
-            return (82, "面料触感方向统一，整体容易形成连贯表达。", 0.55)
+            return (82, "\(pieces)，面料触感方向一致。", 0.55)
         }
         if unique.count == 2 {
-            return (86, "不同面料触感形成适度层次；仍需结合实际厚薄与垂坠效果。", 0.45)
+            return (86, "\(pieces)，面料触感形成对比。", 0.45)
         }
-        return (78, "面料触感变化较多，建议检查视觉重点是否清晰。", 0.35)
+        return (78, "\(pieces)，面料触感变化较多。", 0.35)
     }
 
     private func occasionFit(_ garments: [StylingGarment], occasion: String) -> (Double, String, Double) {
