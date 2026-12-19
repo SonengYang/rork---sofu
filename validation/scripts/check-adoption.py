@@ -15,7 +15,7 @@ parts = [decl(models, "struct FuturePlan:"), decl(models, "extension FuturePlan 
          decl(models, "struct DayPlan:"), decl(models, "extension DayPlan {"),
          decl(models, "struct WearLog:"), decl(models, "extension WearLog {")]
 methods = [decl(store, "    func " + name + "(") for name in
-           ("logWrite", "rejectToday", "curationKey", "inspirationAdoptionIssue", "adoptInspiration", "toggleWear", "isPicked", "setPersonalization")]
+           ("logWrite", "rejectToday", "curationKey", "inspirationAdoptionIssue", "unavailablePins", "adoptInspiration", "toggleWear", "isPicked", "setPersonalization")]
 # Synchronous active-scene calls only. Weather and cloud tasks never run.
 root = (app / "ContentView.swift").read_text()
 resume = root.split("if phase == .active, store.state.onboarded {", 1)[1].split("Task {", 1)[0]
@@ -91,7 +91,7 @@ for prefix in ["func tryOnInputStamp(", "static func hasTryOnFile(", "func avail
     methods.append(decl(store, "    " + prefix))
 parts.append(decl(view, "struct StylingPreviewSession:"))
 ui = [decl(view, "    private " + prefix) for prefix in (
-    "struct Forecast:", "struct Request:", "var request:", "func isCurrent(", "func syncPlanDate(",
+    "struct Forecast:", "struct Request:", "var request:", "func isCurrent(", "func changeLock(", "func syncPlanDate(",
     "struct TryOnSelection:", "func clearTryOn(", "func matches(", "func checkLocalSources(", "func offerTryOn(")]
 ui.append("    @MainActor\n" + decl(view, "    private func renderTryOn("))
 ui += [decl(view, "    private func alreadyAdopted("), decl(view, "    private struct Adoption {"), decl(view, "    private func offerAdoption("),

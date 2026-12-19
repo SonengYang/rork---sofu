@@ -314,6 +314,11 @@ private struct JournalInspiration: View {
                 SectionTitle(text: "已计划 · 未确认穿着")
                 if let issue = contents.issue {
                     Text(issue).foregroundStyle(Palette.secondary)
+                    #if SOFU_OUTFIT_PLANNER || (DEBUG && !SOFU_RORK_TRIAL)
+                    if key == store.displayKey {
+                        NavigationLink("重新选择搭配") { StylingPreviewView(compareLegacy: false, recoveryDate: key) }
+                    }
+                    #endif
                 } else {
                     JournalPieces(items: contents.pieces)
                 }

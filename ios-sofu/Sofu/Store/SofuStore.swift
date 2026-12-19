@@ -916,10 +916,17 @@ final class SofuStore {
         return nil
     }
 
+    func unavailablePins(_ plan: DayPlan?, excluding selected: Set<String>) -> Set<String> {
+        guard let plan, plan.source == "inspiration", plan.picked == true, !plan.worn else { return [] }
+        return Set([plan.lockedItemId, plan.favoriteItemId].compactMap { $0 }.filter {
+            !selected.contains($0) && itemsById[$0]?.inRecPool != true
+        })
+    }
+
     /// Commit only the confirmed selection. pickChoice also learns from the
     /// user's choice, and toggleWear separately records actual wear.
     func adoptInspiration(date: String, expected: DayPlan?, occasion: Occasion, intent: DayIntent?,
-                          lock: String?, pieces: [Item], reasons: [String]) -> String? {
+                          lock: String?, pieces: [Item], reasons: [String], releasing: Set<String> = []) -> String? {
         guard date == displayKey, expected == nil || expected?.date == date else {
             return "首页日期已变化，请重新计算搭配。"
         }
@@ -938,6 +945,12 @@ final class SofuStore {
             return "单品或可用状态已变化，请重新计算搭配。"
         }
         var next = expected ?? DayPlan(date: date, occasion: occasion, baseItemIds: [])
+        // Release only the unavailable pins covered by this confirmation.
+        guard releasing == unavailablePins(saved, excluding: selected) else {
+            return "锁定单品状态已变化，请重新确认。"
+        }
+        if let id = next.lockedItemId, releasing.contains(id) { next.lockedItemId = nil }
+        if let id = next.favoriteItemId, releasing.contains(id) { next.favoriteItemId = nil }
         if next.occasion != occasion { next.occasionText = nil }
         next.occasion = occasion
         next.intent = intent

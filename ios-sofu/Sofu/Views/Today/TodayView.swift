@@ -116,7 +116,7 @@ struct TodayView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(issue).foregroundStyle(Palette.secondary)
                     #if SOFU_OUTFIT_PLANNER || (DEBUG && !SOFU_RORK_TRIAL)
-                    NavigationLink("重新选择搭配") { StylingPreviewView(compareLegacy: false) }
+                    NavigationLink("重新选择搭配") { StylingPreviewView(compareLegacy: false, recoveryDate: plan.date) }
                         .buttonStyle(.borderedProminent)
                     #endif
                 }

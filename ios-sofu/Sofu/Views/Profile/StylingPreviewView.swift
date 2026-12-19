@@ -126,6 +126,7 @@ struct StylingPreviewSnapshot {
 
 struct StylingPreviewView: View {
     var compareLegacy = true
+    var recoveryDate: String? = nil
     @State private var addingItem = false
     @Environment(\.scenePhase) private var scenePhase
     @State private var planDate = ""
@@ -185,6 +186,7 @@ struct StylingPreviewView: View {
 
     private func isCurrent(_ candidate: Request) -> Bool {
         candidate == request && candidate.date == store.displayKey
+            && (recoveryDate == nil || recoveryDate == candidate.date)
     }
 
     @Environment(SofuStore.self) private var store
@@ -209,6 +211,7 @@ struct StylingPreviewView: View {
         let request: Request
         let date: String
         let saved: DayPlan?
+        let releasing: Set<String>
         let occasion: Occasion
         let intent: DayIntent?
         let lock: String?
@@ -240,24 +243,11 @@ struct StylingPreviewView: View {
     var body: some View {
         let adoptionIssue = compareLegacy ? nil : store.inspirationAdoptionIssue(on: planDate)
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text(context).font(.headline)
-                Text(compareLegacy ? "新旧推荐用同一份衣橱在本机计算，不保存或替换每日推荐。真人试穿仅在你确认后调用。" : (adoptionIssue ?? "锁定和换套只在本页有效。确认采用后才更新首页计划，不会记为穿过。"))
-                    .font(.subheadline).foregroundStyle(Palette.secondary)
-                controls
-                if !store.tryOnReady {
-                    NavigationLink(store.state.portraitConsent == true ? "添加日常穿搭照后试穿" : "设置真人试穿授权与日常穿搭照") { DailyPhotosView() }
-                        .font(.subheadline)
-                }
-                let result = displayedRequest == request ? shadow : nil
-                section(compareLegacy ? "新版推荐" : "为你搭配", result, editable: true, canAdopt: !compareLegacy && adoptionIssue == nil)
-                if let result { recovery(result) }
-                if compareLegacy {
-                    section("旧推荐 · 五步流程", displayedRequest == request ? legacy : nil)
-                }
+            if let recoveryDate, !planDate.isEmpty, recoveryDate != planDate {
+                Text("首页日期已变化，原计划已保留。请返回查看。").padding()
+            } else {
+                plannerContent
             }
-            .padding()
-            .readableColumn()
         }
         .background(Palette.canvas)
         #if SOFU_RORK_TRIAL
@@ -301,7 +291,7 @@ struct StylingPreviewView: View {
             Button("确认采用") { adopt(choice) }
             Button("取消", role: .cancel) { proposal = nil }
         } message: { choice in
-            let action = choice.saved == nil ? "设为首页计划" : "替换这天的首页搭配（包括已换单品）"
+            let action = !choice.releasing.isEmpty ? "替换这天的首页搭配并解除不可用单品的锁定" : choice.saved == nil ? "设为首页计划" : "替换这天的首页搭配（包括已换单品）"
             Text("\(choice.date) · \(choice.occasion.rawValue)\n\(choice.pieces.map(\.name).joined(separator: "、"))\n\(action)。不会记为已穿。")
         }
         .alert("首页计划", isPresented: Binding(get: { !adoptionMessage.isEmpty },
@@ -318,6 +308,28 @@ struct StylingPreviewView: View {
         } message: { _ in
             Text("会调用原真人试穿服务，使用已授权的照片，可能消耗图像服务额度。试穿图只在本页显示。")
         }
+    }
+
+    private var plannerContent: some View {
+        let adoptionIssue = compareLegacy ? nil : store.inspirationAdoptionIssue(on: planDate)
+        VStack(alignment: .leading, spacing: 18) {
+            Text(context).font(.headline)
+            Text(compareLegacy ? "新旧推荐用同一份衣橱在本机计算，不保存或替换每日推荐。真人试穿仅在你确认后调用。" : (adoptionIssue ?? "锁定和换套只在本页有效。确认采用后才更新首页计划，不会记为穿过。"))
+                .font(.subheadline).foregroundStyle(Palette.secondary)
+            controls
+            if !store.tryOnReady {
+                NavigationLink(store.state.portraitConsent == true ? "添加日常穿搭照后试穿" : "设置真人试穿授权与日常穿搭照") { DailyPhotosView() }
+                    .font(.subheadline)
+            }
+            let result = displayedRequest == request ? shadow : nil
+            section(compareLegacy ? "新版推荐" : "为你搭配", result, editable: true, canAdopt: !compareLegacy && adoptionIssue == nil)
+            if let result { recovery(result) }
+            if compareLegacy {
+                section("旧推荐 · 五步流程", displayedRequest == request ? legacy : nil)
+            }
+        }
+        .padding()
+        .readableColumn()
     }
 
     private func syncPlanDate() {
@@ -362,6 +374,7 @@ struct StylingPreviewView: View {
         }
         let byID = Dictionary(uniqueKeysWithValues: pieces.map { ($0.id, $0) })
         proposal = Adoption(request: request, date: input.dateKey, saved: displayedPlan,
+                            releasing: store.unavailablePins(displayedPlan, excluding: selected),
                             occasion: input.occasion, intent: input.intent, lock: input.lockedItemId,
                             pieces: look.ids.compactMap { byID[$0] }, reasons: look.reasons)
         confirmAdoption = true
@@ -376,7 +389,7 @@ struct StylingPreviewView: View {
         }
         if let error = store.adoptInspiration(date: choice.date, expected: choice.saved,
                                             occasion: choice.occasion, intent: choice.intent,
-                                            lock: choice.lock, pieces: choice.pieces, reasons: choice.reasons) {
+                                            lock: choice.lock, pieces: choice.pieces, reasons: choice.reasons, releasing: choice.releasing) {
             adoptionMessage = error
             refreshID = UUID()
         } else {

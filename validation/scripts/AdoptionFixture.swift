@@ -178,6 +178,7 @@ struct Input {
     var confirmTryOn = false
     var tryOnFailure: (ids: [String], message: String)?
     private var previewResult: (selection: TryOnSelection, image: String)?
+    var recoveryDate: String?
     var compareLegacy = false, confirmAdoption = false
     var adoptionMessage = "", refreshID = UUID()
     private var proposal: Adoption?
@@ -1136,6 +1137,44 @@ struct Input {
         evening.instant = ISO8601DateFormatter().date(from: "2026-12-19T00:01:00+08:00")!
         evening.restart()
         let backfilled = evening.state.logs.contains { $0.date == tomorrow }
+        let repair = Screen()
+        repair.recoveryDate = key
+        repair.syncPlanDate()
+        var pinnedPlan = restored
+        pinnedPlan.lockedItemId = "shoe"
+        pinnedPlan.favoriteItemId = "shoe"
+        repair.store.state.plans[key] = pinnedPlan
+        repair.store.state.items.append(Item(id: "flats", slot: .shoes))
+        let oldShoe = repair.store.state.items.firstIndex { $0.id == "shoe" }!
+        repair.store.state.items[oldShoe].status = .washing
+        precondition(repair.request.effectiveLock == "shoe")
+        repair.changeLock(nil)
+        let repairedLook = StylingPreviewResults.Look(ids: ["pants", "shirt", "flats"])
+        repair.displayedInput = Input(items: repair.store.state.items, dateKey: key)
+        repair.displayedPlan = pinnedPlan
+        repair.shadow = .init(looks: [repairedLook])
+        repair.displayedRequest = repair.request
+        repair.offerAdoption(repairedLook)
+        precondition(repair.confirmAdoption && repair.store.plan == pinnedPlan)
+        precondition(repair.proposal!.releasing == ["shoe"])
+        let chosenPieces = repair.proposal!.pieces
+        precondition(repair.store.adoptInspiration(date: key, expected: pinnedPlan, occasion: pinnedPlan.occasion,
+            intent: pinnedPlan.intent, lock: nil, pieces: chosenPieces, reasons: []) != nil)
+        repair.store.state.items[oldShoe].status = .clean
+        precondition(repair.store.adoptInspiration(date: key, expected: pinnedPlan, occasion: pinnedPlan.occasion,
+            intent: pinnedPlan.intent, lock: nil, pieces: chosenPieces, reasons: [], releasing: ["shoe"]) != nil)
+        precondition(repair.store.plan == pinnedPlan)
+        repair.store.state.items[oldShoe].status = .washing
+        repair.adopt(repair.proposal!)
+        precondition(repair.store.plan?.baseItemIds == repairedLook.ids, "confirmed reselect blocked by unavailable saved pin")
+        precondition(repair.store.plan?.lockedItemId == nil && repair.store.plan?.favoriteItemId == nil)
+        precondition(repair.store.plan?.occasion == pinnedPlan.occasion && repair.store.plan?.date == key)
+        precondition(repair.store.state.logs.isEmpty && repair.store.plan?.worn == false)
+        repair.store.instant.addTimeInterval(60)
+        repair.syncPlanDate()
+        precondition(repair.request.date != key && !repair.isCurrent(repair.request))
+        precondition(repair.store.state.plans.count == 1 && repair.store.state.plans[key]?.baseItemIds == repairedLook.ids)
+        print("PASS: explicit reselect replaces unavailable saved pin only on confirmation")
         let washing = Store()
         washing.state.plans[key] = restored
         washing.state.curations = s.state.curations
