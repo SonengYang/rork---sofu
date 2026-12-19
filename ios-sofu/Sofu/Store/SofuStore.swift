@@ -631,8 +631,11 @@ final class SofuStore {
     /// Reuse the adoption boundary after wardrobe edits. A missing optional bag
     /// or accessory changes the explanation but does not invalidate the outfit.
     static func completeInspiration(_ pieces: [Item]) -> Bool {
-        pieces.contains { $0.slot == .shoes }
-            && pieces.contains { $0.slot == .top }
+        pieces.contains { $0.slot == .shoes } && hasClothingBase(pieces)
+    }
+
+    static func hasClothingBase(_ pieces: [Item]) -> Bool {
+        pieces.contains { $0.slot == .top }
             && pieces.contains { $0.slot == .bottom || ($0.slot == .top && $0.isOnePiece) }
     }
 

@@ -78,6 +78,9 @@ parts.append(travel.split("    static func luminance(")[0].replace("nonisolated 
              + next(line for line in travel.splitlines() if line.startswith("    static func text("))
              + "\n" + decl(travel, "    static func isHeel(") + "\n}")
 methods.append(decl(v11, "    static func usable("))
+methods.extend([decl(v11, "    func recPool("), decl(v11, "    var starterPlannerTitle:"),
+                decl(store, "    static func hasClothingBase(")])
+parts.append("enum ColdStart {\n" + decl((app / "Engine/V11Engines.swift").read_text(), "    static func needed(") + "\n}")
 parts.append(decl((app / "Models/Seed.swift").read_text(), "nonisolated enum DateKey {").removeprefix("nonisolated "))
 # Only the clock and cache collaborators are synthetic. Run the actual local rollover.
 methods.append(next(line for line in store.splitlines() if "static let eveningStartHour" in line))

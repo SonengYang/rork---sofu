@@ -374,6 +374,12 @@ extension SofuStore {
 
     var needsColdStart: Bool { state.onboarded && ColdStart.needed(owned) }
 
+    var starterPlannerTitle: String? {
+        let pool = recPool(displayKey)
+        guard Self.hasClothingBase(pool) else { return nil }
+        return pool.contains { $0.slot == .shoes } ? "用现有衣物搭配" : "查看衣物组合（未含鞋）"
+    }
+
     /// 勾完模板：生成对应单品，立刻跑出第一套推荐（当天还没穿时才重来）。
     func addTemplates(_ options: [ColdStart.Option]) {
         guard !options.isEmpty else { return }

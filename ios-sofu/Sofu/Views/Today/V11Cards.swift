@@ -215,11 +215,17 @@ struct ColdStartCard: View {
                 Text("快速开启穿搭雷达")
                     .font(.serif(22))
                     .foregroundStyle(Palette.ink)
-                Text("衣橱里还不到 5 件衣服。勾上你有类似款的，马上给你搭出第一套，之后再拍照换成真衣服。")
+                Text("勾选已有的类似款加入衣橱，之后可换成实拍图。")
                     .font(.system(size: 14))
                     .foregroundStyle(Palette.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            #if SOFU_OUTFIT_PLANNER || (DEBUG && !SOFU_RORK_TRIAL)
+            if let title = store.starterPlannerTitle {
+                NavigationLink(title) { StylingPreviewView(compareLegacy: false) }
+                    .buttonStyle(.borderedProminent)
+            }
+            #endif
             ForEach(ColdStart.cells) { cell in
                 VStack(alignment: .leading, spacing: 8) {
                     Text(cell.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
@@ -252,7 +258,7 @@ struct ColdStartCard: View {
                 withAnimation(.smooth) { store.addTemplates(chosen) }
                 picked = []
             } label: {
-                Text(picked.isEmpty ? "勾选“我有类似的”" : "我有这 \(picked.count) 件，帮我搭")
+                Text(picked.isEmpty ? "勾选“我有类似的”" : "将这 \(picked.count) 件加入衣橱")
             }
             .buttonStyle(PrimaryButtonStyle())
             .disabled(picked.isEmpty)

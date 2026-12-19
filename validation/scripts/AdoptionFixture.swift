@@ -204,6 +204,19 @@ struct Input {
         wardrobe.updateItem(draft)
         precondition(wardrobe.state.items[0] == legacyDraft)
         print("PASS: optional draft style, legacy tag, no cut inference, Store edit, projection and removal")
+        let starter = Store()
+        precondition(ColdStart.needed(starter.state.items) && starter.starterPlannerTitle == "用现有衣物搭配")
+        starter.state.items[2].status = .washing
+        precondition(starter.starterPlannerTitle?.contains("未含鞋") == true)
+        starter.v11.skipped[starter.displayKey] = ["pants"]
+        precondition(starter.starterPlannerTitle == nil)
+        starter.state.items[0].isOnePiece = true
+        precondition(starter.starterPlannerTitle?.contains("未含鞋") == true)
+        starter.state.items[0].status = .stored
+        starter.state.items[2].status = .clean
+        starter.state.items[2].isOnePiece = true
+        precondition(starter.starterPlannerTitle == nil && starter.state.plans.isEmpty && starter.state.logs.isEmpty)
+        print("PASS: small wardrobe direct planner entry, missing shoes, skip, dress and stale shoe tag")
         let ui = Screen(), key = ui.store.displayKey
         ui.syncPlanDate()
         ui.displayedRequest = ui.request

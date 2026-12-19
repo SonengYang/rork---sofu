@@ -24,6 +24,7 @@ MARKERS = {
         "DailyPhotosView()": "preview",
         "Task.detached(": "preview",
     },
+    "Sofu/Views/Today/V11Cards.swift": {"StylingPreviewView(compareLegacy: false)": "planner"},
     "Sofu/Engine/StylingPreviewResults.swift": {"struct StylingPreviewResults {": "preview"},
     "Sofu/Store/SofuStore.swift": {
         "init(previewFixture:": "host",
