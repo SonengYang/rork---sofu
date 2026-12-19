@@ -149,7 +149,8 @@ struct JournalView: View {
                 }
                 .frame(width: 34, height: 34)
 
-                if isFuture, let w = store.weather(on: key) {
+                // A saved plan may be for another city. Its forecast is shown in the plan.
+                if isFuture, !planned, let w = store.weather(on: key) {
                     HStack(spacing: 1) {
                         Image(systemName: WeatherService.symbol(w.sky)).font(.system(size: 8))
                         Text("\(w.high)°").font(.system(size: 9))
@@ -367,11 +368,16 @@ struct PastDayView: View {
         let note = store.state.dayNotes[key]
         let log = store.state.logs.first { $0.date == key }
         let items = (log?.itemIds ?? []).compactMap { store.itemsById[$0] }
-        let weather = store.weather(on: key) ?? (key == store.todayKey ? store.city : nil)
+        let schedule = store.futurePlan(on: key)
+        let weather = schedule == nil ? store.weather(on: key) : nil
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 JournalInspiration(key: key)
-                if let weather, !weather.isUnknown {
+                if let line = schedule?.weatherLine, !line.isEmpty {
+                    Text("安排时预报 · \(line)")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Palette.secondary)
+                } else if let weather {
                     HStack(spacing: 6) {
                         Image(systemName: WeatherService.symbol(weather.sky))
                         Text("\(weather.name) · \(weather.low)–\(weather.high)° \(weather.sky)")

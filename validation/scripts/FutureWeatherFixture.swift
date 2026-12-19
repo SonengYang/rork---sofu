@@ -116,7 +116,31 @@ struct Stylist {
         daily("2026-12-19T00:02:00", [hot], hot, hot)
         var sample = cold; sample.forDate = nil
         daily("2026-12-19T00:03:00", [], sample, nil)
+        func expectJournal(_ label: String, _ actual: City?, _ expected: City?) {
+            if actual != expected { issues.append("\(label): \(actual?.name ?? "nil")") }
+        }
+        s.state.futurePlans = []
+        expectJournal("undated", s.detailWeather(target), nil)
+        s.state.liveCity = cold
+        expectJournal("yesterday", s.detailWeather(target), nil)
+        s.state.forecast = [away]
+        expectJournal("other city", s.detailWeather(target), nil)
+        s.state.forecast = [cold, hot]
+        expectJournal("today", s.detailWeather(target), hot)
+        expectJournal("historic date", s.detailWeather(cold.forDate!), cold)
+        s.instant = ISO8601DateFormatter().date(from: "2026-12-18T20:01:00+08:00")!
+        expectJournal("today after cutoff", s.detailWeather(s.todayKey), cold)
+        expectJournal("local tomorrow", s.gridWeather(target), hot)
+        await check("trip snapshot", [cold, hot], away, place: "三亚", answer: away)
+        let saved = s.state.futurePlans
+        expectJournal("trip grid", s.gridWeather(target), nil)
+        s.instant = date
+        expectJournal("trip day", s.detailWeather(target), nil)
+        precondition(saved == s.state.futurePlans && saved.first?.weatherLine?.contains("三亚") == true)
+        s.state.futurePlans[0].weatherLine = nil
+        expectJournal("legacy plan without location", s.detailWeather(target), nil)
         precondition(issues.isEmpty, issues.joined(separator: "; "))
+        print("PASS: 10 journal weather bindings and preserved trip snapshot")
         print("PASS: 10 daily weather cases and reverse-date seed isolation")
         print("PASS: 15 calendar weather cases, including actual Stylist shoe filter")
     }

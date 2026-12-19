@@ -24,6 +24,29 @@ seed = next(line for line in store.splitlines() if line.startswith("        let 
 methods.append("    func initialCity(_ key: String) -> City {\n" + seed + "\n        return dayCity\n    }")
 methods.extend(decl(v4, "    " + name) for name in ("private static func cityName(", "func weather(", "func addFuturePlan(", "private func scheduleWeather(",
     "static func occasion(", "func outfits(", "func tuneFuturePlans("))
+# Run the actual selected-day binding and grid condition without SwiftUI.
+journal = (app / "Views/Journal/JournalView.swift").read_text()
+binding = "\n".join(line for line in journal.splitlines()
+                    if line.startswith(("        let schedule = ", "        let weather = ")))
+assert "if let line = schedule?.weatherLine" in journal and "else if let weather {" in journal
+grid = next(line.strip() for line in journal.splitlines() if "if isFuture," in line and "let w =" in line)
+methods.append(decl(v4, "    func futurePlan("))
+methods.append("""
+    func detailWeather(_ key: String) -> City? {
+        let store = self
+""" + binding + """
+        return weather
+    }
+    func gridWeather(_ key: String) -> City? {
+        let store = self
+        let isFuture = key > todayKey
+        let planned = futurePlan(on: key) != nil
+        """ + grid + """
+            return w
+        }
+        return nil
+    }
+""")
 filters = [decl(stylist, "    func passesHardFilter("), decl(stylist, "    static func signature(")]
 code = (here / "FutureWeatherFixture.swift").read_text().replace("// MODELS", "\n".join(parts).replace("nonisolated ", ""))
 code = code.replace("// STORE", "\n".join(methods)).replace("// FILTER", "\n".join(filters))
