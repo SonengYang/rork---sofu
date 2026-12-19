@@ -174,12 +174,21 @@ struct StylingPreviewView: View {
         let plan = session.apply(to: saved ?? DayPlan(date: planDate,
             occasion: session.occasion ?? SofuStore.autoOccasion(for: planDate), baseItemIds: []))
         let occasion = plan.occasion
+        // Equality only. Reminder settings and finished drawings are outputs
+        // unrelated to planning. Keep original photos and measured inputs.
+        var profileKey = store.state.profile
+        profileKey.reminderOn = false
+        profileKey.portraitFace = nil
+        profileKey.portraitBody = nil
+        profileKey.portraitDate = nil
+        profileKey.faceStamp = nil
+        profileKey.bodyStamp = nil
         return Request(reasonContext: planDate.isEmpty ? nil : store.inspirationContext(date: planDate, occasion: occasion),
                 effectiveLock: plan.lockedItemId, effectiveIntent: plan.effectiveIntent,
                 rejected: Set((plan.rejected ?? []).map { $0.sorted() }).union(session.skipped),
                 skippedItems: Set(store.v11.skipped[planDate] ?? []),
                 personalization: store.state.personalization, noGuidance: store.state.noGuidance,
-                profile: store.state.profile, items: store.state.items,
+                profile: profileKey, items: store.state.items,
                 forecast: Forecast(store.weather(on: planDate)), date: planDate,
                 session: session, refreshID: refreshID)
     }

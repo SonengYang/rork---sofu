@@ -328,6 +328,29 @@ struct Input {
         sync.offerAdoption(look)
         sync.offerTryOn(look.ids)
         let savedChoice = sync.proposal!, savedTrial = sync.proposedTryOn!
+        let sources = sync.store.state.profile
+        sync.store.state.profile.reminderOn.toggle()
+        precondition(sync.isCurrent(savedChoice.request) && sync.matches(savedTrial),
+                     "reminder toggle invalidated a pending look")
+        sync.store.state.profile.portraitDate = key
+        sync.store.state.profile.portraitFace = "synthetic-face"
+        sync.store.state.profile.faceStamp = .init(day: key, output: "synthetic-face", sources: sources.bodyPhotos)
+        sync.store.state.profile.portraitBody = "synthetic-drawing"
+        sync.store.state.profile.bodyStamp = .init(day: key, output: "synthetic-drawing", sources: sources.bodyPhotos)
+        precondition(sync.isCurrent(savedChoice.request) && sync.matches(savedTrial),
+                     "generated portraits invalidated an unchanged source")
+        precondition(sync.store.state.profile.reminderOn != sources.reminderOn &&
+                     sync.store.state.profile.portraitFace == "synthetic-face")
+        let unchangedInputs = sync.store.state.profile
+        sync.store.state.profile.height = 165
+        sync.store.state.profile.legLengthCm = 70
+        precondition(!sync.isCurrent(savedChoice.request) && !sync.matches(savedTrial))
+        sync.store.state.profile = unchangedInputs
+        sync.store.state.profile.bodyPhotos = ["replacement-source"]
+        precondition(!sync.matches(savedTrial) && !sync.isCurrent(savedChoice.request))
+        sync.store.state.profile = sources
+        precondition(sync.store.state.plans.isEmpty && sync.store.previewCalls == 0)
+        print("PASS: reminder and drawing outputs preserve pending actions; measurements and source changes invalidate")
         let live = Screen()
         live.syncPlanDate()
         let syncedPlanDate = live.store.displayKey
