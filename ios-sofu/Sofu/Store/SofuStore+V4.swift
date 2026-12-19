@@ -217,11 +217,20 @@ extension SofuStore {
               state.plans[key]?.worn != true else { return }
         // A persisted index has no timestamp. Never replay it (or the implicit
         // first suggestion) over an adoption; chooseFuture handles new taps.
-        if let p = state.plans[key], (p.source == "inspiration" && p.picked == true) || p.occasionText == fp.text { return }
-        let chosen = fp.chosen ?? 0
-        guard let pieces = futurePieces(fp, index: chosen) else { return }
+        guard let pieces = futurePieces(fp, index: fp.chosen ?? 0) else { return }
+        let ids = pieces.map(\.id)
+        if let current = state.plans[key] {
+            guard current.date == key, current.overrides.isEmpty, current.source != "swap",
+                  current.lockedItemId == nil, current.favoriteItemId == nil else { return }
+            if current.picked == true && (fp.chosen == nil || current.source != nil) { return }
+            // A calendar selection is identified by the usable outfit and occasion, not its caption.
+            if current.occasion == fp.occasion, current.baseItemIds == ids {
+                if fp.chosen != nil && current.picked != true { state.plans[key]?.picked = true }
+                return
+            }
+        }
         var plan = DayPlan(date: key, occasion: fp.occasion, occasionText: fp.text,
-                           baseItemIds: pieces.map(\.id), makeupId: Copywriter.suggestedLook(for: fp.occasion))
+                           baseItemIds: ids, makeupId: Copywriter.suggestedLook(for: fp.occasion))
         // Only a confirmed calendar choice is settled. The implicit first look remains a suggestion.
         if fp.chosen != nil { plan.picked = true }
         state.plans[key] = plan

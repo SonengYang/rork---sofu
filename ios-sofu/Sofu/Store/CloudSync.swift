@@ -303,6 +303,10 @@ final class CloudSync {
         applying = true
         store.state = cloud
         store.migrateLoaded()
+        // Silent refresh skips startup. Reconcile an explicit calendar pick with the merged day.
+        if !showProgress, store.futurePlan(on: store.todayKey)?.chosen != nil {
+            store.applyChosenFuturePlan()
+        }
         store.ensurePlan()
         applying = false
         Self.setVersion(snap.meta.version, uid)

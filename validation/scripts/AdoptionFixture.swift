@@ -607,6 +607,52 @@ struct Input {
             return x
         }
         let complete = ["second", "shoe", "bag"]
+        var activationErrors = [String]()
+        for path in ["restore", "sync"] {
+            let restored = try scheduled(complete)
+            let first = DayPlan(date: tomorrow, occasion: agenda.occasion, occasionText: agenda.text,
+                                baseItemIds: ["dress", "shoe"], picked: true)
+            restored.state.plans[tomorrow] = first
+            restored.state.futurePlans[0].outfits[0] = first.baseItemIds
+            restored.instant = midnight
+            if path == "sync" {
+                var incoming = restored.state
+                incoming.plans = [:]
+                CloudSync.mergePlans(local: restored.state, into: &incoming)
+                restored.state = incoming
+                restored.resumeMerged()
+            } else {
+                restored.state.plans = try JSONDecoder().decode([String:DayPlan].self, from: JSONEncoder().encode(restored.state.plans))
+                restored.restart()
+            }
+            if restored.plan?.baseItemIds != complete {
+                activationErrors.append("\(path): \(restored.plan?.baseItemIds ?? [])")
+                continue
+            }
+            precondition(restored.plan?.picked == true && !restored.mayAutoReplace(tomorrow))
+            restored.state.plans[tomorrow]?.makeupId = "manual"
+            restored.state.futurePlans[0].text = "renamed"
+            let prior = restored.plan
+            restored.restart()
+            restored.resumeMerged()
+            precondition(restored.plan == prior && restored.state.logs.isEmpty)
+            restored.state.futurePlans[0].chosen = nil
+            restored.restart()
+            precondition(restored.plan == prior, "implicit suggestion displaced a confirmed choice")
+        }
+        let matching = try scheduled(complete)
+        matching.instant = midnight
+        matching.state.plans[tomorrow] = DayPlan(date: tomorrow, occasion: agenda.occasion,
+                                                 baseItemIds: complete, makeupId: "manual")
+        matching.restart()
+        precondition(matching.plan?.picked == true && matching.plan?.makeupId == "manual")
+        matching.state.plans[tomorrow]?.overrides = ["top": "dress"]
+        matching.state.futurePlans[0].outfits[1] = ["dress", "shoe"]
+        let swappedCalendar = matching.plan
+        matching.resumeMerged()
+        precondition(matching.plan == swappedCalendar)
+        precondition(activationErrors.isEmpty, activationErrors.joined(separator: "; "))
+        print("PASS: same-text changed outfit after restore and merge, exact choice, rename and implicit fallback")
         let resumed = try scheduled(complete)
         let ordinary = DayPlan(date: tomorrow, occasion: .commute, baseItemIds: ["dress", "shoe"])
         resumed.state.plans[tomorrow] = ordinary

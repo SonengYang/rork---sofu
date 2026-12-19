@@ -30,6 +30,10 @@ methods.append("    func mayAutoReplace(_ key: String) -> Bool { guard let p = s
 generation = decl((app / "Store/SofuStore+V10.swift").read_text(), "    func generateDress(")
 fence = generation.split("// An explicit choice may have arrived while the old generator awaited its result.", 1)[1].split("state.choiceSets[key2] =", 1)[0]
 methods.append("    func lateResultIssue(_ key: String) -> String? {" + fence + "return nil\n    }")
+# Run only the post-migration local activation in CloudSync.apply, never its network calls.
+sync = decl((app / "Store/CloudSync.swift").read_text(), "    private func apply(")
+post_merge = sync.split("store.migrateLoaded()", 1)[1].split("applying = false", 1)[0]
+methods.append("    func resumeMerged(showProgress: Bool = false) { let store = self\n" + post_merge + "\n    }")
 core = app / "Engine/StylingCore"
 core_models = (core / "StylingCoreModels.swift").read_text()
 parts += [decl(core_models, prefix) for prefix in (
