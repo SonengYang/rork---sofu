@@ -41,7 +41,7 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
             : requiredOnePieces, requestID: request.requestID)
         let tops = ordered(usable.filter { $0.role == .top }, requestID: request.requestID)
         let bottoms = ordered(usable.filter { $0.role == .bottom }, requestID: request.requestID)
-        let outerwear = ordered(usable.filter { $0.role == .outerwear }, requestID: request.requestID)
+        let outerwear = layerBudget(ordered(usable.filter { $0.role == .outerwear }, requestID: request.requestID))
         let shoes = ordered(usable.filter { $0.role == .shoes }, requestID: request.requestID)
         let bags = ordered(usable.filter { $0.role == .bag }, requestID: request.requestID)
         let accessories = ordered(usable.filter { $0.role == .accessory }, requestID: request.requestID)
@@ -157,7 +157,7 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
             if role == .shoes { return available.isEmpty ? [nil] : available }
             return [nil] + available
         }
-        let outerOptions = options(for: .outerwear, from: outerwear, limit: 6)
+        let outerOptions = options(for: .outerwear, from: outerwear, limit: outerwear.count)
         let shoeOptions = options(for: .shoes, from: shoes, limit: 30)
         // Bags and accessories are deliberately optional. The generator does not
         // assume that more styling elements make an outfit better.
@@ -268,6 +268,29 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
             .filter { seen.insert(styleLabelKey($0)).inserted }
             .prefix(6)
             .map { $0 }
+    }
+
+    // Apply the existing six-layer cap once per request, before expanding bases.
+    // Only displace exact projected duplicates. Preserve thermal, fit and other
+    // evidence, and keep original IDs for locks, exclusions and scoring.
+    private func layerBudget(_ ordered: [StylingGarment]) -> [StylingGarment] {
+        let limit = 6
+        guard ordered.count > limit else { return ordered }
+        var layers = Array(ordered.prefix(limit))
+        var evidence = Set<StylingGarment>()
+        var spare: [Int] = []
+        for (index, item) in ordered.enumerated() {
+            var key = item
+            key.id = ""
+            key.name = ""
+            if !evidence.insert(key).inserted {
+                if index < limit { spare.append(index) }
+            } else if index >= limit, let slot = spare.popLast() {
+                layers[slot] = item
+            }
+            if evidence.count == limit { break }
+        }
+        return layers
     }
 
     private func ordered(_ garments: [StylingGarment], requestID: String) -> [StylingGarment] {

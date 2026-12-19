@@ -3,6 +3,49 @@ import Testing
 @testable import StylingCore
 
 struct StylingIntegrationTests {
+    @Test func plannerReservesOuterwearBudgetForDistinctEvidence() async throws {
+        var input = fixture()
+        input.excluding = []
+        input.lockedItemId = "shoes"
+        for n in 0..<7 {
+            var layer = input.items[0]
+            layer.slot = .outer
+            layer.id = "layer-\(n)"
+            layer.name = "白色防晒衫"
+            layer.fitFeedback = nil
+            input.items.append(layer)
+        }
+        let seed = LegacyStylingInputAdapter.request(from: input).requestID
+        let last = try #require(input.items.indices.filter { input.items[$0].slot == .outer }.max {
+            StylingCandidateGenerator.stableID("\(seed)|\(input.items[$0].id)") <
+            StylingCandidateGenerator.stableID("\(seed)|\(input.items[$1].id)")
+        })
+        input.items[last].name = "藏蓝风衣"
+        input.items[last].color = "#223344"
+        input.items[last].colorName = "藏蓝"
+        input.items[last].coatLength = "long"
+        let distinct = input.items[last].id
+        let planner = LegacyStylingShadowRunner.outfitPlanner
+        let result = try await planner.run(input: input, profile: Profile())
+        #expect(result.candidates.count == 3)
+        #expect(result.candidates.contains { $0.garmentIDs.contains(distinct) })
+        #expect(result.candidates.allSatisfy { $0.garmentIDs.contains("shoes") })
+        input.items.reverse()
+        let reversed = try await planner.run(input: input, profile: Profile())
+        #expect(result.candidates.map(\.signature) == reversed.candidates.map(\.signature))
+        input.lockedItemId = distinct
+        let pinned = try await planner.run(input: input, profile: Profile())
+        let selected = try #require(pinned.candidates.first)
+        #expect(selected.garmentIDs.contains(distinct))
+        input.excluding = [selected.garmentIDs.sorted()]
+        let rejected = try await planner.run(input: input, profile: Profile())
+        #expect(rejected.candidates.isEmpty)
+        input.excluding = []
+        input.items[input.items.count - 1 - last].owned = false
+        let unavailable = try await planner.run(input: input, profile: Profile())
+        #expect(unavailable.candidates.isEmpty)
+    }
+
     private func fixture() -> FiveInput {
         let shirt = Item(id: "shirt", name: "宽松白衬衫", slot: .top, color: "#FFFFFF", colorName: "白", tone: .neutral, isAccent: false, style: ["日系"], tags: [], formality: 2, minTemp: 10, maxTemp: 28, owned: true, img: "shirt", fitFeedback: "large")
         let trousers = Item(id: "trousers", name: "深色直筒裤", slot: .bottom, color: "#333333", colorName: "深灰", tone: .neutral, isAccent: false, style: ["极简"], tags: [], formality: 2, minTemp: 5, maxTemp: 30, owned: true, img: "trousers")
