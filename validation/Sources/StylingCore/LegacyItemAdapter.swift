@@ -49,10 +49,6 @@ enum LegacyItemAdapter {
         case .shoes, .bag, .accessory: length = item.length
         }
 
-        // Item.kind is a GarmentKind inventory key, never a style direction.
-        var cues = item.style
-        if let styleName = item.styleName, !styleName.isEmpty { cues.append(styleName) }
-
         var garment = StylingGarment(
             id: item.id,
             name: item.name,
@@ -61,7 +57,8 @@ enum LegacyItemAdapter {
             secondaryColorHex: item.color2,
             colorFamily: item.colorName,
             isAccent: item.isAccent,
-            styleCues: Array(Set(cues)).sorted(),
+            // Recognition writes construction names to styleName; only style records style tags.
+            styleCues: Array(Set(item.style)).sorted(),
             silhouette: item.silhouette,
             fit: item.fit ?? item.fitExtreme,
             fitObservation: fitObservation,

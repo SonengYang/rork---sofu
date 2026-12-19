@@ -378,7 +378,13 @@ struct RecommendationComparisonTests {
                              scene: "work", tags: StyleTagSet(styles: ["干练"]))
         ]
         let proposed = try await StylingPreviewSnapshot(store: SofuStore(previewFixture: state), session: session).shadow()
+        state.items[1].styleName = "阔腿西裤"
+        let named = try await StylingPreviewSnapshot(store: SofuStore(previewFixture: state), session: session).shadow()
+        #expect(named.looks.first?.score == proposed.looks.first?.score)
         state.items[1].style = ["干练"]
+        state.items = try JSONDecoder().decode([Item].self, from: JSONEncoder().encode(state.items))
+        #expect(state.items[1].styleName == "阔腿西裤")
+        #expect(LegacyItemAdapter.project(state.items[1]).styleCues == ["干练"])
         let supported = try await StylingPreviewSnapshot(store: SofuStore(previewFixture: state), session: session).shadow()
         let plain = try #require(proposed.looks.first)
         let tagged = try #require(supported.looks.first)

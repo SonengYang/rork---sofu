@@ -531,6 +531,35 @@ struct StylingIntegrationTests {
         #expect(off.preferredStyleFamilies.isEmpty && off.likedColors.isEmpty && off.preferredSilhouettes.isEmpty)
     }
 
+    @Test func constructionNamesAreNotPersonalStyleEvidence() async throws {
+        var input = fixture()
+        input.excluding = []
+        input.items[0].style = []
+        input.items[1].style = []
+        input.items[1].silhouette = "wide"
+        input.styleTrack = StyleTrack(styles: ["干练": 1], colors: [:], fits: [:])
+        let runner = LegacyStylingShadowRunner.outfitPlanner
+        let blank = try await runner.run(input: input, profile: Profile())
+        for (index, cut) in [(0, "双排扣"), (1, "A字"), (1, "阔腿西裤")] {
+            var recorded = input
+            recorded.items[index].name = ["上衣", "下装"][index]
+            recorded.items[index].styleName = cut
+            let result = try await runner.run(input: recorded, profile: Profile())
+            let score = try #require(result.evaluations.first?.dimensionScores.first { $0.dimension == .personalStyle })
+            print("CUT", cut, score.score, score.explanation)
+            #expect(score.score == 75)
+            #expect(score == blank.evaluations.first?.dimensionScores.first { $0.dimension == .personalStyle })
+            #expect(LegacyItemAdapter.project(recorded.items[1]).silhouette == "wide")
+            recorded.items[index].style = ["干练"]
+            let tagged = try await runner.run(input: recorded, profile: Profile())
+            let match = try #require(tagged.evaluations.first?.dimensionScores.first { $0.dimension == .personalStyle })
+            print("TAG", cut, match.score, match.explanation)
+            #expect(match.score == 94 && match.matchedStyleGarmentID == recorded.items[index].id)
+            #expect(match.explanation.contains(recorded.items[index].name))
+            #expect(!match.explanation.contains(cut))
+        }
+    }
+
     @Test func directionAloneIsNotGarmentEvidence() async throws {
         var input = fixture()
         input.excluding = []

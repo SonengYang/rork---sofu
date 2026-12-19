@@ -87,11 +87,13 @@ struct ScenePreviewInputTests {
             #expect(first.styleDirection == "自然日常")
             #expect(ranked == baseline)
 
+            input.items[index].styleName = "经典款"
+            let named = try await runner.run(input: input, profile: Profile())
+            #expect(named == baseline)
             input.items[index].style = ["复古"]
             let tagged = try await runner.run(input: input, profile: Profile())
             #expect(tagged.candidates.first?.styleDirection == "复古")
-            input.items[index].styleName = "经典款"
-            #expect(Set(LegacyItemAdapter.project(input.items[index]).styleCues) == ["复古", "经典款"])
+            #expect(LegacyItemAdapter.project(input.items[index]).styleCues == ["复古"])
         }
     }
 
