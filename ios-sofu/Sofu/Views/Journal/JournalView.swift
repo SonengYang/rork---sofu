@@ -205,7 +205,11 @@ struct JournalView: View {
                                 Text(i == 1 ? "明天" : Self.weekday(day))
                                     .font(.system(size: 13, weight: .medium))
                                     .foregroundStyle(Palette.secondary)
-                                if let w = store.weather(on: key) {
+                                if let plan {
+                                    if let line = plan.weatherLine {
+                                        Text(line).font(.system(size: 13)).foregroundStyle(Palette.ink).lineLimit(2)
+                                    }
+                                } else if let w = store.weather(on: key) {
                                     HStack(spacing: 4) {
                                         Image(systemName: WeatherService.symbol(w.sky))
                                         Text("\(w.low)–\(w.high)°")

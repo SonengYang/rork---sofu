@@ -35,22 +35,50 @@ extension SofuStore {
         let key = DateKey.string(date)
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         var occasion = OccasionBook.recognise(trimmed + (tag ?? ""))?.occasion ?? Self.occasion(forTag: tag)
-        var place = ""
+        // A tag-only plan is local. Unparsed free text may specify another city.
+        var place: String? = trimmed.isEmpty ? "" : nil
         if state.curatorConsent == true, !trimmed.isEmpty, let intent = try? await TripPlanner.parse(trimmed) {
             occasion = Occasion(rawValue: intent.occasion) ?? occasion
-            place = intent.place
+            place = intent.place.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        var weather = self.weather(on: key) ?? city
-        if !place.isEmpty, let there = await WeatherService.forecast(place: place, date: date) { weather = there }
+        let weather = await scheduleWeather(on: date, place: place)
         var plan = FuturePlan(id: UUID().uuidString, date: key, text: trimmed.isEmpty ? (tag ?? "") : trimmed,
                               occasion: occasion, tag: tag)
         plan.outfits = outfits(for: occasion, weather: weather, date: date, count: 2)
         plan.tryOns = plan.outfits.map { _ in nil }
-        plan.weatherLine = weather.isUnknown ? nil : "\(weather.name) · \(weather.low)–\(weather.high)° \(weather.sky)"
+        plan.weatherLine = weather.isUnknown ? "未确认当天当地预报，未按天气筛选。出发前请核对气温和降雨。" : "\(weather.name) · \(weather.low)–\(weather.high)° \(weather.sky)"
         state.futurePlans.removeAll { $0.date == key }
         state.futurePlans.append(plan)
         state.futurePlans.sort { $0.date < $1.date }
         await tuneFuturePlans()
+    }
+
+    private func scheduleWeather(on date: Date, place: String?) async -> City {
+        guard let place else { return .unknown }
+        let key = DateKey.string(date)
+        func cityName(_ raw: String) -> String {
+            let name = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return name.hasSuffix("市") ? String(name.dropLast()) : name
+        }
+        let requested = cityName(place)
+        if !place.isEmpty {
+            guard !requested.isEmpty else { return .unknown }
+            if let there = await WeatherService.forecast(place: place, date: date),
+               there.forDate == key, cityName(there.name) == requested, !there.isUnknown {
+                return there
+            }
+        }
+        // Only fall back to a forecast that independently matches the request.
+        // Re-read the local source after the destination lookup may have suspended.
+        let current = state.liveCity ?? weather(on: todayKey)
+        let expected = place.isEmpty ? current.map { cityName($0.name) } : requested
+        for candidate in [weather(on: key), current].compactMap({ $0 }) {
+            let name = cityName(candidate.name)
+            guard candidate.forDate == key, !candidate.isUnknown, !name.isEmpty,
+                  expected == nil || name == expected else { continue }
+            return candidate
+        }
+        return .unknown
     }
 
     static func occasion(forTag tag: String?) -> Occasion {
