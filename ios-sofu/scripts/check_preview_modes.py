@@ -25,6 +25,7 @@ MARKERS = {
         "Task.detached(": "preview",
     },
     "Sofu/Views/Today/V11Cards.swift": {"StylingPreviewView(compareLegacy: false)": "planner"},
+    "Sofu/Views/Today/TodayView.swift": {"NavigationLink(title) { StylingPreviewView(compareLegacy: false)": "planner"},
     "Sofu/Engine/StylingPreviewResults.swift": {"struct StylingPreviewResults {": "preview"},
     "Sofu/Store/SofuStore.swift": {
         "init(previewFixture:": "host",

@@ -90,6 +90,16 @@ final class Store {
     static var tryOnDirectory: URL { FileManager.default.temporaryDirectory }
     private var derived: [String: Any] = [:]
     func sixContext(occasion: Occasion, intent: DayIntent?) -> Occasion { occasion }
+    var owned: [Item] { state.items.filter(\.owned) }
+    var needsColdStart: Bool { ColdStart.needed(owned) } // Onboarded fixture.
+    var offersDailyInput: Bool {
+        let store = self
+        let items = store.items()
+        // HOME_INPUT
+            return true
+        }
+        return false
+    }
     func homePanel(_ plan: DayPlan) -> SixResult? {
         let store = self
         let items = store.items(plan)
@@ -230,6 +240,35 @@ struct Input {
         starterRoutine.addTemplates([newShoe])
         precondition(starterRoutine.plan == nil) // Unpicked starterRoutine is cleared for ensurePlan (stubbed).
         print("PASS: starter shoe addition and restoration refresh request without replacing explicit plan")
+        let returning = Screen()
+        returning.syncPlanDate()
+        let home = returning.store
+        home.state.items = [Item(id: "shirt", slot: .top)]
+        let emptyRoutine = DayPlan(date: date, occasion: .casual, baseItemIds: [])
+        home.state.plans[date] = emptyRoutine
+        precondition(!home.offersDailyInput)
+        home.state.items += [Item(id: "pants", slot: .bottom), newShoe,
+                             Item(id: "coat1", slot: .outer), Item(id: "coat2", slot: .outer),
+                             Item(id: "coat3", slot: .outer)]
+        precondition(!home.needsColdStart && home.canDress && home.items().isEmpty)
+        home.state.items[1].status = .washing
+        precondition(!home.offersDailyInput && home.starterPlannerTitle == nil)
+        home.state.items[1].status = .clean
+        precondition(home.offersDailyInput, "completed wardrobe stranded behind empty daily plan")
+        let chosen = StylingPreviewResults.Look(ids: ["shirt", "pants", "shoe"])
+        returning.displayedInput = Input(items: home.state.items, dateKey: date)
+        returning.displayedPlan = home.plan
+        returning.displayedRequest = returning.request
+        returning.shadow = .init(looks: [chosen])
+        returning.offerAdoption(chosen)
+        precondition(home.plan == emptyRoutine && returning.proposal?.date == date)
+        returning.adopt(returning.proposal!)
+        precondition(home.items().map(\.id) == chosen.ids && home.plan?.date == date && home.state.logs.isEmpty)
+        home.instant.addTimeInterval(60)
+        returning.syncPlanDate()
+        precondition(returning.request.date == home.displayKey && home.displayKey != date)
+        precondition(home.state.plans[date]?.baseItemIds == chosen.ids && home.state.logs.isEmpty)
+        print("PASS: completed wardrobe with empty routine exposes Home input, exact dated adoption without wear")
         let starter = Store()
         precondition(ColdStart.needed(starter.state.items) && starter.starterPlannerTitle == "用现有衣物搭配")
         starter.state.items[2].status = .washing

@@ -118,6 +118,10 @@ today = (app / "Views/Today/TodayView.swift").read_text()
 [condition] = [line.strip() for line in today.splitlines() if "store.outfitScore(items.map" in line]
 assert condition.startswith("if ") and condition.endswith("{")
 fixture = fixture.replace("// HOME_SCORE", condition)
+methods.append(decl(store, "    var canDress:"))
+[home_input] = [line.strip() for line in today.splitlines() if line.strip().startswith("if store.canDress && !store.needsColdStart")]
+assert "dressInput(plan)" in today.split(home_input, 1)[1].split("}", 1)[0]
+fixture = fixture.replace("// HOME_INPUT", home_input)
 methods.append(decl(store, "    func outfitScore("))
 journal_source = (app / "Views/Journal/JournalView.swift").read_text()
 parts.append(decl(journal_source, "enum JournalRoute:"))

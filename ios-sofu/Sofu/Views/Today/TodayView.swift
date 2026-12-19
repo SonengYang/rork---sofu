@@ -107,7 +107,7 @@ struct TodayView: View {
                 .padding(.top, 12)
 
             // 任务三：统一输入区（目的、风格、核心单品 + 两个按钮），点按钮才生成。
-            if store.canDress && !store.needsColdStart && !items.isEmpty {
+            if store.canDress && !store.needsColdStart && (!items.isEmpty || store.starterPlannerTitle != nil) {
                 dressInput(plan)
                     .padding(.top, 12)
             }
@@ -808,9 +808,18 @@ struct TodayView: View {
             Image(systemName: "hanger")
                 .font(.system(size: 28, weight: .light))
                 .foregroundStyle(Palette.green)
-            Text("还缺\(missing)")
-                .font(.serif(22))
-                .foregroundStyle(Palette.ink)
+            if let title = store.starterPlannerTitle {
+                #if SOFU_OUTFIT_PLANNER || (DEBUG && !SOFU_RORK_TRIAL)
+                NavigationLink(title) { StylingPreviewView(compareLegacy: false) }
+                    .buttonStyle(.bordered)
+                #else
+                Text("可以用上面的条件重新搭配。")
+                #endif
+            } else {
+                Text(store.canDress ? "暂无可用组合，请检查衣物状态。" : "还缺\(missing)")
+                    .font(.serif(22))
+                    .foregroundStyle(Palette.ink)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(padding: 20)
