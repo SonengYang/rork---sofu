@@ -3,6 +3,48 @@ import Testing
 @testable import StylingCore
 
 struct ScenePreviewInputTests {
+    #if DEBUG
+    @Test func plannerKeepsSelectedCoatFitWhenWalkingAdviceReplacesLineTwo() async throws {
+        var base = fixture(nil, length: "full")
+        base.city = City(forDate: base.dateKey, sky: "晴", feelsLike: 8, humidity: 55, wind: 1, isUnknown: false)
+        base.items[0].name = "薄衬衫"
+        base.items[1].minTemp = 5
+        base.items[1].waistRise = "high"
+        base.items[2].minTemp = 5
+        base.items[2].name = "高跟鞋"
+        var coat = base.items[0]
+        coat.id = "winter-coat"
+        coat.slot = .outer
+        coat.name = "羊毛外套"
+        coat.minTemp = 2
+        coat.fitFeedback = "small"
+        base.items.append(coat)
+        base.lockedItemId = coat.id
+        let trip = StylingPreviewResults.trip(base, mode: "步行", length: "1小时以上", outdoor: nil)
+        for feedback in ["small", "fit", nil] {
+            base.items[3].fitFeedback = feedback
+            let input = StylingPreviewResults.sceneInput(base, travel: trip)
+            let result = try await LegacyStylingShadowRunner.outfitPlanner.run(
+                input: input, profile: Profile(), noGuidance: true, measuredHigherWaistCue: true)
+            let evaluation = try #require(result.evaluations.first)
+            let tight = evaluation.findings.first { $0.code == "check_tight_fit_comfort" }
+            #expect((tight?.affectedGarmentIDs == [coat.id]) == (feedback == "small"))
+            let final = StylingPreviewResults.shadow(result, noGuidance: true, trip: (trip, input.items))
+                .withTripAdvice(trip, items: input.items)
+            let card = try #require(final.looks.first)
+            let text = card.reasons.joined()
+            #expect(card.ids.contains(coat.id) && card.score == evaluation.weightedScore)
+            #expect(text.contains("偏小") == (feedback == "small"), "\(text)")
+            if let tight {
+                #expect(tight.message.contains(coat.name))
+                #expect(text.contains(tight.message))
+            }
+            #expect(text.contains("薄衬衫可能偏薄") && text.contains("高跟鞋") && text.contains("高腰"))
+            #expect(card.reasons.count <= 2)
+        }
+    }
+    #endif
+
     @Test func rejectionBelongsToTheLocalPlanEvenAcrossMidnight() async throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(secondsFromGMT: 8 * 3600))

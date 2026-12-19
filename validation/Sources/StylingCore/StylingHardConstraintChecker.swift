@@ -126,7 +126,7 @@ enum StylingHardConstraintChecker {
                 findings.append(finding(
                     severity: .soft,
                     code: "check_tight_fit_comfort",
-                    message: "这件衣物曾被反馈偏小，需要确认活动舒适度。",
+                    message: "「\(garment.name)」曾被反馈偏小，需要确认活动舒适度。",
                     garmentIDs: [id],
                     resolvable: true
                 ))

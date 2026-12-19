@@ -174,7 +174,23 @@ struct StylingPreviewResults {
                        trip: (context: TravelAdvisor.Context, items: [Item])? = nil) -> Self {
         let looks = result.candidates.prefix(3).map { candidate -> Look in
             let evaluation = result.evaluations.first { $0.candidateID == candidate.id }
-            var reasons = evaluation?.findings.filter { $0.severity == .soft }.map(\.message) ?? []
+            let weatherLimit = evaluation?.dimensionScores.first {
+                $0.dimension == .lifestyleFit && $0.score < StylingRuleEvaluator.weatherBaseline
+            }
+            // The weather explanation below already names each affected item.
+            // Keep fit findings together on the line travel advice cannot replace.
+            var fitWarnings: [String] = []
+            var reasons: [String] = []
+            for finding in evaluation?.findings ?? [] where finding.severity == .soft {
+                switch finding.code {
+                case "check_tight_fit_comfort":
+                    fitWarnings.append(finding.message)
+                case "below_comfort_temperature", "above_comfort_temperature":
+                    if weatherLimit?.explanation.isEmpty != false { reasons.append(finding.message) }
+                default:
+                    reasons.append(finding.message)
+                }
+            }
             // A bottom and an outer layer can both carry the same mobility reminder.
             let limitation = evaluation?.dimensionScores.first {
                 $0.dimension == .practicality && $0.score < StylingRuleEvaluator.practicalityBaseline
@@ -192,8 +208,8 @@ struct StylingPreviewResults {
                !harmony.explanation.isEmpty {
                 reasons.append(harmony.explanation)
             }
-            let weatherLimit = evaluation?.dimensionScores.first {
-                $0.dimension == .lifestyleFit && $0.score < StylingRuleEvaluator.weatherBaseline
+            if !fitWarnings.isEmpty {
+                reasons.insert(fitWarnings.joined(separator: " "), at: 0)
             }
             // The generator has not evaluated weather. Do not claim contextual
             // suitability alongside an actual weather limitation.
@@ -205,8 +221,8 @@ struct StylingPreviewResults {
                 // finding beside the warning before walking advice takes line two.
                 if result.explanationDimension == .lifestyleFit, weatherLimit == nil,
                    let basis = evaluation?.dimensionScores.first(where: { $0.dimension == .lifestyleFit }),
-                   !basis.explanation.isEmpty, reasons.first == basis.explanation {
-                    reasons.removeFirst()
+                   !basis.explanation.isEmpty, let index = reasons.firstIndex(of: basis.explanation) {
+                    reasons.remove(at: index)
                 }
                 if reasons.isEmpty {
                     reasons.append(note)
