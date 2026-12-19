@@ -331,9 +331,10 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
     }
 
     private func ordered(_ garments: [StylingGarment], requestID: String) -> [StylingGarment] {
-        garments.sorted {
-            Self.stableID("\(requestID)|\($0.id)") < Self.stableID("\(requestID)|\($1.id)")
-        }
+        guard garments.count > 1 else { return garments }
+        // Compute the same lexical key once per item, not twice per comparison.
+        let keys = garments.map { Self.stableID("\(requestID)|\($0.id)") }
+        return garments.indices.sorted { keys[$0] < keys[$1] }.map { garments[$0] }
     }
 
 

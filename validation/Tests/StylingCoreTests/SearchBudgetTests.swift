@@ -2,6 +2,17 @@ import Testing
 @testable import StylingCore
 
 struct SearchBudgetTests {
+    @Test func boundedSearchPreservesLexicalRotationWithPinnedShoesAndSkip() async throws {
+        let dresses = group(.onePiece, count: 100)
+        let shoes = group(.shoes, count: 2)
+        let expected = dresses.map(\.id).sorted {
+            StylingCandidateGenerator.stableID("fixed|\($0)") < StylingCandidateGenerator.stableID("fixed|\($1)")
+        }.map { [$0, "shoes-1"].sorted().joined(separator: "|") }
+        let looks = try await search(Array(dresses.reversed()) + shoes, limit: 17,
+                                     locked: ["shoes-1"], skipped: [expected[0]])
+        #expect(looks.map(\.signature) == Array(expected.dropFirst().prefix(17)))
+    }
+
     @Test func skippingRepresentativesKeepsEveryOtherPairReachable() async throws {
         var items = group(.top, count: 5) + group(.bottom, count: 3) + group(.shoes, count: 1)
         for i in items.indices { items[i].colorFamily = "藏蓝" }
