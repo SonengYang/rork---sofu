@@ -287,6 +287,40 @@ struct StylingIntegrationTests {
     }
 
     #if DEBUG || SOFU_OUTFIT_PLANNER
+    @Test func measuredWaistCueUsesRecordedOnePieceWithoutLearning() async throws {
+        var input = fixture()
+        input.excluding = []
+        input.items.remove(at: 1)
+        input.items[0].name = "藏蓝连衣裙"
+        input.items[0].tags = ["onepiece"]
+        input.items[0].fitFeedback = nil
+        input.items[0].waistRise = "high"
+        func check(_ measured: Bool?, rewarded: Bool) async throws {
+            let result = try await LegacyStylingShadowRunner.outfitPlanner.run(
+                input: input, profile: Profile(), personalizationEnabled: false,
+                noGuidance: true, measuredHigherWaistCue: measured)
+            let card = try #require(StylingPreviewResults.shadow(result, noGuidance: true).looks.first)
+            let ratio = try #require(result.evaluations.first?.dimensionScores.first { $0.dimension == .proportion })
+            let text = card.reasons.joined()
+            print("dress waist", ratio.score, card.score ?? -1, text)
+            #expect(ratio.score == (rewarded ? 78 : 72))
+            #expect(text.contains("根据你填写的比例") == rewarded)
+            #expect(!text.contains("高腰的下装"))
+        }
+        try await check(nil, rewarded: false)
+        try await check(true, rewarded: true)
+        try await check(false, rewarded: false)
+        input.items[0].fitFeedback = "small"
+        try await check(true, rewarded: false)
+        input.items[0].fitFeedback = nil
+        input.items[0].waistRise = nil
+        input.items[0].name = "高腰连衣裙"
+        input.items[0].silhouette = "x"
+        try await check(true, rewarded: false)
+        input.items[0].waistRise = "low"
+        try await check(true, rewarded: false)
+    }
+
     @Test func plannerDrapeAliasesShareScoresAndReasons() async throws {
         var input = fixture()
         input.excluding = []

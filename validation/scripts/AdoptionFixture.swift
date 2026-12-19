@@ -431,7 +431,17 @@ struct Input {
         precondition(context.curation?.reason == "实测理由")
         context.state.profile.height = 165
         precondition(context.curation?.reason == "实测理由")
+        precondition(!ProportionCalculator.from(context.state.profile).legMeasured)
         context.state.profile.legLengthCm = 90
+        let measuredProfile = try JSONDecoder().decode(Profile.self, from: JSONEncoder().encode(context.state.profile))
+        let proportion = ProportionCalculator.from(measuredProfile)
+        precondition(proportion.legMeasured && proportion.legStatus == "short")
+        var recordedDress = Item(id: "high-dress", slot: .top, isOnePiece: true)
+        recordedDress.waistRise = "high"
+        precondition(LegacyItemAdapter.project(recordedDress).waistRise == "high")
+        recordedDress.isOnePiece = false
+        precondition(LegacyItemAdapter.project(recordedDress).waistRise == nil)
+        print("PASS: decoded manual proportion and recorded dress waist, ordinary top excluded")
         precondition(context.curation?.reason != "实测理由")
         context.state = card.state
         context.state.profile.preferredStyleTags = [StyleTagEvidence(date: key, source: "photo", scene: "work", tags: StyleTagSet(styles: ["极简"]))]
