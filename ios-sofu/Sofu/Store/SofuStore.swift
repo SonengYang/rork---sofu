@@ -1497,10 +1497,16 @@ final class SofuStore {
         let usedPack = isPreview ? pack : (pack ?? choices.first(where: { Set($0.ids) == idSet })?.pack
             ?? state.plans.values.first(where: { Set($0.baseItemIds) == idSet && $0.pack != nil })?.pack)
         let pieces = ordered.map { Self.tryOnPiece($0, in: ordered) }
-        // Another scene must not inherit the home plan's grooming instructions.
-        let style = isPreview && plan?.occasion != occasion
-            ? DailyStyler.rules(outfit: items, occasion: occasion, profile: state.profile, date: displayDate)
-            : dailyStyle
+        // Grooming can carry over within a scene. Accessory advice belongs
+        // to the exact outfit, including layers and swaps.
+        var style = dailyStyle
+        if isPreview {
+            if plan?.occasion != occasion {
+                style = DailyStyler.rules(outfit: items, occasion: occasion, profile: state.profile, date: displayDate)
+            } else if Set(self.items().map(\.id)) != idSet {
+                style.accessory = DailyStyler.rules(outfit: items, occasion: occasion, profile: state.profile, date: displayDate).accessory
+            }
+        }
         let setting = isPreview ? Self.setting(occasion) : tryOnSetting(key: key, occasion: occasion)
         let job = beginTryOn(key)
         defer { finishTryOn(job, key: key) }

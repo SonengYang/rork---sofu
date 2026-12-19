@@ -29,8 +29,9 @@ private extension Store {
     var choices: [Choice] { [] }
     var displayDate: Date { Date(timeIntervalSince1970: 0) }
     var plan: Plan? { state.plans[todayKey] }
+    func items() -> [Item] { (plan?.baseItemIds ?? []).map { Item(id: $0) } }
     var dailyStyle: Style {
-        DailyStyler.rules(outfit: [Item()], occasion: plan?.occasion ?? .casual, profile: state.profile, date: displayDate)
+        DailyStyler.rules(outfit: items(), occasion: plan?.occasion ?? .casual, profile: state.profile, date: displayDate)
     }
     var genderPrompt: String { "" }
     var itemsById: [String: Item] { ["shirt": Item()] }
@@ -50,7 +51,7 @@ private enum TryOnGenerator {
                          actionId: String, styleChoice: String?, facialHair: String?, wearing: String? = nil,
                          details: String?, body: String? = nil, avoid: String? = nil) async throws -> UIImage {
         let ref = String(decoding: person[0], as: UTF8.self)
-        await MainActor.run { Service.lastPieces = pieces; Service.lastMakeup = style.makeup }
+        await MainActor.run { Service.lastPieces = pieces; Service.lastMakeup = style.makeup; Service.lastAccessory = style.accessory }
         let ok = await Service.pause("generate-" + ref)
         if !ok { throw Imagery.Failure() }
         return UIImage(ref: ref)
@@ -65,6 +66,7 @@ private enum ColorCalibrator {
 
 @MainActor private enum Service {
     static var writes: [String] = []
+    static var lastAccessory = ""
     static var lastMakeup = ""
     static var lastPieces: [String] = []
     static var paused: [String: CheckedContinuation<Bool, Never>] = [:]
@@ -106,6 +108,27 @@ private enum ColorCalibrator {
         #expect(await Service.next() == "generate-A")
         #expect(Service.lastPieces == items.map(\.id))
         #expect(Service.lastMakeup == business.makeup)
+        Service.finish("generate-A")
+        #expect(await Service.next() == "calibrate-A")
+        Service.finish("calibrate-A")
+        await job.value
+        #expect(store.state.tryOns.isEmpty && Service.writes.isEmpty)
+    }
+
+    @Test func sameSceneAccentLookUsesItsOwnAccessoryAdvice() async {
+        Service.writes = []
+        let store = Store()
+        store.state.profile.bodyPhotos = ["A"]
+        store.state.plans[store.todayKey] = Plan(baseItemIds: ["plain"])
+        let selected = [Item(id: "red-shirt", isAccent: true), Item(id: "trousers"), Item(id: "shoes")]
+        let expected = DailyStyler.rules(outfit: selected, occasion: .casual, profile: store.state.profile, date: store.displayDate)
+        #expect(expected.accessory != store.dailyStyle.accessory)
+        let job = Task {
+            await store.generateTryOn(items: selected, key: "preview-red", occasion: .casual, preview: { _ in })
+        }
+        #expect(await Service.next() == "generate-A")
+        #expect(Service.lastAccessory == expected.accessory)
+        #expect(Service.lastMakeup == store.dailyStyle.makeup)
         Service.finish("generate-A")
         #expect(await Service.next() == "calibrate-A")
         Service.finish("calibrate-A")
