@@ -3,6 +3,46 @@ import Testing
 @testable import StylingCore
 
 struct StylingIntegrationTests {
+    @Test func unorderedIntakeTagsDoNotCrowdOutDistinctLayer() async throws {
+        var input = fixture()
+        input.excluding = []
+        input.lockedItemId = "shoes"
+        for n in 0..<14 {
+            var jacket = input.items[0]
+            jacket.slot = .outer
+            jacket.id = "jacket-\(n)"
+            jacket.name = "白色短外套"
+            jacket.coatLength = "short"
+            jacket.fitFeedback = nil
+            jacket.seasons = "春 / 秋"
+            jacket.occasions = "通勤、休闲"
+            input.items.append(jacket)
+        }
+        let seed = LegacyStylingInputAdapter.request(from: input).requestID
+        let order = input.items.indices.filter { input.items[$0].slot == .outer }.sorted {
+            StylingCandidateGenerator.stableID("\(seed)|\(input.items[$0].id)") <
+            StylingCandidateGenerator.stableID("\(seed)|\(input.items[$1].id)")
+        }
+        let last = try #require(order.last)
+        input.items[last].name = "藏蓝长风衣"
+        input.items[last].color = "#223344"
+        input.items[last].colorName = "藏蓝"
+        input.items[last].coatLength = "long"
+        for (n, i) in order.prefix(6).enumerated() { input.items[i].minTemp = 10 + n / 2 }
+        let planner = LegacyStylingShadowRunner.outfitPlanner
+        let reference = try await planner.run(input: input, profile: Profile())
+        for n in [1, 3] { input.items[order[n]].seasons = "秋、春" }
+        input.items[order[5]].occasions = "休闲 / 通勤"
+        let result = try await planner.run(input: input, profile: Profile())
+        print("reference", reference.candidates.map(\.signature))
+        for card in StylingPreviewResults.shadow(result).looks {
+            print("ranked", card.ids, card.score as Any, card.reasons)
+        }
+        #expect(result.candidates.map(\.signature) == reference.candidates.map(\.signature))
+        #expect(result.candidates.contains { $0.garmentIDs.contains(input.items[last].id) })
+        #expect(result.candidates.allSatisfy { $0.garmentIDs.contains("shoes") })
+    }
+
     @Test func datedFormStyleUsesSelectedGarmentsWithLearningOff() async throws {
         var input = fixture()
         input.excluding = []

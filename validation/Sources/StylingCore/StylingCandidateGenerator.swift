@@ -304,6 +304,9 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         var key = item
         key.id = ""
         key.name = ""
+        // Recognition and manual review may list the same tags in different orders.
+        key.seasonTags.sort()
+        key.occasionTags.sort()
         if key.recordedFitTag != nil { key.fit = nil }
         return key
     }
