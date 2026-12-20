@@ -16,14 +16,19 @@ struct ScenePreviewInputTests {
             top.formality = level
             base.items.append(top)
         }
-        func check(_ scene: Occasion, _ expected: String, limited: Bool = false, holdShirt: Bool = false) async throws {
+        func check(_ scene: Occasion, _ expected: String, fallback: Occasion? = nil, limited: Bool = false, holdShirt: Bool = false) async throws {
             var input = base
             if holdShirt { input.lockedItemId = "shirt" }
             if limited { input.items = Array(input.items.prefix(3)) }
             input.occasion = scene
             input.ctx.occasion = scene
-            let result = try await LegacyStylingShadowRunner.outfitPlanner.run(
-                input: StylingPreviewResults.sceneInput(input, mode: nil), profile: Profile())
+            let trip = StylingPreviewResults.trip(input, mode: nil, length: nil, outdoor: nil)
+            let prepared = StylingPreviewResults.sceneInput(input, travel: trip, fallbackOccasion: fallback)
+            if let fallback {
+                #expect(prepared.occasionText == (fallback == scene ? input.occasionText : nil))
+                #expect(prepared.intent == .relaxed)
+            }
+            let result = try await LegacyStylingShadowRunner.outfitPlanner.run(input: prepared, profile: Profile())
             let card = try #require(StylingPreviewResults.shadow(result).looks.first)
             let candidate = try #require(result.candidates.first { Set($0.garmentIDs) == Set(card.ids) })
             let fit = try #require(result.evaluations.first { $0.candidateID == candidate.id }?
@@ -41,6 +46,15 @@ struct ScenePreviewInputTests {
         try await check(.client, "formal")
         try await check(.interview, "formal")
         try await check(.casual, "casual")
+        // applyV11 can repopulate cleared plan text from the same day's earlier brief.
+        base.occasionText = "面试"
+        base.intent = .relaxed
+        try await check(.interview, "formal", fallback: .interview)
+        try await check(.casual, "casual", fallback: .interview)
+        base.occasionText = "休闲"
+        try await check(.client, "formal", fallback: .casual)
+        base.intent = nil
+        base.occasionText = nil
         try await check(.client, "shirt", limited: true)
         base.items[0].fitExtreme = "oversize"
         try await check(.client, "shirt", holdShirt: true)

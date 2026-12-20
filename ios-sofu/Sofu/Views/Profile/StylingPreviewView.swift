@@ -82,7 +82,8 @@ struct StylingPreviewSnapshot {
         let travel = StylingPreviewResults.trip(snapshot, mode: store.state.commuteMode,
                                                length: store.state.commuteLength, outdoor: store.state.outdoorTime)
         self.travel = travel
-        var input = StylingPreviewResults.sceneInput(snapshot, travel: travel)
+        let fallbackOccasion = plan.occasionText == nil ? store.v11.todayInput[key]?.occasion : nil
+        var input = StylingPreviewResults.sceneInput(snapshot, travel: travel, fallbackOccasion: fallbackOccasion)
         // Changing the scene must not retain the saved next-day style restriction.
         if session.occasion != nil { input.styleGroup = nil }
         // The dropdown persists across dates. Describe the current form only,

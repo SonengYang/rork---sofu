@@ -152,8 +152,14 @@ struct StylingPreviewResults {
         sceneInput(base, travel: trip(base, mode: mode, length: length, outdoor: outdoor))
     }
 
-    static func sceneInput(_ base: FiveInput, travel: TravelAdvisor.Context) -> FiveInput {
+    static func sceneInput(_ base: FiveInput, travel: TravelAdvisor.Context,
+                           fallbackOccasion: Occasion? = nil) -> FiveInput {
         var input = base
+        // applyV11 fills missing plan text from today's saved brief. Its label
+        // must not override a different scene selected for this preview.
+        if let fallbackOccasion, fallbackOccasion != base.occasion {
+            input.occasionText = nil
+        }
         // Match SofuStore.itemsById and the preview labels before filtering for
         // availability, so a duplicate cannot supply another item's travel penalty.
         var seen = Set<String>()
