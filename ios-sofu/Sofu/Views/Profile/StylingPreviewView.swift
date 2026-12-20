@@ -259,12 +259,13 @@ struct StylingPreviewView: View {
     @State private var shadow: StylingPreviewResults?
 
     var body: some View {
+        let current = request
         let adoptionIssue = compareLegacy ? nil : store.inspirationAdoptionIssue(on: planDate)
         ScrollView {
             if let recoveryDate, !planDate.isEmpty, recoveryDate != planDate {
                 Text("首页日期已变化，原计划已保留。请返回查看。").padding()
             } else {
-                plannerContent
+                plannerContent(isDisplayed: displayedRequest == current, adoptionIssue: adoptionIssue)
             }
         }
         .background(Palette.canvas)
@@ -288,9 +289,9 @@ struct StylingPreviewView: View {
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active { syncPlanDate() }
         }
-        .task(id: request) { [current = request] in await compare(current) }
+        .task(id: current) { await compare(current) }
         .onDisappear { clearTryOn() }
-        .onChange(of: request) {
+        .onChange(of: current) {
             confirmAdoption = false
             proposal = nil
             clearTryOn()
@@ -328,8 +329,7 @@ struct StylingPreviewView: View {
         }
     }
 
-    private var plannerContent: some View {
-        let adoptionIssue = compareLegacy ? nil : store.inspirationAdoptionIssue(on: planDate)
+    private func plannerContent(isDisplayed: Bool, adoptionIssue: String?) -> some View {
         VStack(alignment: .leading, spacing: 18) {
             Text(context).font(.headline)
             Text(compareLegacy ? "新旧推荐用同一份衣橱在本机计算，不保存或替换每日推荐。真人试穿仅在你确认后调用。" : (adoptionIssue ?? "确认采用后才保存搭配和锁定，不会记为穿过。"))
@@ -339,11 +339,11 @@ struct StylingPreviewView: View {
                 NavigationLink(store.state.portraitConsent == true ? "添加日常穿搭照后试穿" : "设置真人试穿授权与日常穿搭照") { DailyPhotosView() }
                     .font(.subheadline)
             }
-            let result = displayedRequest == request ? shadow : nil
+            let result = isDisplayed ? shadow : nil
             section(compareLegacy ? "新版推荐" : "为你搭配", result, editable: true, canAdopt: !compareLegacy && adoptionIssue == nil)
             if let result { recovery(result) }
             if compareLegacy {
-                section("旧推荐 · 五步流程", displayedRequest == request ? legacy : nil)
+                section("旧推荐 · 五步流程", isDisplayed ? legacy : nil)
             }
         }
         .padding()

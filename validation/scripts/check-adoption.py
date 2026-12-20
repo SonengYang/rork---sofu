@@ -1,6 +1,7 @@
 """Offline Store/selection probe. Actual DayPlan Codable, no SwiftUI or user data."""
 from pathlib import Path
 import os
+import re
 import subprocess
 import tempfile
 from swift_declaration import declaration as decl, one_line, bottom_length_rules
@@ -108,6 +109,11 @@ parts.append("enum TryOnGenerator {\n" + decl(portrait.read_text(), "    static 
 for prefix in ["func tryOnInputStamp(", "static func hasTryOnFile(", "func availableTryOn(", "func journalTryOn(", "func currentDayTryOn(", "func tryOnKey(", "static func completeInspiration(", "func inspirationIssue(", "func items(baseOnly:", "func items(_ dayPlan:", "private static func resolvedItems(",
                "var curation: Curation?", "private func syncWornPlans(", "static func backfilledWearLog("]:
     methods.append(decl(store, "    " + prefix))
+# Count direct getter reads in the SwiftUI render path, not live action
+# checks, which must still consult the Store after a suspension.
+render = view.split("    var body: some View {", 1)[1].split("    private func syncPlanDate(", 1)[0]
+reads = len(re.findall(r"\brequest\b", render))
+assert reads == 1, f"expected one shared request per render, found {reads} getter sites"
 # The request already observes Store items. Closing the sheet must not force
 # another task after cancellation or an already observed save.
 assert ".sheet(isPresented: $addingItem) {" in view, "add-item dismissal forces a fresh planner request"
