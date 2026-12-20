@@ -1,7 +1,6 @@
 import Foundation
 
 enum Occasion: String, Codable { case commute, casual }
-enum DayIntent: String, Codable { case clean; static func read(_ text: String?) -> Self? { nil } }
 struct TripPlan: Codable, Hashable { var text: String }
 enum Layering {
     static func tryOnRole(_ i: Item, in ordered: [Item]) -> String? { nil }
@@ -179,7 +178,7 @@ struct Input {
     var items: [Item]
     let dateKey: String
     let occasion = Occasion.casual
-    let intent = DayIntent.clean
+    var intent: DayIntent? = .sharp
     var lockedItemId: String?
 }
 @main final class Screen {
@@ -302,6 +301,41 @@ struct Input {
         s.state.plans[key] = original
         let look = StylingPreviewResults.Look(ids: ["pants", "shirt", "shoe"])
         ui.shadow = .init(looks: [look])
+        let agendaScreen = Screen()
+        agendaScreen.syncPlanDate()
+        agendaScreen.store.state.profile.height = 165
+        agendaScreen.store.state.profile.legLengthCm = 90
+        agendaScreen.store.state.items[1].waistRise = "high"
+        agendaScreen.store.state.items.append(Item(id: "old", slot: .bottom))
+        let agendaPlan = DayPlan(date: key, occasion: .casual, occasionText: "聚会想穿得出挑",
+                                 baseItemIds: ["shirt", "old", "shoe"])
+        agendaScreen.store.state.plans[key] = agendaPlan
+        agendaScreen.session.occasion = .casual
+        agendaScreen.changeLock("shirt")
+        agendaScreen.session.skip(agendaPlan.baseItemIds)
+        let preview = agendaScreen.session.apply(to: agendaPlan)
+        agendaScreen.displayedPlan = agendaPlan
+        agendaScreen.displayedInput = Input(items: agendaScreen.store.state.items, dateKey: key,
+                                        intent: preview.effectiveIntent, lockedItemId: preview.lockedItemId)
+        agendaScreen.shadow = .init(looks: [look])
+        agendaScreen.displayedRequest = agendaScreen.request
+        agendaScreen.offerAdoption(look)
+        agendaScreen.adopt(agendaScreen.proposal!)
+        let reopened = Screen()
+        reopened.store.state = agendaScreen.store.state
+        reopened.store.state.items.reverse()
+        reopened.store.state.plans[key] = try JSONDecoder().decode(DayPlan.self, from: JSONEncoder().encode(agendaScreen.store.plan!))
+        reopened.syncPlanDate()
+        precondition(preview.effectiveIntent == .bold && reopened.request.effectiveIntent == preview.effectiveIntent,
+                     "preview=\(String(describing: preview.effectiveIntent)), reopened=\(String(describing: reopened.request.effectiveIntent))")
+        precondition(reopened.request.effectiveLock == "shirt" && reopened.store.plan?.baseItemIds == look.ids)
+        precondition(reopened.store.items().map(\.id) == ["shirt", "pants", "shoe"])
+        precondition(reopened.store.curation?.reason == "实测理由" && reopened.store.state.logs.isEmpty)
+        agendaScreen.session.occasion = .commute
+        precondition(agendaScreen.session.apply(to: agendaPlan).effectiveIntent == nil)
+        agendaScreen.session.intent = .gentle
+        precondition(agendaScreen.session.apply(to: agendaPlan).effectiveIntent == .gentle)
+        print("PASS: calendar intent, lock and adoption survive same-scene selection and reversed closet restore")
         let switched = Screen()
         switched.syncPlanDate()
         var savedLock = DayPlan(date: key, occasion: .commute, baseItemIds: ["old", "pants", "shoe"])
@@ -597,7 +631,7 @@ struct Input {
         live.store.state.plans[syncedPlanDate] = changedPlan
         let lockExpired = !live.matches(pending)
         let pinned = live.request
-        changedPlan.intent = .clean
+        changedPlan.intent = .sharp
         live.store.state.plans[syncedPlanDate] = changedPlan
         let intentExpired = !live.isCurrent(pinned)
         live.session = clock.session
@@ -757,7 +791,7 @@ struct Input {
         let sameScene = Screen()
         sameScene.syncPlanDate()
         sameScene.store.state.plans[key] = DayPlan(date: key, occasion: .casual, baseItemIds: ["old"])
-        sameScene.store.state.plans[key]?.intent = .clean
+        sameScene.store.state.plans[key]?.intent = .sharp
         sameScene.displayedPlan = sameScene.store.plan
         sameScene.displayedInput = ui.displayedInput
         sameScene.shadow = ui.shadow

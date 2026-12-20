@@ -27,7 +27,8 @@ struct StylingPreviewSession: Hashable {
 
     func apply(to plan: DayPlan) -> DayPlan {
         var copy = plan
-        if let occasion {
+        // Match adoption: only a different scene retires the calendar text and its inferred intent.
+        if let occasion, occasion != plan.occasion {
             copy.occasion = occasion
             copy.occasionText = nil
         }
