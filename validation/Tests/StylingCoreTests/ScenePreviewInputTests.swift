@@ -4,6 +4,38 @@ import Testing
 
 struct ScenePreviewInputTests {
     #if DEBUG
+    @Test func sceneFormalityWithLockedShoes() async throws {
+        var base = fixture(nil, length: "full")
+        base.lockedItemId = "shoe"
+        base.items[0].name = "通勤衬衫"
+        for (id, name, level) in [("casual", "休闲上衣", 2), ("formal", "正装衬衫", 4)] {
+            var top = base.items[0]
+            top.id = id
+            top.name = name
+            top.formality = level
+            base.items.append(top)
+        }
+        func check(_ scene: Occasion, _ expected: String, limited: Bool = false) async throws {
+            var input = base
+            if limited { input.items = Array(input.items.prefix(3)) }
+            input.occasion = scene
+            input.ctx.occasion = scene
+            let result = try await LegacyStylingShadowRunner.outfitPlanner.run(
+                input: StylingPreviewResults.sceneInput(input, mode: nil), profile: Profile())
+            let card = try #require(StylingPreviewResults.shadow(result).looks.first)
+            let candidate = try #require(result.candidates.first { Set($0.garmentIDs) == Set(card.ids) })
+            let fit = try #require(result.evaluations.first { $0.candidateID == candidate.id }?
+                .dimensionScores.first { $0.dimension == .occasionFit })
+            print(scene.rawValue, card.ids, fit.score, card.score ?? -1)
+            #expect(Set(card.ids) == Set([expected, "pants", "shoe"]))
+        }
+        try await check(.commute, "shirt")
+        try await check(.client, "formal")
+        try await check(.interview, "formal")
+        try await check(.casual, "casual")
+        try await check(.client, "shirt", limited: true)
+    }
+
     @Test func datedRainFollowsRecordedShoeFabricAndKeepsLockedFallback() async throws {
         var base = fixture(nil, length: "full")
         base.lockedItemId = nil

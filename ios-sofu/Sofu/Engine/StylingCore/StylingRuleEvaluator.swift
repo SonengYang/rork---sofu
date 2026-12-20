@@ -378,7 +378,8 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         let average = weighted.reduce(0.0) { $0 + $1.0 * $1.1 } / totalWeight
         let target: Double
         switch occasion {
-        case "通勤", "见客户": target = 3.0
+        case "通勤": target = 3.0
+        case "见客户": target = 4.0 // OccasionBook.client
         case "商务正装", "面试", "婚礼": target = 4.5
         case "约会", "聚会": target = 2.8
         case "运动", "户外": target = 1.8
