@@ -156,6 +156,36 @@ struct TechniqueAdviceTests {
         #expect(!corrected.contains { $0.contains("上宽松") })
     }
 
+    @Test func techniqueCardKeepsReportedShoeFitBesideWalkingAdvice() async throws {
+        var input = fixture()
+        input.anchors[0].designParams = ["fitType": "上宽松+下直筒"]
+        input.items[0].fitExtreme = "oversize"
+        input.items[1].silhouette = "straight"
+        input.items[2].name = "黑色高跟鞋"
+        let runner = LegacyStylingShadowRunner.outfitPlanner
+        let normal = try await runner.run(input: input, profile: Profile())
+        let baseline = try #require(StylingPreviewResults.shadow(normal).looks.first)
+        #expect(baseline.reasons.contains { $0.contains("上宽松、下直筒") })
+        #expect(!baseline.reasons.contains { $0.contains("偏大") })
+
+        input.items[2].fitFeedback = "large"
+        let result = try await runner.run(input: input, profile: Profile())
+        let finding = try #require(result.evaluations.first?.findings.first { $0.code == "reported_large_fit" })
+        #expect(finding.affectedGarmentIDs == ["shoes"])
+        let trip = StylingPreviewResults.trip(input, mode: "步行", length: "1小时以上", outdoor: nil)
+        let card = StylingPreviewResults.shadow(result, trip: (trip, input.items))
+            .withTripAdvice(trip, items: input.items).markingVariants(of: input)
+        let shown = try #require(card.looks.first)
+        #expect(shown.ids == baseline.ids && shown.score == baseline.score)
+        #expect(shown.reasons.contains { $0.contains("黑色高跟鞋") && $0.contains("偏大") })
+        #expect(shown.reasons.contains { $0.contains("累脚") })
+        input.items[0].fitFeedback = "small"
+        let tight = try await runner.run(input: input, profile: Profile())
+        let warnings = StylingPreviewResults.shadow(tight).looks.flatMap(\.reasons)
+        #expect(warnings.contains { $0.contains("偏小") && $0.contains("偏大") })
+        #expect(!warnings.contains { $0.contains("上宽松、下直筒") })
+    }
+
     @Test func guidanceIsIndependentOfLearningAndSafety() async throws {
         var input = fixture()
         input.lockedItemId = nil

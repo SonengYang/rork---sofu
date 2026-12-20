@@ -116,7 +116,7 @@ enum StylingHardConstraintChecker {
                 findings.append(finding(
                     severity: .advisory,
                     code: "reported_large_fit",
-                    message: "这件单品曾被反馈偏大。",
+                    message: "「\(garment.name)」曾被反馈偏大。",
                     garmentIDs: [id],
                     resolvable: false
                 ))

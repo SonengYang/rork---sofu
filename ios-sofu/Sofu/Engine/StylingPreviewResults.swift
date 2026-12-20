@@ -209,9 +209,9 @@ struct StylingPreviewResults {
             // Keep fit findings together on the line travel advice cannot replace.
             var fitWarnings: [String] = []
             var reasons: [String] = []
-            for finding in evaluation?.findings ?? [] where finding.severity == .soft {
+            for finding in evaluation?.findings ?? [] where finding.severity == .soft || finding.code == "reported_large_fit" {
                 switch finding.code {
-                case "check_tight_fit_comfort":
+                case "check_tight_fit_comfort", "reported_large_fit":
                     fitWarnings.append(finding.message)
                 case "below_comfort_temperature", "above_comfort_temperature":
                     if weatherLimit?.explanation.isEmpty != false { reasons.append(finding.message) }
