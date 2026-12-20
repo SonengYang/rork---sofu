@@ -16,6 +16,7 @@ parts = [decl(models, "struct FuturePlan:"), decl(models, "extension FuturePlan 
          decl(models, "struct WearLog:"), decl(models, "extension WearLog {")]
 methods = [decl(store, "    func " + name + "(") for name in
            ("logWrite", "inspirationFormStyle", "rejectToday", "curationKey", "inspirationAdoptionIssue", "unavailablePins", "adoptInspiration", "toggleWear", "isPicked", "setPersonalization")]
+methods.append(decl(store, "    static func boundedWriteLog("))
 # Synchronous active-scene calls only. Weather and cloud tasks never run.
 root = (app / "ContentView.swift").read_text()
 resume = root.split("if phase == .active, store.state.onboarded {", 1)[1].split("Task {", 1)[0]
@@ -60,6 +61,16 @@ parts.extend([decl(models, "nonisolated struct PortraitInfo:").removeprefix("non
               decl((core / "LegacyStylingInputAdapter.swift").read_text(), "extension StyleTrack {")])
 profile_store = (app / "Store/SofuStore+StyleProfile.swift").read_text()
 methods.extend([decl(profile_store, "    private func likedDayEvidence("), decl(profile_store, "    func makeStyleTracks(")])
+# Exercise the actual AppState declarations/decode lines for the form only.
+app_state = decl(models, "struct AppState: Codable")
+form_lines = [line for line in app_state.splitlines() if line.strip().startswith(
+    ("var tomorrowStyle:", "var writeLog:", "tomorrowStyle = try", "writeLog = try"))]
+assert len(form_lines) == 4
+parts.append("struct StoredForm: Codable {\n" + "\n".join(form_lines[:2]) +
+             "\n    init() {}\n    init(from decoder: Decoder) throws {\n        let c = try decoder.container(keyedBy: CodingKeys.self)\n" +
+             "\n".join(form_lines[2:]) + "\n    }\n}")
+codec = decl((app / "Store/CloudSync.swift").read_text(), "    static func encode(")
+parts.append("extension CloudSync {\n" + codec.replace("_ s: AppState", "_ s: StoredForm") + "\n}")
 parts.append("enum CloudSync {\n" + decl((app / "Store/CloudSync.swift").read_text(), "    static func mergePlans(") + "\n}")
 parts.append(decl((app / "Models/TasteModels.swift").read_text(), "nonisolated struct Curation:").removeprefix("nonisolated "))
 parts.append((app / "Engine/SceneBook.swift").read_text().replace("nonisolated enum SceneBook", "enum SceneBook"))

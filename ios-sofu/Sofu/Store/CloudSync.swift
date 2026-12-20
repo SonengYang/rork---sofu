@@ -409,7 +409,7 @@ final class CloudSync {
         let events = (cloud.writeLog + localEvents).sorted {
             $0.prefix { $0 != " " } < $1.prefix { $0 != " " }
         }
-        cloud.writeLog = Array(events.suffix(200))
+        cloud.writeLog = SofuStore.boundedWriteLog(events, style: cloud.tomorrowStyle)
     }
 
     static func hasContent(_ s: AppState) -> Bool {

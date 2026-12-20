@@ -515,7 +515,23 @@ final class SofuStore {
         print("solid_write \(stamped)")
         #endif
         state.writeLog.append(stamped)
-        if state.writeLog.count > 200 { state.writeLog.removeFirst(state.writeLog.count - 200) }
+        state.writeLog = Self.boundedWriteLog(state.writeLog, style: state.tomorrowStyle)
+    }
+
+    // Keep the active form's only date evidence inside the existing log budget.
+    // Never search past a later clear or a different selection for a matching label.
+    static func boundedWriteLog(_ events: [String], style: String?) -> [String] {
+        let limit = 200
+        guard events.count > limit else { return events }
+        if let style, let index = events.lastIndex(where: {
+            $0.split(separator: " ", maxSplits: 2).dropFirst().first == "pref_style"
+        }), index < events.count - limit {
+            let fields = events[index].split(separator: " ", maxSplits: 3)
+            if fields.count == 4, fields[3] == style {
+                return [events[index]] + events.suffix(limit - 1)
+            }
+        }
+        return Array(events.suffix(limit))
     }
 
     /// The plan the home page is about: today in the morning, tomorrow after 20:00.

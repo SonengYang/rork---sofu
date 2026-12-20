@@ -422,6 +422,38 @@ struct Input {
         precondition(sync.store.state.plans.isEmpty && sync.store.previewCalls == 0)
         print("PASS: reminder and drawing outputs preserve pending actions; measurements and source changes invalidate")
         let form = Screen()
+        // Round-trip just the two AppState form fields through the production codec.
+        let busyForm = Store()
+        busyForm.state.tomorrowStyle = "复古"
+        busyForm.logWrite("pref_style \(key) 复古")
+        let atSelection = busyForm.state
+        for i in 1...205 { busyForm.logWrite("pick 2026-12-17 piece-\(i)") }
+        let activity = busyForm.state.writeLog
+        func reopenForm(_ saved: State) throws -> Store {
+            var form = StoredForm()
+            form.tomorrowStyle = saved.tomorrowStyle
+            form.writeLog = saved.writeLog
+            let restored = try JSONDecoder().decode(StoredForm.self, from: CloudSync.encode(form))
+            let store = Store()
+            store.state.tomorrowStyle = restored.tomorrowStyle
+            store.state.writeLog = restored.writeLog
+            return store
+        }
+        var incomingForm = atSelection
+        var busyPeer = State()
+        busyPeer.writeLog = activity.filter { $0.contains(" pick ") }
+        busyPeer.writeLog.append("9999999999 pick 2026-12-17 last")
+        CloudSync.mergePlans(local: busyPeer, into: &incomingForm)
+        let localChoice = try reopenForm(busyForm.state).inspirationFormStyle(on: key, occasion: .casual)
+        let mergedChoice = try reopenForm(incomingForm).inspirationFormStyle(on: key, occasion: .casual)
+        precondition(localChoice == "复古" && mergedChoice == "复古", "local=\(String(describing: localChoice)) merged=\(String(describing: mergedChoice))")
+        precondition(activity.count == 200 && activity.last?.hasSuffix("piece-205") == true && incomingForm.writeLog.count == 200)
+        busyForm.state.tomorrowStyle = nil
+        busyForm.logWrite("pref_style \(key) 不限")
+        CloudSync.mergePlans(local: atSelection, into: &busyForm.state)
+        let cleared = try reopenForm(busyForm.state)
+        precondition(cleared.inspirationFormStyle(on: key, occasion: .casual) == nil)
+        print("PASS: bounded log keeps dated manual choice on reopen and restore, clear remains clear")
         form.syncPlanDate()
         form.store.setPersonalization(false)
         form.store.state.profile.preferredStyleTags = [StyleTagEvidence(date: key, source: "photo", scene: "work", tags: StyleTagSet(styles: ["复古"]))]
