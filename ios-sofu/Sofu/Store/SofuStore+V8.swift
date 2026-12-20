@@ -277,13 +277,14 @@ extension SofuStore {
         let p = state.profile
         let input = DirectionAdvisor.Input(
             wardrobe: wardrobe, portrait: p.directionPortrait, gender: genderLabel,
-            hair: p.portraitInfo?.hair ?? [p.hairLength, p.hairTexture].compactMap { $0 }.joined(separator: "、").ifEmpty("未填"),
+            hair: p.directionHair,
             ownStyle: personalDNA.map(StyleDNAReader.block) ?? TasteEngine.describe(effectiveTaste ?? TasteEngine.effective(TasteProfile(), items: state.items)).joined(separator: "；"),
             persona: personaPrompt, finishing: Array(p.finishing).sorted())
         do {
             let raw = try await DirectionAdvisor.advise(input)
             guard state.curatorConsent == true, !Task.isCancelled,
-                  state.profile.directionPortrait == input.portrait else { return }
+                  state.profile.directionPortrait == input.portrait,
+                  state.profile.directionHair == input.hair else { return }
             let directions = raw.directions.prefix(3).compactMap { d -> StyleDirection? in
                 var ids: [String] = []
                 for c in d.items {
@@ -300,6 +301,9 @@ extension SofuStore {
             guard !directions.isEmpty else { throw RecognizeError.unreadable }
             v8.directionSet = DirectionSet(date: todayKey, directions: Array(directions), hairs: Array(hairs))
         } catch {
+            guard state.curatorConsent == true, !Task.isCancelled,
+                  state.profile.directionPortrait == input.portrait,
+                  state.profile.directionHair == input.hair else { return }
             tryOnFailed.insert("directions#")
             return
         }

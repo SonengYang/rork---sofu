@@ -65,6 +65,15 @@ struct EffectiveProfileTests {
         profile.styleChoice = "低马尾"
         #expect(profile.effective.selectedStyle == "低马尾")
         #expect(profile.effective.observedHair == "齐肩微卷")
+        profile.hairTexture = "wavy"
+        #expect(profile.directionHair == "齐肩微卷")
+        profile.portraitInfo?.hair = "未知"
+        #expect(profile.directionHair == "wavy")
+        profile.hairLength = " short "
+        #expect(profile.directionHair == "short、wavy")
+        profile.hairTexture = " "
+        profile.hairLength = "unsure"
+        #expect(profile.directionHair == "未填")
     }
 
     @Test func unreadableReferenceDoesNotMakeNewPortraitHistorical() throws {

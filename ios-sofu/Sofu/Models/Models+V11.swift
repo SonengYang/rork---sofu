@@ -210,12 +210,13 @@ extension Profile {
         let hips: Int?
     }
 
+    private func known(_ raw: String?) -> String? {
+        guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !["", "未知", "不确定", "unknown", "unsure"].contains(value.lowercased()) else { return nil }
+        return value
+    }
+
     var effective: Effective {
-        func known(_ raw: String?) -> String? {
-            guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !["", "未知", "不确定", "unknown", "unsure"].contains(value.lowercased()) else { return nil }
-            return value
-        }
         let manual = known(faceShapeManual)
         // Legacy skin defaults to neutral even in the absence of observations.
         let tones = ["warm", "cool", "neutral"]
@@ -238,6 +239,13 @@ extension Profile {
         if let s = skinTone, s == "warm" || s == "cool" || s == "neutral" { return s }
         if let u = portraitInfo?.undertone, u == "warm" || u == "cool" { return u }
         return "neutral"
+    }
+
+    /// A chosen cut is a goal, not a description of the current hair.
+    var directionHair: String {
+        if let observed = effective.observedHair { return observed }
+        let legacy = [known(hairLength), known(hairTexture)].compactMap { $0 }
+        return legacy.isEmpty ? "未填" : legacy.joined(separator: "、")
     }
 
     /// Advice only. Never write corrections into the source-photo observation.
