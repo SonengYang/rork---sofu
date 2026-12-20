@@ -92,8 +92,23 @@ nonisolated enum TryOnGenerator {
         if let f = item.fabric, !f.isEmpty { details.append("fabric \(f)") }
         if let c = item.collar, !c.isEmpty { details.append("collar \(c)") }
         if let s = item.sleeve, !s.isEmpty { details.append("sleeve \(s)") }
-        if item.tags.contains("long") { details.append("long length") }
-        if item.tags.contains("short") { details.append("short / cropped length") }
+        // Match the reviewed outerwear length used by the planner, even after a tag becomes stale.
+        if item.slot == .outer {
+            switch item.coatLength {
+            case "short": details.append("short length, no lower than the hip")
+            case "hip": details.append("hip length")
+            case "knee": details.append("knee length")
+            case "long": details.append("below-knee length")
+            default:
+                let long = item.tags.contains("long")
+                if long != item.tags.contains("short") {
+                    details.append(long ? "long length" : "short / cropped length")
+                }
+            }
+        } else {
+            if item.tags.contains("long") { details.append("long length") }
+            if item.tags.contains("short") { details.append("short / cropped length") }
+        }
         if let fit = item.fit { details.append(fit == "loose" ? "loose fit" : fit == "slim" ? "slim fit" : "regular fit") }
         if !details.isEmpty { line += " (" + details.joined(separator: ", ") + ")" }
         if let role = Layering.tryOnRole(item, in: ordered) { line += ", \(role)" }

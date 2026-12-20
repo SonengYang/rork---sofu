@@ -135,7 +135,8 @@ clock = decl(store, "    var displayKey: String {")
 assert clock.count("let now = Date.now") == 1
 methods.append(clock.replace("let now = Date.now", "let now = instant"))
 portrait = next(path for path in app.rglob("Portrait.swift") if "enum TryOnGenerator" in path.read_text())
-parts.append("enum TryOnGenerator {\n" + decl(portrait.read_text(), "    static func describe(") + "\n}")
+methods.append(decl(store, "    static func tryOnPiece("))
+parts.append("enum TryOnGenerator {\n" + decl(portrait.read_text(), "    struct Piece:") + "\n" + decl(portrait.read_text(), "    static func describe(") + "\n}")
 for prefix in ["func tryOnInputStamp(", "static func hasTryOnFile(", "func availableTryOn(", "func journalTryOn(", "func currentDayTryOn(", "func tryOnKey(", "static func completeInspiration(", "func inspirationIssue(", "func items(baseOnly:", "func items(_ dayPlan:", "private static func resolvedItems(",
                "var curation: Curation?", "private func syncWornPlans(", "static func backfilledWearLog("]:
     methods.append(decl(store, "    " + prefix))
@@ -170,6 +171,7 @@ ui.append("""
     }
 """)
 fixture = (here / "AdoptionFixture.swift").read_text().replace("// REC_POOL", "var metal, jewelrySub, glassesStyle: String?\n    // REC_POOL")
+fixture = fixture.replace("    // TRY_ON_ROLE", decl((app / "Engine/Layering.swift").read_text(), "    static func tryOnRole("))
 fixture = fixture.replace("    // READY", next(line for line in store.splitlines() if line.startswith("    var tryOnReady:")))
 attrs = (app / "Engine/ItemAttrs.swift").read_text()
 parts.append(bottom_length_rules(app / "Engine"))

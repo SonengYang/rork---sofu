@@ -2,8 +2,9 @@ import Foundation
 
 enum Occasion: String, Codable { case commute, casual }
 struct TripPlan: Codable, Hashable { var text: String }
+extension Data { func jpeg(maxEdge: CGFloat, quality: Double) -> Data { self } }
 enum Layering {
-    static func tryOnRole(_ i: Item, in ordered: [Item]) -> String? { nil }
+    // TRY_ON_ROLE
     static func level(_ item: Item) -> Int { 0 }
     static func wearOrder(_ items: [Item]) -> [Item] { items }
 }
@@ -125,6 +126,7 @@ final class Store {
     // READY
     // Stand in for UIKit/ImageIO: only the fixture token represents a decodable file.
     static func loadImage(_ ref: String, maxEdge: CGFloat) -> Data? {
+        if ref.hasPrefix("coat-") { return Data(ref.utf8) }
         if !ref.hasPrefix("file:") { return ref == "fixture" ? Data([1]) : nil }
         let bytes = try? Data(contentsOf: tryOnDirectory.appending(path: String(ref.dropFirst(5))))
         return bytes == Data([1]) ? bytes : nil
@@ -214,6 +216,35 @@ struct Input {
     // VIEW
     static func main() async throws {
         let wardrobe = Store()
+        do {
+            for (id, length, stale, color, expected) in [
+                ("coat-A", "short", "long", "#FFFFFF", "short length, no lower than the hip"),
+                ("coat-B", "long", "short", "#112244", "below-knee length"),
+                ("coat-C", "hip", "long", "#334455", "hip length"),
+                ("coat-D", "knee", "short", "#668899", "knee length")
+            ] {
+                var coat = Item(id: id, slot: .outer)
+                coat.name = "外套"
+                coat.img = id
+                coat.colorName = ""
+                coat.color = color
+                coat.coatLength = length
+                coat.tags = [stale]
+                let ordered = [wardrobe.state.items[0], coat] + wardrobe.state.items.dropFirst()
+                let piece = Store.tryOnPiece(coat, in: Array(ordered))
+                precondition(piece.image == Data(id.utf8) && piece.line.contains(color) && piece.line.contains("outermost layer"))
+                precondition(piece.line.contains(expected) && !piece.line.contains(stale == "long" ? "long length" : "short / cropped length"), "coat evidence: \(piece.line)")
+                coat.coatLength = nil
+                precondition(TryOnGenerator.describe(coat, in: [coat]).contains(stale == "long" ? "long length" : "short / cropped length"))
+                coat.tags = ["long", "short"]
+                precondition(!TryOnGenerator.describe(coat, in: [coat]).contains("length"))
+                coat.tags = []
+                coat.color = ""
+                let unknown = TryOnGenerator.describe(coat, in: [coat])
+                precondition(!unknown.contains("length") && !unknown.contains("colour exactly"))
+            }
+            print("PASS: coat evidence follows the selected image, recorded length and layer, legacy tags and unknowns")
+        }
         var draft = wardrobe.state.items[0]
         draft.styleName = "双排扣"
         draft.silhouette = "straight"
