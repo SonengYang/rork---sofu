@@ -3,7 +3,7 @@ from pathlib import Path
 import os
 import subprocess
 import tempfile
-from swift_declaration import declaration as decl
+from swift_declaration import declaration as decl, bottom_length_rules
 
 here = Path(__file__).resolve().parent
 app = here.parents[1] / "ios-sofu/Sofu"
@@ -13,6 +13,7 @@ v4 = (app / "Store/SofuStore+V4.swift").read_text()
 store = (app / "Store/SofuStore.swift").read_text()
 parts = [decl(models, name) for name in ("nonisolated enum Occasion:", "nonisolated struct OccasionRule:",
     "nonisolated struct City:", "struct FuturePlan:", "extension FuturePlan {")]
+parts.append(bottom_length_rules(app / "Engine"))
 parts.append(decl((app / "Models/Seed.swift").read_text(), "nonisolated enum DateKey {"))
 parts.append(stylist[stylist.index("nonisolated enum OccasionBook"):stylist.index("    static func readback(")] + "\n}")
 methods = [decl(store, "    var city: City {"),

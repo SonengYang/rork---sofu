@@ -2,8 +2,11 @@
 // recommender exposes only which shoes survive, not ranking or complete looks.
 import Foundation
 // MODELS
+enum Slot { case top, bottom, outer, shoes, bag, acc }
+enum ItemAttrs {}
 struct Item {
-    enum Slot { case shoes, outer, acc }
+    var kind: String?
+    var isOnePiece: Bool { tags.contains("onepiece") }
     var slot = Slot.shoes, name = "凉鞋", inRecPool = true, userDisliked = false, formality = 3
     var tags: [String] = []
 }
