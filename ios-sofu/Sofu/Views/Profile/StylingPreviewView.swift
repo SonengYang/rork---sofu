@@ -274,7 +274,7 @@ struct StylingPreviewView: View {
         .navigationTitle(compareLegacy ? "推荐对照" : "搭配灵感")
         #endif
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $addingItem, onDismiss: { refreshID = UUID() }) {
+        .sheet(isPresented: $addingItem) {
             AddItemSheet().presentationBackground(Palette.canvas)
         }
         .background {

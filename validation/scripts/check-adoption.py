@@ -108,6 +108,9 @@ parts.append("enum TryOnGenerator {\n" + decl(portrait.read_text(), "    static 
 for prefix in ["func tryOnInputStamp(", "static func hasTryOnFile(", "func availableTryOn(", "func journalTryOn(", "func currentDayTryOn(", "func tryOnKey(", "static func completeInspiration(", "func inspirationIssue(", "func items(baseOnly:", "func items(_ dayPlan:", "private static func resolvedItems(",
                "var curation: Curation?", "private func syncWornPlans(", "static func backfilledWearLog("]:
     methods.append(decl(store, "    " + prefix))
+# The request already observes Store items. Closing the sheet must not force
+# another task after cancellation or an already observed save.
+assert ".sheet(isPresented: $addingItem) {" in view, "add-item dismissal forces a fresh planner request"
 parts.append(decl(view, "struct StylingPreviewSession:"))
 ui = [decl(view, "    private " + prefix) for prefix in (
     "struct Forecast:", "struct Request:", "var request:", "func isCurrent(", "func changeLock(", "func syncPlanDate(",
