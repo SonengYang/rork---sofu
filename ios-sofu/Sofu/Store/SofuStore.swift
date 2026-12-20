@@ -348,6 +348,11 @@ final class SofuStore {
     func learn(_ items: [Item], weight: Double) {
         guard state.personalization, !items.isEmpty else { return }
         TasteEngine.learn(&state.taste, items: items, weight: weight)
+        // Scalar learning is order-dependent. Keep subsequent independent edits on undo.
+        if var undo = state.wearTasteUndo {
+            TasteEngine.learn(&undo.withoutWear, items: items, weight: weight)
+            state.wearTasteUndo = undo
+        }
     }
 
     // At midnight displayKey may not change: it already showed tomorrow at 20:00.
@@ -357,6 +362,7 @@ final class SofuStore {
         let day = todayKey
         guard restoring || day != activatedDay else { return }
         activatedDay = day
+        if let undo = state.wearTasteUndo, undo.log.date != day { state.wearTasteUndo = nil }
         applyChosenFuturePlan()
         ensurePlan()
     }
@@ -698,6 +704,12 @@ final class SofuStore {
                       inspirationIssue(plan, pieces: items(plan)) == nil else { return }
             }
         }
+        if let undo = state.wearTasteUndo, undo.log.date == key {
+            if plan.worn, state.personalization, state.logs.filter({ $0.date == key }) == [undo.log] {
+                state.taste = undo.withoutWear
+            }
+            state.wearTasteUndo = nil
+        }
         state.logs.removeAll { $0.date == key }
         if plan.worn {
             plan.worn = false
@@ -709,8 +721,13 @@ final class SofuStore {
             plan.worn = true
             if key == todayKey {
                 let worn = confirmed ?? items(plan)
-                state.logs.append(WearLog(date: key, itemIds: worn.map(\.id), unchanged: plan.overrides.isEmpty))
+                let log = WearLog(date: key, itemIds: worn.map(\.id), unchanged: plan.overrides.isEmpty)
+                state.logs.append(log)
+                let prior = state.taste
                 learn(worn, weight: TasteEngine.wore)
+                if state.personalization, state.taste != prior {
+                    state.wearTasteUndo = WearTasteUndo(log: log, withoutWear: prior)
+                }
             }
         }
         state.plans[key] = plan
@@ -2279,6 +2296,7 @@ final class SofuStore {
         if !on {
             // Off means nothing learned is kept.
             state.taste = TasteProfile()
+            state.wearTasteUndo = nil
             state.styleDNA = nil
             state.stretch = nil
             clearV8Learning()

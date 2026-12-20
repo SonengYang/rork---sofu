@@ -12,7 +12,7 @@ store = (app / "Store/SofuStore.swift").read_text()
 models = (app / "Models/Models.swift").read_text()
 view = (app / "Views/Profile/StylingPreviewView.swift").read_text()
 v11 = (app / "Store/SofuStore+V11.swift").read_text()
-parts = [decl(models, "nonisolated enum DayIntent:").removeprefix("nonisolated "),
+parts = [decl(models, "struct WearTasteUndo:"), decl(models, "nonisolated enum DayIntent:").removeprefix("nonisolated "),
          decl(models, "struct FuturePlan:"), decl(models, "extension FuturePlan {"),
          decl(models, "struct DayPlan:"), decl(models, "extension DayPlan {"),
          decl(models, "struct WearLog:"), decl(models, "extension WearLog {")]
@@ -207,6 +207,10 @@ journal = journal_source.splitlines()
 reads = [line for line in journal if line.strip().startswith(("let log = store.state.logs.first", "let items = (log?.itemIds"))]
 assert len(reads) == 2
 fixture = fixture.replace("// JOURNAL_READS", "\n".join(reads))
+taste = (app / "Engine/TasteEngine.swift").read_text()
+parts.append(taste.split("// MARK: Matching")[0] + "}")
+parts.append((app / "Models/TasteModels.swift").read_text().split('/// "不需要"')[0].replace("nonisolated struct", "struct"))
+methods.append(decl(store, "    func learn(").replace("{", "{ learning += 1;", 1))
 code = fixture.replace("// MODELS", "\n".join(parts)).replace("// STORE", "\n".join(methods)).replace("// VIEW", "\n".join(ui))
 with tempfile.TemporaryDirectory() as temp:
     src = Path(temp) / "Adoption.swift"

@@ -653,6 +653,12 @@ nonisolated struct City: Codable, Hashable, Identifiable, Sendable {
     var weatherLine: String { "\(low)–\(high)℃ \(sky) · 风 \(wind) 级" }
 }
 
+/// Only the current day's reversible wear signal. Never infer it for legacy logs.
+struct WearTasteUndo: Codable {
+    let log: WearLog
+    var withoutWear: TasteProfile
+}
+
 struct AppState: Codable {
     var onboarded = false
     var items: [Item] = []
@@ -667,6 +673,7 @@ struct AppState: Codable {
     // 2.0
     /// Taste coordinates, computed and kept only on this phone.
     var taste = TasteProfile()
+    var wearTasteUndo: WearTasteUndo?
     var firstUse: String?
     /// Learn taste from what the user does. Off = rules only, nothing learned.
     var personalization = true
@@ -756,6 +763,7 @@ struct AppState: Codable {
         cityIndex = try c.decodeIfPresent(Int.self, forKey: .cityIndex) ?? 0
         aiConsent = try c.decodeIfPresent(Bool.self, forKey: .aiConsent)
         taste = try c.decodeIfPresent(TasteProfile.self, forKey: .taste) ?? TasteProfile()
+        wearTasteUndo = try c.decodeIfPresent(WearTasteUndo.self, forKey: .wearTasteUndo)
         firstUse = try c.decodeIfPresent(String.self, forKey: .firstUse)
         personalization = try c.decodeIfPresent(Bool.self, forKey: .personalization) ?? true
         curatorConsent = try c.decodeIfPresent(Bool.self, forKey: .curatorConsent)

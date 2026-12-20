@@ -23,6 +23,8 @@ enum ClothingStatus { case clean, dirty, washing, stored }
 enum BrandNames { static func canonical(_ value: String?, known: [String]) -> String? { value } }
 struct Item: Hashable {
     var flatImg: String?, kind: String?, fabric: String?, collar: String?, sleeve: String?
+    enum Tone { case warm, neutral }
+    var tone = Tone.neutral, taste: ItemTaste?
     var tags = [String]()
     var isPlaceholderImage: Bool { img.hasPrefix("symbol:") }
     var name = "单品", color = "#ffffff", colorName = "白色", img = ""
@@ -43,7 +45,7 @@ struct Item: Hashable {
     var userDisliked: Bool?
 }
 typealias FinishingTip = String
-enum TasteEngine { static let wore = 1, swapIn = 2 }
+
 enum StyleDNAReader { static let defaultStretch = 0.5 }
 // MODELS
 typealias SofuStore = Store
@@ -54,7 +56,7 @@ enum ItemAttrs {
     static func structure(_ item: Item, _ text: String) -> String { fatalError() }
 }
 
-struct TasteProfile {}
+
 struct Stylist {
     // SIGNATURE
     // SKIRT
@@ -77,6 +79,7 @@ struct State {
     var tomorrowLockedId: String?
     var tomorrowStyle: String?
     var taste = TasteProfile()
+    var wearTasteUndo: WearTasteUndo?
     var styleDNA: String?
     var stretch: Double?
     var plans: [String:DayPlan] = [:]
@@ -171,7 +174,7 @@ final class Store {
     }
 
     func settleDirt(_ key: String, plan: DayPlan, worn: Bool) { dirt += 1 }
-    func learn(_ pieces: [Item], weight: Int) { learning += 1 }
+
     func checkMilestones() { milestones += 1 }
     // STORE
 }
@@ -1891,7 +1894,12 @@ struct Input {
         optional.state.items[bagIndex].status = .washing
         let pendingBag = optional.plan
         let visible = optional.plannedIDs(key)
+        let beforeWear = optional.state.taste
         optional.toggleWear()
+        let once = optional.state.taste
+        let savedUndo = try! JSONEncoder().encode(optional.state.wearTasteUndo)
+        optional.state.wearTasteUndo = try! JSONDecoder().decode(WearTasteUndo.self, from: savedUndo)
+        precondition(once.signals > beforeWear.signals)
         let actual = ["shirt", "pants", "shoe"]
         precondition(optional.journalIDs(key) == actual, "unavailable bag recorded as worn")
         precondition(visible == actual && optional.items().map(\.id) == actual)
@@ -1900,11 +1908,26 @@ struct Input {
         optional.toggleWear()
         precondition(optional.plan == pendingBag && optional.items().last?.id == "bag")
         print("PASS: unavailable optional bag omitted from plan and wear, restoration respects history and undo")
+        let undone = optional.state.taste
         optional.state.items.removeLast()
         precondition(optional.curation?.reason != "bag")
         precondition(optional.plannedIDs(key) == ["shirt", "pants", "shoe"])
         optional.toggleWear()
         precondition(optional.state.logs.first?.itemIds == ["shirt", "pants", "shoe"])
+        precondition(undone == beforeWear && optional.state.taste == once,
+                     "wear learning signals before/once/undo/reconfirm: \(beforeWear.signals)/\(once.signals)/\(undone.signals)/\(optional.state.taste.signals)")
+        let shoeSignal = [optional.state.items[2]]
+        var expected = beforeWear
+        TasteEngine.learn(&expected, items: shoeSignal, weight: TasteEngine.swapIn)
+        optional.learn(shoeSignal, weight: TasteEngine.swapIn)
+        optional.toggleWear()
+        precondition(optional.state.taste == expected && optional.state.logs.isEmpty)
+        optional.toggleWear()
+        optional.setPersonalization(false)
+        optional.setPersonalization(true)
+        optional.toggleWear()
+        precondition(optional.state.taste == TasteProfile())
+        print("PASS: undo and reconfirm count wear once, preserving independent signals and opt-out")
         let legacy = Store()
         legacy.instant.addTimeInterval(60)
         legacy.state.plans[tomorrow] = DayPlan(date: tomorrow, occasion: .commute, baseItemIds: ["shirt","pants"])
