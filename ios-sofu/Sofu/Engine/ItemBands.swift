@@ -40,7 +40,10 @@ nonisolated enum ItemBands {
     /// 选“正式场合”时正式度提到 4；其他选项不改正式度。
     static func setScene(_ s: String, on i: inout Item) {
         i.occasions = s
-        if s == "正式场合" { i.formality = max(i.formality, 4) }
+        if s == "正式场合" {
+            i.formality = max(i.formality, 4)
+            i.formalityMayBeDefault = nil
+        }
     }
 
     /// 显示用三档，存法沿用评分读的“轻薄 / 适中 / 厚实”，并同步暖度；不改温度区间。

@@ -84,7 +84,7 @@ enum LegacyItemAdapter {
         )
         // Manual drafts start at 3. Missing legacy provenance cannot distinguish
         // that placeholder from a rating. Keep the scoring input unchanged.
-        if !(1...5).contains(item.formality) || (item.formality == 3 && item.source != "拍照识别") {
+        if item.formalityMayBeDefault == true || !(1...5).contains(item.formality) || (item.formality == 3 && item.source != "拍照识别") {
             garment.formalityMayBeDefault = true
         }
         // A designed Oversize cut can also carry the general "loose" attribute.

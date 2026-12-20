@@ -432,14 +432,16 @@ struct AddItemSheet: View {
 
     static func item(from g: GarmentGuess) -> Item {
         let hex = g.colorHex.hasPrefix("#") && g.colorHex.count == 7 ? g.colorHex.uppercased() : "#8C8B88"
+        let rated = (1...5).contains(g.formality)
         let lo = max(-20, min(g.minTemp, 38))
         let hi = max(lo + 2, min(g.maxTemp, 40))
         var item = Item(id: "draft", name: String(g.name.prefix(12)), slot: Slot(rawValue: g.slot) ?? .top,
                         color: hex, colorName: String(g.colorName.prefix(4)), tone: ColorTone(rawValue: g.tone) ?? .neutral,
                         isAccent: g.isAccent, style: [],
                         tags: g.tags.filter { GarmentRecognizer.tags.contains($0) },
-                        formality: max(1, min(5, g.formality)), minTemp: lo, maxTemp: hi,
+                        formality: rated ? g.formality : blankDraft.formality, minTemp: lo, maxTemp: hi,
                         owned: true, img: "", source: "拍照识别", line: g.line, fit: g.fit, taste: g.taste)
+        if !rated { item.formalityMayBeDefault = true }
         let style = g.styleName.trimmingCharacters(in: .whitespaces)
         item.styleName = style.isEmpty ? nil : String(style.prefix(10))
         item.priceTier = priceTiers.contains(g.priceTier) ? g.priceTier : nil

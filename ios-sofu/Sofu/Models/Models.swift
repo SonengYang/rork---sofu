@@ -83,6 +83,7 @@ nonisolated struct Item: Codable, Identifiable, Hashable, Sendable {
     var style: [String]
     var tags: [String]         // white, sneakers, stiletto, shorts, hoodie, onepiece, short, long
     var formality: Int         // 1–5
+    var formalityMayBeDefault: Bool? // 识别值越界时沿用录入默认值，不作评级证据
     var minTemp: Int           // comfort range, ℃ (feels-like)
     var maxTemp: Int
     var owned: Bool

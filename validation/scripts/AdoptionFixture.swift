@@ -34,6 +34,7 @@ struct Item: Hashable {
     var seasons: String?, occasions: String?, warmth: Int?
     var isAccent = false, owned = true, style: [String] = []
     var source: String? = nil
+    var formalityMayBeDefault: Bool? = nil
     var formality = 3, minTemp = 10, maxTemp = 26
     var status = ClothingStatus.clean
     let id: String

@@ -53,8 +53,9 @@ struct ScenePreviewInputTests {
         base.lockedItemId = "shoe"
         base.city.forDate = base.dateKey
         base.items[2].fabric = "麂皮"
-        for source in ["手动", nil] {
+        for source in ["手动", nil, "拍照识别"] {
             base.items[0].source = source
+            base.items[0].formalityMayBeDefault = source == "拍照识别" ? true : nil
             let trip = StylingPreviewResults.trip(base, mode: "步行", length: nil, outdoor: nil)
             let input = StylingPreviewResults.sceneInput(base, travel: trip)
             let result = try await LegacyStylingShadowRunner.outfitPlanner.run(input: input, profile: Profile())
