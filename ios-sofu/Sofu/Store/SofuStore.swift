@@ -641,7 +641,9 @@ final class SofuStore {
 
     func inspirationIssue(_ plan: DayPlan, pieces: [Item]) -> String? {
         guard plan.source == "inspiration", !plan.worn else { return nil }
-        let required: [Slot] = [.top, .bottom, .shoes]
+        // An outer layer is optional when building a look, but a selected one
+        // stays in items(plan) and would be logged and learned as worn.
+        let required: [Slot] = [.top, .bottom, .outer, .shoes]
         for slot in required {
             if let id = plan.overrides[slot.rawValue], itemsById[id]?.slot != slot {
                 return "换过的单品已不在原位置，请重新选一套。"

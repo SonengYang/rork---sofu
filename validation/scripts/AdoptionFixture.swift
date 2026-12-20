@@ -1357,6 +1357,35 @@ struct Input {
         evening.restart()
         precondition(evening.state.logs == history)
         precondition(evening.state.logs.map(\.date) == [key, tomorrow] && evening.dirt == 2 && evening.learning == 2)
+        let layered = Store()
+        layered.state.items.append(Item(name: "风衣", id: "coat", slot: .outer))
+        let confirmedLayers = layered.state.items
+        let coatIndex = confirmedLayers.count - 1
+        func confirmLayers() -> String? {
+            layered.adoptInspiration(date: key, expected: nil, occasion: .casual, intent: nil,
+                                     lock: nil, pieces: confirmedLayers, reasons: ["防风"])
+        }
+        layered.state.items[coatIndex].status = .washing
+        precondition(confirmLayers() != nil && layered.plan == nil)
+        layered.state.items[coatIndex].status = .clean
+        precondition(confirmLayers() == nil)
+        let savedLayers = layered.plan!
+        for status in [ClothingStatus.washing, .stored, .dirty] {
+            layered.state.items[coatIndex].status = status
+            let calendar = layered.journalInspirationContents(savedLayers)
+            let issue = layered.inspirationIssue(savedLayers, pieces: layered.items())
+            layered.toggleWear()
+            precondition(layered.state.logs.isEmpty && layered.dirt == 0 && layered.plan == savedLayers,
+                         "unavailable outerwear was recorded as worn")
+            precondition(issue?.contains("风衣") == true && calendar.issue == issue && calendar.pieces.isEmpty)
+        }
+        layered.state.items[coatIndex].status = .clean
+        let visibleLayers = layered.items().map(\.id)
+        precondition(layered.plannedIDs(key) == visibleLayers && visibleLayers.contains("coat"))
+        layered.toggleWear()
+        layered.state.items[coatIndex].status = .washing
+        precondition(layered.journalIDs(key) == visibleLayers && layered.state.logs.count == 1)
+        print("PASS: adopted coat unavailable before/after confirmation, calendar recovery and exact wear")
         let optional = Store()
         optional.state.items.append(Item(id: "bag", slot: .bag))
         precondition(optional.adoptInspiration(date: key, expected: nil, occasion: .casual, intent: nil,
