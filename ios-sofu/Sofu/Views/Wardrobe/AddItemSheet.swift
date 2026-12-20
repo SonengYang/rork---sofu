@@ -18,6 +18,7 @@ struct AddItemSheet: View {
     @State private var image: UIImage?
     @State private var draft = AddItemSheet.blankDraft
     @State private var recognized = false
+    @State private var recognitionID: UUID?
     @State private var uncertain: [GarmentGuess.Uncertain] = []
     @State private var errorText: String?
     @State private var showCamera = false
@@ -294,7 +295,7 @@ struct AddItemSheet: View {
                         .font(.system(size: 14))
                         .foregroundStyle(Palette.ink)
                     Spacer()
-                    if image != nil {
+                    if image != nil, store.state.aiConsent == true {
                         Button("再试一次") { runRecognition() }
                             .font(.system(size: 14, weight: .semibold))
                     }
@@ -332,6 +333,9 @@ struct AddItemSheet: View {
         errorText = nil
         recognized = false
         uncertain = []
+        draft = Self.blankDraft
+        let sourceConsent = store.recognitionConsentID
+        recognitionID = nil
         image = ui
         original = ui
         startedAt = .now
@@ -342,6 +346,11 @@ struct AddItemSheet: View {
             let cut = await Cutout.make(ui)
             guard !Task.isCancelled else { return }
             image = cut
+            guard sourceConsent == store.recognitionConsentID else {
+                errorText = "识别授权已变更，请手填或重新识别"
+                phase = .review
+                return
+            }
             switch store.state.aiConsent {
             case .some(true): runRecognition()
             case .some(false): draft = Self.blankDraft; phase = .review
@@ -354,20 +363,31 @@ struct AddItemSheet: View {
         guard let image, store.state.aiConsent == true else { return }
         errorText = nil
         phase = .recognizing
+        let consentID = store.recognitionConsentID
+        recognitionID = consentID
         let actionId = UUID().uuidString
         task?.cancel()
         task = Task {
+            @MainActor func current() -> Bool {
+                guard !Task.isCancelled else { return false }
+                guard store.recognitionConsentID == consentID else {
+                    errorText = "识别授权已变更，请手填或重新识别"
+                    phase = .review
+                    return false
+                }
+                return true
+            }
+            guard current() else { return }
             do {
                 guard let jpeg = image.jpeg(maxEdge: 768, quality: 0.72) ?? image.jpegForUpload() else { throw RecognizeError.tooLarge }
                 let guess = try await GarmentRecognizer.recognize(jpeg: jpeg, actionId: actionId)
-                guard !Task.isCancelled else { return }
+                guard current() else { return }
                 draft = Self.item(from: guess)
                 uncertain = guess.uncertain
                 if let startedAt { seconds = max(1, Int(Date.now.timeIntervalSince(startedAt).rounded())) }
                 recognized = true
             } catch {
-                guard !Task.isCancelled else { return }
-                draft = Self.blankDraft
+                guard current() else { return }
                 errorText = (error as? LocalizedError)?.errorDescription ?? RecognizeError.unavailable.errorDescription
                 recognized = false
             }
@@ -376,6 +396,15 @@ struct AddItemSheet: View {
     }
 
     private func save() {
+        let consentID = store.recognitionConsentID
+        let recognized = self.recognized && recognitionID == consentID && store.state.aiConsent == true
+        @MainActor func requestFlat(_ id: String) {
+            guard recognitionID == consentID, let photo = original else { return }
+            Task {
+                guard store.recognitionConsentID == consentID else { return }
+                await store.generateFlat(itemId: id, photo: photo)
+            }
+        }
         var item = draft
         item.name = item.name.trimmingCharacters(in: .whitespaces)
         if let onSave {
@@ -383,18 +412,14 @@ struct AddItemSheet: View {
         } else if wishMode {
             if image == nil { item.img = "symbol:\(item.slot.symbol)" }
             let id = store.addWish(item, image: image, advice: nil)
-            if let photo = original {
-                Task { await store.generateFlat(itemId: id, photo: photo) }
-            }
+            requestFlat(id)
             wishOutfits = store.wishOutfits(for: id)
             phase = .wished
             saved = true
             return
         } else if let image {
             let id = store.addItemReturningId(item, image: image, original: original, recognized: recognized)
-            if let photo = original {
-                Task { await store.generateFlat(itemId: id, photo: photo) }
-            }
+            requestFlat(id)
         } else {
             store.addItem(item, image: nil, recognized: false)
         }
