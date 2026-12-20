@@ -298,10 +298,20 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
             .map { $0 }
     }
 
+    // Compare only copies. The recorded cut already resolves legacy and editor
+    // encodings, so the coarser raw fit must not reserve another search slot.
+    private func budgetKey(_ item: StylingGarment) -> StylingGarment {
+        var key = item
+        key.id = ""
+        key.name = ""
+        if key.recordedFitTag != nil { key.fit = nil }
+        return key
+    }
+
     private func representatives(_ choices: [StylingGarment]) -> [Int] {
         var seen = Set<StylingGarment>()
         return choices.indices.filter { i in
-            var key = choices[i]
+            let key = choices[i]
             // Sparse records keep their own turn. Names alone prove nothing.
             let facts = [key.silhouette, key.fit, key.length, key.materialFeel, key.fabric, key.colorFamily]
             guard facts.contains(where: { value in
@@ -309,9 +319,7 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
                 return !["", "unknown", "none", "未知", "不确定"].contains(
                     value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
             }) else { return true }
-            key.id = ""
-            key.name = ""
-            return seen.insert(key).inserted
+            return seen.insert(budgetKey(key)).inserted
         }
     }
 
@@ -325,10 +333,7 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         var evidence = Set<StylingGarment>()
         var spare: [Int] = []
         for (index, item) in ordered.enumerated() {
-            var key = item
-            key.id = ""
-            key.name = ""
-            if !evidence.insert(key).inserted {
+            if !evidence.insert(budgetKey(item)).inserted {
                 if index < limit { spare.append(index) }
             } else if index >= limit, let slot = spare.popLast() {
                 layers[slot] = item

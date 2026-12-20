@@ -97,6 +97,44 @@ struct StylingIntegrationTests {
         }
     }
 
+    @Test func editedAndLegacyCutsShareTheSameLayerBudget() async throws {
+        var input = fixture()
+        input.excluding = []
+        input.lockedItemId = "shoes"
+        for n in 0..<12 {
+            var coat = input.items[0]
+            coat.slot = .outer
+            coat.id = "coat-\(n)"
+            coat.name = "白色外套"
+            coat.fitFeedback = nil
+            coat.fitExtreme = "oversize"
+            input.items.append(coat)
+        }
+        let seed = LegacyStylingInputAdapter.request(from: input).requestID
+        let order = input.items.indices.filter { input.items[$0].slot == .outer }.sorted {
+            StylingCandidateGenerator.stableID("\(seed)|\(input.items[$0].id)") <
+            StylingCandidateGenerator.stableID("\(seed)|\(input.items[$1].id)")
+        }
+        // Three temperature ranges, each represented by a legacy and an edited coat.
+        for (n, index) in order.prefix(6).enumerated() {
+            input.items[index].minTemp = 10 + n / 2
+        }
+        let last = try #require(order.last)
+        input.items[last].name = "藏蓝长风衣"
+        input.items[last].color = "#223344"
+        input.items[last].colorName = "藏蓝"
+        input.items[last].coatLength = "long"
+        let windbreaker = input.items[last].id
+        let planner = LegacyStylingShadowRunner.outfitPlanner
+        let baseline = try await planner.run(input: input, profile: Profile())
+        #expect(baseline.candidates.contains { $0.garmentIDs.contains(windbreaker) })
+        for n in [1, 3, 5] { input.items[order[n]].fit = "loose" }
+        let edited = try await planner.run(input: input, profile: Profile())
+        #expect(edited.candidates.contains { $0.garmentIDs.contains(windbreaker) })
+        #expect(edited.candidates.allSatisfy { $0.garmentIDs.contains("shoes") })
+        #expect(edited.candidates.count == baseline.candidates.count)
+    }
+
     @Test func plannerReservesOuterwearBudgetForDistinctEvidence() async throws {
         var input = fixture()
         input.excluding = []
