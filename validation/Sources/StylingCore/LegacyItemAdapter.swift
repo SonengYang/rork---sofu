@@ -82,6 +82,11 @@ enum LegacyItemAdapter {
             // confidence values; the new model keeps this empty until provenance is added.
             fieldConfidence: [:]
         )
+        // Manual drafts start at 3. Missing legacy provenance cannot distinguish
+        // that placeholder from a rating. Keep the scoring input unchanged.
+        if !(1...5).contains(item.formality) || (item.formality == 3 && item.source != "拍照识别") {
+            garment.formalityMayBeDefault = true
+        }
         // A designed Oversize cut can also carry the general "loose" attribute.
         garment.recordedFitTag = styleFitTag(item.fit, extreme: item.fitExtreme)
         return garment

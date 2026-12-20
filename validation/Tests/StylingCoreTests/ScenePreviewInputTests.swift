@@ -8,6 +8,7 @@ struct ScenePreviewInputTests {
         var base = fixture(nil, length: "full")
         base.lockedItemId = "shoe"
         base.items[0].name = "通勤衬衫"
+        base.items[0].source = "拍照识别"
         for (id, name, level) in [("casual", "休闲上衣", 2), ("formal", "正装衬衫", 4)] {
             var top = base.items[0]
             top.id = id
@@ -43,6 +44,28 @@ struct ScenePreviewInputTests {
         try await check(.client, "shirt", limited: true)
         base.items[0].fitExtreme = "oversize"
         try await check(.client, "shirt", holdShirt: true)
+    }
+
+    @Test func manualDefaultsAreNotDressCodeEvidenceInRain() async throws {
+        var base = fixture(nil, length: "full")
+        base.occasion = .client
+        base.ctx.occasion = .client
+        base.lockedItemId = "shoe"
+        base.city.forDate = base.dateKey
+        base.items[2].fabric = "麂皮"
+        for source in ["手动", nil] {
+            base.items[0].source = source
+            let trip = StylingPreviewResults.trip(base, mode: "步行", length: nil, outdoor: nil)
+            let input = StylingPreviewResults.sceneInput(base, travel: trip)
+            let result = try await LegacyStylingShadowRunner.outfitPlanner.run(input: input, profile: Profile())
+            let look = try #require(StylingPreviewResults.shadow(result, trip: (trip, input.items))
+                .withTripAdvice(trip, items: input.items).looks.first)
+            let text = look.reasons.joined()
+            print("client rain", text)
+            #expect(look.ids.contains("shoe") && text.contains("沾水"))
+            #expect(!text.contains("3/5") && !text.contains("偏日常"))
+            #expect(text.contains("正式度未确认"))
+        }
     }
 
     @Test func datedRainFollowsRecordedShoeFabricAndKeepsLockedFallback() async throws {

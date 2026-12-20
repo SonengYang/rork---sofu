@@ -392,7 +392,11 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             let clothing = garments.sorted { ($0.role == .top && $1.role != .top) }.filter {
                 [.top, .bottom, .onePiece, .outerwear].contains($0.role) && $0.formality != nil
             }
-            if let piece = clothing.max(by: { ($0.formality ?? 0) < ($1.formality ?? 0) }),
+            let rated = clothing.filter { $0.formalityMayBeDefault != true }
+            if rated.isEmpty, let piece = clothing.first {
+                result.occasionGarmentID = piece.id
+                result.explanation = "见客户时，衣物正式度未确认，请核对着装要求。"
+            } else if let piece = rated.max(by: { ($0.formality ?? 0) < ($1.formality ?? 0) }),
                let level = piece.formality {
                 result.occasionGarmentID = piece.id
                 result.explanation = Double(level) < target

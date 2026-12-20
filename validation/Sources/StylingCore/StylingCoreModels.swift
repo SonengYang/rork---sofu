@@ -89,6 +89,7 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
     var fabric: String?
     var materialFeel: String?
     var formality: Int?
+    var formalityMayBeDefault: Bool?
     var warmthLevel: Int?
     var minimumComfortTemperature: Int?
     var maximumComfortTemperature: Int?
