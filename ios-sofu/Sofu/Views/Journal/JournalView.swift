@@ -661,11 +661,12 @@ struct FuturePlanView: View {
 
                     let saved = store.state.plans[plan.date]
                     let adopted = saved?.source == "inspiration" && saved?.picked == true
-                    let issue = store.futureSelectionIssue(plan, index: page)
-                    let ids = store.futurePieces(plan, index: page)?.map(\.id)
-                    let selected = issue == nil && plan.chosen == page
+                    let displayedIndex = page
+                    let issue = store.futureSelectionIssue(plan, index: displayedIndex)
+                    let ids = store.futurePieces(plan, index: displayedIndex)?.map(\.id)
+                    let selected = issue == nil && plan.chosen == displayedIndex
                         && (!adopted || (saved?.baseItemIds == ids && saved?.overrides.isEmpty == true))
-                    if let previous = plan.chosen, previous != page,
+                    if let previous = plan.chosen, previous != displayedIndex,
                        store.futurePieces(plan, index: previous) == nil {
                         Text("原先选的搭配已不可用，请重新选择。")
                             .font(.subheadline).foregroundStyle(Palette.secondary)
@@ -677,7 +678,7 @@ struct FuturePlanView: View {
                             .font(.subheadline).foregroundStyle(Palette.secondary)
                     }
                     Button(selected ? "就穿这套 ✓" : "就穿这套") {
-                        selectionError = store.chooseFuture(plan, index: page, expected: saved)
+                        selectionError = store.chooseFuture(plan, index: displayedIndex, expected: saved)
                     }
                     .buttonStyle(PrimaryButtonStyle(filled: !selected))
                     .disabled(issue != nil)

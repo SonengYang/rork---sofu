@@ -166,6 +166,11 @@ assert "dressInput(plan)" in today.split(home_input, 1)[1].split("}", 1)[0]
 fixture = fixture.replace("// HOME_INPUT", home_input)
 methods.append(decl(store, "    func outfitScore("))
 journal_source = (app / "Views/Journal/JournalView.swift").read_text()
+future_view = journal_source.split("struct FuturePlanView:", 1)[1]
+[index_binding] = [line.strip() for line in future_view.splitlines() if line.strip() == "let displayedIndex = page"]
+fixture = fixture.replace("// FUTURE_SELECTION", index_binding)
+[tap] = [line.strip() for line in future_view.splitlines() if "selectionError = store.chooseFuture(" in line]
+fixture = fixture.replace("// FUTURE_TAP", "\n                " + tap)
 parts.append(decl(journal_source, "enum JournalRoute:"))
 fixture = fixture.replace("// OPEN_DAY", decl(journal_source, "    private func open("))
 journal = journal_source.splitlines()

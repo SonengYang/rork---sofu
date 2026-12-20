@@ -151,7 +151,7 @@ extension SofuStore {
 
     func drawFutureTryOn(_ preview: FuturePlan, index: Int, expectedKey: String) async {
         guard availableTryOn(expectedKey) == nil,
-              let plan = state.futurePlans.first(where: { $0.id == preview.id }), plan == preview,
+              let plan = state.futurePlans.first(where: { $0.id == preview.id }), plan.matchesPreview(preview),
               let plannedDate = DateKey.date(plan.date), futureSelectionIssue(plan, index: index) == nil,
               let items = futurePieces(plan, index: index),
               futureTryOnKey(plan, pieces: items) == expectedKey else { return }
@@ -185,7 +185,7 @@ extension SofuStore {
               state.futurePlans[i].outfits.indices.contains(index) else { return "安排已变化，请重新选择。" }
         let fp = state.futurePlans[i]
         let key = fp.date
-        guard preview == fp, state.plans[key] == expected else { return "安排或首页计划已变化，请重新选择。" }
+        guard fp.matchesPreview(preview), state.plans[key] == expected else { return "安排或首页计划已变化，请重新选择。" }
         if let issue = futureSelectionIssue(fp, index: index) { return issue }
         // Only this live tap establishes that the calendar choice is newer.
         if var plan = state.plans[key], plan.source == "inspiration", plan.picked == true {

@@ -424,6 +424,13 @@ struct FuturePlan: Codable, Hashable, Identifiable {
 }
 
 extension FuturePlan {
+    // A completed image changes the cache, not the plan the user reviewed.
+    func matchesPreview(_ preview: FuturePlan) -> Bool {
+        var comparable = preview
+        comparable.tryOns = tryOns
+        return self == comparable
+    }
+
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""

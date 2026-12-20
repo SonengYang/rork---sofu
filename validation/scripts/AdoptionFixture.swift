@@ -1307,6 +1307,35 @@ struct Input {
             return fresh
         }
         let midnight = ISO8601DateFormatter().date(from: "2026-12-19T00:01:00+08:00")!
+        do {
+            let store = try collision()
+            store.state.plans[tomorrow] = nil
+            store.state.futurePlans[0].outfits = [["dress", "shoe"], ["second", "shoe"]]
+            let plan = store.state.futurePlans[0]
+            let saved = store.state.plans[plan.date]
+            var page = 0
+            // FUTURE_SELECTION
+            var selectionError: String?
+            func tap() { // FUTURE_TAP
+            }
+            let imageKey = store.futureTryOnKey(plan, pieces: store.futurePieces(plan, index: 0)!)
+            store.beforeResult = { $0.state.futurePlans[0].outfits.reverse() }
+            await store.drawFutureTryOn(plan, index: 0, expectedKey: imageKey)
+            tap()
+            precondition(selectionError != nil && store.state.futurePlans[0].chosen == nil && store.state.tryOns.isEmpty)
+            store.state.futurePlans[0] = plan
+            store.beforeResult = nil
+            await store.drawFutureTryOn(plan, index: 0, expectedKey: imageKey)
+            precondition(store.state.futurePlans[0].tryOns.first == "fixture-only")
+            tap()
+            precondition(selectionError == nil, "image completion invalidated unchanged calendar choice")
+            store.state.futurePlans[0] = plan
+            page = 1
+            tap()
+            precondition(store.state.futurePlans[0].chosen == 0, "button read a later page instead of the displayed outfit")
+            precondition(store.state.logs.isEmpty && store.learning == 0 && store.state.plans[tomorrow] == nil)
+            print("PASS: calendar tap rejects replacement, accepts image-only update and retains rendered index")
+        }
         let preserved = try collision()
         preserved.instant = midnight
         preserved.restart()
