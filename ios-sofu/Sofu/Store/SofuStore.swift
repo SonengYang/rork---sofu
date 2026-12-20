@@ -976,7 +976,8 @@ final class SofuStore {
     /// Commit only the confirmed selection. pickChoice also learns from the
     /// user's choice, and toggleWear separately records actual wear.
     func adoptInspiration(date: String, expected: DayPlan?, occasion: Occasion, intent: DayIntent?,
-                          lock: String?, pieces: [Item], reasons: [String], releasing: Set<String> = []) -> String? {
+                          lock: String?, pieces: [Item], reasons: [String], releasing: Set<String> = [],
+                          updateLock: Bool = false) -> String? {
         guard date == displayKey, expected == nil || expected?.date == date else {
             return "首页日期已变化，请重新计算搭配。"
         }
@@ -998,6 +999,11 @@ final class SofuStore {
         // Release only the unavailable pins covered by this confirmation.
         guard releasing == unavailablePins(saved, excluding: selected) else {
             return "锁定单品状态已变化，请重新确认。"
+        }
+        if updateLock, next.lockedItemId != lock {
+            // Daily generation mirrors its lock into favoriteItemId. Only retire that mirror.
+            if next.favoriteItemId == next.lockedItemId { next.favoriteItemId = nil }
+            next.lockedItemId = lock
         }
         if let id = next.lockedItemId, releasing.contains(id) { next.lockedItemId = nil }
         if let id = next.favoriteItemId, releasing.contains(id) { next.favoriteItemId = nil }

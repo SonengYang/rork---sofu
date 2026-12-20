@@ -221,11 +221,20 @@ struct StylingPreviewView: View {
         let date: String
         let saved: DayPlan?
         let releasing: Set<String>
+        var updatesLock: Bool { !request.session.useSavedLock && saved?.lockedItemId != lock }
         let occasion: Occasion
         let intent: DayIntent?
         let lock: String?
         let pieces: [Item]
         let reasons: [String]
+
+        var lockChange: String {
+            guard updatesLock else { return "" }
+            if let lock, let item = pieces.first(where: { $0.id == lock }) {
+                return "，锁定「\(item.name)」"
+            }
+            return releasing.isEmpty ? "，解除原锁定" : ""
+        }
     }
     @State private var displayedPlan: DayPlan?
     @State private var displayedInput: FiveInput?
@@ -301,7 +310,7 @@ struct StylingPreviewView: View {
             Button("取消", role: .cancel) { proposal = nil }
         } message: { choice in
             let action = !choice.releasing.isEmpty ? "替换这天的首页搭配并解除不可用单品的锁定" : choice.saved == nil ? "设为首页计划" : "替换这天的首页搭配（包括已换单品）"
-            Text("\(choice.date) · \(choice.occasion.rawValue)\n\(choice.pieces.map(\.name).joined(separator: "、"))\n\(action)。不会记为已穿。")
+            Text("\(choice.date) · \(choice.occasion.rawValue)\n\(choice.pieces.map(\.name).joined(separator: "、"))\n\(action)\(choice.lockChange)。不会记为已穿。")
         }
         .alert("首页计划", isPresented: Binding(get: { !adoptionMessage.isEmpty },
                                              set: { if !$0 { adoptionMessage = "" } })) {
@@ -323,7 +332,7 @@ struct StylingPreviewView: View {
         let adoptionIssue = compareLegacy ? nil : store.inspirationAdoptionIssue(on: planDate)
         VStack(alignment: .leading, spacing: 18) {
             Text(context).font(.headline)
-            Text(compareLegacy ? "新旧推荐用同一份衣橱在本机计算，不保存或替换每日推荐。真人试穿仅在你确认后调用。" : (adoptionIssue ?? "锁定和换套只在本页有效。确认采用后才更新首页计划，不会记为穿过。"))
+            Text(compareLegacy ? "新旧推荐用同一份衣橱在本机计算，不保存或替换每日推荐。真人试穿仅在你确认后调用。" : (adoptionIssue ?? "确认采用后才保存搭配和锁定，不会记为穿过。"))
                 .font(.subheadline).foregroundStyle(Palette.secondary)
             controls
             if !store.tryOnReady {
@@ -367,7 +376,7 @@ struct StylingPreviewView: View {
               let plan = store.plan, plan.date == input.dateKey,
               plan.source == "inspiration", plan.picked == true, plan.overrides.isEmpty,
               plan.occasion == input.occasion, plan.intent == input.intent,
-              plan.baseItemIds == ids else { return false }
+              plan.lockedItemId == input.lockedItemId, plan.baseItemIds == ids else { return false }
         // Store returns a stamp only while it can verify the saved evidence.
         return store.curation?.inspirationStamp != nil
     }
@@ -398,7 +407,8 @@ struct StylingPreviewView: View {
         }
         if let error = store.adoptInspiration(date: choice.date, expected: choice.saved,
                                             occasion: choice.occasion, intent: choice.intent,
-                                            lock: choice.lock, pieces: choice.pieces, reasons: choice.reasons, releasing: choice.releasing) {
+                                            lock: choice.lock, pieces: choice.pieces, reasons: choice.reasons, releasing: choice.releasing,
+                                            updateLock: choice.updatesLock) {
             adoptionMessage = error
             refreshID = UUID()
         } else {

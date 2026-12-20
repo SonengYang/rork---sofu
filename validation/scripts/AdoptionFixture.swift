@@ -300,6 +300,44 @@ struct Input {
         s.state.plans[key] = original
         let look = StylingPreviewResults.Look(ids: ["pants", "shirt", "shoe"])
         ui.shadow = .init(looks: [look])
+        let switched = Screen()
+        switched.syncPlanDate()
+        var savedLock = DayPlan(date: key, occasion: .commute, baseItemIds: ["old", "pants", "shoe"])
+        savedLock.lockedItemId = "old"
+        savedLock.favoriteItemId = "old"
+        switched.store.state.items.append(Item(id: "old", slot: .top))
+        switched.store.state.plans[key] = savedLock
+        switched.changeLock("shirt")
+        switched.session.occasion = .casual
+        switched.session.skip(savedLock.baseItemIds)
+        switched.displayedPlan = savedLock
+        switched.displayedInput = Input(items: switched.store.state.items, dateKey: key, lockedItemId: switched.request.effectiveLock)
+        switched.shadow = .init(looks: [look])
+        switched.displayedRequest = switched.request
+        switched.offerAdoption(look)
+        precondition(switched.store.plan == savedLock && switched.proposal?.lock == "shirt")
+        precondition(switched.proposal!.lockChange.contains("锁定"))
+        let pendingLock = switched.proposal!
+        switched.store.state.plans[key]?.lockedItemId = nil
+        switched.adopt(pendingLock)
+        precondition(switched.store.plan?.lockedItemId == nil && switched.store.plan?.baseItemIds == savedLock.baseItemIds)
+        switched.store.state.plans[key] = savedLock
+        switched.displayedRequest = switched.request
+        switched.offerAdoption(look)
+        switched.adopt(switched.proposal!)
+        precondition(switched.store.plan?.baseItemIds == look.ids, "explicit lock replacement blocked: \(switched.adoptionMessage)")
+        precondition(switched.store.plan?.occasion == .casual && switched.store.plan?.lockedItemId == "shirt")
+        precondition(switched.store.plan?.favoriteItemId == nil && switched.store.plannedIDs(key)?.sorted() == look.ids.sorted())
+        switched.displayedPlan = switched.store.plan
+        switched.changeLock(nil)
+        switched.displayedInput?.lockedItemId = nil
+        switched.displayedRequest = switched.request
+        switched.offerAdoption(look)
+        precondition(switched.proposal != nil && switched.store.plan?.lockedItemId == "shirt")
+        switched.adopt(switched.proposal!)
+        precondition(switched.store.plan?.lockedItemId == nil && switched.store.plan?.baseItemIds == look.ids)
+        precondition(switched.store.state.logs.isEmpty && switched.store.learning == 0 && switched.store.plan?.worn == false)
+        print("PASS: change scene and replace lock on confirmation, unlock same look, no skipped wear")
         ui.displayedInput = Input(items: s.state.items, dateKey: key)
         ui.displayedPlan = original
         ui.compareLegacy = true
