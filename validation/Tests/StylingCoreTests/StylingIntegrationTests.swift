@@ -41,6 +41,30 @@ struct StylingIntegrationTests {
         #expect(result.candidates.map(\.signature) == reference.candidates.map(\.signature))
         #expect(result.candidates.contains { $0.garmentIDs.contains(input.items[last].id) })
         #expect(result.candidates.allSatisfy { $0.garmentIDs.contains("shoes") })
+
+        // Two independently saved pieces may share the same wardrobe title.
+        input.items[0].name = "衬衫"
+        input.items[last].name = "衬衫"
+        input.items[last].coatLength = nil
+        let same = try await planner.run(input: input, profile: Profile())
+        let cards = StylingPreviewResults.shadow(same).looks
+        #expect(cards.map(\.ids) == StylingPreviewResults.shadow(result).looks.map(\.ids))
+        for card in cards {
+            let first = try #require(card.reasons.first)
+            print("same-title", card.ids, card.score as Any, first)
+            if card.ids.contains(input.items[last].id) {
+                #expect(first.contains("「衬衫（外套）」是主要色彩重点"))
+                #expect(first.contains("衬衫（上装）"))
+                #expect(!first.contains("长款"))
+            } else {
+                #expect(!first.contains("衬衫（外套）"))
+            }
+        }
+        input.items[last].color = ""
+        let unknown = try await planner.run(input: input, profile: Profile())
+        let card = try #require(StylingPreviewResults.shadow(unknown).looks.first { $0.ids.contains(input.items[last].id) })
+        #expect(!card.reasons.joined().contains("主要色彩重点"))
+        #expect(!card.reasons.joined().contains("衬衫（外套）"))
     }
 
     @Test func datedFormStyleUsesSelectedGarmentsWithLearningOff() async throws {

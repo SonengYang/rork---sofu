@@ -24,7 +24,23 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         request: StylingRequest,
         weights: StylingWeights
     ) -> StylingEvaluation {
-        let selected = candidate.garmentIDs.compactMap { byID[$0] }
+        var selected = candidate.garmentIDs.compactMap { byID[$0] }
+        // Qualify ambiguous names only within this look's dimension explanations.
+        let names = selected.map(\.name)
+        if Set(names).count < names.count {
+            for i in names.indices where names.firstIndex(of: names[i]) != names.lastIndex(of: names[i]) {
+                let role: String = switch selected[i].role {
+                case .top: "上装"
+                case .bottom: "下装"
+                case .outerwear: "外套"
+                case .onePiece: "连身装"
+                case .shoes: "鞋"
+                case .bag: "包"
+                case .accessory: "配饰"
+                }
+                selected[i].name += "（" + role + "）"
+            }
+        }
         let findings = StylingHardConstraintChecker.inspect(
             candidate,
             byID: byID,
