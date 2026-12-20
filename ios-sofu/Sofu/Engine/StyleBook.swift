@@ -214,7 +214,7 @@ nonisolated enum DailyStyler {
         case ("short", false): "发尾抓一点纹理，别抹太亮"
         default: formal ? "吹顺收到耳后，发尾别翘" : "自然吹干，侧分一点"
         }
-        let undertone = profile.portraitInfo?.undertone ?? profile.skinTone ?? "neutral"
+        let undertone = profile.skin
         let makeup: String
         if male {
             makeup = formal ? "保湿防晒，眉毛理顺，胡子修到同一长度" : "保湿加润唇膏，眉毛用眉刷顺一遍"

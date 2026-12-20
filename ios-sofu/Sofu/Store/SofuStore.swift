@@ -1640,7 +1640,7 @@ final class SofuStore {
         let profile = state.profile
         var evidence: [[String?]] = [
             [occasion.rawValue, text, profile.gender, profile.styleChoice,
-             profile.portraitInfo?.facialHair, profile.portraitInfo?.undertone ?? profile.skinTone],
+             profile.portraitInfo?.facialHair, profile.effective.undertone],
             profile.bodyPhotos.prefix(3).map { Optional($0) }
         ]
         for piece in ordered {

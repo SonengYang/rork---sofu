@@ -35,6 +35,7 @@ for prefix in ("nonisolated enum Occasion:", "nonisolated struct OccasionRule:",
     fixture += "\n" + declaration(models, prefix).removeprefix("nonisolated ")
 fixture += "\nenum OccasionBook {\n" + book[book.index("    static let rules:"):book.index("    static func rule(")]
 fixture += declaration(book, "    static func rule(") + "\n}\n"
+fixture += "private extension Profile {\n" + declaration((engine.parent / "Models/Models+V11.swift").read_text(), "    nonisolated var skin: String {") + "\n}\n"
 fixture += "private enum DailyStyler {\n" + declaration((engine / "StyleBook.swift").read_text(), "    static func rules(outfit:") + "\n}\n"
 fixture += Path(__file__).with_name("TryOnFixture.swift").read_text()
 with tempfile.TemporaryDirectory() as temp:

@@ -1104,6 +1104,17 @@ struct Input {
         print("PASS: local-only adoption, synchronized learning change, cloud conflict, mismatched IDs")
         let fitting = Store()
         fitting.state = card.state
+        fitting.state.profile.portraitInfo = PortraitInfo(faceShape: "", hair: "", hairLength: "", body: "", undertone: "warm")
+        let warmKey = fitting.tryOnKey(look.ids)
+        fitting.state.profile.skinTone = "cool"
+        let coolKey = fitting.tryOnKey(look.ids)
+        precondition(!fitting.currentDayTryOn(warmKey), "manual correction reused warm try-on")
+        fitting.state.profile.portraitInfo?.undertone = "neutral"
+        precondition(fitting.currentDayTryOn(coolKey))
+        fitting.state.profile.skinTone = nil
+        precondition(!fitting.currentDayTryOn(coolKey))
+        print("PASS: adopted try-on follows effective skin correction, observation and clear")
+        fitting.state = card.state
         let imageKey = fitting.tryOnKey(look.ids)
         fitting.state.tryOns[imageKey] = "synthetic-old"
         fitting.state.items[0].color = "#112233"

@@ -4,7 +4,7 @@
 private extension String { var facialHair: String? { nil } }
 private extension String {
     var hairLength: String? { nil }
-    var undertone: String? { nil }
+    var undertone: String? { self == "warm" ? "warm" : nil }
 }
 private enum LuckyColor { static func of(_ date: Date) -> String { "雾蓝" } }
 private struct AccPack { var hint = "old gold" }
@@ -213,6 +213,28 @@ private enum ColorCalibrator {
             #expect(store.tryOnFailed.isEmpty && store.generatingTryOns.isEmpty)
             #expect(store.plan?.baseItemIds == ["shirt"])
         }
+    }
+
+    @Test func adoptedMakeupRespectsCorrectionDuringAnalysis() async {
+        let store = Store()
+        store.state.profile.bodyPhotos = ["A"]
+        let service = store.PortraitAnalyzer
+        let (_, analysis) = await service.start { await store.analyzePortrait() }
+        store.state.profile.skinTone = "cool"
+        service.pending.removeFirst().resume(returning: "warm")
+        await analysis.value
+        let ids = ["shirt", "pants", "shoe"]
+        store.state.plans[store.todayKey] = Plan(baseItemIds: ids)
+        let key = store.tryOnKey(ids, date: store.todayKey)
+        let job = Task { await store.generateTryOn(items: store.items(), key: key, occasion: .casual) }
+        #expect(await Service.next() == "generate-A")
+        #expect(Service.lastMakeup.contains("粉调腮红"))
+        Service.finish("generate-A", success: false)
+        await job.value
+        store.state.profile.skinTone = "neutral"
+        #expect(store.dailyStyle.makeup.contains("只做底妆"))
+        store.state.profile.skinTone = nil
+        #expect(store.dailyStyle.makeup.contains("杏色腮红"))
     }
 
     @Test func adoptedLookNeverBorrowsAnotherDaysDecoration() async {

@@ -234,7 +234,7 @@ extension Profile {
     }
 
     /// 冷皮 / 暖皮 / 中性皮：用户点选优先，其次画像，老数据“不确定”按中性。
-    var skin: String {
+    nonisolated var skin: String {
         if let s = skinTone, s == "warm" || s == "cool" || s == "neutral" { return s }
         if let u = portraitInfo?.undertone, u == "warm" || u == "cool" { return u }
         return "neutral"
