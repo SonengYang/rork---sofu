@@ -166,7 +166,7 @@ struct BatchAddView: View {
 
     private var readyCount: Int {
         entries.filter {
-            if case .ready = $0.status { return true } else { return false }
+            if case .ready(_, _, _, false) = $0.status { return true } else { return false }
         }.count
     }
 
@@ -213,6 +213,8 @@ struct BatchAddView: View {
                     .foregroundStyle(Palette.green)
                     .buttonStyle(PressableStyle())
             case .failed:
+                Button("手填") { openReview(entry) }
+                    .buttonStyle(PressableStyle())
                 Button("重试") { retry(entry.id) }
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Palette.green)
@@ -251,7 +253,7 @@ struct BatchAddView: View {
             return parts.joined(separator: " · ")
         case .failed(let message): return message
         case .flating: return "AI 在画这件的平铺图"
-        case .saved: return "已放进衣橱，平铺图也画好了"
+        case .saved: return "已放进衣橱"
         }
     }
 
@@ -297,13 +299,19 @@ struct BatchAddView: View {
     }
 
     private func retry(_ id: UUID) {
-        guard let i = index(id) else { return }
+        guard let i = index(id), case .failed = entries[i].status else { return }
         entries[i].status = .queued
         pump()
     }
 
     private func openReview(_ entry: Entry) {
-        guard case .ready(let draft, let uncertain, let seconds, let manual) = entry.status else { return }
+        guard let i = index(entry.id) else { return }
+        if case .failed = entries[i].status {
+            review = ReviewTarget(entryId: entry.id, image: entry.cutout ?? entry.original, seconds: nil,
+                                  draft: AddItemSheet.blankDraft, uncertain: [], manual: true)
+            return
+        }
+        guard case .ready(let draft, let uncertain, let seconds, let manual) = entries[i].status else { return }
         review = ReviewTarget(entryId: entry.id, image: entry.cutout ?? entry.original, seconds: seconds,
                               draft: draft, uncertain: uncertain, manual: manual)
     }
@@ -312,15 +320,26 @@ struct BatchAddView: View {
         guard let i = index(id) else { return }
         var item = raw
         item.name = item.name.trimmingCharacters(in: .whitespaces)
-        if item.name.isEmpty { item.name = item.slot.label }
+
         let entry = entries[i]
-        var manual = false
-        if case .ready(_, _, _, let m) = entry.status { manual = m }
+        let manual: Bool
+        switch entry.status {
+        case .ready(_, _, _, let value): manual = value
+        case .failed: manual = true
+        default: return
+        }
+        if manual {
+            guard !item.name.isEmpty else { return }
+            _ = store.addItemReturningId(item, image: entry.cutout, original: entry.original, recognized: false)
+            entries[i].status = .saved
+            return
+        }
+        if item.name.isEmpty { item.name = item.slot.label }
         entries[i].status = .flating
         let cut = entry.cutout
         let original = entry.original
         Task {
-            let itemId = store.addItemReturningId(item, image: cut, original: original, recognized: !manual)
+            let itemId = store.addItemReturningId(item, image: cut, original: original, recognized: true)
             // 平铺图画完这一件才算完成，行内能看到进度。
             await store.generateFlat(itemId: itemId, photo: original)
             if let k = index(id) { entries[k].status = .saved }
@@ -330,7 +349,7 @@ struct BatchAddView: View {
     /// 一键把识别好的都放进衣橱。
     private func saveAllReady() {
         let all: [(UUID, Item)] = entries.compactMap { e in
-            if case .ready(let draft, _, _, _) = e.status { return (e.id, draft) }
+            if case .ready(let draft, _, _, false) = e.status { return (e.id, draft) }
             return nil
         }
         all.forEach { saveDraft($0.0, $0.1) }
