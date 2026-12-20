@@ -154,7 +154,7 @@ nonisolated enum AccessoryMount {
     }
     static func isNecklace(_ i: Item) -> Bool { Jewelry.isNecklaceSub(Jewelry.sub(i)) }
     static func isEarrings(_ i: Item) -> Bool { Jewelry.isEarSub(Jewelry.sub(i)) }
-    static func isPearl(_ i: Item) -> Bool { Jewelry.metal(i) == "pearl" }
+    static func isPearl(_ i: Item) -> Bool { i.metal == "pearl" }
 
     static func tier(_ ctx: AccContext) -> AccTier {
         if ["运动", "健身", "跑步"].contains(where: ctx.text.contains) { return .casual }
@@ -275,7 +275,8 @@ nonisolated enum AccessoryMount {
         func score(_ i: Item) -> Double {
             var s = 0.0
             let sub = Jewelry.sub(i)
-            let metal = Jewelry.metal(i)
+            // 旧衣橱的名称和色块不是已核对的配饰材质。
+            let metal = i.metal
             let jt = Jewelry.text(i)
             switch t {
             case .formal:
@@ -319,7 +320,10 @@ nonisolated enum AccessoryMount {
             if ctx.skin == "warm", metal == "gold" || metal == "rose" || metal == "brass" || metal == "gem" { s += 0.6 }
             // 锚点提示
             for h in ctx.hints {
-                for w in ["珍珠", "银", "金", "吊坠"] where h.contains(w) && jt.contains(w) { s += 0.5 }
+                if h.contains("吊坠") && jt.contains("吊坠") { s += 0.5 }
+                if h.contains("珍珠") && jt.contains("珍珠") && metal == "pearl" { s += 0.5 }
+                if h.contains("银") && jt.contains("银") && metal == "silver" { s += 0.5 }
+                if h.contains("金") && jt.contains("金") && metal == "gold" { s += 0.5 }
             }
             // 帽镜：脸型与身高
             if i.accKind == .hat, let h = Jewelry.hat(i) {
@@ -391,7 +395,7 @@ nonisolated enum AccessoryMount {
         }
         guard i.accKind == .jewelry else { return false }
         let s = Jewelry.sub(i)
-        let m = Jewelry.metal(i)
+        let m = i.metal
         if type.contains("戒指") {
             guard Jewelry.isRingSub(s) else { return false }
             if type.contains("素圈") && s != "ring_plain" { return false }
@@ -414,13 +418,14 @@ nonisolated enum AccessoryMount {
     }
 
     static func metalNote(_ picked: [Item], skin: String) -> String? {
-        let metals = picked.filter { $0.accKind == .jewelry }.compactMap(Jewelry.metal)
+        let metals = picked.filter { $0.accKind == .jewelry }.compactMap(\.metal)
         if skin == "warm", metals.contains(where: { ["gold", "rose", "brass"].contains($0) }) {
-            return "为你优先匹配了金色饰品，这能更好地提亮你的肤色。"
+            return "按暖调肤色优先搭配了金色系饰品。"
         }
-        if skin == "cool", metals.contains(where: { ["silver", "platinum", "pearl"].contains($0) }) {
-            return "为你优先匹配了银色饰品，这能更好地提亮你的肤色。"
+        if skin == "cool", metals.contains(where: { ["silver", "platinum"].contains($0) }) {
+            return "按冷调肤色优先搭配了银色系饰品。"
         }
+        if skin == "cool", metals.contains("pearl") { return "按冷调肤色优先搭配了珍珠饰品。" }
         return nil
     }
 
