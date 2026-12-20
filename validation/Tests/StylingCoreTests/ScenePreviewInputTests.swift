@@ -368,6 +368,43 @@ struct ScenePreviewInputTests {
         #expect(final.looks.first?.reasons.last?.contains("累脚") == true)
     }
 
+    @Test func muggyCardNamesBothRecordedLayersOnlyWhenSelected() async throws {
+        var base = fixture(nil, length: nil)
+        base.lockedItemId = "shoe"
+        base.items[0].name = "白衬衫"
+        base.items[0].thickness = "厚"
+        base.items[0].materialFeel = "drape"
+        var coat = base.items[0]
+        coat.slot = .outer
+        coat.id = "coat"
+        coat.name = "藏蓝长风衣"
+        base.items[0].color = "#FFFFFF"
+        base.items[0].colorName = "白"
+        coat.materialFeel = "crisp"
+        for (humidity, thickness) in [(75, "厚"), (75, nil), (nil, "厚")] {
+            base.city = City(forDate: base.dateKey, sky: "晴", feelsLike: 26,
+                             humidity: humidity, wind: 1, isUnknown: false)
+            coat.thickness = thickness
+            var source = base
+            source.items.append(coat)
+            let trip = StylingPreviewResults.trip(source, mode: nil, length: nil, outdoor: nil)
+            let input = StylingPreviewResults.sceneInput(source, travel: trip)
+            let result = try await LegacyStylingShadowRunner.outfitPlanner.run(input: input, profile: Profile())
+            let cards = StylingPreviewResults.shadow(result, trip: (trip, input.items))
+                .withTripAdvice(trip, items: input.items).markingVariants(of: input).looks
+            #expect(cards.count == 2)
+            for card in cards {
+                let layered = card.ids.contains(coat.id)
+                let text = card.reasons.joined()
+                #expect(card.ids.contains("shoe") && card.reasons.count <= 2)
+                #expect(text.contains("【白衬衫】") == (humidity != nil))
+                #expect(text.contains("【藏蓝长风衣】") == (layered && humidity != nil && thickness != nil), "\(text)")
+                #expect(text.contains("面料触感形成对比") == layered)
+                if !layered { #expect(!text.contains(coat.name)) }
+            }
+        }
+    }
+
     @Test func muggyWarningFollowsOnlyTheSelectedThickGarment() async throws {
         var base = fixture(nil, length: nil)
         base.items[0].name = "深蓝衬衫"

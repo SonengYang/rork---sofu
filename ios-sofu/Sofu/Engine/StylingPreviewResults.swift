@@ -236,10 +236,15 @@ struct StylingPreviewResults {
             }
             // The generator has not evaluated weather. Do not claim contextual
             // suitability alongside an actual weather limitation.
-            if let trip, trip.context.muggy, let heavy = trip.items.first(where: {
-                $0.slot != .acc && candidate.garmentIDs.contains($0.id) && TravelAdvisor.isHeavy($0)
-            }) {
-                let note = "闷热潮湿，【\(heavy.name)】偏厚，穿着可能会热。"
+            let heavy = trip.flatMap { trip in
+                trip.context.muggy ? trip.items.compactMap { item -> String? in
+                    guard item.slot != .acc, candidate.garmentIDs.contains(item.id),
+                          TravelAdvisor.isHeavy(item) else { return nil }
+                    return "【\(item.name)】"
+                } : nil
+            } ?? []
+            if !heavy.isEmpty {
+                let note = "闷热潮湿，\(heavy.joined(separator: "、"))偏厚，穿着可能会热。"
                 // Only discard the neutral weather basis. Keep the first soft
                 // finding beside the warning before walking advice takes line two.
                 if result.explanationDimension == .lifestyleFit, weatherLimit == nil,
