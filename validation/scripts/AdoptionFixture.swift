@@ -1594,6 +1594,24 @@ struct Input {
         layered.state.items[coatIndex].status = .washing
         precondition(layered.journalIDs(key) == visibleLayers && layered.state.logs.count == 1)
         print("PASS: adopted coat unavailable before/after confirmation, calendar recovery and exact wear")
+        do {
+            let x = Store()
+            x.state.items.append(Item(id: "chain", slot: .acc, metal: "silver"))
+            let picked = x.state.items
+            let ids = picked.map(\.id)
+            x.state.items.append(Item(id: "other", slot: .acc, metal: "gold"))
+            precondition(x.adoptInspiration(date: key, expected: nil, occasion: .casual, intent: nil,
+                lock: nil, pieces: picked, reasons: ["selected"]) == nil)
+            precondition(x.plan?.baseItemIds == ids && x.items().map(\.id) == ids && x.plannedIDs(key) == ids)
+            let before = x.tryOnKey(ids)
+            x.state.items[3].metal = "gold"
+            let changed = before != x.tryOnKey(ids)
+            x.state.items[3].status = .washing
+            let body = Array(ids.dropLast())
+            precondition(x.items().map(\.id) == body && x.plannedIDs(key) == body)
+            guard changed else { print("FAIL: same key after silver to gold"); exit(1) }
+            print("PASS: adopted accessory exact IDs, changed metal, washing without substitution")
+        }
         let optional = Store()
         optional.state.items.append(Item(id: "bag", slot: .bag))
         precondition(optional.adoptInspiration(date: key, expected: nil, occasion: .casual, intent: nil,

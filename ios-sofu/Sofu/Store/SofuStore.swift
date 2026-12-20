@@ -1556,6 +1556,11 @@ final class SofuStore {
 
     // MARK: Daily hair, makeup, accessories
 
+    static func selectedAccessories(_ items: [Item]) -> String {
+        let names = items.filter { $0.slot == .acc || $0.slot == .bag }.map(\.name)
+        return names.isEmpty ? "这套未选配饰，不额外添加" : "仅使用所选配饰：" + names.joined(separator: "、")
+    }
+
     var dailyStyle: DailyStyle {
         guard let plan else {
             return DailyStyler.rules(outfit: [], occasion: .commute, profile: state.profile, date: today)
@@ -1632,6 +1637,9 @@ final class SofuStore {
             profile.bodyPhotos.prefix(3).map { Optional($0) }
         ]
         for piece in ordered {
+            if piece.slot == .acc {
+                evidence.append([piece.metal, piece.jewelrySub, piece.glassesStyle])
+            }
             evidence.append([piece.id, piece.img, piece.isPlaceholderImage ? piece.flatImg : nil,
                              TryOnGenerator.describe(piece, in: ordered), piece.materialText,
                              piece.materialFeel, piece.silhouette, piece.length, piece.legLength, piece.coatLength])
@@ -1760,7 +1768,9 @@ final class SofuStore {
         let idSet = Set(items.map(\.id))
         // Calendar outfits have their own context. Matching IDs alone do
         // not make today's instructions or another day's accessory pack valid.
-        let independent = isPreview || plannedDate != nil
+        // An adopted look has no legacy pack, even if another day used the same IDs.
+        let adopted = key.contains("|adopt:")
+        let independent = adopted || isPreview || plannedDate != nil
         let wearing = independent ? nil : choices.first(where: { Set($0.ids) == idSet })?.wear
         let usedPack = independent ? pack : (pack ?? choices.first(where: { Set($0.ids) == idSet })?.pack
             ?? state.plans.values.first(where: { Set($0.baseItemIds) == idSet && $0.pack != nil })?.pack)
@@ -1779,6 +1789,9 @@ final class SofuStore {
             } else if Set(self.items().map(\.id)) != idSet {
                 style.accessory = DailyStyler.rules(outfit: items, occasion: occasion, profile: state.profile, date: displayDate).accessory
             }
+        }
+        if adopted || (isPreview && items.contains(where: { $0.slot == .acc })) {
+            style.accessory = Self.selectedAccessories(items)
         }
         let setting = isPreview ? Self.setting(occasion) : tryOnSetting(key: key, occasion: occasion)
         let job = beginTryOn(key)

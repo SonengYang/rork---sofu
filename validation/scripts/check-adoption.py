@@ -112,7 +112,7 @@ ui = [decl(view, "    private " + prefix) for prefix in (
 ui.append("    @MainActor\n" + decl(view, "    private func renderTryOn("))
 ui += [decl(view, "    private func alreadyAdopted("), decl(view, "    private struct Adoption {"), decl(view, "    private func offerAdoption("),
       decl(view, "    private func adopt(")]
-fixture = (here / "AdoptionFixture.swift").read_text()
+fixture = (here / "AdoptionFixture.swift").read_text().replace("// REC_POOL", "var metal, jewelrySub, glassesStyle: String?\n    // REC_POOL")
 fixture = fixture.replace("    // READY", next(line for line in store.splitlines() if line.startswith("    var tryOnReady:")))
 attrs = (app / "Engine/ItemAttrs.swift").read_text()
 parts.append(bottom_length_rules(app / "Engine"))

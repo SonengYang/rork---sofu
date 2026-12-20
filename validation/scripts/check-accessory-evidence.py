@@ -6,13 +6,14 @@ from swift_declaration import declaration as decl, one_line
 
 app = Path(__file__).resolve().parents[2] / "ios-sofu/Sofu"
 mount = (app / "Engine/AccessoryMount.swift").read_text()
+detail = (app / "Engine/TryOnDetail.swift").read_text()
 color = (app / "Engine/OutfitScorer.swift").read_text()
 models = (app / "Models/Models.swift").read_text()
 parts = ["""import Foundation
 enum Slot { case acc }
 struct Item {
     var name: String, color: String
-    var metal: String?, jewelrySub: String?, styleName: String?, hatStyle: String?
+    var metal: String?, jewelrySub: String?, styleName: String?, hatStyle: String?, glassesStyle: String?
     var slot = Slot.acc, tags: [String] = []
     var accKind: AccKind? { AccKind.of(self) }
 }
@@ -20,7 +21,8 @@ struct Item {
 "enum ColorScience {", decl(color, "    static func lab(hex:"), "}",
 "enum Jewelry {", *[one_line(mount, n) for n in ("text","isRingSub","isGeometric","isNecklaceSub","isEarSub")],
 *[decl(mount, "    static func "+n+"(") for n in ("sub","metal","hat","isSportWatch")],
-"}", "enum AccessoryMount {", decl(mount, "    static func fits("), decl(mount, "    static func metalNote("),
+"}", "enum TryOnDetail {", decl(detail, "    static func accessoryWord("),
+decl(detail, "    static func accessoryLine("), "}", "enum AccessoryMount {", decl(mount, "    static func fits("), decl(mount, "    static func metalNote("),
 """}
 var failures = 0
 for (hex, skin, label, code) in [("#FFFFFF","cool","银色","silver"),("#FFCC33","warm","金色","gold")] {
@@ -30,7 +32,9 @@ for (hex, skin, label, code) in [("#FFFFFF","cool","银色","silver"),("#FFCC33"
     print(hex, match, note ?? "-")
     if match || note != nil { failures += 1 }
     precondition(AccessoryMount.fits("项链", item))
+    precondition(TryOnDetail.accessoryLine([item]) == "Accessories must be clearly visible in the photo: a delicate fine necklace.")
     item.metal = code
+    precondition(TryOnDetail.accessoryLine([item])?.contains(code+" necklace") == true)
     precondition(AccessoryMount.fits(label+"项链", item))
     precondition(AccessoryMount.metalNote([item], skin:skin)?.contains(label) == true)
     for name in ["皮带", "手表"] {

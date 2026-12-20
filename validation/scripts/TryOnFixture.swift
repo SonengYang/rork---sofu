@@ -7,10 +7,10 @@ private extension String {
     var undertone: String? { nil }
 }
 private enum LuckyColor { static func of(_ date: Date) -> String { "雾蓝" } }
-private struct AccPack {}
+private struct AccPack { var hint = "old gold" }
 private struct Plan { var source = "inspiration", date = "today", imageStamp = "A"; var occasion: Occasion = .casual; var baseItemIds: [String]; var pack: AccPack? }
 private struct Choice { var ids: [String]; var pack: AccPack?; var wear: String? }
-private enum Slot { case top, shoes }
+private enum Slot { case top, shoes, acc, bag }
 private struct Item {
     var id = "shirt", isAccent = false, name = "shirt", img = "cut"
     var originalImg: String? = "original", flatImg: String? = "previous", slot = Slot.top
@@ -21,7 +21,7 @@ private struct StyleDirection: Equatable, Sendable {
 private typealias Style = DailyStyle
 private enum Layering { static func wearOrder(_ items: [Item]) -> [Item] { items } }
 private enum TryOnDetail {
-    static func text(_ items: [Item], pack: AccPack? = nil) -> String? { nil }
+    static func text(_ items: [Item], pack: AccPack? = nil) -> String? { pack?.hint }
     static func avoid(_ pack: AccPack?) -> String? { nil }
 }
 private enum ProportionCalculator {
@@ -61,7 +61,7 @@ private enum TryOnGenerator {
                          actionId: String, styleChoice: String?, facialHair: String?, wearing: String? = nil,
                          details: String?, body: String? = nil, avoid: String? = nil) async throws -> UIImage {
         let ref = String(decoding: person[0], as: UTF8.self)
-        await MainActor.run { Service.lastPieces = pieces; Service.lastMakeup = style.makeup; Service.lastAccessory = style.accessory }
+        await MainActor.run { Service.lastDetails = details; Service.lastPieces = pieces; Service.lastMakeup = style.makeup; Service.lastAccessory = style.accessory }
         let ok = await Service.pause("generate-" + ref)
         if !ok { throw Imagery.Failure() }
         return UIImage(ref: ref)
@@ -90,6 +90,7 @@ private enum ColorCalibrator {
     static var writes: [String] = []
     static var lastAccessory = ""
     static var lastMakeup = ""
+    static var lastDetails: String?
     static var lastPieces: [String] = []
     static var paused: [String: CheckedContinuation<Bool, Never>] = [:]
     static let events = AsyncStream<String>.makeStream()
@@ -211,6 +212,26 @@ private enum ColorCalibrator {
             #expect(store.state.tryOns[key] == "A" && Service.writes == ["A"])
             #expect(store.tryOnFailed.isEmpty && store.generatingTryOns.isEmpty)
             #expect(store.plan?.baseItemIds == ["shirt"])
+        }
+    }
+
+    @Test func adoptedLookNeverBorrowsAnotherDaysDecoration() async {
+        for source in ["inspiration", "routine"] {
+            let store = Store()
+            store.state.profile.bodyPhotos = ["A"]
+            let ids = ["shirt", "pants", "shoe", "chain"]
+            store.state.plans["prior"] = Plan(source: "routine", date: "prior", baseItemIds: ids, pack: AccPack())
+            store.state.plans[store.todayKey] = Plan(source: source, baseItemIds: ids)
+            let key = store.tryOnKey(ids, date: store.todayKey)
+            let selected = Array(store.items().dropLast()) + [Item(id: "chain", name: "银链", slot: .acc)]
+            let job = Task { await store.generateTryOn(items: selected, key: key, occasion: .casual) }
+            #expect(await Service.next() == "generate-A")
+            #expect(Service.lastPieces == ids)
+            if source == "inspiration" { #expect(Service.lastAccessory == "仅使用所选配饰：银链") }
+            else { #expect(Service.lastAccessory == store.dailyStyle.accessory) }
+            #expect(Service.lastDetails == (source == "inspiration" ? nil : "old gold"))
+            Service.finish("generate-A", success: false)
+            await job.value
         }
     }
 

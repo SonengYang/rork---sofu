@@ -68,7 +68,7 @@ nonisolated enum TryOnDetail {
 
     static func accessoryWord(_ i: Item) -> String? {
         guard i.slot == .acc else { return nil }
-        let metal: String = switch Jewelry.metal(i) {
+        let metal: String = switch i.metal {
         case "gold": "gold "
         case "silver", "platinum": "silver "
         case "rose": "rose-gold "

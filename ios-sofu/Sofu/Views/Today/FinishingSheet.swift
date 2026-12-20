@@ -125,7 +125,7 @@ struct FinishingSheet: View {
         let picks = mine.sorted { worn.contains($0.id) && !worn.contains($1.id) }.prefix(4)
         return VStack(alignment: .leading, spacing: 16) {
             Text("今天的配饰").font(.serif(22)).foregroundStyle(Palette.ink)
-            Text(store.dailyStyle.accessory)
+            Text(store.plan?.source == "inspiration" ? SofuStore.selectedAccessories(store.items()) : store.dailyStyle.accessory)
                 .font(.system(size: 16))
                 .foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
