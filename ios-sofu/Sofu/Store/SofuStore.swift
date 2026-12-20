@@ -1837,7 +1837,7 @@ final class SofuStore {
                 style.accessory = DailyStyler.rules(outfit: items, occasion: occasion, profile: state.profile, date: displayDate).accessory
             }
         }
-        if adopted || (isPreview && items.contains(where: { $0.slot == .acc })) {
+        if adopted || (isPreview && items.contains(where: { $0.slot == .acc || $0.slot == .bag })) {
             style.accessory = Self.selectedAccessories(items)
         }
         let setting = isPreview ? Self.setting(occasion) : tryOnSetting(key: key, occasion: occasion)

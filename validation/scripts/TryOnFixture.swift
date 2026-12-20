@@ -10,7 +10,7 @@ private enum LuckyColor { static func of(_ date: Date) -> String { "雾蓝" } }
 private struct AccPack { var hint = "old gold" }
 private struct Plan { var source = "inspiration", date = "today", imageStamp = "A"; var occasion: Occasion = .casual; var baseItemIds: [String]; var pack: AccPack? }
 private struct Choice { var ids: [String]; var pack: AccPack?; var wear: String? }
-private enum Slot { case top, bottom, shoes, acc, bag }
+private enum Slot { case top, bottom, shoes, acc, bag, outer }
 private struct Item {
     var inRecPool = true, userDisliked: Bool? = nil, isOnePiece = false
     var id = "shirt", isAccent = false, name = "shirt", img = "cut"
@@ -323,6 +323,30 @@ private enum ColorCalibrator {
         #expect(await Service.next() == "calibrate-A")
         Service.finish("calibrate-A")
         await job.value
+        #expect(store.state.tryOns.isEmpty && Service.writes.isEmpty)
+    }
+
+    @Test func sharedShoesAndSameNamesKeepEachPreviewsSelectedAccessories() async {
+        Service.writes = []
+        let store = Store()
+        store.state.profile.bodyPhotos = ["A"]
+        let shared = [Item(id: "coat", slot: .outer), Item(id: "pants", slot: .bottom),
+                      Item(id: "locked", slot: .shoes)]
+        for accessory in [Item(id: "watch", name: "腕表", slot: .acc),
+                          Item(id: "tote", name: "帆布包", slot: .bag)] {
+            let pieces = [Item(id: "top-" + accessory.id, name: "衬衫")] + shared + [accessory]
+            let job = Task {
+                await store.generateTryOn(items: pieces, key: "preview-" + accessory.id,
+                                          occasion: .casual, preview: { _ in })
+            }
+            #expect(await Service.next() == "generate-A")
+            #expect(Service.lastPieces == pieces.map(\.id))
+            #expect(Service.lastAccessory == "仅使用所选配饰：" + accessory.name)
+            Service.finish("generate-A")
+            #expect(await Service.next() == "calibrate-A")
+            Service.finish("calibrate-A")
+            await job.value
+        }
         #expect(store.state.tryOns.isEmpty && Service.writes.isEmpty)
     }
 
