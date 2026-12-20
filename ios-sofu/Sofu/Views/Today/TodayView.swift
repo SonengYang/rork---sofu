@@ -1429,7 +1429,7 @@ struct TryOnFrame<Fallback: View>: View {
                     Button {
                         Task { await store.generateTryOn(items: items, key: key, occasion: occasion) }
                     } label: {
-                        Label(store.tryOnFailed.contains(key) ? "没生成出来，再试一次" : "看上身", systemImage: "person.crop.rectangle")
+                        Label(store.tryOnActionTitle(key), systemImage: "person.crop.rectangle")
                     }
                     .buttonStyle(OutlineButtonStyle())
                 }

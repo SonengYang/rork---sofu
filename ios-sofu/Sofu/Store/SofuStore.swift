@@ -111,6 +111,7 @@ final class SofuStore {
         tryOnJobs[key] = job.id
         generatingTryOns.insert(key)
         tryOnFailed.remove(key)
+        tryOnFailed.remove("source#" + key)
         return job
     }
 
@@ -1715,6 +1716,11 @@ final class SofuStore {
         }
     }
 
+    func tryOnActionTitle(_ key: String) -> String {
+        if tryOnFailed.contains("source#" + key) { return "检查本人照后重试" }
+        return tryOnFailed.contains(key) ? "再试一次" : "看上身"
+    }
+
     func generateTryOn(items: [Item], key: String, occasion: Occasion, pack: AccPack? = nil,
                        plannedDate: Date? = nil, stillCurrent: @MainActor () -> Bool = { true },
                        preview: (@MainActor (UIImage) -> Void)? = nil) async {
@@ -1727,7 +1733,15 @@ final class SofuStore {
             return
         }
         let person = state.profile.bodyPhotos.prefix(3).compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
-        guard !person.isEmpty else { return }
+        guard !person.isEmpty else {
+            // Manual Home and Calendar actions share the actual decoded inputs.
+            // Inspiration owns its own transient failure UI and disposable key.
+            if !isPreview {
+                tryOnFailed.insert(key)
+                tryOnFailed.insert("source#" + key)
+            }
+            return
+        }
         // 8.1: layers from the skin out, each with its role, plus the stylist's own wearing note.
         let ordered = Layering.wearOrder(items)
         let idSet = Set(items.map(\.id))

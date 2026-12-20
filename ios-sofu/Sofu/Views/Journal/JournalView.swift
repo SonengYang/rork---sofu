@@ -746,7 +746,7 @@ struct FuturePlanView: View {
                     Button {
                         Task { await store.drawFutureTryOn(plan, index: i, expectedKey: key) }
                     } label: {
-                        Label(store.tryOnFailed.contains(key) ? "再试一次" : "看上身", systemImage: "sparkles")
+                        Label(store.tryOnActionTitle(key), systemImage: "sparkles")
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(Palette.green)
                             .padding(.horizontal, 14)

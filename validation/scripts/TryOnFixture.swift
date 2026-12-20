@@ -186,6 +186,34 @@ private enum ColorCalibrator {
         #expect(store.generatingTryOns.isEmpty)
     }
 
+    @Test func unreadablePortraitAllowsExplicitHomeAndCalendarRetry() async {
+        for future in [false, true] {
+            Service.writes = []
+            let store = Store()
+            store.state.plans[store.todayKey] = Plan(baseItemIds: ["shirt"])
+            store.state.profile.bodyPhotos = ["missing", "missing", "missing", "A"]
+            let key = future ? "tomorrow|plan|look" : store.tryOnKey(["shirt"], date: store.todayKey)
+            let date = future ? store.displayDate : nil
+            await store.generateTryOn(items: store.items(), key: key, occasion: .casual, plannedDate: date)
+            #expect(store.tryOnFailed.contains(key), "unreadable portrait silently ignored: \(key)")
+            #expect(store.generatingTryOns.isEmpty && Service.writes.isEmpty && store.state.tryOns.isEmpty)
+            #expect(store.tryOnActionTitle(key) == "检查本人照后重试")
+            store.state.profile.bodyPhotos[1] = "A"
+            #expect(Service.writes.isEmpty)
+            let retry = Task {
+                await store.generateTryOn(items: store.items(), key: key, occasion: .casual, plannedDate: date)
+            }
+            #expect(await Service.next() == "generate-A")
+            Service.finish("generate-A")
+            #expect(await Service.next() == "calibrate-A")
+            Service.finish("calibrate-A")
+            await retry.value
+            #expect(store.state.tryOns[key] == "A" && Service.writes == ["A"])
+            #expect(store.tryOnFailed.isEmpty && store.generatingTryOns.isEmpty)
+            #expect(store.plan?.baseItemIds == ["shirt"])
+        }
+    }
+
     @Test func editedAdoptedGarmentRejectsLateCalibrationAndAllowsRetry() async {
         Service.writes = []
         let store = Store()

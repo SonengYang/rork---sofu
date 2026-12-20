@@ -26,7 +26,7 @@ models = (package.parent / "ios-sofu/Sofu/Models/Models.swift").read_text()
 fixture = fixture.replace("// PORTRAIT_RESULTS", models[models.index("    struct PortraitStamp:"):models.index("    // End portrait results")])
 v8 = (package.parent / "ios-sofu/Sofu/Store/SofuStore+V8.swift").read_text()
 code += "\n" + next(line for line in v8.splitlines() if line.startswith("    func hairIdeaKey("))
-for source, prefix in [(store, "    static func hasTryOnFile("), (store, "    func availableTryOn("), (store, "    func currentDayTryOn("), (store, "    func generateTryOn("), (v8, "    func reusableTryOn("),
+for source, prefix in [(store, "    static func hasTryOnFile("), (store, "    func availableTryOn("), (store, "    func currentDayTryOn("), (store, "    func tryOnActionTitle("), (store, "    func generateTryOn("), (v8, "    func reusableTryOn("),
                        (v8, "    static func stableHash("), (v8, "    func availableHairIdea("), (v8, "    func generateHairIdea("), (v8, "    func directionKey("), (v8, "    func drawDirectionImages("), (v8, "    func generateDirectionTryOn(")]:
     code += "\n" + declaration(source, prefix)
 engine = package.parent / "ios-sofu/Sofu/Engine"
