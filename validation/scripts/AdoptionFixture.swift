@@ -624,6 +624,34 @@ struct Input {
                      "generated portraits invalidated an unchanged source")
         precondition(sync.store.state.profile.reminderOn != sources.reminderOn &&
                      sync.store.state.profile.portraitFace == "synthetic-face")
+        do {
+            let editor = Screen()
+            editor.syncPlanDate()
+            editor.store.state.profile.height = 165
+            editor.store.state.profile.legLengthCm = 90
+            editor.store.state.profile.armLengthCm = 54
+            let original = editor.request
+            func enter(_ raw: String) throws {
+                MeasurementEntry.saveLength(raw, leg: true, profile: &editor.store.state.profile)
+                let data = try JSONEncoder().encode(editor.store.state.profile)
+                editor.store.state.profile = try JSONDecoder().decode(Profile.self, from: data)
+            }
+            try enter("-90")
+            precondition(editor.store.state.profile.legLengthCm == 90 && editor.isCurrent(original),
+                         "invalid edit erased saved leg measurement")
+            try enter("9")
+            precondition(editor.isCurrent(original))
+            MeasurementEntry.saveLength("55", leg: false, profile: &editor.store.state.profile)
+            MeasurementEntry.saveLength("-54", leg: false, profile: &editor.store.state.profile)
+            try enter("101")
+            precondition(!editor.isCurrent(original) && editor.store.state.profile.legLengthCm == 101)
+            precondition(ProportionCalculator.from(editor.store.state.profile).legStatus == "standard")
+            let corrected = editor.request
+            try enter("")
+            precondition(!editor.isCurrent(corrected) && editor.store.state.profile.legLengthCm == nil)
+            precondition(editor.store.state.profile.armLengthCm == 55 && editor.store.state.logs.isEmpty)
+            print("PASS: invalid leg edit retained, correction and deliberate clear survive profile round-trip")
+        }
         let unchangedInputs = sync.store.state.profile
         sync.store.state.profile.height = 165
         sync.store.state.profile.legLengthCm = 70

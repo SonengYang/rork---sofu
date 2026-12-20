@@ -8,6 +8,8 @@ struct BodyMeasureSection: View {
     var height: Int?
     /// 建档页把底部提示固定在按钮上方显示，关掉这里的那行（避免被滚动区切掉半行）。
     var showFootnote = true
+    var editingSavedProfile = false
+    @State private var pendingLengths: Set<Field> = []
 
     static let footnote = "填写真实数据，能让生成的试穿图比例更接近你本人，且绝对不会公开展示。"
 
@@ -35,11 +37,11 @@ struct BodyMeasureSection: View {
                     hint: threeHint)
                 Hairline()
                 row(.leg, title: "腿长", how: "从肚脐量到脚底",
-                    placeholder: "—", unit: "cm", text: $legText, keyboard: .numberPad,
+                    placeholder: "—", unit: "cm", text: lengthText(.leg, $legText), keyboard: .numberPad,
                     hint: lengthHint(legText, valid: { ProportionCalculator.legRatio(height: height, leg: $0) != nil }))
                 Hairline()
                 row(.arm, title: "臂长", how: "从肩膀外侧量到手腕骨",
-                    placeholder: "—", unit: "cm", text: $armText, keyboard: .numberPad,
+                    placeholder: "—", unit: "cm", text: lengthText(.arm, $armText), keyboard: .numberPad,
                     hint: lengthHint(armText, valid: { ProportionCalculator.armRatio(height: height, arm: $0) != nil }))
             }
             .card(padding: 0)
@@ -58,8 +60,46 @@ struct BodyMeasureSection: View {
         }
         .onAppear(perform: load)
         .onChange(of: threeText) { _, v in saveThree(v) }
-        .onChange(of: legText) { _, v in profile.legLengthCm = Self.number(v) }
-        .onChange(of: armText) { _, v in profile.armLengthCm = Self.number(v) }
+        .onChange(of: focus) { previous, _ in
+            if let previous { commitLength(previous) }
+        }
+        .onDisappear {
+            commitLength(.leg)
+            commitLength(.arm)
+        }
+    }
+
+    // Onboarding reads its local draft directly on Finish. The profile page
+    // binds to persisted state, so don't save intermediate keystrokes there.
+    private func lengthText(_ field: Field, _ text: Binding<String>) -> Binding<String> {
+        Binding(get: { text.wrappedValue }, set: { value in
+            text.wrappedValue = value
+            if editingSavedProfile {
+                pendingLengths.insert(field)
+            } else if field == .leg {
+                profile.legLengthCm = Self.number(value)
+            } else {
+                profile.armLengthCm = Self.number(value)
+            }
+        })
+    }
+
+    private func commitLength(_ field: Field) {
+        guard pendingLengths.remove(field) != nil else { return }
+        Self.saveLength(field == .leg ? legText : armText, leg: field == .leg, profile: &profile)
+    }
+
+    static func saveLength(_ text: String, leg: Bool, profile: inout Profile) {
+        let value = number(text)
+        if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            guard let value else { return }
+            if let height = profile.height {
+                let ratio = leg ? ProportionCalculator.legRatio(height: height, leg: value)
+                                : ProportionCalculator.armRatio(height: height, arm: value)
+                guard ratio != nil else { return }
+            }
+        }
+        if leg { profile.legLengthCm = value } else { profile.armLengthCm = value }
     }
 
     // MARK: 任务八测量说明文案
@@ -131,7 +171,8 @@ struct BodyMeasureSection: View {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         guard let n = Self.number(text) else { return "请填写正整数（厘米），当前输入未计入推荐" }
         guard height != nil else { return nil }
-        return valid(n) ? nil : "这个数字和身高对不上，可以再量一次；不改也没关系，会按标准比例来搭"
+        guard !valid(n) else { return nil }
+        return editingSavedProfile ? "与身高不符，未保存，请核对" : "与身高不符，暂按标准比例搭配"
     }
 
     // MARK: Data

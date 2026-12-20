@@ -312,7 +312,7 @@ struct BodyView: View {
             }
             .card(padding: 0)
 
-            BodyMeasureSection(profile: $store.state.profile, height: store.state.profile.height)
+            BodyMeasureSection(profile: $store.state.profile, height: store.state.profile.height, editingSavedProfile: true)
 
             BodyTraitsSection(profile: $store.state.profile)
                 .padding(.top, 6)

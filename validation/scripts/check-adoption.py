@@ -83,8 +83,10 @@ parts.append("extension Item {\n" + decl(add, "    mutating func setGarmentStyle
 styles = (app / "Engine/StyleProfileEngine.swift").read_text()
 proportions = (app / "Engine/Proportion.swift").read_text()
 measure = (app / "Views/Profile/BodyMeasureSection.swift").read_text()
-assert "profile.legLengthCm = Self.number(v)" in measure
-parts.append("enum MeasurementEntry {\n" + decl(measure, "    static func number(") + "\n}")
+assert "editingSavedProfile: true" in (app / "Views/Profile/ProfileView.swift").read_text()
+assert "Self.saveLength(" in decl(measure, "    private func commitLength(")
+parts.append("enum MeasurementEntry {\n" + decl(measure, "    static func number(") +
+             "\n" + decl(measure, "    static func saveLength(") + "\n}")
 parts.append(styles.split("    static func anchorBonus(")[0].replace("nonisolated ", "") + "}")
 parts.append(proportions.split("    static func parseThree(")[0].replace("nonisolated ", "") + "}")
 parts.extend([decl(models, "nonisolated struct PortraitInfo:").removeprefix("nonisolated "),
