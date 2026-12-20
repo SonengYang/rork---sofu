@@ -1596,19 +1596,33 @@ struct Input {
         print("PASS: adopted coat unavailable before/after confirmation, calendar recovery and exact wear")
         do {
             let x = Store()
-            x.state.items.append(Item(id: "chain", slot: .acc, metal: "silver"))
+            x.state.items.append(Item(name: "银色项链", id: "chain", slot: .acc, metal: "silver"))
             let picked = x.state.items
             let ids = picked.map(\.id)
             x.state.items.append(Item(id: "other", slot: .acc, metal: "gold"))
             precondition(x.adoptInspiration(date: key, expected: nil, occasion: .casual, intent: nil,
-                lock: nil, pieces: picked, reasons: ["selected"]) == nil)
+                lock: nil, pieces: picked, reasons: ["上衣、银色项链都属于低饱和色，配色比较克制。"]) == nil)
+            let saved = x.plan
+            x.state.items[4].metal = "pearl"
+            x.state.items[3].img = "changed-photo"
+            precondition(x.curation?.reason == "上衣、银色项链都属于低饱和色，配色比较克制。")
+            let selectedOnly = x.finishingIDs() == ["chain"]
             precondition(x.plan?.baseItemIds == ids && x.items().map(\.id) == ids && x.plannedIDs(key) == ids)
             let before = x.tryOnKey(ids)
             x.state.items[3].metal = "gold"
             let changed = before != x.tryOnKey(ids)
+            let stale = x.curation?.reason.contains("银色项链") == true
             x.state.items[3].status = .washing
             let body = Array(ids.dropLast())
             precondition(x.items().map(\.id) == body && x.plannedIDs(key) == body)
+            let visible = x.finishingIDs()
+            precondition(x.plan == saved && x.state.logs.isEmpty && x.curation?.reason.contains("银色项链") != true)
+            x.state.plans[key]?.source = "routine"
+            precondition(Set(x.finishingIDs()) == ["chain", "other"])
+            guard selectedOnly && visible.isEmpty && !stale else {
+                print("FAIL: selected only", selectedOnly, "after washing", visible, "old silver reason", stale)
+                exit(1)
+            }
             guard changed else { print("FAIL: same key after silver to gold"); exit(1) }
             print("PASS: adopted accessory exact IDs, changed metal, washing without substitution")
         }

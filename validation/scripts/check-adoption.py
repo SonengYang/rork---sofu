@@ -21,6 +21,9 @@ methods.append(decl(store, "    static func boundedWriteLog("))
 root = (app / "ContentView.swift").read_text()
 resume = root.split("if phase == .active, store.state.onboarded {", 1)[1].split("Task {", 1)[0]
 startup = decl(store, "    func startup(").split("async {", 1)[1].split("        checkMilestones()", 1)[0]
+finishing = (app / "Views/Today/FinishingSheet.swift").read_text()
+projection = decl(finishing, "    private var accessory: some View {").split("return VStack", 1)[0].split("{", 1)[1]
+methods.append("    func finishingIDs() -> [String] { let store = self\n" + projection + "return picks.map(\\.id)\n    }")
 methods.append(next(line for line in store.splitlines() if "private var activatedDay:" in line).replace("@ObservationIgnored ", ""))
 methods.append(decl(store, "    func activateDayIfNeeded("))
 methods.append("    func resume() { let store = self\n" + resume + "\n    }")

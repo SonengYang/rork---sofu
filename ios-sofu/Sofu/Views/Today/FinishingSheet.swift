@@ -120,16 +120,19 @@ struct FinishingSheet: View {
     // MARK: Accessories
 
     private var accessory: some View {
-        let mine = store.owned.filter { $0.slot == .acc || $0.slot == .bag }
-        let worn = Set(store.items().map(\.id))
-        let picks = mine.sorted { worn.contains($0.id) && !worn.contains($1.id) }.prefix(4)
+        let adopted = store.plan?.source == "inspiration"
+        let outfit = store.items()
+        let worn = Set(outfit.map(\.id))
+        let picks = adopted ? outfit.filter { $0.slot == .acc || $0.slot == .bag }
+            : Array(store.owned.filter { $0.slot == .acc || $0.slot == .bag }
+                .sorted { worn.contains($0.id) && !worn.contains($1.id) }.prefix(4))
         return VStack(alignment: .leading, spacing: 16) {
             Text("今天的配饰").font(.serif(22)).foregroundStyle(Palette.ink)
-            Text(store.plan?.source == "inspiration" ? SofuStore.selectedAccessories(store.items()) : store.dailyStyle.accessory)
+            Text(adopted ? (picks.isEmpty ? "这套当前没有可用配饰" : SofuStore.selectedAccessories(outfit)) : store.dailyStyle.accessory)
                 .font(.system(size: 16))
                 .foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
-            if picks.isEmpty {
+            if picks.isEmpty && !adopted {
                 HStack(spacing: 8) {
                     Text("可选购")
                         .font(.system(size: 12, weight: .medium))
@@ -141,10 +144,12 @@ struct FinishingSheet: View {
                         .font(.system(size: 14))
                         .foregroundStyle(Palette.secondary)
                 }
-            } else {
-                Text("衣橱里的").font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.secondary)
+            } else if !picks.isEmpty {
+                if !adopted {
+                    Text("衣橱里的").font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.secondary)
+                }
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                    ForEach(Array(picks)) { item in
+                    ForEach(picks) { item in
                         VStack(alignment: .leading, spacing: 6) {
                             RefImage(ref: item.shownImg, tint: item.color)
                                 .aspectRatio(1, contentMode: .fit)

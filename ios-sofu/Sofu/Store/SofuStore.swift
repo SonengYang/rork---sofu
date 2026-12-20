@@ -894,6 +894,13 @@ final class SofuStore {
         let garments = LegacyItemAdapter.project(pieces).sorted { $0.id < $1.id }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
+        // The selected accessory finish can change without changing its ID or swatch.
+        let finishes = pieces.filter { $0.slot == .acc && $0.metal != nil }
+            .sorted { $0.id < $1.id }.map { [$0.id, $0.metal] }
+        if !finishes.isEmpty {
+            guard let encoded = try? encoder.encode(finishes) else { return nil }
+            context += "|finishes:" + String(decoding: encoded, as: UTF8.self)
+        }
         guard let data = try? encoder.encode(garments) else { return nil }
         return "v2-" + Self.stableHash(context + String(decoding: data, as: UTF8.self))
     }
