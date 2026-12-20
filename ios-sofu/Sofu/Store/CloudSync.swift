@@ -351,6 +351,9 @@ final class CloudSync {
         var choiceSets = cloud.choiceSets
         let recordedDays = Set(cloud.logs.map(\.date))
         for (date, lp) in local.plans {
+            // apply restores logs and taste (including undo) from the snapshot.
+            // A later plan timestamp cannot date two wear confirmations or split that pair.
+            if recordedDays.contains(date), plans[date]?.worn == true { continue }
             // A newer planning action cannot replace an actual wear record.
             if !lp.worn && (plans[date]?.worn == true || recordedDays.contains(date)) { continue }
             guard let remote = plans[date] else {

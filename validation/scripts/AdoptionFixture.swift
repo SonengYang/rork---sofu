@@ -1920,6 +1920,39 @@ struct Input {
         var expected = beforeWear
         TasteEngine.learn(&expected, items: shoeSignal, weight: TasteEngine.swapIn)
         optional.learn(shoeSignal, weight: TasteEngine.swapIn)
+        do {
+            // Both peers confirmed wear. A newer adoption timestamp does not date the wear itself.
+            let peer = Store()
+            let dress = Item(id: "peerDress", slot: .top, isOnePiece: true)
+            peer.state.items.append(dress)
+            precondition(peer.adoptInspiration(date: key, expected: nil, occasion: .casual, intent: nil,
+                lock: nil, pieces: [dress, peer.state.items[2]], reasons: []) == nil)
+            peer.toggleWear()
+            peer.state.writeLog = ["200 adopt \(key)"]
+            precondition(peer.plan?.worn == true)
+            let prior = WearLog(date: "2001-01-01", itemIds: ["old"])
+            for legacy in [false, true] {
+                let synced = Store()
+                synced.state = optional.state
+                synced.state.items.append(dress)
+                synced.state.logs.append(prior)
+                synced.state.writeLog = ["100 adopt \(key)"]
+                if legacy { synced.state.wearTasteUndo = nil }
+                CloudSync.mergePlans(local: peer.state, into: &synced.state)
+                let home = synced.items().map(\.id)
+                let journal = synced.journalIDs(key)
+                precondition(home == actual && journal == actual,
+                             "merged wear mismatch home=\(home) journal=\(journal)")
+                precondition(synced.state.taste == optional.state.taste && synced.state.logs.last == prior)
+                var older = synced.state
+                synced.toggleWear()
+                CloudSync.mergePlans(local: synced.state, into: &older)
+                print("PROBE revoked local vs prior snapshot", older.plans[key]?.worn == true, older.logs.count, older.taste.signals, synced.state.taste.signals)
+                precondition(synced.state.logs == [prior] && synced.plan?.worn == false)
+                precondition(synced.state.taste == (legacy ? optional.state.taste : expected))
+            }
+            print("PASS: restored worn plan stays paired with journal and undo, legacy taste and other day preserved")
+        }
         optional.toggleWear()
         precondition(optional.state.taste == expected && optional.state.logs.isEmpty)
         optional.toggleWear()
