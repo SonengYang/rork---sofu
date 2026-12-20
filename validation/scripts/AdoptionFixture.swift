@@ -575,6 +575,39 @@ struct Input {
         clock.session.useSavedLock = false
         clock.session.skip(look.ids)
         let tomorrowRequest = clock.request
+        // The cloud supplies the form. An unrelated local plan log cannot date that form.
+        let restoredForm = Screen()
+        restoredForm.store.instant = clock.store.instant
+        restoredForm.syncPlanDate()
+        let nextKey = restoredForm.store.displayKey
+        var savedForm = restoredForm.store.state
+        savedForm.tomorrowStyle = "复古"
+        var peerForm = savedForm
+        peerForm.writeLog = ["100 pref_style \(nextKey) 复古"]
+        var legacyForm = savedForm
+        CloudSync.mergePlans(local: peerForm, into: &legacyForm)
+        restoredForm.store.state = legacyForm
+        let undated = restoredForm.store.inspirationFormStyle(on: nextKey, occasion: .casual)
+        // Same-second taps in one saved form have an order, even after restoration.
+        savedForm.writeLog = ["101 pref_style \(nextKey) 极简", "101 pref_style \(nextKey) 复古"]
+        CloudSync.mergePlans(local: State(), into: &savedForm)
+        restoredForm.store.state = savedForm
+        restoredForm.store.instant = ISO8601DateFormatter().date(from: "2026-12-19T00:01:00+08:00")!
+        restoredForm.syncPlanDate()
+        let active = restoredForm.store.inspirationFormStyle(on: restoredForm.store.displayKey, occasion: .casual)
+        precondition(undated == nil && active == "复古", "undated=\(String(describing: undated)), restored=\(String(describing: active))")
+        precondition(restoredForm.store.inspirationFormStyle(on: key, occasion: .casual) == nil)
+        let afterMidnight = restoredForm.store
+        let chosenReason = "「衬衫」记录的风格「复古」与本次选择相符。"
+        precondition(afterMidnight.adoptInspiration(date: nextKey, expected: nil, occasion: .casual, intent: nil,
+            lock: "shoe", pieces: afterMidnight.state.items, reasons: [chosenReason]) == nil)
+        precondition(afterMidnight.curation?.reason == chosenReason)
+        let planned = afterMidnight.plannedIDs(nextKey)
+        precondition(planned == ["shirt", "pants", "shoe"] && afterMidnight.plannedIDs(key) == nil)
+        afterMidnight.state.tomorrowStyle = nil
+        precondition(afterMidnight.curation?.reason != chosenReason && afterMidnight.plannedIDs(nextKey) == planned)
+        precondition(afterMidnight.state.logs.isEmpty && afterMidnight.journalIDs(nextKey).isEmpty)
+        print("PASS: restored form retains same-second selection across midnight without borrowing a peer date")
         clock.store.instant = ISO8601DateFormatter().date(from: "2026-12-19T00:01:00+08:00")!
         clock.syncPlanDate()
         precondition(clock.request == tomorrowRequest && clock.isCurrent(tomorrowRequest))

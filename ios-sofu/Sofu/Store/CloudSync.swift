@@ -401,7 +401,15 @@ final class CloudSync {
             }
         }
         cloud.plans = plans; cloud.curations = curations; cloud.choiceSets = choiceSets
-        cloud.writeLog = Array((cloud.writeLog + local.writeLog).sorted().suffix(200))
+        // 表单随云端快照恢复。本机另一份表单的操作不能给它补日期或使其失效。
+        let localEvents = local.writeLog.filter { line in
+            line.split(separator: " ", maxSplits: 2).dropFirst().first != "pref_style"
+        }
+        // 稳定排序保留同一份表单在同秒内的点击顺序，不按风格名称排序。
+        let events = (cloud.writeLog + localEvents).sorted {
+            $0.prefix { $0 != " " } < $1.prefix { $0 != " " }
+        }
+        cloud.writeLog = Array(events.suffix(200))
     }
 
     static func hasContent(_ s: AppState) -> Bool {
