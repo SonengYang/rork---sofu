@@ -116,8 +116,10 @@ final class Store {
     // READY
     var previewCalls = 0
     var previewImage: String?
+    var duringPreview: (@MainActor () -> Void)?
     @MainActor func generateTryOn(items: [Item], key: String, occasion: Occasion, preview: @MainActor (String) -> Void) async {
         previewCalls += 1
+        duringPreview?()
         if let previewImage { preview(previewImage) }
     }
     func clearV8Learning() {}
@@ -340,6 +342,33 @@ struct Input {
         precondition(recovery.previewResult?.image == "synthetic" && recovery.store.previewCalls == 2)
         precondition(recovery.session == heldSession && recovery.store.state.plans.isEmpty)
         print("PASS: consent, missing local file, explicit restore retry, transient failure, original lock retained")
+        // Old service returns empty after the user switches away and back.
+        // Same inputs, distinct confirmation. Do not rely on cancellation timing.
+        recovery.clearTryOn()
+        recovery.store.previewImage = nil
+        recovery.offerTryOn(look.ids)
+        let oldPreview = recovery.proposedTryOn!
+        recovery.requestedTryOn = oldPreview
+        recovery.store.duringPreview = {
+            recovery.session.occasion = .commute
+            recovery.changeLock(nil)
+            recovery.session.skip(look.ids)
+            recovery.clearTryOn()
+            precondition(!recovery.matches(oldPreview))
+            recovery.session = heldSession
+            recovery.offerTryOn(look.ids)
+            recovery.requestedTryOn = recovery.proposedTryOn!
+        }
+        await recovery.renderTryOn(oldPreview)
+        recovery.store.duringPreview = nil
+        let newPreview = recovery.requestedTryOn!
+        precondition(newPreview != oldPreview && recovery.matches(oldPreview))
+        precondition(recovery.tryOnFailure == nil, "old failure attached to a fresh confirmation")
+        recovery.store.previewImage = "new result"
+        await recovery.renderTryOn(newPreview)
+        precondition(recovery.previewResult?.image == "new result" && recovery.requestedTryOn == nil)
+        precondition(recovery.session == heldSession && recovery.store.state.plans.isEmpty)
+        print("PASS: superseded failure cannot affect a fresh same-input try-on")
         let clock = Screen()
         clock.syncPlanDate()
         clock.session = StylingPreviewSession(occasion: .casual, lockID: "shirt", useSavedLock: false)

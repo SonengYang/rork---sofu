@@ -291,7 +291,7 @@ struct StylingPreviewView: View {
             proposal = nil
         }
         .onChange(of: store.tryOnReady) { clearTryOn() }
-        .task(id: requestedTryOn) {
+        .task(id: requestedTryOn) { [requestedTryOn] in
             guard let requestedTryOn else { return }
             await renderTryOn(requestedTryOn)
         }
@@ -465,7 +465,7 @@ struct StylingPreviewView: View {
             guard self.requestedTryOn == selection, self.matches(selection), !Task.isCancelled else { return }
             self.previewResult = (selection, image)
         })
-        if previewResult == nil, matches(selection), !Task.isCancelled {
+        if requestedTryOn == selection, previewResult == nil, matches(selection), !Task.isCancelled {
             tryOnFailure = (selection.ids, "未收到试穿图。请检查本人照片和网络，再点「试穿这套」确认重试。")
         }
     }
