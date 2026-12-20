@@ -76,7 +76,42 @@ def probe(root, debug, host, trial=False, planner=False):
     return "\n".join(source + checks)
 
 
+def check_direction_card():
+    # Type-check the actual conditional and modifier with a tiny result builder.
+    # This checks Swift expression placement only, not SwiftUI rendering.
+    source = (ROOT / "Sofu/Views/Today/DirectionView.swift").read_text()
+    start = source.index("} else if store.needsNewDirections {") + len("} else if store.needsNewDirections {")
+    modifier = ".card(padding: 16)"
+    block = source[start:source.index(modifier, start) + len(modifier)]
+    probe = """
+struct Node {
+    func card(padding: Int) -> Node { self }
+    func buttonStyle(_ style: OutlineButtonStyle) -> Node { self }
+}
+@resultBuilder enum Builder {
+    static func buildBlock(_ nodes: Node...) -> Node { Node() }
+    static func buildOptional(_ node: Node?) -> Node { Node() }
+    static func buildEither(first: Node) -> Node { first }
+    static func buildEither(second: Node) -> Node { second }
+}
+struct OutlineButtonStyle {}
+func Text(_ value: String) -> Node { Node() }
+func Button(_ title: String, action: () -> Void) -> Node { Node() }
+func VStack(@Builder content: () -> Node) -> Node { content() }
+struct Store {
+    let state = (curatorConsent: true, unused: false)
+    let tryOnFailed = Set<String>()
+    let tryOnReady = true
+    func buildDirections() async {}
+}
+@Builder func cardBody(store: Store) -> Node {
+""" + block + "\n}"
+    subprocess.run(["swiftc", "-swift-version", "5", "-typecheck", "-"], input=probe, text=True, check=True)
+    print("PASS direction card Swift result-builder placement")
+
+
 def main():
+    check_direction_card()
     project = (ROOT / "Sofu.xcodeproj/project.pbxproj").read_text()
     app = project.split('Build configuration list for PBXNativeTarget "Sofu" */ = {', 1)[1].split(");", 1)[0]
     release = re.search(r"(\w+) /\* Release \*/", app).group(1)

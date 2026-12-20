@@ -43,14 +43,16 @@ struct DirectionView: View {
                     } else if !store.state.personalization {
                         Text("已关闭按习惯学习，暂停生成搭配方向。")
                     } else if store.needsNewDirections {
-                        if store.state.curatorConsent == true {
-                            if store.tryOnFailed.contains("directions#") { Text("这次没挑出来，请再试一次。") }
-                            Button(store.tryOnReady ? "生成搭配方向、上身图和发型图" : "生成搭配方向") {
-                                Task { await store.buildDirections() }
+                        VStack {
+                            if store.state.curatorConsent == true {
+                                if store.tryOnFailed.contains("directions#") { Text("这次没挑出来，请再试一次。") }
+                                Button(store.tryOnReady ? "生成搭配方向、上身图和发型图" : "生成搭配方向") {
+                                    Task { await store.buildDirections() }
+                                }
+                                .buttonStyle(OutlineButtonStyle())
+                            } else {
+                                Text("开启造型师授权后，可以生成搭配方向。")
                             }
-                            .buttonStyle(OutlineButtonStyle())
-                        } else {
-                            Text("开启造型师授权后，可以生成搭配方向。")
                         }
                         .card(padding: 16)
                     }
