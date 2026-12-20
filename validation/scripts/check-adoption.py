@@ -46,7 +46,18 @@ methods.append("""
         return plan
     }
 """)
-methods.append("    func lateResultIssue(_ key: String, before: DayPlan) -> String? {" + fence + "return nil\n    }")
+capture = generation[generation.index("        let followsDisplay"):generation.index("        // 12-13：daily")]
+methods.append("""
+    func pendingDress(key: String? = nil, daily: Bool = false) -> () -> String? {
+""" + capture + """
+        let before = state.plans[key]!
+        return { [self] in
+""" + fence + """
+            return nil
+        }
+    }
+""")
+methods.append("    func lateResultIssue(_ key: String, before: DayPlan) -> String? { let formLock = state.tomorrowLockedId; let followsDisplay = true\n" + fence + "return nil\n    }")
 # Run only the post-migration local activation in CloudSync.apply, never its network calls.
 sync = decl((app / "Store/CloudSync.swift").read_text(), "    private func apply(")
 post_merge = sync.split("store.migrateLoaded()", 1)[1].split("applying = false", 1)[0]

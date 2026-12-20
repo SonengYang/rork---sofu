@@ -73,6 +73,7 @@ struct State {
     var profile: Profile = { var p = Profile(); p.bodyPhotos = ["fixture"]; return p }()
     var commuteMode: String?, commuteLength: String?, outdoorTime: String?
     var personalization = true, noGuidance = false
+    var tomorrowLockedId: String?
     var tomorrowStyle: String?
     var taste = TasteProfile()
     var styleDNA: String?
@@ -260,6 +261,28 @@ struct Input {
         var manual = DayPlan(date: date, occasion: .casual, baseItemIds: ["shirt", "pants"])
         manual.picked = true
         setup.store.state.plans[date] = manual
+        do {
+            let home = Store()
+            var routine = manual
+            routine.picked = false
+            home.state.plans[date] = routine
+            let initial = home.pendingDress(key: date, daily: true)
+            home.state.tomorrowLockedId = "shirt"
+            let newLock = initial() != nil
+            let pinned = home.pendingDress()
+            precondition(pinned() == nil)
+            home.state.tomorrowLockedId = nil
+            let unlock = pinned() != nil
+            let fromHome = home.pendingDress()
+            let explicit = home.pendingDress(key: date)
+            home.instant.addTimeInterval(60)
+            let cutoff = fromHome() != nil
+            precondition(newLock && unlock && cutoff,
+                         "stale Home blocked: lock=\(newLock) unlock=\(unlock) cutoff=\(cutoff)")
+            precondition(explicit() == nil)
+            precondition(home.state.plans[date] == routine && home.state.logs.isEmpty)
+            print("PASS: Home lock, unlock and 20:00 invalidate stale requests, explicit date retained")
+        }
         let partialRequest = setup.request
         precondition(setup.store.starterPlannerTitle?.contains("未含鞋") == true)
         setup.store.addTemplates([newShoe])

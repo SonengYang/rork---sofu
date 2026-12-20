@@ -38,7 +38,10 @@ extension SofuStore {
     /// 都给 2 套来自不同锚点的无图方案，立刻存档，不调用生图。返回给用户看的提示（出错或只凑出 1 套时）。
     @discardableResult
     func generateDress(auto: Bool, key: String? = nil, relax: Bool = false, daily: Bool = false) async -> String? {
+        let followsDisplay = key == nil || daily
         let key = key ?? displayKey
+        // The Home picker changes independently of the saved DayPlan.
+        let formLock = state.tomorrowLockedId
         // 12-13：daily = 每日自动推荐，语义同随便搭，只存 1 套、不调 AI、不画图。
         let auto = auto || daily
         releaseWashed()
@@ -58,7 +61,7 @@ extension SofuStore {
         } : nil
         let occasion = purposeSel.map { Self.occasion(forPurpose: $0) } ?? styleOcc ?? defaultOcc
         let purpose = purposeSel ?? occasion.rawValue
-        let lockedId = auto ? nil : state.tomorrowLockedId
+        let lockedId = auto ? nil : formLock
         let source = daily ? "daily" : (auto ? "auto" : "tomorrow")
         // 锁定单品不适合目的：直接告诉用户，不默默换掉（温度不合适只提醒，照样用）
         if let lockedId, let locked = itemsById[lockedId] {
@@ -201,7 +204,8 @@ extension SofuStore {
             return c
         }
         // An explicit choice may have arrived while the old generator awaited its result.
-        guard !Task.isCancelled, state.plans[key] == before else { return "计划已更新或生成已取消，未替换搭配。" }
+        guard !Task.isCancelled, state.plans[key] == before,
+              state.tomorrowLockedId == formLock, !followsDisplay || key == displayKey else { return "计划已更新或生成已取消，未替换搭配。" }
         state.choiceSets[key2] = Array(curations.prefix(daily ? 1 : 2))
         plan.baseItemIds = curations[0].ids
         plan.picked = false
