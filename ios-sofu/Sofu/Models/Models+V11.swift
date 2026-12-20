@@ -240,6 +240,16 @@ extension Profile {
         return "neutral"
     }
 
+    /// Advice only. Never write corrections into the source-photo observation.
+    var directionPortrait: String {
+        let facts = effective
+        var fields: [String] = []
+        if let face = facts.faceShape { fields.append("脸型" + face) }
+        if let body = facts.observedBody { fields.append("身形" + body) }
+        fields.append("肤色冷暖 " + (facts.undertone ?? "不确定"))
+        return fields.joined(separator: "；")
+    }
+
     /// 手选脸型优先，照片分析其次。
     var faceShapeResolved: String? { faceShapeManual ?? portraitInfo?.faceShape }
     var isRoundFace: Bool { (faceShapeResolved ?? "").contains("圆") }

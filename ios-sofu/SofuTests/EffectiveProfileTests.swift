@@ -29,6 +29,11 @@ struct EffectiveProfileTests {
     @Test func manualOverridesResolveIndependently() throws {
         var profile = try decode(#"{"portraitInfo":{"faceShape":"圆脸","hair":"短发","hairLength":"short","body":"肩线平直","undertone":"warm"}}"#)
         profile.faceShapeManual = "方脸"
+        let corrected = profile.directionPortrait
+        #expect(corrected.contains("脸型方脸") && !corrected.contains("圆脸"))
+        profile.portraitInfo?.faceShape = "长脸"
+        #expect(profile.directionPortrait == corrected)
+        profile.portraitInfo?.faceShape = "圆脸"
         #expect(profile.effective.manualFace && profile.effective.faceShape == "方脸")
         #expect(profile.effective.undertone == "warm")
         profile.skinTone = "neutral"
@@ -36,6 +41,14 @@ struct EffectiveProfileTests {
         #expect(profile.effective.undertone == "neutral")
         #expect(!profile.effective.manualFace && profile.effective.faceShape == "圆脸")
         #expect(profile.portraitInfo?.undertone == "warm")
+        #expect(profile.directionPortrait.contains("脸型圆脸"))
+        #expect(profile.directionPortrait.contains("肤色冷暖 neutral"))
+        #expect(profile.directionPortrait != corrected)
+        profile.portraitInfo = nil
+        profile.faceShapeManual = "方脸"
+        #expect(profile.directionPortrait.contains("脸型方脸"))
+        profile.faceShapeManual = nil
+        #expect(!profile.directionPortrait.contains("方脸"))
     }
 
     @Test func observedTraitsNeverBecomeMeasurementsOrChoices() {

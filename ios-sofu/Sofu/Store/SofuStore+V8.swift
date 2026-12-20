@@ -275,15 +275,15 @@ extension SofuStore {
             }
         }
         let p = state.profile
-        let portrait = p.portraitInfo.map { "脸型\($0.faceShape)；身形\($0.body)；肤色冷暖 \($0.undertone)" } ?? "肤色 \(["warm": "偏暖", "cool": "偏冷"][p.skinTone ?? ""] ?? "不确定")"
         let input = DirectionAdvisor.Input(
-            wardrobe: wardrobe, portrait: portrait, gender: genderLabel,
+            wardrobe: wardrobe, portrait: p.directionPortrait, gender: genderLabel,
             hair: p.portraitInfo?.hair ?? [p.hairLength, p.hairTexture].compactMap { $0 }.joined(separator: "、").ifEmpty("未填"),
             ownStyle: personalDNA.map(StyleDNAReader.block) ?? TasteEngine.describe(effectiveTaste ?? TasteEngine.effective(TasteProfile(), items: state.items)).joined(separator: "；"),
             persona: personaPrompt, finishing: Array(p.finishing).sorted())
         do {
             let raw = try await DirectionAdvisor.advise(input)
-            guard state.curatorConsent == true, !Task.isCancelled else { return }
+            guard state.curatorConsent == true, !Task.isCancelled,
+                  state.profile.directionPortrait == input.portrait else { return }
             let directions = raw.directions.prefix(3).compactMap { d -> StyleDirection? in
                 var ids: [String] = []
                 for c in d.items {
