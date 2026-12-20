@@ -437,6 +437,17 @@ struct TodayView: View {
         .sensoryFeedback(.selection, trigger: pickedIndex)
     }
 
+    private func confirmChoice(_ index: Int, plan: DayPlan?, choice: Curation) -> Bool {
+        withAnimation(.smooth) {
+            guard store.pickChoice(index, expected: plan, choice: choice) else {
+                toast = "方案已变化，请重新选择"
+                return false
+            }
+            pickedIndex = index
+            return true
+        }
+    }
+
     private func eveningChoiceCard(_ choice: Curation, index: Int) -> some View {
         let plan = store.plan
         let lockedId = plan?.lockedItemId ?? store.state.tomorrowLockedId
@@ -544,13 +555,13 @@ struct TodayView: View {
                 if store.tryOnReady && !hasImage {
                     tryOnLoadingChoice = index
                     Task {
-                        await store.generateChoiceTryOn(choice)
+                        if store.plan == plan { await store.generateChoiceTryOn(choice) }
                         tryOnLoadingChoice = nil
-                        withAnimation(.smooth) { pickedIndex = index; store.pickChoice(index) }
+                        guard confirmChoice(index, plan: plan, choice: choice) else { return }
                         if store.choiceTryOnImage(choice) == nil { toast = "上身图没生成出来，已先帮你选定这套，可在下方重试" }
                     }
                 } else {
-                    withAnimation(.smooth) { pickedIndex = index; store.pickChoice(index) }
+                    guard confirmChoice(index, plan: plan, choice: choice) else { return }
                     if !store.tryOnReady { toast = "已选定。补一张本人照片后就能生成上身图" }
                 }
             } label: {
@@ -566,7 +577,7 @@ struct TodayView: View {
                 }
                 Spacer()
                 Button("只选定，不画图") {
-                    withAnimation(.smooth) { pickedIndex = index; store.pickChoice(index) }
+                    _ = confirmChoice(index, plan: plan, choice: choice)
                 }
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(Palette.secondary)
@@ -593,6 +604,7 @@ struct TodayView: View {
     }
 
     private func choiceCard(_ choice: Curation, index: Int) -> some View {
+        let plan = store.plan
         let map = store.itemsById
         let outfit = choice.ids.compactMap { map[$0] }
         let order: [Slot] = [.outer, .top, .bottom, .shoes, .bag, .acc]
@@ -600,8 +612,7 @@ struct TodayView: View {
             .sorted { (order.firstIndex(of: $0.slot) ?? 0) < (order.firstIndex(of: $1.slot) ?? 0) }
         let extras = outfit.filter { $0.slot == .acc }
         return Button {
-            pickedIndex = index
-            withAnimation(.smooth) { store.pickChoice(index) }
+            _ = confirmChoice(index, plan: plan, choice: choice)
         } label: {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {

@@ -1052,16 +1052,20 @@ final class SofuStore {
         return nil
     }
 
-    func pickChoice(_ index: Int) {
-        guard var plan = state.plans[displayKey] else { return }
+    // A card index is only meaningful within the plan and options shown at tap time.
+    func pickChoice(_ index: Int, expected: DayPlan?, choice: Curation) -> Bool {
+        let date = displayKey
+        guard var plan = state.plans[date], plan == expected, plan.date == date, !plan.worn,
+              !state.logs.contains(where: { $0.date == date }) else { return false }
         let key = curationKey(plan)
-        guard let sets = state.choiceSets[key], sets.indices.contains(index) else { return }
+        guard let sets = state.choiceSets[key], sets.indices.contains(index), sets[index] == choice,
+              choice.ids.allSatisfy({ itemsById[$0]?.inRecPool == true }) else { return false }
         let chosen = sets[index]
         plan.baseItemIds = chosen.ids
         plan.pack = chosen.pack
         plan.overrides = [:]
         plan.picked = true
-        state.plans[displayKey] = plan
+        state.plans[date] = plan
         state.curations[key] = chosen
         logWrite("pick \(plan.date)")
         learn(chosen.ids.compactMap { itemsById[$0] }, weight: TasteEngine.swapIn)
@@ -1074,6 +1078,7 @@ final class SofuStore {
         #if DEBUG
         print("choice_picked index=\(index) items=\(chosen.ids.count)")
         #endif
+        return true
     }
 
     /// "换另一套": back to the two outfits.

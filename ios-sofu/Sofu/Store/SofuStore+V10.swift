@@ -355,7 +355,7 @@ extension SofuStore {
         guard let plan else { return }
         let outfit = curation.ids.compactMap { itemsById[$0] }
         await generateTryOn(items: outfit, key: choiceTryOnKey(curation), occasion: plan.occasion, pack: curation.pack)
-        logWrite("tryon \(displayKey) \(curation.ids.sorted().joined(separator: ","))")
+        logWrite("tryon \(plan.date) \(curation.ids.sorted().joined(separator: ","))")
     }
 
     /// 发型/妆容特写手动入口

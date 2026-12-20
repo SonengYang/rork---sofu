@@ -43,7 +43,8 @@ struct Item: Hashable {
     var userDisliked: Bool?
 }
 typealias FinishingTip = String
-enum TasteEngine { static let wore = 1 }
+enum TasteEngine { static let wore = 1, swapIn = 2 }
+enum StyleDNAReader { static let defaultStretch = 0.5 }
 // MODELS
 typealias SofuStore = Store
 typealias AppState = State
@@ -158,6 +159,8 @@ final class Store {
     struct InputShift { var tempShift: Int }
     struct V11 { var todayInput: [String:InputShift] = [:]; var skipped: [String:[String]] = [:] }
     var v11 = V11()
+    func notePick(_ choice: Curation, among sets: [Curation]) { picks += 1 }
+    var picks = 0
     var learning = 0, dirt = 0, milestones = 0
     func journalIDs(_ key: String) -> [String] {
         let store = self
@@ -226,6 +229,31 @@ struct Input {
         precondition(wardrobe.state.items[0] == legacyDraft)
         print("PASS: optional draft style, legacy tag, no cut inference, Store edit, projection and removal")
         let setup = Screen()
+        do {
+            let s = Store()
+            let outfit = Curation(ids: ["shirt","pants","shoe"], reason: "today", finishing: [], byAI: false)
+            var other = outfit
+            other.ids[0] = "other"
+            s.state.items.append(Item(id: "other", slot: .top))
+            let shown = DayPlan(date: s.displayKey, occasion: .casual, baseItemIds: outfit.ids)
+            s.state.plans[shown.date] = shown
+            s.state.choiceSets[s.curationKey(shown)] = [outfit]
+            s.instant.addTimeInterval(120)
+            var tomorrow = shown
+            tomorrow.date = s.displayKey
+            precondition(shown.date != tomorrow.date)
+            s.state.plans[tomorrow.date] = tomorrow
+            s.state.choiceSets[s.curationKey(tomorrow)] = [other]
+            precondition(!s.pickChoice(0, expected: shown, choice: outfit))
+            precondition(s.plan == tomorrow && s.learning == 0 && s.picks == 0, "late try-on picked tomorrow's other outfit")
+            precondition(!s.pickChoice(0, expected: tomorrow, choice: outfit))
+            s.state.items[1].status = .washing
+            precondition(!s.pickChoice(0, expected: tomorrow, choice: other))
+            s.state.items[1].status = .clean
+            precondition(s.pickChoice(0, expected: tomorrow, choice: other))
+            precondition(s.plan?.baseItemIds == other.ids && s.learning == 1 && s.picks == 1 && s.state.logs.isEmpty)
+            print("PASS: delayed Home pick across cutoff, replaced index, laundry and restored explicit choice")
+        }
         setup.syncPlanDate()
         let date = setup.store.displayKey
         let newShoe = setup.store.state.items.removeLast()
