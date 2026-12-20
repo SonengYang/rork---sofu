@@ -284,11 +284,21 @@ extension SofuStore {
             hair: p.directionHair,
             ownStyle: currentStyle(),
             persona: personaPrompt, finishing: Array(p.finishing).sorted())
+        // Match the submitted codes by identity, independent of wardrobe order.
+        func wardrobeStillMatches() -> Bool {
+            let current = Dictionary(owned.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let counts = wearCounts
+            return wardrobe.allSatisfy { entry in
+                guard let original = codes[entry.code], let item = current[original.id],
+                      item.slot == original.slot else { return false }
+                return StyleComposer.line(item, worn: counts[item.id] ?? 0) == entry.line
+            }
+        }
         func isCurrent() -> Bool {
             directionAdviceID == job && state.personalization && state.curatorConsent == true && !Task.isCancelled
                 && state.profile.directionPortrait == input.portrait && state.profile.directionHair == input.hair
                 && currentStyle() == input.ownStyle && personaPrompt == input.persona
-                && state.profile.finishing.sorted() == input.finishing && genderLabel == input.gender
+                && state.profile.finishing.sorted() == input.finishing && genderLabel == input.gender && wardrobeStillMatches()
         }
         do {
             let raw = try await DirectionAdvisor.advise(input)

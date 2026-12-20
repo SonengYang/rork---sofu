@@ -1,7 +1,13 @@
 // Synthetic inputs for the production request and completion guards. No images or providers.
+enum Slot { case top, bottom, outer, shoes, bag, acc }
+struct Item { let id: String; let slot: Slot; var color = "white" }
+enum StyleComposer {
+    static let codePrefix: [Slot:String] = [.top:"T", .bottom:"B"]
+    static func line(_ item: Item, worn: Int) -> String { "\(item.color) \(worn)" }
+}
 @MainActor enum DirectionAdvisor {
     struct Input {
-        let wardrobe: [String], portrait: String, gender: String, hair: String
+        let wardrobe: [(code: String, line: String)], portrait: String, gender: String, hair: String
         let ownStyle: String, persona: String, finishing: [String]
     }
     static var pending: [CheckedContinuation<Void, Error>] = []
@@ -52,7 +58,20 @@ extension Store {
     DirectionAdvisor.pending.removeFirst().resume()
     await same.value
     precondition(store.accepted.isEmpty && !store.buildingDirections)
+    let removed = await start()
+    let pants = store.owned.removeLast()
+    DirectionAdvisor.pending.removeFirst().resume()
+    await removed.value
+    precondition(store.accepted.isEmpty, "accepted advice after trousers removed")
+    store.owned.append(pants)
+    let edited = await start()
+    store.owned[1].color = "black"
+    DirectionAdvisor.pending.removeFirst().resume()
+    await edited.value
+    precondition(store.accepted.isEmpty, "accepted advice for obsolete color")
     let fresh = await start()
+    precondition(DirectionAdvisor.inputs.last?.wardrobe.last?.line == "black 0")
+    store.owned.reverse()
     store.state.styleDNA = "new"
     DirectionAdvisor.pending.removeFirst().resume()
     await fresh.value

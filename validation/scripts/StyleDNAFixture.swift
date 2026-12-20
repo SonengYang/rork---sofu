@@ -33,6 +33,8 @@ struct AppState {
     }
 }
 @MainActor final class Store {
+    var owned = [Item(id: "shirt", slot: .top), Item(id: "pants", slot: .bottom)]
+    var wearCounts: [String: Int] = [:]
     var accepted: [String] = []
     var tryOnFailed: Set<String> = []
     private var tryOnJobs: [String: UUID] = [:]

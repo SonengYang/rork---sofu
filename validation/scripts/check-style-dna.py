@@ -23,9 +23,8 @@ code += add.replace("        Task {", "        tasks[image.ref] = Task {") + "\n
 review = declaration(v8, "    func readJournalPhoto(")
 fixture += Path(__file__).with_name("JournalReviewFixture.swift").read_text().replace("// REVIEW_METHOD", review)
 # Run actual buildDirections up to its commit point, replacing only wardrobe
-# assembly, taste formatting and output mapping with deterministic values.
+# formatting, taste formatting and output mapping with deterministic values.
 advice = declaration(v8, "    func buildDirections()")
-advice = advice[:advice.index("        var codes:")] + "        let wardrobe: [String] = []\n" + advice[advice.index("        func currentStyle()"):]
 advice = advice[:advice.index("            let directions =")] + "            accepted.append(input.ownStyle)\n" + advice[advice.index("        } catch {"):]
 advice = advice.replace("let raw = try await", "try await").replace("        await drawDirectionImages()", "")
 taste = 'personalDNA.map(StyleDNAReader.block) ?? TasteEngine.describe(effectiveTaste ?? TasteEngine.effective(TasteProfile(), items: state.items)).joined(separator: "；")'
