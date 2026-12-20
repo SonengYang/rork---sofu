@@ -36,7 +36,14 @@ nonisolated enum ItemAttrs {
 
     private static func has(_ t: String, _ words: [String]) -> Bool { words.contains { t.contains($0) } }
 
-    static func isPants(_ i: Item) -> Bool { i.slot == .bottom && !Stylist.isSkirt(i) && !isShorts(i) }
+    static func isPants(_ i: Item) -> Bool {
+        guard i.slot == .bottom, !i.isOnePiece else { return false }
+        // A category edit can leave both the old name and old length fields intact.
+        if let kind = i.kind.flatMap(GarmentKind.init(rawValue:)), kind.slot == .bottom {
+            return kind.group == .pants && kind != .shorts
+        }
+        return !Stylist.isSkirt(i) && !isShorts(i)
+    }
     static func isShorts(_ i: Item) -> Bool { i.slot == .bottom && (i.tags.contains("shorts") || i.name.contains("短裤")) }
 
     static func resolve(_ i: Item) -> GarmentAttrs {

@@ -2,7 +2,7 @@
 from pathlib import Path
 import subprocess
 import tempfile
-from swift_declaration import declaration as decl, one_line
+from swift_declaration import declaration as decl, one_line, bottom_length_rules
 
 here = Path(__file__).resolve().parent
 app = here.parents[1] / "ios-sofu/Sofu"
@@ -24,7 +24,8 @@ parts += [decl(models, prefix).removeprefix("nonisolated ") for prefix in (
     "struct StylingGarment:", "nonisolated func plannerMaterialFeel(", "nonisolated func styleFitTag(")]
 code = (here / "AttributeBackfillFixture.swift").read_text().replace("// MODELS", "\n".join(parts))
 code += "\nenum Stylist {\n" + one_line((engine / "Stylist.swift").read_text(), "isSkirt") + "\n}\n"
-code += "extension ItemAttrs {\n" + "\n".join([one_line(attrs, "isPants"), one_line(attrs, "isShorts"), decl(attrs, "    static func set(")]) + "\n}\n"
+code += bottom_length_rules(engine) + "\n"
+code += "extension ItemAttrs {\n" + "\n".join([decl(attrs, "    static func set(")]) + "\n}\n"
 code = code.replace("// OPTIONS", attrs[attrs.index("    static let options:"):].split("\n    ]", 1)[0] + "\n    ]")
 code = code.replace("// APPLY", decl((engine / "GarmentRecognizer.swift").read_text(), "    static func applyAttrs("))
 code = code.replace("// BATCH", decl(v9, "    func backfillAttrsIfNeeded("))

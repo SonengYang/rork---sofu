@@ -24,7 +24,14 @@ struct Item: Sendable {
 enum Occasion: String { case commute = "通勤", casual = "休闲", interview = "面试", client = "见客户", business = "商务正装", date = "约会", party = "聚会", wedding = "婚礼" }
 enum DayIntent: String { case sharp = "干练", relaxed = "松弛", gentle = "温柔", lively = "有精神", lowkey = "低调", bold = "出挑" }
 enum ItemAttrs {
-    static func isPants(_ i: Item) -> Bool { i.slot == .bottom && !Stylist.isSkirt(i) && !isShorts(i) }
+    static func isPants(_ i: Item) -> Bool {
+        guard i.slot == .bottom, !i.isOnePiece else { return false }
+        switch i.kind {
+        case "skirt", "miniSkirt", "longSkirt", "shorts": return false
+        case "jeans", "trousers", "casualPants", "sweatpants", "leggings": return true
+        default: return !Stylist.isSkirt(i) && !isShorts(i)
+        }
+    }
     static func isShorts(_ i: Item) -> Bool { i.slot == .bottom && (i.tags.contains("shorts") || i.name.contains("短裤")) }
 }
 enum Stylist { static func isSkirt(_ i: Item) -> Bool { i.isOnePiece || i.name.contains("裙") } }

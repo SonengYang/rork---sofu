@@ -582,7 +582,8 @@ struct ScenePreviewInputTests {
     @Test func editedBottomUsesItsCurrentLengthField() async throws {
         var input = fixture("骑行", length: "full")
         input.city.sky = "晴"
-        input.items[1].name = "藏蓝半身裙"
+        input.items[1].name = "藏蓝百褶"
+        input.items[1].kind = "skirt"
         func verify(_ hem: String?, _ stale: String, _ expected: Double) async throws {
             var edited = input
             edited.items[1].length = hem
@@ -599,6 +600,7 @@ struct ScenePreviewInputTests {
         try await verify("midi", "floor", 88)
         try await verify(nil, "floor", 88)
         input.items[1].name = "长裤"
+        input.items[1].kind = "trousers"
         input.items[1].length = "floor"
         #expect(LegacyItemAdapter.project(input.items[1]).length == "full")
     }
