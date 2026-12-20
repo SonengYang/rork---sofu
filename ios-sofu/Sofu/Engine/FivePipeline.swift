@@ -94,7 +94,7 @@ nonisolated enum FivePipeline {
     // MARK: 第 2 步：硬过滤
 
     static func tabooHit(_ i: Item, _ taboo: String) -> Bool {
-        if i.tags.contains(taboo) { return true }
+        if ItemAttrs.matchesTabooTag(i, taboo) { return true }
         switch taboo {
         case "shorts": return ItemAttrs.isShorts(i)
         case "hoodie": return i.slot == .top && Warmth.isHoodie(i)

@@ -25,7 +25,7 @@ nonisolated enum Layering {
         }
     }
 
-    static func isTrousers(_ i: Item) -> Bool { i.slot == .bottom && !Stylist.isSkirt(i) && !i.tags.contains("shorts") && !i.name.contains("短裤") }
+    static func isTrousers(_ i: Item) -> Bool { ItemAttrs.isPants(i) }
 
     /// nil when the outfit can be put on; otherwise why not.
     static func problem(_ outfit: [Item]) -> String? {
@@ -49,7 +49,7 @@ nonisolated enum Layering {
         if bottoms.count == 2 {
             let skirts = bottoms.filter(Stylist.isSkirt)
             if skirts.isEmpty { return "两条裤子" }
-            if bottoms.contains(where: { $0.tags.contains("shorts") || $0.name.contains("短裤") }) { return "短裤不叠" }
+            if bottoms.contains(where: ItemAttrs.isShorts) { return "短裤不叠" }
         }
         if dresses.count == 1, bottoms.contains(where: Stylist.isSkirt) { return "连衣裙外不再叠半裙" }
         // Upper body: any layers, but only one bulky knit and one coat.

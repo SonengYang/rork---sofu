@@ -1,5 +1,14 @@
 import Foundation
 // MODELS
+// The shorts branch must never consult unrelated dress-code rules.
+enum Warmth { static func isHoodie(_ i: Item) -> Bool { fatalError() } }
+enum SixScore {
+    static func isChunkySneaker(_ i: Item) -> Bool { fatalError() }
+    static func isSporty(_ i: Item) -> Bool { fatalError() }
+    static func isSlipper(_ i: Item) -> Bool { fatalError() }
+}
+extension ItemAttrs { struct Unused { var ripped: Bool }
+    static func resolve(_ i: Item) -> Unused { fatalError() } }
 struct State {
     var aiConsent: Bool? = true
     var items = ["a", "b", "c"].map { Item(img: $0, id: $0, slot: .bottom) }
@@ -45,6 +54,20 @@ struct GarmentGuess {
 }
 @main struct Probe {
     @MainActor static func main() async {
+        var change = Item(tags: ["shorts"], name: "短裤裙", id: "changed", slot: .bottom)
+        change.setKind(.trousers)
+        let trousers = ItemAttrs.isPants(change) && !Stylist.isSkirt(change) && !PipelineProbe.tabooHit(change, "shorts")
+        change.tags = []
+        change.name = "藏蓝百褶"
+        change.setKind(.shorts)
+        let shorts = PipelineProbe.tabooHit(change, "shorts") && !ItemAttrs.isPants(change)
+        change.setKind(.skirt)
+        let skirt = Stylist.isSkirt(change) && !ItemAttrs.isShorts(change)
+        change.kind = nil
+        change.name = "短裤"
+        let legacy = PipelineProbe.tabooHit(change, "shorts")
+        precondition(trousers && shorts && skirt && legacy, "trousers=\(trousers) shorts=\(shorts) skirt=\(skirt) legacy=\(legacy)")
+        print("PASS: setKind → category and FivePipeline shorts exclusion, legacy fallback")
         var edited = Item(name: "长裤", id: "edited", slot: .bottom)
         ItemAttrs.set(&edited, "legLength", "full")
         edited.name = "藏蓝百褶"

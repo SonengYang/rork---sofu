@@ -110,7 +110,7 @@ struct Stylist {
 
     nonisolated static func isBelt(_ i: Item) -> Bool { i.accKind == .belt }
     nonisolated static func isTie(_ i: Item) -> Bool { i.accKind == .tie }
-    nonisolated static func isSkirt(_ i: Item) -> Bool { i.isOnePiece || i.name.contains("裙") }
+    nonisolated static func isSkirt(_ i: Item) -> Bool { ItemAttrs.bottomKind(i).map { $0.group == .skirts } ?? (i.isOnePiece || i.name.contains("裙")) }
     nonisolated static func isLeatherShoe(_ i: Item) -> Bool {
         i.slot == .shoes && ["皮鞋", "乐福", "牛津", "德比", "靴", "布洛克", "孟克"].contains { i.name.contains($0) }
     }
@@ -201,7 +201,7 @@ struct Stylist {
                 break
             }
         }
-        if item.tags.contains(where: { rule.taboos.contains($0) }) { return false }
+        if rule.taboos.contains(where: { ItemAttrs.matchesTabooTag(item, $0) }) { return false }
         // Only when the wardrobe has a skirt: short skirts stay out of formal occasions.
         if rule.formality >= 4, Self.isSkirt(item), item.tags.contains("short") { return false }
         // Only when the wardrobe has a tie: ties only for formal occasions.

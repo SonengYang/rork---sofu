@@ -25,5 +25,7 @@ def bottom_length_rules(engine):
     return "\n".join([
         "enum WardrobeGroup {", next(l for l in kinds.splitlines() if l.startswith("    case tops,")), "}",
         kinds[kinds.index("enum GarmentKind:"):kinds.index("    var keywords:")], "}",
-        "extension ItemAttrs {", declaration(attrs, "    static func isPants("), one_line(attrs, "isShorts"), "}"
+        "extension ItemAttrs {", declaration(attrs, "    static func bottomKind("),
+        declaration(attrs, "    static func matchesTabooTag("),
+        declaration(attrs, "    static func isPants("), one_line(attrs, "isShorts"), "}"
     ])
