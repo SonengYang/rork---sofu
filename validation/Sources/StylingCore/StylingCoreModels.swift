@@ -512,6 +512,7 @@ struct StylingDimensionScore: Codable, Hashable, Sendable {
     var score: Double
     var confidence: Double
     var explanation: String
+    var occasionGarmentID: String?
     var matchedStyleGarmentID: String?
     var matchedColorGarmentID: String?
     var matchedFitGarmentID: String?

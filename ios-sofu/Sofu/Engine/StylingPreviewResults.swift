@@ -272,6 +272,11 @@ struct StylingPreviewResults {
             if let mobility, !reasons.prefix(2).contains(where: { $0.contains(mobility) }) {
                 reasons[0] += " " + mobility
             }
+            if let scene = evaluation?.dimensionScores.first(where: { $0.dimension == .occasionFit }),
+               let id = scene.occasionGarmentID, candidate.garmentIDs.contains(id),
+               !reasons.contains(where: { $0.contains(scene.explanation) }) {
+                if reasons.isEmpty { reasons.append(scene.explanation) } else { reasons[0] += " " + scene.explanation }
+            }
             if let formStyle, !formStyle.principleIDs.isDisjoint(with: candidate.principleIDs) {
                 let note = "这套参考的风格包含当前表单里的「\(formStyle.label)」。"
                 // Preserve existing advice, including mobility and travel reminders.

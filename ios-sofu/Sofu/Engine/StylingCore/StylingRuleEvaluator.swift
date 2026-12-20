@@ -38,7 +38,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             score(.materialHarmony, materialHarmony(selected)),
             score(.proportion, proportion(candidate, garments: selected, body: body)),
             score(.lifestyleFit, lifestyleFit(selected, context: request.lifestyle)),
-            score(.occasionFit, occasionFit(selected, occasion: request.lifestyle.occasion)),
+            occasionFit(selected, occasion: request.lifestyle.occasion),
             score(.practicality, practicality(selected, context: request.lifestyle)),
             score(.wardrobeDiscovery, wardrobeDiscovery(candidate, garments: selected)),
             score(.simplicity, simplicity(selected)),
@@ -358,7 +358,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         return (78, "\(pieces)，面料触感变化较多。", 0.35)
     }
 
-    private func occasionFit(_ garments: [StylingGarment], occasion: String) -> (Double, String, Double) {
+    private func occasionFit(_ garments: [StylingGarment], occasion: String) -> StylingDimensionScore {
         // Shoes and accessories complete the look but should not dominate the
         // formality estimate. The main clothing pieces carry most of the signal.
         let weighted = garments.compactMap { garment -> (Double, Double)? in
@@ -373,7 +373,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             }
             return (Double(value), weight)
         }
-        guard !weighted.isEmpty else { return (72, "单品正式程度资料不足，保持中性评价。", 0.3) }
+        guard !weighted.isEmpty else { return score(.occasionFit, (72, "单品正式程度资料不足，保持中性评价。", 0.3)) }
         let totalWeight = weighted.reduce(0.0) { $0 + $1.1 }
         let average = weighted.reduce(0.0) { $0 + $1.0 * $1.1 } / totalWeight
         let target: Double
@@ -386,7 +386,21 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         default: target = 2.5
         }
         let distance = abs(average - target)
-        return (clamp(96 - distance * 15), "以主要衣物为主评估正式程度，鞋包配饰作为辅助参考。", 0.6)
+        var result = score(.occasionFit, (clamp(96 - distance * 15), "以主要衣物为主评估正式程度，鞋包配饰作为辅助参考。", 0.6))
+        // Describe the most formal recorded clothing, never certify the entire look.
+        if occasion == "见客户" {
+            let clothing = garments.sorted { ($0.role == .top && $1.role != .top) }.filter {
+                [.top, .bottom, .onePiece, .outerwear].contains($0.role) && $0.formality != nil
+            }
+            if let piece = clothing.max(by: { ($0.formality ?? 0) < ($1.formality ?? 0) }),
+               let level = piece.formality {
+                result.occasionGarmentID = piece.id
+                result.explanation = Double(level) < target
+                    ? "见客户时，「\(piece.name)」正式度 \(level)/5，偏日常，请核对着装要求。"
+                    : "「\(piece.name)」正式度 \(level)/5，为见客户的搭配增加正式感。"
+            }
+        }
+        return result
     }
 
     static let practicalityBaseline = 88.0

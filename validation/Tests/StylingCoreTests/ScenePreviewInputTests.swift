@@ -15,8 +15,9 @@ struct ScenePreviewInputTests {
             top.formality = level
             base.items.append(top)
         }
-        func check(_ scene: Occasion, _ expected: String, limited: Bool = false) async throws {
+        func check(_ scene: Occasion, _ expected: String, limited: Bool = false, holdShirt: Bool = false) async throws {
             var input = base
+            if holdShirt { input.lockedItemId = "shirt" }
             if limited { input.items = Array(input.items.prefix(3)) }
             input.occasion = scene
             input.ctx.occasion = scene
@@ -26,7 +27,13 @@ struct ScenePreviewInputTests {
             let candidate = try #require(result.candidates.first { Set($0.garmentIDs) == Set(card.ids) })
             let fit = try #require(result.evaluations.first { $0.candidateID == candidate.id }?
                 .dimensionScores.first { $0.dimension == .occasionFit })
-            print(scene.rawValue, card.ids, fit.score, card.score ?? -1)
+            let text = card.reasons.joined()
+            print(scene.rawValue, card.ids, fit.score, text)
+            if scene == .client {
+                #expect(text.contains(expected == "formal" ? "正式度 4/5" : "正式度 3/5"))
+                #expect(text.contains(expected == "formal" ? "「正装衬衫」" : "「通勤衬衫」"))
+                #expect(text.contains("偏日常") == (expected == "shirt"))
+            }
             #expect(Set(card.ids) == Set([expected, "pants", "shoe"]))
         }
         try await check(.commute, "shirt")
@@ -34,6 +41,8 @@ struct ScenePreviewInputTests {
         try await check(.interview, "formal")
         try await check(.casual, "casual")
         try await check(.client, "shirt", limited: true)
+        base.items[0].fitExtreme = "oversize"
+        try await check(.client, "shirt", holdShirt: true)
     }
 
     @Test func datedRainFollowsRecordedShoeFabricAndKeepsLockedFallback() async throws {
