@@ -84,7 +84,7 @@ extension SofuStore {
         plan.source = source
         plan.picked = false
         plan.overrides = [:]
-        state.plans[key] = plan
+        // Keep the draft local until a usable result is ready.
 
         await AnchorLibrary.refreshIfNeeded()
         let ctx = sixContext(occasion: occasion, intent: nil)
@@ -135,8 +135,6 @@ extension SofuStore {
             let below = top.result.total < FivePipeline.bar
             freeBelow = below
             // 12-13 五改：不到 75 分也直接给基础款并如实标注，不再弹窗挡着不给（永不 0 套）。
-            // before 仍保留在手边：之后若这套被指出问题可回滚。
-            _ = before
             freeMode = true
             run = FiveRun(looks: free, belowBar: below,
                           log: run.log + ["⑦ 锚点最高匹配度 \(Int(bestMatch * 100))%，走无锚点自由拼接：" + free.map { "\($0.result.points) 分" }.joined(separator: "，")])
@@ -203,23 +201,21 @@ extension SofuStore {
             return c
         }
         // An explicit choice may have arrived while the old generator awaited its result.
-        if let current = state.plans[key], current.source == "inspiration" || current.picked == true || current.worn { return "已保留刚选定的搭配。" }
+        guard !Task.isCancelled, state.plans[key] == before else { return "计划已更新或生成已取消，未替换搭配。" }
         state.choiceSets[key2] = Array(curations.prefix(daily ? 1 : 2))
-        if var p2 = state.plans[key] {
-            p2.baseItemIds = curations[0].ids
-            p2.picked = false
-            p2.solid = true
-            p2.source = source
-            p2.lockedItemId = lockedId
-            p2.gapAdvice = nil
-            p2.pack = curations[0].pack
-            p2.styleRelaxed = curations[0].styleRelaxed
-            var hist = (p2.genSets ?? []) + curations.map { mainIds($0.ids).sorted() }
-            var seenSets = Set<[String]>()
-            hist = hist.filter { seenSets.insert($0).inserted }
-            p2.genSets = Array(hist.suffix(20))
-            state.plans[key] = p2
-        }
+        plan.baseItemIds = curations[0].ids
+        plan.picked = false
+        plan.solid = true
+        plan.source = source
+        plan.lockedItemId = lockedId
+        plan.gapAdvice = nil
+        plan.pack = curations[0].pack
+        plan.styleRelaxed = curations[0].styleRelaxed
+        var hist = (plan.genSets ?? []) + curations.map { mainIds($0.ids).sorted() }
+        var seenSets = Set<[String]>()
+        hist = hist.filter { seenSets.insert($0).inserted }
+        plan.genSets = Array(hist.suffix(20))
+        state.plans[key] = plan
         logWrite("\(source) \(key) \(curations.map { $0.ids.joined(separator: "+") }.joined(separator: " / "))")
         if !daily, curations.count < 2 { return "按锚点只搭出 1 套（不拿衣服随便凑第二套），多添几件上衣或下装就能有两套可选。" }
         return nil

@@ -1490,9 +1490,20 @@ struct Input {
         precondition(resumed.plan == cold.plan && resumed.plan?.baseItemIds == complete,
                      "foreground=\(resumed.plan?.baseItemIds ?? []) cold=\(cold.plan?.baseItemIds ?? [])")
         precondition(!resumed.mayAutoReplace(tomorrow), "auto daily can overwrite selected schedule")
-        precondition(resumed.lateResultIssue(tomorrow) != nil && resumed.plan?.worn == false)
+        precondition(resumed.lateResultIssue(tomorrow, before: ordinary) != nil && resumed.plan?.worn == false)
+        let confirmed = resumed.plan!
+        let staged = resumed.stageDress(tomorrow)
+        print("generation before results", resumed.plan?.source ?? "-", resumed.plan?.picked == true)
+        precondition(staged.source == "auto" && resumed.plan == confirmed && resumed.state.logs.isEmpty,
+                     "request without results replaced the saved selection")
+        var refreshed = ordinary
+        refreshed.baseItemIds = ["shirt", "pants", "shoe"]
+        resumed.state.plans[tomorrow] = refreshed
+        precondition(resumed.lateResultIssue(tomorrow, before: ordinary) != nil)
+        resumed.state.plans[tomorrow] = nil
+        precondition(resumed.lateResultIssue(tomorrow, before: ordinary) != nil)
         resumed.state.plans[tomorrow] = ordinary
-        precondition(resumed.lateResultIssue(tomorrow) == nil)
+        precondition(resumed.lateResultIssue(tomorrow, before: ordinary) == nil)
         resumed.resume()
         precondition(resumed.plan == ordinary && resumed.state.logs.isEmpty && resumed.mayAutoReplace(tomorrow))
         for label in ["adopted", "worn", "logged", "missing", "optional"] {

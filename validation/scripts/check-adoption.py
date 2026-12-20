@@ -36,7 +36,17 @@ gate = chain.split("        guard let p = state.plans[key]", 1)[1].split("else {
 methods.append("    func mayAutoReplace(_ key: String) -> Bool { guard let p = state.plans[key]" + gate + "else { return false }; return true }")
 generation = decl((app / "Store/SofuStore+V10.swift").read_text(), "    func generateDress(")
 fence = generation.split("// An explicit choice may have arrived while the old generator awaited its result.", 1)[1].split("state.choiceSets[key2] =", 1)[0]
-methods.append("    func lateResultIssue(_ key: String) -> String? {" + fence + "return nil\n    }")
+stage = generation[generation.index("        plan.occasion = occasion"):generation.index("        await AnchorLibrary")]
+methods.append("""
+    func stageDress(_ key: String) -> DayPlan {
+        var plan = state.plans[key]!
+        let occasion = Occasion.casual, purpose = "休闲", source = "auto"
+        let lockedId: String? = nil
+""" + stage + """
+        return plan
+    }
+""")
+methods.append("    func lateResultIssue(_ key: String, before: DayPlan) -> String? {" + fence + "return nil\n    }")
 # Run only the post-migration local activation in CloudSync.apply, never its network calls.
 sync = decl((app / "Store/CloudSync.swift").read_text(), "    private func apply(")
 post_merge = sync.split("store.migrateLoaded()", 1)[1].split("applying = false", 1)[0]
