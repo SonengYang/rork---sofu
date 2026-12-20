@@ -82,6 +82,9 @@ parts.append("extension Item {\n" + decl(add, "    mutating func setGarmentStyle
 # Keep the real decoded Profile, derived proportions and dated style tracks.
 styles = (app / "Engine/StyleProfileEngine.swift").read_text()
 proportions = (app / "Engine/Proportion.swift").read_text()
+measure = (app / "Views/Profile/BodyMeasureSection.swift").read_text()
+assert "profile.legLengthCm = Self.number(v)" in measure
+parts.append("enum MeasurementEntry {\n" + decl(measure, "    static func number(") + "\n}")
 parts.append(styles.split("    static func anchorBonus(")[0].replace("nonisolated ", "") + "}")
 parts.append(proportions.split("    static func parseThree(")[0].replace("nonisolated ", "") + "}")
 parts.extend([decl(models, "nonisolated struct PortraitInfo:").removeprefix("nonisolated "),

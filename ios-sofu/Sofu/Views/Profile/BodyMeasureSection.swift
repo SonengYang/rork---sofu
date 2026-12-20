@@ -128,15 +128,19 @@ struct BodyMeasureSection: View {
     }
 
     private func lengthHint(_ text: String, valid: (Int) -> Bool) -> String? {
-        guard let n = Self.number(text), height != nil else { return nil }
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        guard let n = Self.number(text) else { return "请填写正整数（厘米），当前输入未计入推荐" }
+        guard height != nil else { return nil }
         return valid(n) ? nil : "这个数字和身高对不上，可以再量一次；不改也没关系，会按标准比例来搭"
     }
 
     // MARK: Data
 
     static func number(_ s: String) -> Int? {
-        let d = s.filter(\.isNumber)
-        guard let n = Int(d), n > 0 else { return nil }
+        // Pasted signs, ranges and decimal points must never join unrelated digits.
+        let text = s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard text.range(of: #"^[0-9]+(?:\.0+)?\s*(?:cm|厘米)?$"#, options: .regularExpression) != nil,
+              let n = Int(text.prefix(while: { $0.isNumber })), n > 0 else { return nil }
         return n
     }
 

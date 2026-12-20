@@ -964,7 +964,15 @@ struct Input {
         context.state.profile.height = 165
         precondition(context.curation?.reason == "实测理由")
         precondition(!ProportionCalculator.from(context.state.profile).legMeasured)
-        context.state.profile.legLengthCm = 90
+        for raw in ["-90", "9.0", "90.5", "8-9"] {
+            context.state.profile.legLengthCm = MeasurementEntry.number(raw)
+            precondition(!ProportionCalculator.from(context.state.profile).legMeasured,
+                         "invalid length became measured: \(raw) -> \(String(describing: context.state.profile.legLengthCm))")
+            precondition(context.curation?.reason == "实测理由")
+        }
+        precondition(MeasurementEntry.number("90厘米") == 90 && MeasurementEntry.number("90") == 90)
+        context.state.profile.legLengthCm = MeasurementEntry.number(" 90.0 cm ")
+        print("PASS: pasted whole centimeters retained, invalid input cannot invent leg evidence")
         let measuredProfile = try JSONDecoder().decode(Profile.self, from: JSONEncoder().encode(context.state.profile))
         let proportion = ProportionCalculator.from(measuredProfile)
         precondition(proportion.legMeasured && proportion.legStatus == "short")
