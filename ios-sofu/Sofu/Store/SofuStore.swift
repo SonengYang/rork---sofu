@@ -827,12 +827,15 @@ final class SofuStore {
             let mode = state.commuteMode.flatMap { TravelAdvisor.modes.contains($0) ? $0 : nil }
             let length = state.commuteLength.flatMap { occasion == .commute && TravelAdvisor.lengths.contains($0) ? $0 : nil }
             let outdoor = state.outdoorTime.flatMap { occasion == .commute && TravelAdvisor.outdoors.contains($0) ? $0 : nil }
-            let context: [String?] = [
+            var context: [String?] = [
                 date, occasion.rawValue, String(state.personalization), String(state.noGuidance),
                 String(highWaist), mode, length, outdoor,
                 city.isUnknown ? nil : city.sky, city.isUnknown ? nil : String(city.feelsLike),
                 city.isUnknown ? nil : String(city.warmest), city.isUnknown ? nil : humidity.map { String($0) }
             ]
+            // The active form is explicit input even when learning is off.
+            // Keep the original digest for plans without a form selection.
+            if let style = state.tomorrowStyle { context.append(style) }
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
             guard let facts = try? encoder.encode(context),
@@ -870,6 +873,9 @@ final class SofuStore {
             if plan.source == "inspiration" {
                 let matches = memo("inspirationReason|\(todayKey)|\(curationKey(plan))") {
                     guard let stamp = saved.inspirationStamp else { return false }
+                    // Old stamps omitted the selection. After clearing the form,
+                    // never revive a saved claim about its previously selected style.
+                    if state.tomorrowStyle == nil && saved.reason.contains("这套参考的风格包含当前表单里的「") { return false }
                     return stamp == inspirationStamp(outfit, plan: plan)
                 }
                 if !matches {

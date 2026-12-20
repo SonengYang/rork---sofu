@@ -71,6 +71,7 @@ struct State {
     var profile: Profile = { var p = Profile(); p.bodyPhotos = ["fixture"]; return p }()
     var commuteMode: String?, commuteLength: String?, outdoorTime: String?
     var personalization = true, noGuidance = false
+    var tomorrowStyle: String?
     var taste = TasteProfile()
     var styleDNA: String?
     var stretch: Double?
@@ -162,7 +163,7 @@ final class Store {
     // STORE
 }
 struct StylingPreviewResults {
-    struct Look { let ids: [String]; let reasons = ["实测理由"] }
+    struct Look { let ids: [String]; var reasons = ["实测理由"] }
     var looks: [Look]
 }
 struct Input {
@@ -419,6 +420,37 @@ struct Input {
         sync.store.state.profile = sources
         precondition(sync.store.state.plans.isEmpty && sync.store.previewCalls == 0)
         print("PASS: reminder and drawing outputs preserve pending actions; measurements and source changes invalidate")
+        let form = Screen()
+        form.syncPlanDate()
+        form.store.setPersonalization(false)
+        form.store.state.profile.preferredStyleTags = [StyleTagEvidence(date: key, source: "photo", scene: "work", tags: StyleTagSet(styles: ["复古"]))]
+        form.store.state.tomorrowStyle = "极简"
+        form.store.state.plans[key] = original
+        form.displayedPlan = original
+        form.displayedInput = Input(items: form.store.state.items, dateKey: key)
+        form.displayedRequest = form.request
+        let formReason = "这套参考的风格包含当前表单里的「极简」。"
+        let formLook = StylingPreviewResults.Look(ids: look.ids, reasons: [formReason])
+        form.shadow = .init(looks: [formLook])
+        form.offerAdoption(formLook)
+        let pendingForm = form.proposal!
+        form.store.state.tomorrowStyle = "复古"
+        form.adopt(pendingForm)
+        let rejectedOldForm = form.store.plan == original && form.store.state.curations.isEmpty
+        form.store.state.tomorrowStyle = "极简"
+        form.displayedRequest = form.request
+        form.displayedPlan = form.store.plan
+        form.offerAdoption(formLook)
+        if let fresh = form.proposal { form.adopt(fresh) }
+        let chosenForm = form.store.plan
+        precondition(form.store.curation?.reason == formReason)
+        form.store.state.tomorrowStyle = "复古"
+        precondition(form.store.curation?.reason != formReason)
+        form.store.state.tomorrowStyle = nil
+        let clearedOldReason = form.store.curation?.reason != formReason
+        precondition(rejectedOldForm && clearedOldReason, "stale form rejected=\(rejectedOldForm), cleared reason=\(clearedOldReason)")
+        precondition(form.store.plan == chosenForm && form.store.state.logs.isEmpty)
+        print("PASS: explicit form change expires pending adoption and stale reason with learning off")
         let live = Screen()
         live.syncPlanDate()
         let syncedPlanDate = live.store.displayKey
@@ -631,6 +663,10 @@ struct Input {
         card.state = s.state
         precondition(card.curation?.reason == "实测理由")
         precondition(card.homePanel(restored) == nil, "adopted card invokes legacy SixScore")
+        let oldForm = Store()
+        oldForm.state = card.state
+        oldForm.state.curations[oldForm.curationKey(restored)]?.reason = formReason
+        precondition(oldForm.curation?.reason != formReason && oldForm.plan == restored)
         let context = Store()
         context.state = card.state
         context.state.profile.bodyPhotos = ["other"]
