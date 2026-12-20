@@ -663,7 +663,8 @@ struct FuturePlanView: View {
                     let adopted = saved?.source == "inspiration" && saved?.picked == true
                     let displayedIndex = page
                     let issue = store.futureSelectionIssue(plan, index: displayedIndex)
-                    let ids = store.futurePieces(plan, index: displayedIndex)?.map(\.id)
+                    let displayedPieces = store.futurePieces(plan, index: displayedIndex) ?? []
+                    let ids = displayedPieces.map(\.id)
                     let selected = issue == nil && plan.chosen == displayedIndex
                         && (!adopted || (saved?.baseItemIds == ids && saved?.overrides.isEmpty == true))
                     if let previous = plan.chosen, previous != displayedIndex,
@@ -678,7 +679,7 @@ struct FuturePlanView: View {
                             .font(.subheadline).foregroundStyle(Palette.secondary)
                     }
                     Button(selected ? "就穿这套 ✓" : "就穿这套") {
-                        selectionError = store.chooseFuture(plan, index: displayedIndex, expected: saved)
+                        selectionError = store.chooseFuture(plan, index: displayedIndex, expected: saved, displayed: displayedPieces)
                     }
                     .buttonStyle(PrimaryButtonStyle(filled: !selected))
                     .disabled(issue != nil)

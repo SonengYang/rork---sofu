@@ -18,6 +18,7 @@ parts = [decl(models, "nonisolated enum DayIntent:").removeprefix("nonisolated "
          decl(models, "struct WearLog:"), decl(models, "extension WearLog {")]
 methods = [decl(store, "    func " + name + "(") for name in
            ("pickChoice", "logWrite", "inspirationFormStyle", "rejectablePlan", "rejectToday", "curationKey", "inspirationAdoptionIssue", "unavailablePins", "adoptInspiration", "toggleWear", "isPicked", "setPersonalization")]
+methods.append(decl(store, "    static func matchesDisplayedPieces("))
 methods.append(decl(store, "    static func boundedWriteLog("))
 # Synchronous active-scene calls only. Weather and cloud tasks never run.
 root = (app / "ContentView.swift").read_text()
@@ -168,7 +169,8 @@ methods.append(decl(store, "    func outfitScore("))
 journal_source = (app / "Views/Journal/JournalView.swift").read_text()
 future_view = journal_source.split("struct FuturePlanView:", 1)[1]
 [index_binding] = [line.strip() for line in future_view.splitlines() if line.strip() == "let displayedIndex = page"]
-fixture = fixture.replace("// FUTURE_SELECTION", index_binding)
+[pieces_binding] = [line.strip() for line in future_view.splitlines() if "let displayedPieces = store.futurePieces(" in line]
+fixture = fixture.replace("// FUTURE_SELECTION", index_binding + "\n            " + pieces_binding)
 [tap] = [line.strip() for line in future_view.splitlines() if "selectionError = store.chooseFuture(" in line]
 fixture = fixture.replace("// FUTURE_TAP", "\n                " + tap)
 parts.append(decl(journal_source, "enum JournalRoute:"))

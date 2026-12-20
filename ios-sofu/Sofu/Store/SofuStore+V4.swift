@@ -180,16 +180,17 @@ extension SofuStore {
         return "\(plan.date)|plan|v\(state.profile.portraitVersion)|planned:\(accent):\(stamp)|\(pieces.map(\.id).sorted().joined(separator: ","))"
     }
 
-    func chooseFuture(_ preview: FuturePlan, index: Int, expected: DayPlan?) -> String? {
+    func chooseFuture(_ preview: FuturePlan, index: Int, expected: DayPlan?, displayed: [Item]) -> String? {
         guard let i = state.futurePlans.firstIndex(where: { $0.id == preview.id }),
               state.futurePlans[i].outfits.indices.contains(index) else { return "安排已变化，请重新选择。" }
         let fp = state.futurePlans[i]
         let key = fp.date
         guard fp.matchesPreview(preview), state.plans[key] == expected else { return "安排或首页计划已变化，请重新选择。" }
         if let issue = futureSelectionIssue(fp, index: index) { return issue }
+        guard let pieces = futurePieces(fp, index: index),
+              Self.matchesDisplayedPieces(pieces, displayed) else { return "单品已变化，请重新确认。" }
         // Only this live tap establishes that the calendar choice is newer.
         if var plan = state.plans[key], plan.source == "inspiration", plan.picked == true {
-            guard let pieces = futurePieces(fp, index: index) else { return "请重新选择搭配。" }
             let ids = pieces.map(\.id)
             plan.occasion = fp.occasion
             plan.occasionText = fp.text

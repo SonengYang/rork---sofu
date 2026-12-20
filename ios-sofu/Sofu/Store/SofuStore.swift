@@ -1052,14 +1052,23 @@ final class SofuStore {
         return nil
     }
 
+    // Compare only the reviewed garments, not thumbnails or unrelated wear events.
+    static func matchesDisplayedPieces(_ current: [Item], _ displayed: [Item]) -> Bool {
+        current.count == displayed.count && zip(current, displayed).allSatisfy { live, shown in
+            live.kind == shown.kind && live.metal == shown.metal
+                && LegacyItemAdapter.project(live) == LegacyItemAdapter.project(shown)
+        }
+    }
+
     // A card index is only meaningful within the plan and options shown at tap time.
-    func pickChoice(_ index: Int, expected: DayPlan?, choice: Curation) -> Bool {
+    func pickChoice(_ index: Int, expected: DayPlan?, choice: Curation, displayed: [Item]) -> Bool {
         let date = displayKey
         guard var plan = state.plans[date], plan == expected, plan.date == date, !plan.worn,
               !state.logs.contains(where: { $0.date == date }) else { return false }
         let key = curationKey(plan)
         guard let sets = state.choiceSets[key], sets.indices.contains(index), sets[index] == choice,
-              choice.ids.allSatisfy({ itemsById[$0]?.inRecPool == true }) else { return false }
+              choice.ids.allSatisfy({ itemsById[$0]?.inRecPool == true }),
+              Self.matchesDisplayedPieces(choice.ids.compactMap { itemsById[$0] }, displayed) else { return false }
         let chosen = sets[index]
         plan.baseItemIds = chosen.ids
         plan.pack = chosen.pack

@@ -244,13 +244,13 @@ struct Input {
             precondition(shown.date != tomorrow.date)
             s.state.plans[tomorrow.date] = tomorrow
             s.state.choiceSets[s.curationKey(tomorrow)] = [other]
-            precondition(!s.pickChoice(0, expected: shown, choice: outfit))
+            precondition(!s.pickChoice(0, expected: shown, choice: outfit, displayed: outfit.ids.compactMap { s.itemsById[$0] }))
             precondition(s.plan == tomorrow && s.learning == 0 && s.picks == 0, "late try-on picked tomorrow's other outfit")
-            precondition(!s.pickChoice(0, expected: tomorrow, choice: outfit))
+            precondition(!s.pickChoice(0, expected: tomorrow, choice: outfit, displayed: outfit.ids.compactMap { s.itemsById[$0] }))
             s.state.items[1].status = .washing
-            precondition(!s.pickChoice(0, expected: tomorrow, choice: other))
+            precondition(!s.pickChoice(0, expected: tomorrow, choice: other, displayed: other.ids.compactMap { s.itemsById[$0] }))
             s.state.items[1].status = .clean
-            precondition(s.pickChoice(0, expected: tomorrow, choice: other))
+            precondition(s.pickChoice(0, expected: tomorrow, choice: other, displayed: other.ids.compactMap { s.itemsById[$0] }))
             precondition(s.plan?.baseItemIds == other.ids && s.learning == 1 && s.picks == 1 && s.state.logs.isEmpty)
             print("PASS: delayed Home pick across cutoff, replaced index, laundry and restored explicit choice")
         }
@@ -1324,6 +1324,37 @@ struct Input {
             tap()
             precondition(selectionError != nil && store.state.futurePlans[0].chosen == nil && store.state.tryOns.isEmpty)
             store.state.futurePlans[0] = plan
+            var stale = [String]()
+            let original = store.state
+            for change in ["color", "material", "category"] {
+                store.state = original
+                let home = Store()
+                let card = Curation(ids: ["shirt", "pants", "shoe"], reason: "test", finishing: [], byAI: false)
+                let shown = DayPlan(date: home.displayKey, occasion: .casual, baseItemIds: card.ids)
+                home.state.plans[shown.date] = shown
+                home.state.choiceSets[home.curationKey(shown)] = [card]
+                let displayed = home.state.items
+                func edit(_ s: Store) {
+                    switch change {
+                    case "color": s.state.items[0].color = "#011223"
+                    case "material": s.state.items[0].material = "羊毛"
+                    default: s.state.items[1].kind = "new-category"
+                    }
+                }
+                store.beforeResult = edit
+                await store.drawFutureTryOn(plan, index: 0, expectedKey: imageKey)
+                tap()
+                if selectionError == nil { stale.append("calendar-" + change) }
+                edit(home)
+                if home.pickChoice(0, expected: shown, choice: card, displayed: displayed) || home.learning != 0 { stale.append("home-" + change) }
+                home.state.items = displayed
+                home.state.items[0].img = "new-thumbnail"
+                home.state.logs = [WearLog(date: "2026-12-10", itemIds: ["shirt"])]
+                precondition(home.picks == 0 && home.pickChoice(0, expected: shown, choice: card, displayed: displayed))
+            }
+            precondition(stale.isEmpty, "accepted stale evidence: " + stale.joined(separator: ","))
+            print("PASS: same-ID Home and calendar color, material and category edits, harmless thumbnail and past wear")
+            store.state = original
             store.beforeResult = nil
             await store.drawFutureTryOn(plan, index: 0, expectedKey: imageKey)
             precondition(store.state.futurePlans[0].tryOns.first == "fixture-only")
@@ -1348,11 +1379,11 @@ struct Input {
         let baseline = changed.plan
         var stalePreview = agenda
         stalePreview.outfits.reverse()
-        precondition(changed.chooseFuture(stalePreview, index: 1, expected: baseline) != nil)
-        precondition(changed.chooseFuture(agenda, index: 1, expected: nil) != nil)
-        precondition(changed.chooseFuture(agenda, index: 0, expected: baseline) != nil)
+        precondition(changed.chooseFuture(stalePreview, index: 1, expected: baseline, displayed: changed.futurePieces(stalePreview, index: 1) ?? []) != nil)
+        precondition(changed.chooseFuture(agenda, index: 1, expected: nil, displayed: changed.futurePieces(agenda, index: 1) ?? []) != nil)
+        precondition(changed.chooseFuture(agenda, index: 0, expected: baseline, displayed: changed.futurePieces(agenda, index: 0) ?? []) != nil)
         precondition(changed.plan == baseline && changed.state.futurePlans[0].chosen == nil)
-        precondition(changed.chooseFuture(agenda, index: 1, expected: baseline) == nil)
+        precondition(changed.chooseFuture(agenda, index: 1, expected: baseline, displayed: changed.futurePieces(agenda, index: 1) ?? []) == nil)
         precondition(changed.plan?.baseItemIds == agenda.outfits[1] && changed.state.futurePlans[0].chosen == 1)
         let selected = changed.plan
         changed.instant = midnight
@@ -1364,7 +1395,7 @@ struct Input {
         recorded.instant = midnight
         recorded.toggleWear()
         let worn = recorded.plan, logs = recorded.state.logs
-        precondition(recorded.chooseFuture(agenda, index: 1, expected: worn) != nil)
+        precondition(recorded.chooseFuture(agenda, index: 1, expected: worn, displayed: recorded.futurePieces(agenda, index: 1) ?? []) != nil)
         recorded.restart()
         precondition(recorded.plan == worn && recorded.state.logs == logs && recorded.state.futurePlans[0].chosen == nil)
         let logOnly = try collision()
@@ -1394,7 +1425,7 @@ struct Input {
             x.state.items.append(Item(id: "bag", slot: .bag))
             x.state.futurePlans[0].outfits[1] = ids
             let fp = x.state.futurePlans[0]
-            precondition(x.chooseFuture(fp, index: 1, expected: nil) == nil)
+            precondition(x.chooseFuture(fp, index: 1, expected: nil, displayed: x.futurePieces(fp, index: 1) ?? []) == nil)
             x.state.futurePlans = try JSONDecoder().decode([FuturePlan].self, from: JSONEncoder().encode(x.state.futurePlans))
             return x
         }
@@ -1493,7 +1524,7 @@ struct Input {
             default: x.instant = midnight
             }
             let live = x.state.futurePlans[0]
-            if x.chooseFuture(live, index: 1, expected: nil) == nil || x.state.futurePlans[0] != live {
+            if x.chooseFuture(live, index: 1, expected: nil, displayed: x.futurePieces(live, index: 1) ?? []) == nil || x.state.futurePlans[0] != live {
                 failures.append("accepted " + issue)
             }
             precondition(x.state.logs.isEmpty && x.state.plans[tomorrow] == nil)
@@ -1558,7 +1589,7 @@ struct Input {
         precondition(detail.state.tryOns[fullKey] == "old-with-bag")
         detail.state.futurePlans[0].chosen = nil
         detail.v11.skipped[key] = ["second"] // today does not veto tomorrow
-        precondition(detail.chooseFuture(detail.state.futurePlans[0], index: 1, expected: nil) == nil)
+        precondition(detail.chooseFuture(detail.state.futurePlans[0], index: 1, expected: nil, displayed: detail.futurePieces(detail.state.futurePlans[0], index: 1) ?? []) == nil)
         detail.state.items.removeAll { $0.id == "shoe" }
         let outdated = detail.state.futurePlans[0]
         precondition(detail.futureSelectionIssue(outdated, index: 1) != nil && outdated.chosen == 1)
@@ -1594,7 +1625,7 @@ struct Input {
         print("PASS: restored future activation, missing dress/shoe/bag, laundry, storage, skip, existing plan and valid defaults")
         let explicit = try collision()
         explicit.state.plans[tomorrow] = nil
-        precondition(explicit.chooseFuture(agenda, index: 1, expected: nil) == nil)
+        precondition(explicit.chooseFuture(agenda, index: 1, expected: nil, displayed: explicit.futurePieces(agenda, index: 1) ?? []) == nil)
         explicit.instant = midnight
         explicit.restart()
         precondition(explicit.plan?.baseItemIds == agenda.outfits[1])
