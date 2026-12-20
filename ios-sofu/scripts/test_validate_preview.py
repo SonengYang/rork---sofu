@@ -109,6 +109,7 @@ class PreviewGuardTests(unittest.TestCase):
                 "debugSessionPassesSceneLockAndWholeLookSkipWithoutSaving",
                 "debugPreviewLayoutAndPairedSessionResults",
                 "selectedLookBecomesCalendarPlanBeforeWear",
+                "restoredWearLogProtectsLockedPlanBeforeFlagSyncs",
                 "manualWardrobeCompletesEmptyHomePlanAfterConfirmation",
                 "quietPreviewKeepsSafetyAndFormEvidence",
                 "previewLabelsPartialLookAndPreservesTravelAdvice",

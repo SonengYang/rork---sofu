@@ -133,6 +133,46 @@ struct RecommendationComparisonTests {
         #expect(!adopted.worn && store.state.logs.isEmpty)
     }
 
+    @Test func restoredWearLogProtectsLockedPlanBeforeFlagSyncs() throws {
+        let (input, _) = commuteFixture(lockShirt: false)
+        var state = AppState()
+        state.items = input.items
+        state.personalization = false
+        state.portraitConsent = false
+        let original = SofuStore(previewFixture: state)
+        let key = original.displayKey
+        let ids = ["blue", "black", "heels"]
+        let pieces = ids.compactMap { original.itemsById[$0] }
+        let issue = original.adoptInspiration(date: key, expected: nil, occasion: .commute,
+            intent: nil, lock: "blue", pieces: pieces, reasons: [], updateLock: true)
+        try #require(issue == nil)
+        let selected = try #require(original.rejectablePlan(on: key))
+        #expect(selected.lockedItemId == "blue" && selected.baseItemIds == ids)
+
+        // The wearer swapped the shirt. The log has arrived before the plan flag.
+        let actual = WearLog(date: key, itemIds: ["white", "black", "heels"])
+        var snapshot = original.state
+        snapshot.logs = [actual]
+        snapshot.writeLog = ["100 adopt \(key)"]
+        var cloud = try JSONDecoder().decode(AppState.self, from: CloudSync.encode(snapshot))
+        var peer = state
+        peer.plans[key] = DayPlan(date: key, occasion: .casual, baseItemIds: ["white", "khaki", "heels"])
+        peer.writeLog = ["101 routine \(key)"]
+        CloudSync.mergePlans(local: peer, into: &cloud)
+
+        let restored = SofuStore(previewFixture: cloud)
+        let before = restored.previewSaveAttempts
+        #expect(restored.plan == selected && !selected.worn)
+        #expect(restored.rejectablePlan(on: key) == nil)
+        #expect(restored.journalInspiration(on: key) == nil)
+        restored.rejectToday()
+        restored.toggleWear(key)
+        #expect(restored.plan == selected)
+        #expect(restored.state.logs == [actual])
+        #expect(restored.state.writeLog == cloud.writeLog)
+        #expect(restored.previewSaveAttempts == before)
+    }
+
     @Test func selectedLookBecomesCalendarPlanBeforeWear() async throws {
         let (fixture, _) = commuteFixture(lockShirt: true)
         var state = AppState()
