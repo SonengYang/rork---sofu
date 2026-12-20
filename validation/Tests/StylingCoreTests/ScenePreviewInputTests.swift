@@ -368,6 +368,46 @@ struct ScenePreviewInputTests {
         #expect(final.looks.first?.reasons.last?.contains("累脚") == true)
     }
 
+    @Test func muggyTieUsesOnlyTravelComfortAndKeepsTheLockedFallback() async throws {
+        var base = fixture(nil, length: "full")
+        base.lockedItemId = "shoe"
+        var other = base.items[0]
+        other.id = "other"
+        base.items.append(other)
+        func card(_ source: FiveInput, humidity: Int?) async throws -> StylingPreviewResults.Look {
+            var raw = source
+            raw.city = City(forDate: raw.dateKey, sky: "晴", feelsLike: 26,
+                            humidity: humidity, wind: 1, isUnknown: false)
+            let dated = StylingPreviewResults.datedInput(raw)
+            let trip = StylingPreviewResults.trip(dated, mode: nil, length: nil, outdoor: nil)
+            let input = StylingPreviewResults.sceneInput(dated, travel: trip)
+            let result = try await LegacyStylingShadowRunner.outfitPlanner.run(input: input, profile: Profile())
+            return try #require(StylingPreviewResults.shadow(result, trip: (trip, input.items))
+                .withTripAdvice(trip, items: input.items).markingVariants(of: input).looks.first)
+        }
+        let initial = try await card(base, humidity: nil)
+        let heavy = initial.ids.contains("shirt") ? 0 : 3
+        let light = heavy == 0 ? 3 : 0
+        base.items[heavy].name = "厚款衬衫"
+        base.items[heavy].thickness = "厚"
+        base.items[light].name = "薄款衬衫"
+        base.items[light].thickness = "薄"
+        base.wornPenalty[base.items[light].id] = 15 // unrelated history, not heat
+        let dry = try await card(base, humidity: 74)
+        let unknown = try await card(base, humidity: nil)
+        let humid = try await card(base, humidity: 75)
+        #expect(dry.ids == initial.ids && unknown.ids == initial.ids)
+        #expect(humid.ids.contains(base.items[light].id) && humid.ids.contains("shoe"))
+        #expect(humid.score == dry.score && !humid.reasons.joined().contains("偏厚"))
+        base.lockedItemId = base.items[heavy].id
+        let pinned = try await card(base, humidity: 75)
+        #expect(pinned.ids == initial.ids && pinned.reasons.joined().contains("厚款衬衫】偏厚"))
+        base.lockedItemId = "shoe"
+        base.items.remove(at: light)
+        let only = try await card(base, humidity: 75)
+        #expect(only.ids == initial.ids && only.reasons.joined().contains("厚款衬衫】偏厚"))
+    }
+
     @Test func muggyCardNamesBothRecordedLayersOnlyWhenSelected() async throws {
         var base = fixture(nil, length: nil)
         base.lockedItemId = "shoe"

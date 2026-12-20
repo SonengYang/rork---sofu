@@ -35,6 +35,19 @@ struct LegacyStylingShadowRunner: Sendable {
         )
         let principles = LegacyStylingInputAdapter.principles(from: input.anchors)
 
+        // Only the existing heat component breaks planner ties. The combined
+        // wornPenalty also contains history, rain and mobility adjustments.
+        var engine = self.engine
+        if var planner = engine.ranker as? StylingCandidateRanker, planner.distinctOutfits,
+           !input.city.isUnknown, let humidity = input.city.humidity, (0...100).contains(humidity),
+           TravelAdvisor.Context(mode: nil, length: nil, outdoor: nil, humidity: humidity,
+                                 sky: input.city.sky, warmest: input.city.warmest).muggy {
+            for item in input.items {
+                let adjustment = TravelAdvisor.muggyAdjustment(item)
+                if adjustment != 0 { planner.muggyAdjustments[item.id] = adjustment }
+            }
+            engine.ranker = planner
+        }
         var result = try await engine.recommend(
             garments: garments,
             preferences: preferences,

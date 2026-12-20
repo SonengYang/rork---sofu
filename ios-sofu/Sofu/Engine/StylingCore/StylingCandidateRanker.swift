@@ -26,6 +26,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
     // Diagnostic comparisons can retain individual inventory variants. The
     // user-facing planner selects distinct outfits before the result limit.
     var distinctOutfits = false
+    var muggyAdjustments: [String: Double] = [:]
     var overlapPenalty: Double = 0.22
     var reusableGarmentIDs: Set<String> = []
 
@@ -86,6 +87,11 @@ struct StylingCandidateRanker: StylingCandidateRanking {
                     rhs, selected: selected, evaluationByID: evaluationByID
                 )
                 if leftScore == rightScore {
+                    if !muggyAdjustments.isEmpty {
+                        let left = lhs.garmentIDs.reduce(0.0) { $0 + (muggyAdjustments[$1] ?? 0) }
+                        let right = rhs.garmentIDs.reduce(0.0) { $0 + (muggyAdjustments[$1] ?? 0) }
+                        if left != right { return left > right }
+                    }
                     // Stable tie-breaking makes identical inputs produce identical
                     // recommendation order across runs and devices.
                     return lhs.id > rhs.id

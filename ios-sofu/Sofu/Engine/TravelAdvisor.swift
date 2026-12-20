@@ -77,6 +77,11 @@ nonisolated enum TravelAdvisor {
     }
     static func isBreathable(_ i: Item) -> Bool { ["棉麻", "亚麻", "麻"].contains(where: text(i).contains) }
 
+    static func muggyAdjustment(_ item: Item) -> Double {
+        guard item.slot != .acc else { return 0 }
+        return (isHeavy(item) ? 2.0 : 0.0) - (isBreathable(item) ? 1.0 : 0.0)
+    }
+
     static func penalties(_ items: [Item], _ c: Context) -> [String: Double] {
         var out: [String: Double] = [:]
         guard !c.isEmpty else { return out }
@@ -93,10 +98,7 @@ nonisolated enum TravelAdvisor {
                 if isLongCoat(i) { p += 2 }
             }
             if c.muchWalking, isHeel(i) { p += 4 }
-            if c.muggy {
-                if isHeavy(i) { p += 2 }
-                if isBreathable(i) { p -= 1 }
-            }
+            if c.muggy { p += muggyAdjustment(i) }
             if p != 0 { out[i.id] = p }
         }
         return out
