@@ -9,8 +9,13 @@ source = (app / "Views/Wardrobe/BatchAddView.swift").read_text()
 assert 'Button("手填") { openReview(entry) }' in source
 methods = "\n".join(declaration(source, "    " + key) for key in [
     "private enum Status:", "private struct Entry:", "struct ReviewTarget:",
-    "private var readyCount:", *["private func " + name + "(" for name in
+    "private var readyCount:", "private var bulkDrafts:", *["private func " + name + "(" for name in
     ("process", "retry", "index", "openReview", "saveDraft", "saveAllReady")]])
+form = (app / "Views/Wardrobe/AddItemSheet.swift").read_text()
+kind = declaration((app / "Models/Models.swift").read_text(), "nonisolated enum AccKind:").removeprefix("nonisolated ")
+metal = declaration(form, "    static func needsMetalConfirm(")
+metal += "\n" + declaration(form, "    static func missingMetalConfirmation(")
+assert "ItemReviewForm.missingMetalConfirmation(draft)" in declaration(source, "    private var canSave:")
 probe = """
 import Foundation
 struct UIImage {
@@ -30,8 +35,18 @@ enum GarmentRecognizer {
         try JSONDecoder().decode(GarmentGuess.self, from: Data(jpeg.utf8))
     }
 }
-struct Item: Equatable { var name: String; let slot = "上装" }
-extension String { var label: String { self } }
+""" + kind + """
+enum Slot: String { case top, acc; var label: String { rawValue } }
+struct Item: Equatable {
+    var name: String
+    var slot: Slot = .top
+    var tags: [String] = []
+    var metal: String?
+    var accKind: AccKind? { AccKind.of(self) }
+}
+enum ItemReviewForm {
+""" + metal + """
+}
 enum AddItemSheet {
     static let blankDraft = Item(name: "")
     static func item(from g: GarmentGuess) -> Item { Item(name: g.name) }
@@ -63,10 +78,11 @@ enum AddItemSheet {
         b.saveAllReady()
         b.saveDraft(b.entries[0].id, Item(name:"衬衫"))
         b.openReview(failed)
+        for await _ in b.store.done.stream.prefix(2) {}
+        precondition(b.review?.entryId == failed.id && b.entries[1].status == failed.status)
         if b.review?.manual == true {
             b.saveDraft(failed.id, Item(name:"鞋"))
         }
-        for await _ in b.store.done.stream.prefix(2) {}
         b.saveDraft(failed.id, Item(name:"鞋"))
         print("saved", b.store.added.sorted(), "manual", b.review?.manual == true)
         guard b.store.added.sorted() == ["衬衫","长裤","鞋"].sorted(),
@@ -83,6 +99,21 @@ enum AddItemSheet {
         c.saveAllReady()
         c.openReview(c.entries[0])
         precondition(c.review?.manual == true && c.entries[0].status != .flating)
+        let d = Batch()
+        var accessory = Item(name: "项链", slot: .acc)
+        let pending = Entry(original: UIImage(value:""), status:.ready(draft: accessory, uncertain: [], seconds: 1, manual: false))
+        d.entries = [pending, Entry(original: UIImage(value:""), status:.ready(draft: Item(name:"上衣"), uncertain: [], seconds: 1, manual: false))]
+        print("bulk eligible", d.readyCount)
+        guard d.readyCount == 1 else { exit(2) }
+        d.saveAllReady()
+        d.openReview(pending)
+        for await _ in d.store.done.stream.prefix(1) {}
+        precondition(d.review?.draft == accessory && d.store.added == ["上衣"])
+        accessory.metal = "silver"
+        d.saveDraft(pending.id, accessory)
+        for await _ in d.store.done.stream.prefix(1) {}
+        precondition(d.store.added == ["上衣","项链"])
+        print("PASS: review retained through sibling save, accessory confirmed separately")
         print("PASS: retry, manual review, no bulk placeholder or duplicate")
     }
 }

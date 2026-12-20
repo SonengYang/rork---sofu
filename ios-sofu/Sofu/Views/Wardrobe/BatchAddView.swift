@@ -165,9 +165,15 @@ struct BatchAddView: View {
     }
 
     private var readyCount: Int {
-        entries.filter {
-            if case .ready(_, _, _, false) = $0.status { return true } else { return false }
-        }.count
+        bulkDrafts.count
+    }
+
+    private var bulkDrafts: [(UUID, Item)] {
+        entries.compactMap { entry in
+            guard case .ready(let draft, _, _, false) = entry.status,
+                  !ItemReviewForm.missingMetalConfirmation(draft) else { return nil }
+            return (entry.id, draft)
+        }
     }
 
     private func row(_ entry: Entry) -> some View {
@@ -248,6 +254,7 @@ struct BatchAddView: View {
         case .recognizing: return "AI 正在读这件"
         case .ready(let draft, _, let seconds, let manual):
             if manual && draft.name.isEmpty { return "点核对，自己填" }
+            if ItemReviewForm.missingMetalConfirmation(draft) { return "点核对，确认配饰材质或颜色" }
             var parts = [draft.slot.label, draft.colorName]
             if seconds > 0 { parts.append("识别 \(seconds) 秒") }
             return parts.joined(separator: " · ")
@@ -317,7 +324,7 @@ struct BatchAddView: View {
     }
 
     private func saveDraft(_ id: UUID, _ raw: Item) {
-        guard let i = index(id) else { return }
+        guard let i = index(id), !ItemReviewForm.missingMetalConfirmation(raw) else { return }
         var item = raw
         item.name = item.name.trimmingCharacters(in: .whitespaces)
 
@@ -348,11 +355,7 @@ struct BatchAddView: View {
 
     /// 一键把识别好的都放进衣橱。
     private func saveAllReady() {
-        let all: [(UUID, Item)] = entries.compactMap { e in
-            if case .ready(let draft, _, _, false) = e.status { return (e.id, draft) }
-            return nil
-        }
-        all.forEach { saveDraft($0.0, $0.1) }
+        bulkDrafts.forEach { saveDraft($0.0, $0.1) }
     }
 
     private func index(_ id: UUID) -> Array<Entry>.Index? {
@@ -385,8 +388,8 @@ private struct BatchReviewSheet: View {
         _uncertain = State(initialValue: target.uncertain)
     }
 
-    private var nameFilled: Bool {
-        !draft.name.trimmingCharacters(in: .whitespaces).isEmpty
+    private var canSave: Bool {
+        !draft.name.trimmingCharacters(in: .whitespaces).isEmpty && !ItemReviewForm.missingMetalConfirmation(draft)
     }
 
     var body: some View {
@@ -424,8 +427,8 @@ private struct BatchReviewSheet: View {
                     dismiss()
                 }
                 .buttonStyle(PrimaryButtonStyle())
-                .disabled(!nameFilled)
-                .opacity(nameFilled ? 1 : 0.5)
+                .disabled(!canSave)
+                .opacity(canSave ? 1 : 0.5)
                 .padding(.horizontal, Layout.margin)
                 .padding(.vertical, 10)
                 .background(Palette.canvas)

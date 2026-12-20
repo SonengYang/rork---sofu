@@ -142,7 +142,7 @@ struct AddItemSheet: View {
     /// 任务八：首饰/皮带/手表没确认材质前不能入库。
     private var saveBlocked: Bool {
         if draft.name.trimmingCharacters(in: .whitespaces).isEmpty { return true }
-        return ItemReviewForm.needsMetalConfirm(draft) && draft.metal == nil
+        return ItemReviewForm.missingMetalConfirmation(draft)
     }
 
     private var title: String {
@@ -747,6 +747,10 @@ struct ItemReviewForm: View {
 
     static func needsMetalConfirm(_ i: Item) -> Bool {
         i.accKind == .jewelry || i.accKind == .belt || i.accKind == .watch
+    }
+
+    static func missingMetalConfirmation(_ item: Item) -> Bool {
+        needsMetalConfirm(item) && item.metal == nil
     }
 
     static func metalConfirmOptions(_ i: Item) -> [(label: String, value: String)] {
