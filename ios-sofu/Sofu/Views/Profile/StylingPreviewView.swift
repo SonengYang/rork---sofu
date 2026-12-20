@@ -426,9 +426,13 @@ struct StylingPreviewView: View {
     // Mirror generateTryOn's three source slots. Check only on explicit action,
     // so a restored file can be retried without reloading the recommendation.
     private func checkLocalSources(_ ids: [String]) -> Bool {
-        guard store.state.profile.bodyPhotos.prefix(3).contains(where: { SofuStore.hasTryOnFile($0) }) else {
+        // A restored file can exist before it is readable. Probe a small thumbnail
+        // through the same decoder as generateTryOn, without preparing AI inputs.
+        guard store.state.profile.bodyPhotos.prefix(3).contains(where: { ref in
+            SofuStore.hasTryOnFile(ref) && SofuStore.loadImage(ref, maxEdge: 32) != nil
+        }) else {
             clearTryOn()
-            tryOnFailure = (ids, "本机暂时找不到试穿用的本人照片。请等待照片恢复，或检查日常穿搭照中的前三张，再点「试穿这套」。")
+            tryOnFailure = (ids, "本机暂时无法读取试穿用的本人照片。请等待照片恢复，或检查日常穿搭照中的前三张，再点「试穿这套」。")
             return false
         }
         return true

@@ -116,6 +116,12 @@ final class Store {
     func noteRedo(_ key: String) {}
     func decorated(_ items: [Item], plan: DayPlan) -> ([Item], AccPack?) { (items, nil) }
     // READY
+    // Stand in for UIKit/ImageIO: only the fixture token represents a decodable file.
+    static func loadImage(_ ref: String, maxEdge: CGFloat) -> Data? {
+        if !ref.hasPrefix("file:") { return ref == "fixture" ? Data([1]) : nil }
+        let bytes = try? Data(contentsOf: tryOnDirectory.appending(path: String(ref.dropFirst(5))))
+        return bytes == Data([1]) ? bytes : nil
+    }
     var previewCalls = 0
     var previewImage: String?
     var duringPreview: (@MainActor () -> Void)?
@@ -321,14 +327,36 @@ struct Input {
         recovery.offerTryOn(look.ids)
         precondition(!recovery.confirmTryOn && recovery.proposedTryOn == nil, "missing local photo still opens paid confirmation")
         precondition(recovery.tryOnFailure?.message.contains("本机") == true)
-        try Data([1]).write(to: file)
+        try Data().write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
+        recovery.offerTryOn(look.ids)
+        precondition(!recovery.confirmTryOn && recovery.proposedTryOn == nil, "empty source offered confirmation")
+        try Data([0, 0]).write(to: file)
+        recovery.store.state.profile.bodyPhotos = [ref, "symbol:person", "missing-asset", "fixture"]
+        recovery.displayedRequest = recovery.request
+        recovery.offerTryOn(look.ids)
+        precondition(!recovery.confirmTryOn && recovery.store.previewCalls == 0)
+        recovery.store.state.profile.bodyPhotos = [ref, "fixture"]
+        recovery.displayedRequest = recovery.request
+        recovery.offerTryOn(look.ids)
+        precondition(recovery.confirmTryOn && recovery.tryOnFailure == nil && recovery.store.previewCalls == 0)
+        recovery.clearTryOn()
+        recovery.store.state.profile.bodyPhotos = [ref]
+        recovery.displayedRequest = recovery.request
+        try Data([1]).write(to: file)
         recovery.offerTryOn(look.ids)
         precondition(recovery.confirmTryOn && recovery.tryOnFailure == nil && recovery.store.previewCalls == 0)
         let firstTry = recovery.proposedTryOn!
-        try FileManager.default.removeItem(at: file)
+        try Data([0, 0]).write(to: file)
         recovery.requestedTryOn = firstTry
         await recovery.renderTryOn(firstTry)
+        precondition(recovery.store.previewCalls == 0 && recovery.requestedTryOn == nil && !recovery.confirmTryOn)
+        try Data([1]).write(to: file)
+        recovery.offerTryOn(look.ids)
+        let removedTry = recovery.proposedTryOn!
+        try FileManager.default.removeItem(at: file)
+        recovery.requestedTryOn = removedTry
+        await recovery.renderTryOn(removedTry)
         precondition(recovery.store.previewCalls == 0 && recovery.requestedTryOn == nil && !recovery.confirmTryOn)
         try Data([1]).write(to: file)
         recovery.offerTryOn(look.ids)
@@ -343,7 +371,7 @@ struct Input {
         await recovery.renderTryOn(retry)
         precondition(recovery.previewResult?.image == "synthetic" && recovery.store.previewCalls == 2)
         precondition(recovery.session == heldSession && recovery.store.state.plans.isEmpty)
-        print("PASS: consent, missing local file, explicit restore retry, transient failure, original lock retained")
+        print("PASS: consent, missing/undecodable source, alternate in first three, explicit restore retry, transient failure, original lock retained")
         // Old service returns empty after the user switches away and back.
         // Same inputs, distinct confirmation. Do not rely on cancellation timing.
         recovery.clearTryOn()
