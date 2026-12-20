@@ -129,6 +129,33 @@ struct TechniqueAdviceTests {
     }
 
     #if DEBUG
+    @Test func recordedOversizeTransfersProportionWithoutInventingFitFeedback() async throws {
+        var input = fixture()
+        input.anchors[0].designParams = ["fitType": "上宽松+下直筒"]
+        input.items[1].silhouette = "straight"
+        input.items[1].waistRise = "high"
+        let runner = LegacyStylingShadowRunner.outfitPlanner
+        func reasons(_ input: FiveInput, measured: Bool?) async throws -> [String] {
+            let result = try await runner.run(input: input, profile: Profile(), personalizationEnabled: false,
+                                              measuredHigherWaistCue: measured)
+            let look = try #require(StylingPreviewResults.shadow(result).looks.first)
+            return look.reasons
+        }
+        let unknown = try await reasons(input, measured: nil)
+        #expect(!unknown.contains { $0.contains("上宽松") })
+        input.items[0].fitExtreme = "oversize"
+        let legacy = try await reasons(input, measured: nil)
+        #expect(legacy.contains { $0.contains("上宽松") })
+        #expect(!legacy.contains { $0.contains("偏大") || $0.contains("填写的比例") })
+        let measured = try await reasons(input, measured: true)
+        #expect(measured.contains { $0.contains("填写的比例") })
+        input.items[0].fit = "loose"
+        #expect(try await reasons(input, measured: nil) == legacy)
+        input.items[0].fitExtreme = "tight"
+        let corrected = try await reasons(input, measured: nil)
+        #expect(!corrected.contains { $0.contains("上宽松") })
+    }
+
     @Test func guidanceIsIndependentOfLearningAndSafety() async throws {
         var input = fixture()
         input.lockedItemId = nil

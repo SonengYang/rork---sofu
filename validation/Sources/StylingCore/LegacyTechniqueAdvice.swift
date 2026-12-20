@@ -41,7 +41,9 @@ enum LegacyTechniqueAdvice {
                 let advice = "可选 · \(technique.name)。上下装记录为同色，\(gloss)有光泽、\(matte)偏哑光。穿着舒适时，可以用这种质感差异增加层次。"
                 if !suggestions.contains(advice) { suggestions.append(advice) }
             }
-            if looseOverStraight, top.fit == "loose", bottom.silhouette == "straight" {
+            // Match the editor’s resolved cut, independent of size feedback.
+            let cut = top.recordedFitTag ?? styleFitTag(top.fit, extreme: nil)
+            if looseOverStraight, cut == "微宽松" || cut == "Oversize", bottom.silhouette == "straight" {
                 let advice = "可选 · 上宽松、下直筒。活动舒适的话，可以让宽松上衣自然垂落，用直筒下装的线条收住轮廓。"
                 if !suggestions.contains(advice) { suggestions.append(advice) }
             }
