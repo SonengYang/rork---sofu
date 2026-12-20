@@ -266,6 +266,35 @@ struct Input {
         precondition(!home.offersDailyInput && home.starterPlannerTitle == nil)
         home.state.items[1].status = .clean
         precondition(home.offersDailyInput, "completed wardrobe stranded behind empty daily plan")
+        let styled = Screen()
+        styled.store.state = home.state
+        styled.store.setPersonalization(false)
+        styled.store.state.items[0].style = ["极简"]
+        styled.store.state.tomorrowStyle = "极简"
+        styled.store.logWrite("pref_style \(date) 极简")
+        styled.syncPlanDate()
+        styled.changeLock("shoe")
+        precondition(styled.previewStyle() == "极简")
+        styled.session.occasion = .commute
+        precondition(styled.previewStyle() == nil)
+        styled.session.occasion = .casual
+        styled.refreshID = UUID()
+        precondition(styled.previewStyle() == "极简", "same scene lost the dated manual style")
+        precondition(styled.request.effectiveLock == "shoe")
+        styled.displayedPlan = styled.store.plan
+        styled.displayedInput = Input(items: styled.store.state.items, dateKey: date, intent: nil, lockedItemId: "shoe")
+        styled.displayedRequest = styled.request
+        let selectedStyle = StylingPreviewResults.Look(ids: ["shirt", "pants", "shoe"], reasons: ["极简"])
+        styled.shadow = .init(looks: [selectedStyle])
+        styled.offerAdoption(selectedStyle)
+        styled.adopt(styled.proposal!)
+        precondition(styled.store.plan?.lockedItemId == "shoe" && styled.store.curation?.reason == "极简")
+        precondition(styled.store.state.logs.isEmpty)
+        styled.store.instant.addTimeInterval(60)
+        styled.syncPlanDate()
+        styled.store.state.plans[styled.store.displayKey] = DayPlan(date: styled.store.displayKey, occasion: .casual, baseItemIds: [])
+        precondition(styled.previewStyle() == nil)
+        print("PASS: dated style follows scene reselect and refresh with learning off, no next-day carry")
         let chosen = StylingPreviewResults.Look(ids: ["shirt", "pants", "shoe"])
         returning.displayedInput = Input(items: home.state.items, dateKey: date)
         returning.displayedPlan = home.plan

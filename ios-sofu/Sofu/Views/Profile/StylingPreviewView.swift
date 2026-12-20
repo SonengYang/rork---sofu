@@ -86,10 +86,10 @@ struct StylingPreviewSnapshot {
         var input = StylingPreviewResults.sceneInput(snapshot, travel: travel, fallbackOccasion: fallbackOccasion)
         // Changing the scene must not retain the saved next-day style restriction.
         if session.occasion != nil { input.styleGroup = nil }
-        // The dropdown persists across dates. Describe the current form only,
-        // never a previous plan or an intent inferred from occasion text.
+        // The dated preference is separate from the legacy restriction above.
+        // Returning to the saved scene restores its soft preference.
         self.input = input
-        if session.occasion == nil, saved != nil, !plan.worn, store.canDress, !store.needsColdStart,
+        if saved?.occasion == plan.occasion, !plan.worn, store.canDress, !store.needsColdStart,
            let selection = store.inspirationFormStyle(on: key, occasion: plan.occasion) {
             let pool = DressChain.pool(input.anchors, isMale: input.isMale)
             formStyle = .init(selection, choices: pool.map { (id: $0.id, tags: $0.styleTags) })

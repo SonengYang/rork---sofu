@@ -125,6 +125,21 @@ ui = [decl(view, "    private " + prefix) for prefix in (
 ui.append("    @MainActor\n" + decl(view, "    private func renderTryOn("))
 ui += [decl(view, "    private func alreadyAdopted("), decl(view, "    private struct Adoption {"), decl(view, "    private func offerAdoption("),
       decl(view, "    private func adopt(")]
+# Execute the snapshot's dated form guard before anchor lookup.
+guard = view.split("        self.input = input", 1)[1].split("            let pool = DressChain.pool", 1)[0]
+assert "let selection = store.inspirationFormStyle(" in guard
+ui.append("""
+    private func previewStyle() -> String? {
+        let key = store.displayKey
+        guard let base = store.state.plans[key] else { return nil }
+        let saved: DayPlan? = base
+        let plan = session.apply(to: base)
+""" + guard + """
+            return selection
+        }
+        return nil
+    }
+""")
 fixture = (here / "AdoptionFixture.swift").read_text().replace("// REC_POOL", "var metal, jewelrySub, glassesStyle: String?\n    // REC_POOL")
 fixture = fixture.replace("    // READY", next(line for line in store.splitlines() if line.startswith("    var tryOnReady:")))
 attrs = (app / "Engine/ItemAttrs.swift").read_text()
