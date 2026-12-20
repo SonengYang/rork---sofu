@@ -16,6 +16,8 @@ kind = declaration((app / "Models/Models.swift").read_text(), "nonisolated enum 
 metal = declaration(form, "    static func needsMetalConfirm(")
 metal += "\n" + declaration(form, "    static func missingMetalConfirmation(")
 assert "ItemReviewForm.missingMetalConfirmation(draft)" in declaration(source, "    private var canSave:")
+store = (app / "Store/SofuStore.swift").read_text()
+retire = declaration(store, "            if oldValue.aiConsent == true && state.aiConsent != true")
 probe = """
 import Foundation
 struct UIImage {
@@ -30,9 +32,11 @@ struct GarmentGuess: Decodable {
     let name: String, formality: Int
     var uncertain: [Uncertain] { [] }
 }
-enum GarmentRecognizer {
+@MainActor enum GarmentRecognizer {
+    static var beforeReply: (() -> Void)?
     static func recognize(jpeg: String, actionId: String) async throws -> GarmentGuess {
-        try JSONDecoder().decode(GarmentGuess.self, from: Data(jpeg.utf8))
+        beforeReply?()
+        return try JSONDecoder().decode(GarmentGuess.self, from: Data(jpeg.utf8))
     }
 }
 """ + kind + """
@@ -53,7 +57,14 @@ enum AddItemSheet {
 }
 @MainActor final class Store {
     var state: Store { self }
-    var aiConsent = true
+    struct State { var aiConsent: Bool? }
+    var recognitionConsentID = UUID()
+    var aiConsent = true {
+        didSet {
+            let oldValue = State(aiConsent: oldValue)
+""" + retire + """
+        }
+    }
     let done = AsyncStream<Void>.makeStream()
     var added: [String] = [], flats: [String] = []
     func addItemReturningId(_ item: Item, image: UIImage?, original: UIImage?, recognized: Bool) -> String {
@@ -69,6 +80,26 @@ enum AddItemSheet {
     func pump() {}
 """ + methods + """
     static func main() async {
+        let pendingBatch = Batch()
+        let row = Entry(original: UIImage(value: #"{"name":"长裤","formality":3}"#))
+        pendingBatch.entries = [row]
+        GarmentRecognizer.beforeReply = {
+            pendingBatch.store.aiConsent = false
+            pendingBatch.store.aiConsent = true
+        }
+        await pendingBatch.process(row.id)
+        GarmentRecognizer.beforeReply = nil
+        print("revoked bulk eligible", pendingBatch.readyCount)
+        guard pendingBatch.readyCount == 0 else { exit(3) }
+        pendingBatch.saveAllReady()
+        pendingBatch.openReview(row)
+        guard pendingBatch.review?.manual == true, pendingBatch.store.added.isEmpty else { exit(4) }
+        pendingBatch.review = nil
+        pendingBatch.retry(row.id)
+        guard pendingBatch.entries[0].status == .queued else { exit(5) }
+        await pendingBatch.process(row.id)
+        precondition(pendingBatch.readyCount == 1)
+        print("PASS: withdrawn recognition discarded, manual or explicit retry available")
         let b = Batch()
         b.entries = [#"{"name":"衬衫","formality":4}"#, #"{"name":"鞋"}"#,
                      #"{"name":"长裤","formality":3}"#].map { Entry(original: UIImage(value: $0)) }

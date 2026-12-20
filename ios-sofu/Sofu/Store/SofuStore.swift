@@ -21,6 +21,9 @@ final class SofuStore {
                     for id in journalReviews.keys { journalReviews[id]?.portraitAllowed = false }
                 }
             }
+            if oldValue.aiConsent == true && state.aiConsent != true {
+                recognitionConsentID = UUID()
+            }
             itemsCache = nil
             retireStaleFlats()
             retireStaleAttrSources()
@@ -28,6 +31,8 @@ final class SofuStore {
             scheduleSave()
         }
     }
+    @ObservationIgnored private(set) var recognitionConsentID = UUID()
+
     // Keep only active batch inputs. Once removed, even an A → B → A edit cannot revive a read.
     @ObservationIgnored var attrBatchID: UUID?
     @ObservationIgnored var attrSources: [String: Item] = [:]

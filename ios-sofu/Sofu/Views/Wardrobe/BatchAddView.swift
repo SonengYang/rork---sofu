@@ -291,15 +291,24 @@ struct BatchAddView: View {
             return
         }
         entries[j].status = .recognizing
+        let consentID = store.recognitionConsentID
         let started = Date.now
         do {
             guard let jpeg = cut.jpeg(maxEdge: 768, quality: 0.72) ?? cut.jpegForUpload() else { throw RecognizeError.tooLarge }
             let guess = try await GarmentRecognizer.recognize(jpeg: jpeg, actionId: UUID().uuidString)
             guard !Task.isCancelled, let k = index(id) else { return }
+            guard store.recognitionConsentID == consentID else {
+                entries[k].status = .failed("识别授权已变更，请重试或手填")
+                return
+            }
             let seconds = max(1, Int(Date.now.timeIntervalSince(started).rounded()))
             entries[k].status = .ready(draft: AddItemSheet.item(from: guess), uncertain: guess.uncertain, seconds: seconds, manual: false)
         } catch {
             guard !Task.isCancelled, let k = index(id) else { return }
+            guard store.recognitionConsentID == consentID else {
+                entries[k].status = .failed("识别授权已变更，请重试或手填")
+                return
+            }
             let message = (error as? LocalizedError)?.errorDescription ?? RecognizeError.unavailable.errorDescription
             entries[k].status = .failed(message ?? "识别没成功，再试一次")
         }
