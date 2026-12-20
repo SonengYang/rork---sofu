@@ -253,6 +253,37 @@ struct StylingIntegrationTests {
         }
     }
 
+    @Test func plannerDistinguishesRecordedCutsAcrossLegacyAndEditedFits() async throws {
+        var input = fixture()
+        input.lockedItemId = nil
+        input.excluding = []
+        var shirt = input.items.removeFirst()
+        shirt.fitFeedback = nil
+        for (id, fit, extreme) in [("edited", "loose", "oversize"), ("legacy", nil, "oversize"),
+                                   ("relaxed", "loose", nil), ("regular", "regular", nil)] {
+            shirt.id = id
+            shirt.fit = fit
+            shirt.fitExtreme = extreme
+            input.items.append(shirt)
+        }
+        let planner = LegacyStylingShadowRunner.outfitPlanner
+        let result = try await planner.run(input: input, profile: Profile())
+        let tops = input.items.filter { $0.slot == .top }
+        let cuts = result.candidates.compactMap { look in
+            tops.first { look.garmentIDs.contains($0.id) }.flatMap { LegacyItemAdapter.project($0).recordedFitTag }
+        }
+        #expect(cuts.sorted() == ["Oversize", "合身", "微宽松"].sorted())
+        #expect(result.candidates.allSatisfy { $0.garmentIDs.contains("shoes") })
+        input.lockedItemId = "edited"
+        let locked = try await planner.run(input: input, profile: Profile())
+        #expect(locked.candidates.first?.garmentIDs.contains("edited") == true)
+        input.excluding = [try #require(locked.candidates.first).garmentIDs.sorted()]
+        input.lockedItemId = nil
+        let swapped = try await planner.run(input: input, profile: Profile())
+        #expect(swapped.candidates.count == 2)
+        #expect(swapped.candidates.allSatisfy { $0.garmentIDs.contains("relaxed") || $0.garmentIDs.contains("regular") })
+    }
+
     @Test func plannerUsesRecordedDifferencesNotNamesOrStyleLabels() async throws {
         var input = fixture()
         input.excluding = []

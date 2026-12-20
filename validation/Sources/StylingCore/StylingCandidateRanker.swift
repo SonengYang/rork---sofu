@@ -135,7 +135,15 @@ struct StylingCandidateRanker: StylingCandidateRanking {
             let left = a.first { $0.role == role }, right = b.first { $0.role == role }
             if (left == nil) != (right == nil) { return true }
             guard let x = left, let y = right, x.id != y.id else { continue }
-            if changed(x.silhouette, y.silhouette) || changed(x.fit, y.fit)
+            // The editor stores Oversize as loose + oversize. Older records may
+            // only have the extreme. Compare the same cut used by style scoring.
+            let cutChanged: Bool
+            if let l = x.recordedFitTag, let r = y.recordedFitTag {
+                cutChanged = changed(l, r)
+            } else {
+                cutChanged = changed(x.fit, y.fit)
+            }
+            if changed(x.silhouette, y.silhouette) || cutChanged
                 || changed(x.length, y.length) || changed(x.materialFeel, y.materialFeel)
                 || changed(x.fabric, y.fabric) { return true }
             if changed(x.colorFamily, y.colorFamily) {
