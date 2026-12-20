@@ -6,7 +6,7 @@ struct UIImage {
     func jpeg(maxEdge: Int) -> String? { ref }
 }
 struct JournalEntry { let id: String; var date = ""; var img = ""; var toonImg: String? }
-struct Profile { var portraitInfo: String?; var bodyPhotos = ["A"]; var preferredStyleTags: String? }
+struct Profile { var directionPortrait = "", directionHair = ""; var finishing: Set<String> = []; var portraitInfo: String?; var bodyPhotos = ["A"]; var preferredStyleTags: String? }
 struct AppState {
     var pendingPortraitPhoto, pendingPortrait: String?
     var personalization = true
@@ -33,6 +33,8 @@ struct AppState {
     }
 }
 @MainActor final class Store {
+    var accepted: [String] = []
+    var tryOnFailed: Set<String> = []
     private var tryOnJobs: [String: UUID] = [:]
     var generatingTryOns: Set<String> = []
     init() { state = AppState() }
@@ -49,6 +51,7 @@ struct AppState {
 }
 @main struct Probe {
     @MainActor static func main() async {
+        await checkAdvice()
         await checkJournalSources()
         await checkReviews()
         let s = Store()

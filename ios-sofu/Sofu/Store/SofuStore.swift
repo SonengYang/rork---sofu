@@ -10,6 +10,9 @@ final class SofuStore {
         didSet {
             // Retire immediately, including off → on and A → B → A transitions.
             if state.curatorConsent != true || state.portraitConsent != true { retireDirectionJobs() }
+            if state.personalization != oldValue.personalization || state.curatorConsent != true {
+                directionAdviceID = nil
+            }
             if let job = dnaRequest, !acceptsDNA(job) { dnaRequest = nil }
             if !journalReviews.isEmpty {
                 journalReviews = journalReviews.filter { matchesJournalSource($0.value) }
@@ -146,6 +149,7 @@ final class SofuStore {
     private var portraitTextRequest: (id: UUID, refs: [String])?
     var analyzingPortrait: Bool { drawingPortrait || portraitTextRequest != nil }
     var analyzingDNA: Bool { dnaRequest != nil }
+    var directionAdviceID: UUID?
     private struct DNARequest {
         let id = UUID()
         let own: [String]

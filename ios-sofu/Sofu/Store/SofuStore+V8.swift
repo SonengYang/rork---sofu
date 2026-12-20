@@ -251,7 +251,7 @@ extension SofuStore {
         v8.refresh.declines += 1
     }
 
-    var buildingDirections: Bool { generatingTryOns.contains("directions#") }
+    var buildingDirections: Bool { directionAdviceID != nil }
 
     var needsNewDirections: Bool {
         guard let set = v8.directionSet, !set.directions.isEmpty else { return true }
@@ -259,11 +259,12 @@ extension SofuStore {
     }
 
     func buildDirections() async {
-        guard !buildingDirections, state.curatorConsent == true else { return }
+        guard !buildingDirections, state.personalization, state.curatorConsent == true else { return }
         guard needsNewDirections else { return }
-        generatingTryOns.insert("directions#")
+        let job = UUID()
+        directionAdviceID = job
         tryOnFailed.remove("directions#")
-        defer { generatingTryOns.remove("directions#") }
+        defer { if directionAdviceID == job { directionAdviceID = nil } }
         var codes: [String: Item] = [:]
         var wardrobe: [(code: String, line: String)] = []
         let counts = wearCounts
@@ -274,17 +275,24 @@ extension SofuStore {
                 wardrobe.append((code: code, line: StyleComposer.line(item, worn: counts[item.id] ?? 0)))
             }
         }
+        func currentStyle() -> String {
+            personalDNA.map(StyleDNAReader.block) ?? TasteEngine.describe(effectiveTaste ?? TasteEngine.effective(TasteProfile(), items: state.items)).joined(separator: "；")
+        }
         let p = state.profile
         let input = DirectionAdvisor.Input(
             wardrobe: wardrobe, portrait: p.directionPortrait, gender: genderLabel,
             hair: p.directionHair,
-            ownStyle: personalDNA.map(StyleDNAReader.block) ?? TasteEngine.describe(effectiveTaste ?? TasteEngine.effective(TasteProfile(), items: state.items)).joined(separator: "；"),
+            ownStyle: currentStyle(),
             persona: personaPrompt, finishing: Array(p.finishing).sorted())
+        func isCurrent() -> Bool {
+            directionAdviceID == job && state.personalization && state.curatorConsent == true && !Task.isCancelled
+                && state.profile.directionPortrait == input.portrait && state.profile.directionHair == input.hair
+                && currentStyle() == input.ownStyle && personaPrompt == input.persona
+                && state.profile.finishing.sorted() == input.finishing && genderLabel == input.gender
+        }
         do {
             let raw = try await DirectionAdvisor.advise(input)
-            guard state.curatorConsent == true, !Task.isCancelled,
-                  state.profile.directionPortrait == input.portrait,
-                  state.profile.directionHair == input.hair else { return }
+            guard isCurrent() else { return }
             let directions = raw.directions.prefix(3).compactMap { d -> StyleDirection? in
                 var ids: [String] = []
                 for c in d.items {
@@ -301,9 +309,7 @@ extension SofuStore {
             guard !directions.isEmpty else { throw RecognizeError.unreadable }
             v8.directionSet = DirectionSet(date: todayKey, directions: Array(directions), hairs: Array(hairs))
         } catch {
-            guard state.curatorConsent == true, !Task.isCancelled,
-                  state.profile.directionPortrait == input.portrait,
-                  state.profile.directionHair == input.hair else { return }
+            guard isCurrent() else { return }
             tryOnFailed.insert("directions#")
             return
         }
@@ -394,6 +400,7 @@ extension SofuStore {
 
     /// The user picks a direction (and optionally a hairstyle); daily looks start moving towards it.
     func chooseDirection(_ d: StyleDirection, hair: HairIdea?) {
+        guard state.personalization else { return }
         v8.direction = ChosenDirection(direction: d, started: todayKey)
         v8.refresh.lastOffered = todayKey
         if let hair { acceptStyleChoice("\(hair.name)：\(hair.barber)") }

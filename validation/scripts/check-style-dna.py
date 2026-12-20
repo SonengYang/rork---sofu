@@ -22,6 +22,16 @@ assert add.count("        Task {") == 1
 code += add.replace("        Task {", "        tasks[image.ref] = Task {") + "\n"
 review = declaration(v8, "    func readJournalPhoto(")
 fixture += Path(__file__).with_name("JournalReviewFixture.swift").read_text().replace("// REVIEW_METHOD", review)
+# Run actual buildDirections up to its commit point, replacing only wardrobe
+# assembly, taste formatting and output mapping with deterministic values.
+advice = declaration(v8, "    func buildDirections()")
+advice = advice[:advice.index("        var codes:")] + "        let wardrobe: [String] = []\n" + advice[advice.index("        func currentStyle()"):]
+advice = advice[:advice.index("            let directions =")] + "            accepted.append(input.ownStyle)\n" + advice[advice.index("        } catch {"):]
+advice = advice.replace("let raw = try await", "try await").replace("        await drawDirectionImages()", "")
+taste = 'personalDNA.map(StyleDNAReader.block) ?? TasteEngine.describe(effectiveTaste ?? TasteEngine.effective(TasteProfile(), items: state.items)).joined(separator: "；")'
+advice = advice.replace(taste, 'state.styleDNA ?? ""')
+advice = next(line for line in v8.splitlines() if line.startswith("    var buildingDirections:")) + "\n" + advice
+fixture += Path(__file__).with_name("DirectionAdviceFixture.swift").read_text().replace("// ADVICE", advice)
 with tempfile.TemporaryDirectory() as temp:
     src = Path(temp) / "Probe.swift"
     src.write_text(fixture.replace("// STORE_METHODS", code))

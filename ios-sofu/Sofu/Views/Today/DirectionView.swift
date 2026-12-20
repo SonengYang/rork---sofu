@@ -17,7 +17,7 @@ struct DirectionView: View {
                         .foregroundStyle(Palette.ink)
                         .padding(.top, 8)
 
-                    if let set = store.v8.directionSet, !set.directions.isEmpty {
+                    if store.state.personalization, let set = store.v8.directionSet, !set.directions.isEmpty {
                         ForEach(set.directions) { d in directionCard(d) }
                         if !set.hairs.isEmpty {
                             SectionTitle(text: "发型可以这样换")
@@ -33,6 +33,8 @@ struct DirectionView: View {
                                 .foregroundStyle(Palette.ink)
                         }
                         .frame(maxWidth: .infinity, minHeight: 160)
+                    } else if !store.state.personalization {
+                        Text("已关闭按习惯学习，暂停生成搭配方向。")
                     } else if store.needsNewDirections {
                         if store.state.curatorConsent == true {
                             if store.tryOnFailed.contains("directions#") { Text("这次没挑出来，请再试一次。") }
@@ -52,7 +54,7 @@ struct DirectionView: View {
             }
             .background(Palette.canvas)
             .safeAreaInset(edge: .bottom) {
-                if let set = store.v8.directionSet, let d = set.directions.first(where: { $0.id == chosen }) {
+                if store.state.personalization, let set = store.v8.directionSet, let d = set.directions.first(where: { $0.id == chosen }) {
                     Button("就往这个方向") {
                         store.chooseDirection(d, hair: set.hairs.first { $0.id == hair })
                         dismiss()
