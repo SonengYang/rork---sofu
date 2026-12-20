@@ -48,6 +48,10 @@ extension SofuStore {
         ensurePlan(for: key)
         guard var plan = state.plans[key], !plan.worn else { return "这天已经记为穿过了，不能再改。" }
         let before = plan
+        let wardrobe = state.items
+        let form = (state.tomorrowPurpose, state.tomorrowStyle)
+        let commute = (state.commuteMode, state.commuteLength, state.outdoorTime)
+        let forecast = weather(on: key) ?? .unknown
         // 复查（12-12）：去哪/风格/单品是“或”关系，任一项可以不选。没选去哪时按工作日通勤、周末休闲。
         let purposeSel = auto ? nil : state.tomorrowPurpose
         let style = auto || relax ? nil : state.tomorrowStyle
@@ -206,6 +210,14 @@ extension SofuStore {
         // An explicit choice may have arrived while the old generator awaited its result.
         guard !Task.isCancelled, state.plans[key] == before,
               state.tomorrowLockedId == formLock, !followsDisplay || key == displayKey else { return "计划已更新或生成已取消，未替换搭配。" }
+        let current = weather(on: key) ?? .unknown
+        guard form == (state.tomorrowPurpose, state.tomorrowStyle),
+              commute == (state.commuteMode, state.commuteLength, state.outdoorTime),
+              (forecast.low, forecast.high, forecast.coldest, forecast.warmest, forecast.sky, forecast.humidity)
+                == (current.low, current.high, current.coldest, current.warmest, current.sky, current.humidity),
+              wardrobe == state.items || Self.matchesDisplayedPieces(state.items, wardrobe) else {
+            return "搭配条件已变化，请重新生成。"
+        }
         state.choiceSets[key2] = Array(curations.prefix(daily ? 1 : 2))
         plan.baseItemIds = curations[0].ids
         plan.picked = false

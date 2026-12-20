@@ -73,6 +73,7 @@ struct State {
     var profile: Profile = { var p = Profile(); p.bodyPhotos = ["fixture"]; return p }()
     var commuteMode: String?, commuteLength: String?, outdoorTime: String?
     var personalization = true, noGuidance = false
+    var tomorrowPurpose: String?
     var tomorrowLockedId: String?
     var tomorrowStyle: String?
     var taste = TasteProfile()
@@ -282,6 +283,30 @@ struct Input {
             precondition(explicit() == nil)
             precondition(home.state.plans[date] == routine && home.state.logs.isEmpty)
             print("PASS: Home lock, unlock and 20:00 invalidate stale requests, explicit date retained")
+        }
+        do {
+            var missed: [String] = []
+            for change in ["color", "category", "material", "laundry", "purpose", "rain", "commute", "thumbnail", "hour"] {
+                let h = Store()
+                h.state.plans[date] = manual
+                h.state.forecast = [City(name: "测试", district: "", low: 15, high: 23, sky: "晴", wind: 1, forDate: date)]
+                let finish = h.pendingDress()
+                switch change {
+                case "color": h.state.items[0].color = "#112233"
+                case "category": h.state.items[0] = Item(id: "shirt", slot: .outer)
+                case "material": h.state.items[0].material = "羊毛"
+                case "laundry": h.state.items[2].status = .washing
+                case "purpose": h.state.tomorrowPurpose = "面试"
+                case "rain": h.state.forecast[0].sky = "雨"
+                case "commute": h.state.commuteMode = "骑行"
+                case "thumbnail": h.state.items[0].flatImg = "file:generated"
+                default: h.state.forecast[0].nowTemp = 19
+                }
+                if (finish() == nil) != ["thumbnail", "hour"].contains(change) { missed.append(change) }
+                precondition(h.plan == manual && h.state.logs.isEmpty)
+            }
+            precondition(missed.isEmpty, "Home stale input mismatches: \(missed)")
+            print("PASS: Home garment, laundry, form, commute and rain changes vs thumbnail and hourly updates")
         }
         let partialRequest = setup.request
         precondition(setup.store.starterPlannerTitle?.contains("未含鞋") == true)
