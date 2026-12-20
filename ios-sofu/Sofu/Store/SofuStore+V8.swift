@@ -253,8 +253,19 @@ extension SofuStore {
 
     var buildingDirections: Bool { directionAdviceID != nil }
 
+    // Directions promise an exact outfit, including shoes. Never draw a partial substitute.
+    func directionPieces(_ ids: [String]) -> [Item]? {
+        let map = itemsById
+        let pieces = ids.compactMap { map[$0] }
+        guard pieces.count == ids.count, Set(ids).count == ids.count,
+              pieces.allSatisfy({ Self.usable($0, skip: []) }),
+              Self.completeInspiration(pieces) else { return nil }
+        return pieces
+    }
+
     var needsNewDirections: Bool {
-        guard let set = v8.directionSet, !set.directions.isEmpty else { return true }
+        guard let set = v8.directionSet, !set.directions.isEmpty,
+              set.directions.allSatisfy({ directionPieces($0.itemIds) != nil }) else { return true }
         return set.date < DateKey.string(today.addingTimeInterval(-7 * 86_400))
     }
 
@@ -269,7 +280,7 @@ extension SofuStore {
         var wardrobe: [(code: String, line: String)] = []
         let counts = wearCounts
         for slot in [Slot.top, .bottom, .outer, .shoes, .bag, .acc] {
-            for (n, item) in owned.filter({ $0.slot == slot }).enumerated() {
+            for (n, item) in owned.filter({ $0.slot == slot && Self.usable($0, skip: []) }).enumerated() {
                 let code = "\(StyleComposer.codePrefix[slot] ?? "X")\(n + 1)"
                 codes[code] = item
                 wardrobe.append((code: code, line: StyleComposer.line(item, worn: counts[item.id] ?? 0)))
@@ -308,8 +319,7 @@ extension SofuStore {
                 for c in d.items {
                     if let item = codes[c.trimmingCharacters(in: .whitespaces).uppercased()], !ids.contains(item.id) { ids.append(item.id) }
                 }
-                let outfit = ids.compactMap { itemsById[$0] }
-                guard outfit.contains(where: { $0.slot == .top }) else { return nil }
+                guard directionPieces(ids) != nil else { return nil }
                 return StyleDirection(id: UUID().uuidString, line: Copywriter.clamp(d.line, 26), itemIds: ids,
                                       technique: Copywriter.clamp(d.technique, 22), hair: Copywriter.clamp(d.hair, 26),
                                       makeup: Copywriter.clamp(d.makeup, 26), keywords: Array(d.keywords.prefix(4)))
@@ -349,9 +359,10 @@ extension SofuStore {
         let key = directionKey(d)
         func isActive() -> Bool {
             state.curatorConsent == true && v8.directionSet?.directions.contains(d) == true
+                && directionPieces(d.itemIds) != nil
         }
         guard isActive(), tryOnReady, availableTryOn(key) == nil, !generatingTryOns.contains(key) else { return }
-        let items = d.itemIds.compactMap { itemsById[$0] }
+        guard let items = directionPieces(d.itemIds) else { return }
         let person = state.profile.bodyPhotos.prefix(3).compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
         guard !items.isEmpty, !person.isEmpty else { return }
         let ordered = Layering.wearOrder(items)
@@ -409,11 +420,14 @@ extension SofuStore {
     }
 
     /// The user picks a direction (and optionally a hairstyle); daily looks start moving towards it.
-    func chooseDirection(_ d: StyleDirection, hair: HairIdea?) {
-        guard state.personalization else { return }
+    @discardableResult
+    func chooseDirection(_ d: StyleDirection, hair: HairIdea?) -> Bool {
+        guard state.personalization, v8.directionSet?.directions.contains(d) == true,
+              directionPieces(d.itemIds) != nil else { return false }
         v8.direction = ChosenDirection(direction: d, started: todayKey)
         v8.refresh.lastOffered = todayKey
         if let hair { acceptStyleChoice("\(hair.name)：\(hair.barber)") }
+        return true
     }
 
     func leaveDirection() {

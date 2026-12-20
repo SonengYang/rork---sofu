@@ -18,7 +18,14 @@ struct DirectionView: View {
                         .padding(.top, 8)
 
                     if store.state.personalization, let set = store.v8.directionSet, !set.directions.isEmpty {
-                        ForEach(set.directions) { d in directionCard(d) }
+                        ForEach(set.directions) { d in
+                            if let pieces = store.directionPieces(d.itemIds) {
+                                directionCard(d, items: pieces)
+                            }
+                        }
+                        if set.directions.contains(where: { store.directionPieces($0.itemIds) == nil }) {
+                            Text("部分单品已不可用，可以重新生成。")
+                        }
                         if !set.hairs.isEmpty {
                             SectionTitle(text: "发型可以这样换")
                                 .padding(.top, 8)
@@ -54,10 +61,9 @@ struct DirectionView: View {
             }
             .background(Palette.canvas)
             .safeAreaInset(edge: .bottom) {
-                if store.state.personalization, let set = store.v8.directionSet, let d = set.directions.first(where: { $0.id == chosen }) {
+                if store.state.personalization, let set = store.v8.directionSet, let d = set.directions.first(where: { $0.id == chosen }), store.directionPieces(d.itemIds) != nil {
                     Button("就往这个方向") {
-                        store.chooseDirection(d, hair: set.hairs.first { $0.id == hair })
-                        dismiss()
+                        if store.chooseDirection(d, hair: set.hairs.first { $0.id == hair }) { dismiss() }
                     }
                     .buttonStyle(PrimaryButtonStyle())
                     .padding(.horizontal, Layout.margin)
@@ -77,10 +83,9 @@ struct DirectionView: View {
         }
     }
 
-    private func directionCard(_ d: StyleDirection) -> some View {
+    private func directionCard(_ d: StyleDirection, items: [Item]) -> some View {
         let on = chosen == d.id
         let key = store.directionKey(d)
-        let items = d.itemIds.compactMap { store.itemsById[$0] }
         let image = store.availableTryOn(key)
         let canDraw = store.tryOnReady && store.state.curatorConsent == true
             && image == nil && !store.generatingTryOns.contains(key)

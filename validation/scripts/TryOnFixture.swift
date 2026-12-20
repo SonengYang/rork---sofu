@@ -10,13 +10,14 @@ private enum LuckyColor { static func of(_ date: Date) -> String { "雾蓝" } }
 private struct AccPack { var hint = "old gold" }
 private struct Plan { var source = "inspiration", date = "today", imageStamp = "A"; var occasion: Occasion = .casual; var baseItemIds: [String]; var pack: AccPack? }
 private struct Choice { var ids: [String]; var pack: AccPack?; var wear: String? }
-private enum Slot { case top, shoes, acc, bag }
+private enum Slot { case top, bottom, shoes, acc, bag }
 private struct Item {
+    var inRecPool = true, userDisliked: Bool? = nil, isOnePiece = false
     var id = "shirt", isAccent = false, name = "shirt", img = "cut"
     var originalImg: String? = "original", flatImg: String? = "previous", slot = Slot.top
 }
 private struct StyleDirection: Equatable, Sendable {
-    var id = "day", itemIds = ["shirt"], hair = "hair", makeup = "makeup"
+    var id = "day", itemIds = ["shirt", "pants", "shoe"], hair = "hair", makeup = "makeup"
 }
 private typealias Style = DailyStyle
 private enum Layering { static func wearOrder(_ items: [Item]) -> [Item] { items } }
@@ -51,7 +52,7 @@ private extension Store {
     func tryOnSetting(key: String, occasion: Occasion) -> String { "" }
     func pruneTryOns() {}
     func run(_ direction: Bool) async {
-        if direction { state.curatorConsent = true; await generateDirectionTryOn(StyleDirection()) }
+        if direction { state.items = Self.directionItems; state.curatorConsent = true; await generateDirectionTryOn(StyleDirection()) }
         else { await generateTryOn(items: [Item()], key: "today|v0|shirt", occasion: .commute) }
     }
 }
@@ -511,18 +512,20 @@ extension TryOnTests {
 }
 
 private struct DirectionFixture {
+    struct Refresh { var lastOffered = "" }; var refresh = Refresh()
     struct SetOfLooks {
+        var date = "today"
         var directions = [StyleDirection()]
         var hairs: [HairIdea] = []
     }
     var direction: Pick?
-    struct Pick { var direction: StyleDirection }
+    struct Pick { var direction: StyleDirection; var started = "" }
     var directionSet: SetOfLooks? = SetOfLooks()
 }
 extension TryOnTests {
     @Test func restoredBatchKeepsExistingAndRetriesOnlyMissing() async throws {
         Service.writes = []
-        let store = Store()
+        let store = Store(); store.state.items = Store.directionItems
         store.state.profile.bodyPhotos = ["A"]
         store.state.curatorConsent = true
         let ready = StyleDirection(id: "ready")
@@ -551,7 +554,7 @@ extension TryOnTests {
 extension TryOnTests {
     @Test func singleRetryRejectsReplacedDirectionAndRestoredOriginal() async throws {
         Service.writes = []
-        let store = Store()
+        let store = Store(); store.state.items = Store.directionItems
         store.state.profile.bodyPhotos = ["A"]
         let look = StyleDirection()
         let other = StyleDirection(id: "other")
@@ -733,5 +736,37 @@ extension TryOnTests {
         Service.finish("calibrate-A")
         await job.value
         #expect(store.state.tryOns[key] == "A")
+    }
+}
+private enum DateKey { static func string(_ date: Date) -> String { "earlier" } }
+private typealias ChosenDirection = DirectionFixture.Pick
+private extension Store {
+    var today: Date { Date(timeIntervalSince1970: 0) }
+    static var directionItems: [Item] { [Item(), Item(id: "pants", slot: .bottom), Item(id: "shoe", slot: .shoes)] }
+    func acceptStyleChoice(_ text: String) {}
+}
+extension TryOnTests {
+    @Test func directionRequiresCurrentClothes() async {
+        let store = Store()
+        store.state.profile.bodyPhotos = ["A"]
+        store.state.curatorConsent = true
+        let d = StyleDirection()
+        for change in ["deleted", "laundry", "category"] {
+            store.state.items = Store.directionItems
+            switch change {
+            case "deleted": store.state.items.removeLast()
+            case "laundry": store.state.items[1].inRecPool = false
+            default: store.state.items[1].slot = .bag
+            }
+            _ = store.chooseDirection(d, hair: nil)
+            #expect(store.needsNewDirections)
+            await store.generateDirectionTryOn(d)
+            #expect(Service.paused.isEmpty)
+            #expect(store.v8.direction == nil, "accepted \(change)")
+        }
+        store.state.items = Store.directionItems
+        _ = store.chooseDirection(d, hair: nil)
+        #expect(store.v8.direction?.direction == d)
+        #expect(!store.needsNewDirections)
     }
 }

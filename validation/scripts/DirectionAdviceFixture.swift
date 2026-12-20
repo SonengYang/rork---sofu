@@ -18,6 +18,7 @@ enum StyleComposer {
     }
 }
 extension Store {
+    static func usable(_ item: Item, skip: Set<String>) -> Bool { true }
     var needsNewDirections: Bool { true }
     var genderLabel: String { "" }
     // ADVICE

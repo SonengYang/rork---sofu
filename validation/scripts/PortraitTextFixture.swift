@@ -22,6 +22,7 @@ private struct State {
     struct Entry { let id = "entry", date = "day", img = "journal" }
     var journal = [Entry()]
     var items = [Item()]
+    var personalization = true
     var plans: [String: Plan] = [:]
     var profile = Profile()
     var portraitConsent: Bool? = true, journalConsent: Bool? = true

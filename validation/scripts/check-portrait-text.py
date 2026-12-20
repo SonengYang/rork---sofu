@@ -27,7 +27,9 @@ fixture = fixture.replace("// PORTRAIT_RESULTS", models[models.index("    struct
 v8 = (package.parent / "ios-sofu/Sofu/Store/SofuStore+V8.swift").read_text()
 code += "\n" + next(line for line in v8.splitlines() if line.startswith("    func hairIdeaKey("))
 for source, prefix in [(store, "    static func selectedAccessories("), (store, "    static func hasTryOnFile("), (store, "    func availableTryOn("), (store, "    func currentDayTryOn("), (store, "    func tryOnActionTitle("), (store, "    func generateTryOn("), (v8, "    func reusableTryOn("),
-                       (v8, "    static func stableHash("), (v8, "    func availableHairIdea("), (v8, "    func generateHairIdea("), (v8, "    func directionKey("), (v8, "    func drawDirectionImages("), (v8, "    func generateDirectionTryOn(")]:
+                       (v8, "    static func stableHash("), (v8, "    func availableHairIdea("), (v8, "    func generateHairIdea("), (store, "    static func completeInspiration("), (store, "    static func hasClothingBase("),
+                       ((package.parent / "ios-sofu/Sofu/Store/SofuStore+V11.swift").read_text(), "    static func usable("),
+                       (v8, "    var needsNewDirections:"), (v8, "    func directionPieces("), (v8, "    func chooseDirection("), (v8, "    func directionKey("), (v8, "    func drawDirectionImages("), (v8, "    func generateDirectionTryOn(")]:
     code += "\n" + declaration(source, prefix)
 engine = package.parent / "ios-sofu/Sofu/Engine"
 book = (engine / "Stylist.swift").read_text()
