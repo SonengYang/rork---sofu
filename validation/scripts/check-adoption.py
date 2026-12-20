@@ -15,7 +15,7 @@ parts = [decl(models, "struct FuturePlan:"), decl(models, "extension FuturePlan 
          decl(models, "struct DayPlan:"), decl(models, "extension DayPlan {"),
          decl(models, "struct WearLog:"), decl(models, "extension WearLog {")]
 methods = [decl(store, "    func " + name + "(") for name in
-           ("logWrite", "inspirationFormStyle", "rejectToday", "curationKey", "inspirationAdoptionIssue", "unavailablePins", "adoptInspiration", "toggleWear", "isPicked", "setPersonalization")]
+           ("logWrite", "inspirationFormStyle", "rejectablePlan", "rejectToday", "curationKey", "inspirationAdoptionIssue", "unavailablePins", "adoptInspiration", "toggleWear", "isPicked", "setPersonalization")]
 methods.append(decl(store, "    static func boundedWriteLog("))
 # Synchronous active-scene calls only. Weather and cloud tasks never run.
 root = (app / "ContentView.swift").read_text()

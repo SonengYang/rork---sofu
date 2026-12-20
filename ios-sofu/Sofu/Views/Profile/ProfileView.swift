@@ -112,6 +112,7 @@ struct ProfileView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Button("重新推荐") { store.rejectToday() }
+                            .disabled(store.rejectablePlan(on: store.displayKey) == nil)
                             .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(Palette.green)
                     }

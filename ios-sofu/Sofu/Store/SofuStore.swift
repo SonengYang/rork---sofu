@@ -781,10 +781,17 @@ final class SofuStore {
         return ids
     }
 
+    // 同步后穿着日志可能先于计划标记到达。按钮和提交都以目标日核对。
+    func rejectablePlan(on key: String) -> DayPlan? {
+        guard let plan = state.plans[key], plan.date == key, !plan.worn,
+              !state.logs.contains(where: { $0.date == key }) else { return nil }
+        return plan
+    }
+
     /// 重新推荐只排除当前日期的整套，不推断风格或单品偏好。
     func rejectToday() {
         let key = displayKey
-        guard var plan = state.plans[key], plan.date == key, !plan.worn else { return }
+        guard var plan = rejectablePlan(on: key) else { return }
         let current = items(plan)
         let sig = Stylist.signature(current.map(\.id), items: itemsById)
         plan.recordSkip(sig)

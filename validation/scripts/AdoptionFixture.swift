@@ -441,6 +441,12 @@ struct Input {
         clock.syncPlanDate()
         clock.session = StylingPreviewSession(occasion: .casual, lockID: "shirt", useSavedLock: false)
         clock.session.skip(["pants", "other"])
+        clock.session.occasion = .commute
+        clock.changeLock(nil)
+        precondition(clock.request.rejected.contains(["other", "pants"]) && clock.request.effectiveLock == nil)
+        precondition(clock.store.state.plans.isEmpty && clock.store.learning == 0)
+        clock.session.occasion = .casual
+        clock.changeLock("shirt")
         let before = clock.request
         clock.displayedRequest = before
         clock.displayedOccasion = .casual
@@ -977,6 +983,27 @@ struct Input {
         CloudSync.mergePlans(local: card.state, into: &wornCloud)
         precondition(wornCloud.plans[key]?.worn == true && wornCloud.logs.first?.itemIds == ["old"])
         let rejecting = Store()
+        // A synced WearLog can predate the plan.worn flag. Profile's re-roll
+        // must not turn that day's already recorded selection into a rejection.
+        let logged = Store()
+        logged.state = card.state
+        logged.state.logs = [WearLog(date: key, itemIds: look.ids)]
+        let beforeRecorded = logged.state.plans[key]
+        let recordedWrites = logged.state.writeLog
+        precondition(beforeRecorded?.worn == false && logged.rejectablePlan(on: key) == nil)
+        logged.rejectToday()
+        precondition(logged.state.plans[key] == beforeRecorded && logged.state.writeLog == recordedWrites,
+                     "recorded day was replaced and marked skipped")
+        precondition(logged.state.logs.map(\.itemIds) == [look.ids] && logged.learning == 0)
+        logged.instant.addTimeInterval(60)
+        let nextDate = logged.displayKey
+        precondition(nextDate != key)
+        logged.state.plans[nextDate] = DayPlan(date: nextDate, occasion: .casual, baseItemIds: look.ids)
+        precondition(logged.rejectablePlan(on: nextDate) != nil)
+        logged.rejectToday()
+        precondition(logged.plan?.rejected == [look.ids.sorted()] && logged.state.plans[key] == beforeRecorded)
+        precondition(logged.state.logs.count == 1 && logged.learning == 0)
+        print("PASS: recorded day cannot be rerolled; next plan skip remains independent")
         rejecting.state = card.state
         rejecting.state.writeLog = stalePeer.writeLog
         rejecting.rejectToday()
