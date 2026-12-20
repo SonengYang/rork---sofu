@@ -20,7 +20,8 @@ struct LegacyStylingShadowRunner: Sendable {
         personalizationEnabled: Bool = true,
         noGuidance: Bool = false,
         requestedLookCount: Int = 3,
-        measuredHigherWaistCue: Bool? = nil
+        measuredHigherWaistCue: Bool? = nil,
+        currentFormStyle: String? = nil
     ) async throws -> StylingEngineResult {
         let garments = LegacyStylingInputAdapter.garments(from: input)
         let preferences = LegacyStylingInputAdapter.preferences(
@@ -29,10 +30,11 @@ struct LegacyStylingShadowRunner: Sendable {
             personalizationEnabled: personalizationEnabled
         )
         let body = LegacyStylingInputAdapter.bodyProfile(from: profile, measuredHigherWaistCue: measuredHigherWaistCue)
-        let request = LegacyStylingInputAdapter.request(
+        var request = LegacyStylingInputAdapter.request(
             from: input,
             requestedLookCount: requestedLookCount
         )
+        request.currentFormStyle = currentFormStyle
         let principles = LegacyStylingInputAdapter.principles(from: input.anchors)
 
         // Only the existing heat component breaks planner ties. The combined

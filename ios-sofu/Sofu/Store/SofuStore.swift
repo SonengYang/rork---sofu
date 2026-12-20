@@ -807,6 +807,17 @@ final class SofuStore {
         Seed.looks.first { $0.id == plan?.makeupId } ?? Seed.looks.first
     }
 
+    // Only the dated dropdown event proves which plan the persisted selection was for.
+    func inspirationFormStyle(on date: String, occasion: Occasion) -> String? {
+        guard chainOccasion.map({ $0 == occasion }) ?? true, let style = state.tomorrowStyle else { return nil }
+        for entry in state.writeLog.reversed() {
+            let fields = entry.split(separator: " ", maxSplits: 3)
+            guard fields.count >= 2, fields[1] == "pref_style" else { continue }
+            return fields.count == 4 && fields[2] == date && fields[3] == style ? style : nil
+        }
+        return nil
+    }
+
     // Same evidence as the planner, independent of card order, photos and wear logs.
     // Reuse the planner's effective tags and measured cue, never the photos,
     // measurements or logs. Store mutations already clear memoized values.
@@ -835,7 +846,7 @@ final class SofuStore {
             ]
             // The active form is explicit input even when learning is off.
             // Keep the original digest for plans without a form selection.
-            if let style = state.tomorrowStyle { context.append(style) }
+            if let style = inspirationFormStyle(on: date, occasion: occasion) { context.append(style) }
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
             guard let facts = try? encoder.encode(context),
@@ -875,7 +886,7 @@ final class SofuStore {
                     guard let stamp = saved.inspirationStamp else { return false }
                     // Old stamps omitted the selection. After clearing the form,
                     // never revive a saved claim about its previously selected style.
-                    if state.tomorrowStyle == nil && saved.reason.contains("这套参考的风格包含当前表单里的「") { return false }
+                    if inspirationFormStyle(on: plan.date, occasion: plan.occasion) == nil && saved.reason.contains("这套参考的风格包含当前表单里的「") { return false }
                     return stamp == inspirationStamp(outfit, plan: plan)
                 }
                 if !matches {

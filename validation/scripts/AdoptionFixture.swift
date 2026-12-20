@@ -88,6 +88,7 @@ enum SixScore {
     static func score(_ items: [Item], _ context: Occasion) -> SixResult { items.map(\.id) }
 }
 final class Store {
+    var chainOccasion: Occasion?
     static var tryOnDirectory: URL { FileManager.default.temporaryDirectory }
     private var derived: [String: Any] = [:]
     func sixContext(occasion: Occasion, intent: DayIntent?) -> Occasion { occasion }
@@ -424,7 +425,15 @@ struct Input {
         form.syncPlanDate()
         form.store.setPersonalization(false)
         form.store.state.profile.preferredStyleTags = [StyleTagEvidence(date: key, source: "photo", scene: "work", tags: StyleTagSet(styles: ["复古"]))]
+        form.store.chainOccasion = .commute
+        let otherDay = form.store.inspirationContext(date: "2099-01-01", occasion: .casual)
         form.store.state.tomorrowStyle = "极简"
+        precondition(form.store.inspirationFormStyle(on: key, occasion: .commute) == nil)
+        form.store.logWrite("pref_style \(key) 极简")
+        precondition(otherDay == form.store.inspirationContext(date: "2099-01-01", occasion: .casual), "different day")
+        precondition(form.store.inspirationFormStyle(on: key, occasion: .commute) == "极简")
+        precondition(form.store.inspirationFormStyle(on: key, occasion: .casual) == nil)
+        form.store.chainOccasion = nil
         form.store.state.plans[key] = original
         form.displayedPlan = original
         form.displayedInput = Input(items: form.store.state.items, dateKey: key)
@@ -435,9 +444,11 @@ struct Input {
         form.offerAdoption(formLook)
         let pendingForm = form.proposal!
         form.store.state.tomorrowStyle = "复古"
+        form.store.logWrite("pref_style \(key) 复古")
         form.adopt(pendingForm)
         let rejectedOldForm = form.store.plan == original && form.store.state.curations.isEmpty
         form.store.state.tomorrowStyle = "极简"
+        form.store.logWrite("pref_style \(key) 极简")
         form.displayedRequest = form.request
         form.displayedPlan = form.store.plan
         form.offerAdoption(formLook)
@@ -445,6 +456,7 @@ struct Input {
         let chosenForm = form.store.plan
         precondition(form.store.curation?.reason == formReason)
         form.store.state.tomorrowStyle = "复古"
+        form.store.logWrite("pref_style \(key) 复古")
         precondition(form.store.curation?.reason != formReason)
         form.store.state.tomorrowStyle = nil
         let clearedOldReason = form.store.curation?.reason != formReason

@@ -33,7 +33,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         )
 
         let scores: [StylingDimensionScore] = [
-            personalEvidence(candidate, garments: selected, preferences: preferences),
+            personalEvidence(candidate, garments: selected, preferences: preferences, currentFormStyle: request.currentFormStyle),
             score(.visualHarmony, visualHarmony(selected)),
             score(.materialHarmony, materialHarmony(selected)),
             score(.proportion, proportion(candidate, garments: selected, body: body)),
@@ -101,9 +101,9 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
     }
 
     private func personalEvidence(
-        _ candidate: StylingCandidate, garments: [StylingGarment], preferences: StylingPreferenceProfile
+        _ candidate: StylingCandidate, garments: [StylingGarment], preferences: StylingPreferenceProfile, currentFormStyle: String?
     ) -> StylingDimensionScore {
-        var basis = personalStyle(candidate, garments: garments, preferences: preferences)
+        var basis = personalStyle(candidate, garments: garments, preferences: preferences, currentFormStyle: currentFormStyle)
         guard !preferences.likedColors.isEmpty || !preferences.preferredSilhouettes.isEmpty
                 || preferences.preferredMaterials?.isEmpty == false,
               !preferences.dislikedStyleFamilies.map(styleLabelKey).contains(styleLabelKey(candidate.styleDirection))
@@ -143,9 +143,10 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
     private func personalStyle(
         _ candidate: StylingCandidate,
         garments: [StylingGarment],
-        preferences: StylingPreferenceProfile
+        preferences: StylingPreferenceProfile, currentFormStyle: String?
     ) -> StylingDimensionScore {
-        let preferred = Set(preferences.preferredStyleFamilies.map(styleLabelKey).filter { !$0.isEmpty })
+        let form = currentFormStyle.map { styleLabelKey($0) }.flatMap { $0.isEmpty ? nil : $0 }
+        let preferred = form.map { Set([$0]) } ?? Set(preferences.preferredStyleFamilies.map(styleLabelKey).filter { !$0.isEmpty })
         let disliked = preferences.dislikedStyleFamilies.map(styleLabelKey)
         let direction = styleLabelKey(candidate.styleDirection)
         if disliked.contains(direction) {
@@ -164,7 +165,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
                 hasCue = true
                 guard preferred.contains(key), !disliked.contains(key) else { continue }
                 let label = cue.trimmingCharacters(in: .whitespacesAndNewlines)
-                let reason = "「\(garment.name)」记录的风格「\(label)」与个人偏好相符。"
+                let reason = form != nil ? "「\(garment.name)」记录的风格「\(label)」与本次选择相符。" : "「\(garment.name)」记录的风格「\(label)」与个人偏好相符。"
                 let aligned = key == direction
                 var match = score(.personalStyle, (aligned ? 94 : 80, reason, aligned ? 0.9 : 0.65))
                 match.matchedStyleGarmentID = garment.id
@@ -173,6 +174,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             }
         }
         if let partial { return partial }
+        if form != nil { return score(.personalStyle, (75, "未找到与本次所选风格相符的单品记录，按中性分评估。", 0.35)) }
         if !hasCue { return score(.personalStyle, (75, "这套单品缺少风格记录，按中性分评估。", 0.35)) }
         return score(.personalStyle, (68, "这套单品的风格记录未匹配到个人偏好。", 0.55))
     }

@@ -277,6 +277,7 @@ struct StylingLifestyleContext: Codable, Hashable, Sendable {
 }
 
 struct StylingRequest: Codable, Hashable, Sendable {
+    var currentFormStyle: String?
     var requestID: String
     var userIntent: String?
     var lifestyle: StylingLifestyleContext

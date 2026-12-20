@@ -265,7 +265,7 @@ struct RecommendationComparisonTests {
         let body = ProportionCalculator.from(snapshot.profile)
         let raw = try await LegacyStylingShadowRunner.outfitPlanner.run(
             input: input, profile: snapshot.profile, personalizationEnabled: snapshot.personalizationEnabled,
-            noGuidance: snapshot.noGuidance, measuredHigherWaistCue: body.legMeasured ? body.legStatus == "short" : nil)
+            noGuidance: snapshot.noGuidance, measuredHigherWaistCue: body.legMeasured ? body.legStatus == "short" : nil, currentFormStyle: snapshot.formStyle?.label)
         let new = StylingPreviewResults.shadow(raw, formStyle: snapshot.formStyle, noGuidance: snapshot.noGuidance,
                                                trip: (snapshot.travel, input.items))
             .withTripAdvice(snapshot.travel, items: input.items)

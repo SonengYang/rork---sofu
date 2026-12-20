@@ -3,6 +3,41 @@ import Testing
 @testable import StylingCore
 
 struct StylingIntegrationTests {
+    @Test func datedFormStyleUsesSelectedGarmentsWithLearningOff() async throws {
+        var input = fixture()
+        input.excluding = []
+        input.lockedItemId = "shoes"
+        input.styleGroup = "复古" // May be inferred by the legacy scene parser.
+        input.items[0].fitFeedback = nil
+        input.items[0].style = ["极简"]
+        input.items[1].style = []
+        var second = input.items[0]
+        second.id = "second"
+        second.name = "藏蓝衬衫"
+        second.color = "#223344"
+        second.colorName = "藏蓝"
+        second.style = ["复古"]
+        input.items.append(second)
+        for label: String? in ["极简", "复古", nil] {
+            let form = StylingPreviewResults.FormStyle(label, choices: [(id: "a", tags: ["极简", "复古"])])
+            let result = try await LegacyStylingShadowRunner.outfitPlanner.run(
+                input: input, profile: Profile(), personalizationEnabled: false, currentFormStyle: form?.label)
+            let looks = StylingPreviewResults.shadow(result, formStyle: form).looks
+            #expect(looks.count == 2)
+            let target = label.map { $0 == "极简" ? "shirt" : "second" }
+            if let target { #expect(looks.first?.ids.contains(target) == true) }
+            for (look, candidate) in zip(looks, result.candidates) {
+                let evaluation = try #require(result.evaluations.first { $0.candidateID == candidate.id })
+                let basis = try #require(evaluation.dimensionScores.first { $0.dimension == .personalStyle })
+                let hit = target.map { look.ids.contains($0) } ?? false
+                print("FORM", label ?? "-", look.ids, basis.score, evaluation.weightedScore, basis.explanation)
+                #expect(hit ? basis.score > 75 : basis.score == 75)
+                #expect(basis.matchedStyleGarmentID == (hit ? target : nil))
+                #expect(look.reasons.joined().contains("本次选择") == hit)
+            }
+        }
+    }
+
     @Test func plannerDoesNotTurnTentativeFabricTextIntoAConfirmedFeel() async throws {
         var base = fixture()
         base.excluding = []

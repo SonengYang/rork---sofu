@@ -88,7 +88,7 @@ struct StylingPreviewSnapshot {
         // never a previous plan or an intent inferred from occasion text.
         self.input = input
         if session.occasion == nil, saved != nil, !plan.worn, store.canDress, !store.needsColdStart,
-           let selection = store.state.tomorrowStyle {
+           let selection = store.inspirationFormStyle(on: key, occasion: plan.occasion) {
             let pool = DressChain.pool(input.anchors, isMale: input.isMale)
             formStyle = .init(selection, choices: pool.map { (id: $0.id, tags: $0.styleTags) })
         } else {
@@ -115,7 +115,7 @@ struct StylingPreviewSnapshot {
         let measuredHigherWaistCue: Bool? = measured.legMeasured ? measured.legStatus == "short" : nil
         let result = try await LegacyStylingShadowRunner.outfitPlanner.run(
             input: input, profile: profile, personalizationEnabled: personalizationEnabled, noGuidance: noGuidance,
-            measuredHigherWaistCue: measuredHigherWaistCue
+            measuredHigherWaistCue: measuredHigherWaistCue, currentFormStyle: formStyle?.label
         )
         return StylingPreviewResults.shadow(result, formStyle: formStyle, noGuidance: noGuidance,
                                             trip: (travel, input.items))
