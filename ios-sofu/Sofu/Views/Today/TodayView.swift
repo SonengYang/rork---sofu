@@ -1218,7 +1218,7 @@ struct TodayView: View {
                 .accessibilityLabel(showSwap ? "收起换一件" : "换一件")
                 Spacer()
                 if !plan.overrides.isEmpty {
-                    Button("还原") { withAnimation(.smooth) { store.revertSwaps() } }
+                    Button("还原") { withAnimation(.smooth) { store.revertSwaps(expected: plan) } }
                         .font(.system(size: 14))
                         .foregroundStyle(Palette.secondary)
                 }
@@ -1247,7 +1247,7 @@ struct TodayView: View {
                         let on = item.id == currentPiece?.id
                         Button {
                             guard !on else { return }
-                            withAnimation(.smooth) { store.swap(slot, to: item.id) }
+                            withAnimation(.smooth) { store.swap(slot, to: item.id, expected: plan) }
                         } label: {
                             VStack(alignment: .leading, spacing: 6) {
                                 RefImage(ref: item.shownImg, tint: item.color)

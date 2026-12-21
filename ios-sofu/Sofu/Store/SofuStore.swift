@@ -639,9 +639,12 @@ final class SofuStore {
 
     var hasAnySwap: Bool { Slot.swappable.contains { !swapCandidates($0).isEmpty } }
 
-    func swap(_ slot: Slot, to id: String) {
-        guard var plan = state.plans[displayKey] else { return }
-        let baseId = items(baseOnly: true).first { $0.slot == slot }?.id
+    func swap(_ slot: Slot, to id: String, expected: DayPlan? = nil) {
+        // A retained Home button may still describe yesterday's display date.
+        let key = displayKey
+        guard var plan = state.plans[key], plan.date == key,
+              expected == nil || expected == plan else { return }
+        let baseId = items(plan, baseOnly: true).first { $0.slot == slot }?.id
         if baseId == id {
             plan.overrides[slot.rawValue] = nil
         } else {
@@ -649,11 +652,13 @@ final class SofuStore {
             if let item = itemsById[id] { learn([item], weight: TasteEngine.swapIn) }
             noteSwap(slot)
         }
-        state.plans[displayKey] = plan
+        state.plans[key] = plan
     }
 
-    func revertSwaps() {
-        state.plans[displayKey]?.overrides = [:]
+    func revertSwaps(expected: DayPlan) {
+        let key = expected.date
+        guard key == displayKey, state.plans[key] == expected else { return }
+        state.plans[key]?.overrides = [:]
     }
 
     func setMakeup(_ id: String) {

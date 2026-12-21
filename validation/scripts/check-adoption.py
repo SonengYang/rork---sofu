@@ -217,6 +217,13 @@ for name in ("updateItem", "futurePlan", "futurePieces", "futureSelectionIssue",
 methods.append(next(line for line in v4.splitlines() if line.startswith("    func journalEntry(")))
 # Exercise the actual home card condition. The fixture records SixScore calls, not scores.
 today = (app / "Views/Today/TodayView.swift").read_text()
+# Drive the actual Home swap/restore actions with a retained rendered plan.
+for method in ("swap(", "revertSwaps("):
+    methods.append(decl(store, "    func " + method))
+for action, prefix in [("tapSwap", "store.swap("), ("tapRestore", "store.revertSwaps(")]:
+    [line] = [line for line in today.splitlines() if prefix in line]
+    call = line.split("withAnimation(.smooth) { ", 1)[1].split(" }", 1)[0]
+    methods.append("    func " + action + "(_ plan: DayPlan, _ item: Item) { let store = self; " + call.replace("(slot,", "(item.slot,") + " }")
 # Stop Home at the service await. Drive the real completion with a synthetic response.
 ui.append(today[today.index("    @State private var tomorrowError"):today.index("    @State private var tryOnLoadingChoice")].replace("@State ", ""))
 ui.append(decl(today, "    private func runDress(")

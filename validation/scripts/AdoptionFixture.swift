@@ -174,6 +174,7 @@ final class Store {
     var v11 = V11()
     func notePick(_ choice: Curation, among sets: [Curation]) { picks += 1 }
     var picks = 0
+    func noteSwap(_ slot: Slot) {}
     var learning = 0, dirt = 0, milestones = 0
     func journalIDs(_ key: String) -> [String] {
         let store = self
@@ -262,7 +263,50 @@ struct Input {
         }
         print("PASS: edited shoe", line)
     }
+    static func datedSwap() {
+        let home = Store()
+        let today = home.displayKey, tomorrow = "2026-12-19"
+        let ids = ["shirt", "pants", "shoe"]
+        home.state.items[2].fabric = "麂皮"
+        let pieces = home.state.items
+        let replacement = Item(name: "雨鞋", id: "boots", slot: .shoes)
+        home.state.items.append(replacement)
+        home.state.forecast = [City(name: "测试", district: "", low: 15, high: 23, sky: "小雨", wind: 1, forDate: today),
+                               City(name: "测试", district: "", low: 18, high: 25, sky: "晴", wind: 1, forDate: tomorrow)]
+        precondition(home.weather(on: today)?.sky == "小雨")
+        precondition(home.adoptInspiration(date: today, expected: nil, occasion: .commute, intent: nil,
+            lock: nil, pieces: pieces, reasons: ["小雨，麂皮留意沾水"]) == nil)
+        let rain = home.plan!
+        let rainKey = home.tryOnKey(ids)
+        precondition(home.curation?.reason.contains("沾水") == true)
+        home.instant.addTimeInterval(60)
+        precondition(home.displayKey == tomorrow && home.weather(on: tomorrow)?.sky == "晴")
+        precondition(home.adoptInspiration(date: tomorrow, expected: nil, occasion: .casual, intent: nil,
+            lock: "shoe", pieces: pieces, reasons: ["晴天休闲"], updateLock: true) == nil)
+        let clear = home.plan!
+        let clearKey = home.tryOnKey(ids)
+        precondition(clearKey != rainKey && home.plannedIDs(today) == ids && home.plannedIDs(tomorrow) == ids)
+        home.tapSwap(rain, replacement)
+        precondition(home.plan == clear && home.learning == 0, "stale tap: overrides=\(home.plan!.overrides), learning=\(home.learning)")
+        precondition(home.curation?.reason == "晴天休闲" && home.plannedIDs(tomorrow) == ids)
+        precondition(home.tryOnKey(home.items().map(\.id)) == clearKey)
+        home.instant.addTimeInterval(-60)
+        home.tapSwap(rain, replacement)
+        precondition(home.items().contains { $0.id == replacement.id } && home.learning == 1)
+        let swapped = home.plan!
+        home.instant.addTimeInterval(60)
+        home.state.items.append(Item(id: "other", slot: .top))
+        home.state.plans[tomorrow]?.overrides["top"] = "other"
+        let before = home.plan
+        home.tapRestore(swapped, replacement)
+        precondition(home.plan == before)
+        home.instant.addTimeInterval(-60)
+        home.tapRestore(swapped, replacement)
+        precondition(home.plan == rain && home.state.logs.isEmpty)
+        print("PASS: dated Home swap and restore; rain → clear, shared shoe stays locked, only current tap learns")
+    }
     static func main() async throws {
+        datedSwap()
         editedShoe()
         do {
             let screen = Screen()
