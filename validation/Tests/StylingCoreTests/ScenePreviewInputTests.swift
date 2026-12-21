@@ -4,6 +4,42 @@ import Testing
 
 struct ScenePreviewInputTests {
     #if DEBUG
+    @Test func lockedSuedeWithManualStyleKeepsRainAndCyclingEvidence() async throws {
+        var base = fixture(nil, length: "full")
+        base.lockedItemId = "shoe"
+        base.city.forDate = base.dateKey
+        base.items[0].name = "复古衬衫"
+        base.items[0].style = ["复古"]
+        var flats = base.items[2]
+        flats.id = "flats"
+        flats.name = "平底鞋"
+        base.items.append(flats)
+        base.items[2].name = "细跟鞋"
+        base.items[2].tags = ["stiletto"]
+        let form = try #require(StylingPreviewResults.FormStyle("复古", choices: [(id: "a", tags: ["复古"])]))
+        for (fabric, sky, wet) in [("麂皮", "小雨", true), ("Suede", "小雨", true),
+                                   ("not suede", "小雨", false), ("Suede", "晴", false)] {
+            base.items[2].fabric = fabric
+            base.city.sky = sky
+            let dated = StylingPreviewResults.datedInput(base)
+            let trip = StylingPreviewResults.trip(dated, mode: "骑行", length: "20分钟内", outdoor: nil)
+            let input = StylingPreviewResults.sceneInput(dated, travel: trip)
+            let result = try await LegacyStylingShadowRunner.outfitPlanner.run(input: input, profile: Profile(),
+                personalizationEnabled: false, currentFormStyle: form.label)
+            let card = try #require(StylingPreviewResults.shadow(result, formStyle: form, trip: (trip, input.items))
+                .withTripAdvice(trip, items: input.items).markingVariants(of: input).looks.first)
+            let scores = try #require(result.evaluations.first?.dimensionScores)
+            let weather = try #require(scores.first { $0.dimension == .lifestyleFit })
+            let text = card.reasons.joined()
+            print("WET LOCK", fabric, sky, card.ids, weather.score, card.score ?? 0, text)
+            #expect(Set(card.ids) == ["shirt", "pants", "shoe"])
+            #expect(text.contains("「复古衬衫」记录的风格「复古」与本次选择相符"))
+            #expect(text.contains("「细跟鞋」骑行"))
+            #expect(weather.score == (wet ? 84 : 88))
+            #expect(text.contains("沾水") == wet)
+        }
+    }
+
     @Test func sceneFormalityWithLockedShoes() async throws {
         var base = fixture(nil, length: "full")
         base.lockedItemId = "shoe"

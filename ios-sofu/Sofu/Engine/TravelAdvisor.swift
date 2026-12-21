@@ -63,7 +63,9 @@ nonisolated enum TravelAdvisor {
     static func recordedWetShoePenalty(_ item: Item) -> Double? {
         guard item.slot == .shoes,
               let fabric = item.materialText?.trimmingCharacters(in: .whitespacesAndNewlines),
-              delicateFabrics.contains(fabric) else { return nil }
+              // Aesthetics already accepts "suede" as 麂皮. Match the whole
+              // editable field so names and negated descriptions stay neutral.
+              delicateFabrics.contains(fabric) || fabric.lowercased() == "suede" else { return nil }
         return wetShoePenalty
     }
     static func isSandal(_ i: Item) -> Bool {
