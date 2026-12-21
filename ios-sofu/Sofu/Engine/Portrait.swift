@@ -109,7 +109,15 @@ nonisolated enum TryOnGenerator {
             if item.tags.contains("long") { details.append("long length") }
             if item.tags.contains("short") { details.append("short / cropped length") }
         }
-        if let fit = item.fit { details.append(fit == "loose" ? "loose fit" : fit == "slim" ? "slim fit" : "regular fit") }
+        // Describe the recorded cut, independently of the wearer's sizing feedback.
+        switch styleFitTag(item.fit, extreme: item.fitExtreme) {
+        case "紧身": details.append("tight fit")
+        case "Oversize": details.append("oversized fit")
+        case "修身": details.append("slim fit")
+        case "微宽松": details.append("loose fit")
+        case "合身": details.append("regular fit")
+        default: break
+        }
         if !details.isEmpty { line += " (" + details.joined(separator: ", ") + ")" }
         if let role = Layering.tryOnRole(item, in: ordered) { line += ", \(role)" }
         if ColorScience.isValidHex(item.color) { line += ", colour exactly \(item.color)" }

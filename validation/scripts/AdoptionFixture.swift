@@ -245,6 +245,30 @@ struct Input {
             }
             print("PASS: coat evidence follows the selected image, recorded length and layer, legacy tags and unknowns")
         }
+        do {
+            var top = Item(id: "fit-top", slot: .top)
+            top.fitFeedback = "large"
+            for (label, recorded, description) in [
+                ("Oversize（大廓形）", "Oversize", "oversized fit"), ("紧身", "紧身", "tight fit"),
+                ("修身", "修身", "slim fit"), ("微宽松", "微宽松", "loose fit"), ("合身", "合身", "regular fit")
+            ] {
+                ItemReviewForm.setFit(label, on: &top)
+                let garment = LegacyItemAdapter.project(top)
+                let line = Store.tryOnPiece(top, in: [top]).line
+                precondition(garment.recordedFitTag == recorded && garment.fitObservation == .tooLarge)
+                precondition(line.contains(description), "fit evidence: \(recorded) vs \(line)")
+            }
+            top.fit = "loose"
+            top.fitExtreme = "tight"
+            precondition(Store.tryOnPiece(top, in: [top]).line.contains("tight fit"))
+            top.fitExtreme = nil
+            for missing in [nil, "", "unknown"] as [String?] {
+                top.fit = missing
+                precondition(LegacyItemAdapter.project(top).recordedFitTag == nil)
+                precondition(!Store.tryOnPiece(top, in: [top]).line.contains(" fit"))
+            }
+            print("PASS: fit evidence survives review and try-on independently of size feedback")
+        }
         var draft = wardrobe.state.items[0]
         draft.styleName = "双排扣"
         draft.silhouette = "straight"

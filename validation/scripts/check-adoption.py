@@ -73,6 +73,8 @@ parts.append((core / "LegacyItemAdapter.swift").read_text())
 # Single and batch review share the same draft editor. Existing garments edit a local copy.
 wardrobe = app / "Views/Wardrobe"
 add = (wardrobe / "AddItemSheet.swift").read_text()
+fits = add[add.index("    static let fits:"):add.index("    static let necks:")]
+parts.append("enum ItemReviewForm {\n" + fits + decl(add, "    static func setFit(") + "\n}")
 batch = (wardrobe / "BatchAddView.swift").read_text()
 edit = (wardrobe / "ItemDetailView.swift").read_text()
 assert all("ItemReviewForm(draft: $draft" in source for source in (add, batch))
