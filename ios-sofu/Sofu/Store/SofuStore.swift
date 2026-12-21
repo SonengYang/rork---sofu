@@ -1208,6 +1208,12 @@ final class SofuStore {
         #endif
     }
 
+    // Share the dated projection between the preview task identity and its snapshot.
+    // Store mutations clear memo; unrelated log edits leave the signature set equal.
+    func plannerWearInputs(on date: String) -> (Set<[String]>, [String: Double]) {
+        memo("plannerWear|\(date)") { wearInputs(key: date) }
+    }
+
     /// 9.0 五步流程的输入：衣橱快照、场景、意图、天气、身形、锚点。
     func fiveInput(_ plan: DayPlan, recordedMaterialsOnly: Bool = false) -> FiveInput {
         let intent = plan.effectiveIntent
@@ -1217,7 +1223,7 @@ final class SofuStore {
                          isMale: state.profile.gender == "male", styleGroup: plan.date == displayKey && eveningMode ? state.tomorrowStyle : nil,
                          lockedItemId: plan.date == displayKey && eveningMode ? nil : nil)
         applyV11(&input, plan: plan, recordedMaterialsOnly: recordedMaterialsOnly)
-        let (recent, pen) = wearInputs(key: plan.date)
+        let (recent, pen) = plannerWearInputs(on: plan.date)
         input.recentOutfits = recent
         input.wornPenalty = pen
         return input

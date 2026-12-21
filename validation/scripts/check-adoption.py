@@ -131,6 +131,13 @@ methods.extend([decl(v11, "    func recPool("), decl(v11, "    var starterPlanne
 methods.append(decl(v11, "    func addTemplates("))
 parts.append("enum ColdStart { typealias Option = Item; static func item(_ input: Item) -> Item { input }\n" + decl((app / "Engine/V11Engines.swift").read_text(), "    static func needed(") + "\n}")
 parts.append(decl((app / "Models/Seed.swift").read_text(), "nonisolated enum DateKey {").removeprefix("nonisolated "))
+# Actual dated history; fixture has no separately decided accessories or archived V8 choices.
+v10 = (app / "Store/SofuStore+V10.swift").read_text()
+parts.append((app / "Engine/WearHistory.swift").read_text().replace("nonisolated struct", "struct"))
+parts.append("enum Jewelry { static func isDecided(_ item: Item) -> Bool { false } }")
+methods.append(decl(store, "    func plannerWearInputs("))
+methods.append(decl(v10, "    func wearInputs(").replace("v8.outfits", "[:]"))
+methods.append(decl(v10, "    nonisolated static func wearAdjust("))
 # Only the clock and cache collaborators are synthetic. Run the actual local rollover.
 methods.append(next(line for line in store.splitlines() if "static let eveningStartHour" in line))
 clock = decl(store, "    var displayKey: String {")

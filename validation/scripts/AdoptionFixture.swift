@@ -305,7 +305,45 @@ struct Input {
         precondition(home.plan == rain && home.state.logs.isEmpty)
         print("PASS: dated Home swap and restore; rain → clear, shared shoe stays locked, only current tap learns")
     }
+    static func lateWear() {
+        let screen = Screen()
+        let store = screen.store
+        store.state.personalization = false
+        store.instant.addTimeInterval(60)
+        screen.syncPlanDate()
+        let day = store.displayKey
+        let ids = ["pants", "shirt", "shoe"]
+        store.state.plans[store.todayKey] = DayPlan(date: store.todayKey, occasion: .casual, baseItemIds: ids)
+        store.state.items.append(Item(id: "other", slot: .top))
+        screen.changeLock("shoe")
+        screen.session.skip(["pants", "other", "shoe"])
+        let look = StylingPreviewResults.Look(ids: ids)
+        screen.displayedInput = Input(items: store.state.items, dateKey: day, lockedItemId: "shoe")
+        screen.displayedRequest = screen.request
+        screen.shadow = .init(looks: [look])
+        screen.offerAdoption(look)
+        let stale = screen.proposal!
+        precondition(store.wearInputs(key: day).0.isEmpty)
+        store.state.logs.append(WearLog(date: "2000-01-01", itemIds: ids))
+        precondition(screen.isCurrent(stale.request))
+        store.toggleWear(store.todayKey)
+        precondition(store.wearInputs(key: day).0.contains(ids))
+        let history = store.state.logs
+        let current = screen.isCurrent(stale.request)
+        screen.adopt(stale)
+        precondition(!current && store.plan == nil, "recent repeat: current=\(current) adopted=\(store.plan != nil)")
+        precondition(screen.request.effectiveLock == "shoe" && screen.session.skipped.contains(["other","pants","shoe"]))
+        screen.displayedRequest = screen.request
+        let fresh = StylingPreviewResults.Look(ids: ids, reasons: ["更新后的理由"])
+        screen.shadow = .init(looks: [fresh])
+        screen.offerAdoption(fresh)
+        screen.adopt(screen.proposal!)
+        precondition(store.plan?.lockedItemId == "shoe" && store.curation?.reason == "更新后的理由")
+        precondition(store.state.logs == history)
+        print("PASS: late wear invalidates tomorrow's pending repeat; lock, skip, explicit retry and logs preserved")
+    }
     static func main() async throws {
+        lateWear()
         datedSwap()
         editedShoe()
         do {

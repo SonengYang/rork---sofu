@@ -158,6 +158,7 @@ struct StylingPreviewView: View {
         let reasonContext: String?
         let effectiveLock: String?
         let effectiveIntent: DayIntent?
+        let recentOutfits: Set<[String]>
         let rejected: Set<[String]>
         let skippedItems: Set<String>
         let personalization: Bool
@@ -187,6 +188,8 @@ struct StylingPreviewView: View {
         profileKey.bodyStamp = nil
         return Request(reasonContext: planDate.isEmpty ? nil : store.inspirationContext(date: planDate, occasion: occasion),
                 effectiveLock: plan.lockedItemId, effectiveIntent: plan.effectiveIntent,
+                // A late wear entry can change tomorrow's repeat score without changing the wardrobe.
+                recentOutfits: planDate.isEmpty ? [] : store.plannerWearInputs(on: planDate).0,
                 rejected: Set((plan.rejected ?? []).map { $0.sorted() }).union(session.skipped),
                 skippedItems: Set(store.v11.skipped[planDate] ?? []),
                 personalization: store.state.personalization, noGuidance: store.state.noGuidance,
