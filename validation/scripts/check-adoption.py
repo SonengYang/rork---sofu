@@ -118,12 +118,12 @@ methods += [decl(store, "    private func inspirationEvidence("), decl(store, " 
             decl(v11, "    func shifted("), decl((app / "Store/SofuStore+V10.swift").read_text(), "    static func autoOccasion(")]
 parts += [decl(core_models, "enum StyleExpression:"), decl(core_models, "struct StylingPreferenceProfile:")]
 adapter = (core / "LegacyStylingInputAdapter.swift").read_text()
-parts.append("enum LegacyStylingInputAdapter {\n" + decl(adapter, "    static func preferences(") +
+parts.append("enum LegacyStylingInputAdapter {\n" + decl(adapter, "    static func dailyRain(") + "\n" + decl(adapter, "    static func preferences(") +
              "\n" + decl(adapter, "    private static func uniquePreservingOrder(") + "\n}")
 travel = (app / "Engine/TravelAdvisor.swift").read_text()
 parts.append(travel.split("    static func luminance(")[0].replace("nonisolated ", "")
              + next(line for line in travel.splitlines() if line.startswith("    static func text("))
-             + "\n" + decl(travel, "    static func isHeel(") + "\n}")
+             + "\n" + travel[travel.index("    static func isHeel("):travel.index("    static func isSandal(")] + "\n}")
 methods.append(decl(v11, "    static func usable("))
 methods.extend([decl(v11, "    func recPool("), decl(v11, "    var starterPlannerTitle:"),
                 decl(store, "    static func hasClothingBase(")])

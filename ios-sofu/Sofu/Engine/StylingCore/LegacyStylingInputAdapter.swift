@@ -53,7 +53,7 @@ enum LegacyStylingInputAdapter {
 
     // WeatherService.sky describes the forecast day, not a live observation.
     // Lightning alone and unrecognized descriptions provide no rain evidence.
-    private static func dailyRain(_ city: City) -> Bool? {
+    static func dailyRain(_ city: City) -> Bool? {
         guard !city.isUnknown else { return nil }
         switch city.sky.trimmingCharacters(in: .whitespacesAndNewlines) {
         case "毛毛雨", "小雨", "中雨", "大雨", "冻雨", "雷阵雨", "阵雨", "暴雨", "雨": return true

@@ -966,7 +966,19 @@ final class SofuStore {
                     return stamp == inspirationStamp(outfit, plan: plan)
                 }
                 if !matches {
-                    return Curation(ids: saved.ids, reason: "已保留这套计划。原搭配理由无法核实，可在搭配灵感中重新选择。", finishing: [], byAI: false)
+                    // Do not reuse any part of an expired explanation. The current
+                    // shoe and dated forecast can still establish independent risks.
+                    var reason = "已保留这套计划。原搭配理由无法核实，可在搭配灵感中重新选择。"
+                    if !plan.worn, let shoe = outfit.first(where: { $0.slot == .shoes }) {
+                        if state.commuteMode == "骑行", TravelAdvisor.cyclingHeelPenalty(shoe) != nil {
+                            reason += " 骑行时细跟或高跟鞋踩踏可能不便。"
+                        }
+                        if TravelAdvisor.recordedWetShoePenalty(shoe) != nil,
+                           let city = weather(on: plan.date), LegacyStylingInputAdapter.dailyRain(city) == true {
+                            reason += " 雨天请留意鞋面沾水。"
+                        }
+                    }
+                    return Curation(ids: saved.ids, reason: reason, finishing: [], byAI: false)
                 }
             }
             return saved

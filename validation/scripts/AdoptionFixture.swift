@@ -1386,12 +1386,13 @@ struct Input {
         journey.state.logs.append(WearLog(date: "2001-01-01", itemIds: ["old"]))
         precondition(journey.curation?.reason == warning)
         let savedJourney = journey.state
-        for field in ["material", "weather", "mode", "heel"] {
+        for field in ["material", "weather", "mode", "heel", "otherDay"] {
             journey.state = savedJourney
             switch field {
             case "material": journey.state.items[2].material = "皮革"
             case "weather": journey.state.forecast[0].sky = "晴"
             case "mode": journey.state.commuteMode = "开车"
+            case "otherDay": journey.state.forecast[0].forDate = "2001-01-01"
             default:
                 var updated = journey.state.items[2]
                 updated.tags = []
@@ -1400,7 +1401,21 @@ struct Input {
             precondition(journey.plan == restored && journey.state.logs == savedJourney.logs)
             precondition(journey.plannedIDs(key) == ["shirt", "pants", "shoe"])
             precondition(journey.curation?.reason.contains("无法核实") == true, "stale home warning: \(field)")
+            let reason = journey.curation?.reason ?? ""
+            print("SHOE RISK", field, reason)
+            precondition(reason.contains("沾水") == !["material", "weather", "otherDay"].contains(field)
+                         && reason.contains("踩踏") == !["mode", "heel"].contains(field),
+                         "lost current shoe risk after \(field): \(reason)")
         }
+        journey.state = savedJourney
+        journey.state.forecast = []
+        precondition(journey.adoptInspiration(date: key, expected: restored, occasion: restored.occasion,
+            intent: restored.intent, lock: nil, pieces: look.ids.compactMap { journey.itemsById[$0] }, reasons: ["仅骑行"]) == nil)
+        journey.state.forecast = savedJourney.forecast
+        let freshAdvice = journey.curation?.reason ?? ""
+        precondition(freshAdvice.contains("沾水") && freshAdvice.contains("踩踏") && !freshAdvice.contains("仅骑行"))
+        precondition(journey.plan == restored && journey.state.logs == savedJourney.logs)
+        print("PASS: adopted shoe risks follow current trip and dated forecast independently")
         // Recreate the previous v2 digest (no heel bit) with the old encoding.
         journey.state = savedJourney
         let oldEncoder = JSONEncoder()
