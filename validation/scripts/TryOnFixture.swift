@@ -305,25 +305,37 @@ private enum ColorCalibrator {
         #expect(store.state.tryOns.isEmpty && Service.writes.isEmpty)
     }
 
-    @Test func sameSceneAccentLookUsesItsOwnAccessoryAdvice() async {
+    @Test func sameSceneSwapKeepsExactAccessoriesThroughAdoption() async {
         Service.writes = []
         let store = Store()
         store.state.profile.bodyPhotos = ["A"]
         store.state.plans[store.todayKey] = Plan(baseItemIds: ["plain"])
-        let selected = [Item(id: "red-shirt", isAccent: true), Item(id: "trousers"), Item(id: "shoes")]
-        let expected = DailyStyler.rules(outfit: selected, occasion: .casual, profile: store.state.profile, date: store.displayDate)
-        #expect(expected.accessory != store.dailyStyle.accessory)
-        let job = Task {
-            await store.generateTryOn(items: selected, key: "preview-red", occasion: .casual, preview: { _ in })
+        let shoe = Item(id: "flats", slot: .shoes)
+        let selected = [Item(id: "knit", isAccent: true), shoe]
+        let ids = selected.map(\.id)
+        for phase in ["alternative", "preview", "adopted"] {
+            let adopted = phase == "adopted"
+            let pieces = phase == "alternative" ? [Item(id: "twin"), shoe, Item(id: "bag", name: "帆布包", slot: .bag)] : selected
+            if adopted { store.state.plans[store.todayKey] = Plan(source: "inspiration", baseItemIds: ids) }
+            let key = adopted ? store.tryOnKey(ids, date: store.todayKey) : "preview-" + phase
+            let job = Task {
+                if adopted {
+                    await store.generateTryOn(items: pieces, key: key, occasion: .casual)
+                } else {
+                    await store.generateTryOn(items: pieces, key: key, occasion: .casual, preview: { _ in })
+                }
+            }
+            #expect(await Service.next() == "generate-A")
+            #expect(Service.lastPieces == pieces.map(\.id))
+            #expect(Service.lastAccessory == (phase == "alternative" ? "仅使用所选配饰：帆布包" : "这套未选配饰，不额外添加"), "\(phase)")
+            #expect(Service.lastMakeup == store.dailyStyle.makeup)
+            Service.finish("generate-A")
+            #expect(await Service.next() == "calibrate-A")
+            Service.finish("calibrate-A")
+            await job.value
+            if !adopted { #expect(store.state.tryOns.isEmpty && Service.writes.isEmpty) }
         }
-        #expect(await Service.next() == "generate-A")
-        #expect(Service.lastAccessory == expected.accessory)
-        #expect(Service.lastMakeup == store.dailyStyle.makeup)
-        Service.finish("generate-A")
-        #expect(await Service.next() == "calibrate-A")
-        Service.finish("calibrate-A")
-        await job.value
-        #expect(store.state.tryOns.isEmpty && Service.writes.isEmpty)
+        Service.writes = []
     }
 
     @Test func sharedShoesAndSameNamesKeepEachPreviewsSelectedAccessories() async {

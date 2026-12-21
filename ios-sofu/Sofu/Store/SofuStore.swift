@@ -1862,14 +1862,11 @@ final class SofuStore {
         } else {
             style = dailyStyle
         }
-        if isPreview {
-            if plan?.occasion != occasion {
-                style = DailyStyler.rules(outfit: items, occasion: occasion, profile: state.profile, date: displayDate)
-            } else if Set(self.items().map(\.id)) != idSet {
-                style.accessory = DailyStyler.rules(outfit: items, occasion: occasion, profile: state.profile, date: displayDate).accessory
-            }
+        if isPreview && plan?.occasion != occasion {
+            style = DailyStyler.rules(outfit: items, occasion: occasion, profile: state.profile, date: displayDate)
         }
-        if adopted || (isPreview && items.contains(where: { $0.slot == .acc || $0.slot == .bag })) {
+        // An empty accessory selection is just as explicit before adoption as after it.
+        if adopted || isPreview {
             style.accessory = Self.selectedAccessories(items)
         }
         let setting = isPreview ? Self.setting(occasion) : tryOnSetting(key: key, occasion: occasion)
