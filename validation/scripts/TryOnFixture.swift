@@ -840,14 +840,14 @@ extension TryOnTests {
 }
 
 extension TryOnTests {
-    @Test func restoredShoeDoesNotReviveOldFailure() async throws {
+    @Test(arguments: [false, true]) func restoredShoeDoesNotReviveOldFailure(calendar: Bool) async throws {
         let s = Store()
         s.state.profile.bodyPhotos = ["A"]
         s.state.items = [Item(), Item(id: "shoe", slot: .shoes)]
         let ids = ["shirt", "shoe"]
         s.state.plans[s.todayKey] = Plan(baseItemIds: ids)
-        let key = s.tryOnKey(ids, date: s.todayKey)
-        let old = Task { await s.generateTryOn(items: s.state.items, key: key, occasion: .casual) }
+        let key = calendar ? "tomorrow|plan|v0|planned:false:test|shirt,shoe" : s.tryOnKey(ids, date: s.todayKey)
+        let old = Task { await s.generateTryOn(items: s.state.items, key: key, occasion: .casual, stillCurrent: { s.state.items[1].inRecPool }) }
         try #require(await Service.next() == "generate-A")
         s.state.items[1].inRecPool = false
         s.state.items[1].inRecPool = true

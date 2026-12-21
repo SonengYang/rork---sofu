@@ -28,7 +28,7 @@ final class SofuStore {
             retireStaleFlats()
             retireStaleAttrSources()
             derived.removeAll(keepingCapacity: true)
-            retireInvalidAdoptedTryOns()
+            retireInvalidPlanTryOns()
             scheduleSave()
         }
     }
@@ -113,11 +113,11 @@ final class SofuStore {
         let version: Int
         let priorImage: String?
     }
-    private var tryOnJobs: [String: UUID] = [:]
+    private var tryOnJobs: [String: (id: UUID, calendarShoe: String?)] = [:]
 
-    func beginTryOn(_ key: String) -> TryOnJob {
+    func beginTryOn(_ key: String, calendarShoe: String? = nil) -> TryOnJob {
         let job = TryOnJob(refs: Array(state.profile.bodyPhotos.prefix(3)), version: state.profile.portraitVersion, priorImage: state.tryOns[key])
-        tryOnJobs[key] = job.id
+        tryOnJobs[key] = (job.id, calendarShoe)
         generatingTryOns.insert(key)
         tryOnFailed.remove(key)
         tryOnFailed.remove("source#" + key)
@@ -125,23 +125,27 @@ final class SofuStore {
     }
 
     func isCurrentTryOn(_ job: TryOnJob, key: String) -> Bool {
-        tryOnJobs[key] == job.id && tryOnReady && state.tryOns[key] == job.priorImage
+        tryOnJobs[key]?.id == job.id && tryOnReady && state.tryOns[key] == job.priorImage
             && availableTryOn(key) == nil && currentDayTryOn(key)
             && state.profile.portraitVersion == job.version
             && state.profile.bodyPhotos.prefix(3).elementsEqual(job.refs)
     }
 
     func finishTryOn(_ job: TryOnJob, key: String) {
-        guard tryOnJobs[key] == job.id else { return }
+        guard tryOnJobs[key]?.id == job.id else { return }
         tryOnJobs[key] = nil
         generatingTryOns.remove(key)
     }
 
     // A temporary loss of a required piece must retire ownership even if
     // the same key becomes usable again before the service returns.
-    func retireInvalidAdoptedTryOns() {
-        for key in tryOnJobs.keys.filter({ $0.contains("|adopt:") }) {
-            guard !currentDayTryOn(key) else { continue }
+    func retireInvalidPlanTryOns() {
+        for (key, job) in tryOnJobs {
+            if let shoe = job.calendarShoe {
+                if state.items.contains(where: { $0.id == shoe && $0.inRecPool }) { continue }
+            } else {
+                guard key.contains("|adopt:"), !currentDayTryOn(key) else { continue }
+            }
             tryOnJobs[key] = nil
             generatingTryOns.remove(key)
         }
@@ -1904,7 +1908,8 @@ final class SofuStore {
         } else {
             setting = tryOnSetting(key: key, occasion: occasion)
         }
-        let job = beginTryOn(key)
+        let calendarShoe = key.contains("|plan|") ? items.first { $0.slot == .shoes }?.id : nil
+        let job = beginTryOn(key, calendarShoe: calendarShoe)
         defer { finishTryOn(job, key: key) }
         #if DEBUG
         print("tryon_start key=\(key) pieces=\(pieces.count) setting=\(setting.prefix(60))")
