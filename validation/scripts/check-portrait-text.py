@@ -32,6 +32,8 @@ for source, prefix in [(store, "    static func selectedAccessories("), (store, 
                        (v8, "    var needsNewDirections:"), (v8, "    func directionPieces("), (v8, "    func chooseDirection("), (v8, "    func directionKey("), (v8, "    func drawDirectionImages("), (v8, "    func generateDirectionTryOn(")]:
     code += "\n" + declaration(source, prefix)
 engine = package.parent / "ios-sofu/Sofu/Engine"
+code += "\n" + declaration(store, "    static func setting(") + "\n" + declaration(store, "    func tryOnSetting(")
+fixture += "\n" + (engine / "SceneBook.swift").read_text().replace("nonisolated enum", "enum")
 book = (engine / "Stylist.swift").read_text()
 for prefix in ("nonisolated enum Occasion:", "nonisolated struct OccasionRule:", "nonisolated struct DailyStyle:"):
     fixture += "\n" + declaration(models, prefix).removeprefix("nonisolated ")

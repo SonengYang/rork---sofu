@@ -8,7 +8,9 @@ private extension String {
 }
 private enum LuckyColor { static func of(_ date: Date) -> String { "雾蓝" } }
 private struct AccPack { var hint = "old gold" }
-private struct Plan { var source = "inspiration", date = "today", imageStamp = "A"; var occasion: Occasion = .casual; var baseItemIds: [String]; var pack: AccPack? }
+private struct ScenePlan { var date: String, text: String, place: String? }
+private extension State { var futurePlans: [ScenePlan] { [] } }
+private struct Plan { var occasionText: String?, trip: ScenePlan?; var source = "inspiration", date = "today", imageStamp = "A"; var occasion: Occasion = .casual; var baseItemIds: [String]; var pack: AccPack? }
 private struct Choice { var ids: [String]; var pack: AccPack?; var wear: String? }
 private enum Slot { case top, bottom, shoes, acc, bag, outer }
 private struct Item {
@@ -48,8 +50,9 @@ private extension Store {
     var itemsById: [String: Item] { Dictionary(uniqueKeysWithValues: state.items.map { ($0.id, $0) }) }
     static func tryOnPiece(_ item: Item, in ordered: [Item]) -> String { item.id }
     static func calibrationPieces(_ items: [Item]) -> [Item] { items }
-    static func setting(_ occasion: Occasion) -> String { "" }
-    func tryOnSetting(key: String, occasion: Occasion) -> String { "" }
+    var displayKey: String { todayKey }
+    struct City { let name = "fixture" }
+    var city: City { City() }
     func pruneTryOns() {}
     func run(_ direction: Bool) async {
         if direction { state.items = Self.directionItems; state.curatorConsent = true; await generateDirectionTryOn(StyleDirection()) }
@@ -62,7 +65,7 @@ private enum TryOnGenerator {
                          actionId: String, styleChoice: String?, facialHair: String?, wearing: String? = nil,
                          details: String?, body: String? = nil, avoid: String? = nil) async throws -> UIImage {
         let ref = String(decoding: person[0], as: UTF8.self)
-        await MainActor.run { Service.lastDetails = details; Service.lastPieces = pieces; Service.lastMakeup = style.makeup; Service.lastAccessory = style.accessory }
+        await MainActor.run { Service.lastSetting = setting; Service.lastDetails = details; Service.lastPieces = pieces; Service.lastMakeup = style.makeup; Service.lastAccessory = style.accessory }
         let ok = await Service.pause("generate-" + ref)
         if !ok { throw Imagery.Failure() }
         return UIImage(ref: ref)
@@ -90,6 +93,7 @@ private enum ColorCalibrator {
     static var flatWrites: [String] = []
     static var writes: [String] = []
     static var lastAccessory = ""
+    static var lastSetting = ""
     static var lastMakeup = ""
     static var lastDetails: String?
     static var lastPieces: [String] = []
@@ -303,6 +307,33 @@ private enum ColorCalibrator {
         Service.finish("calibrate-A")
         await job.value
         #expect(store.state.tryOns.isEmpty && Service.writes.isEmpty)
+    }
+
+    @Test func formalPreviewUsesOnlyTheMatchingDaysKnownScene() async {
+        let store = Store()
+        store.state.profile.bodyPhotos = ["A"]
+        let ids = ["shirt", "coat", "pants", "flats"]
+        store.state.plans["prior"] = Plan(occasionText: "约会", date: "prior", baseItemIds: ids)
+        store.state.plans[store.todayKey] = Plan(occasionText: "明天面试", occasion: .interview, baseItemIds: ids)
+        let items = store.items()
+        let key = store.tryOnKey(ids, date: store.todayKey)
+        let home = store.tryOnSetting(key: key, occasion: .interview)
+        #expect(home.contains("reception area"))
+        for (scene, text, expected) in [(Occasion.interview, "明天面试", home),
+                                        (.casual, "明天面试", Store.setting(.casual)),
+                                        (.interview, "私人备注", Store.setting(.interview))] {
+            store.state.plans[store.todayKey]?.occasionText = text
+            let job = Task {
+                await store.generateTryOn(items: items, key: "debug-preview-test", occasion: scene, preview: { _ in })
+            }
+            #expect(await Service.next() == "generate-A")
+            #expect(Service.lastSetting == expected)
+            #expect(Service.lastPieces == ids)
+            #expect(Service.lastMakeup == DailyStyler.rules(outfit: items, occasion: scene, profile: store.state.profile, date: store.displayDate).makeup)
+            Service.finish("generate-A", success: false)
+            await job.value
+        }
+        #expect(store.state.tryOns.isEmpty)
     }
 
     @Test func sameSceneSwapKeepsExactAccessoriesThroughAdoption() async {

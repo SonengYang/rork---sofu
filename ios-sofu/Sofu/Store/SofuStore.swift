@@ -1869,7 +1869,16 @@ final class SofuStore {
         if adopted || isPreview {
             style.accessory = Self.selectedAccessories(items)
         }
-        let setting = isPreview ? Self.setting(occasion) : tryOnSetting(key: key, occasion: occasion)
+        let setting: String
+        if isPreview {
+            // Preview keys have no date. Only reuse a known scene from the matching
+            // displayed plan; never send unmatched calendar prose in a preview.
+            let text = plan.flatMap { $0.date == displayKey && $0.occasion == occasion ? $0.occasionText : nil }
+            setting = SceneBook.setting(text: SceneBook.match(text) == nil ? nil : text,
+                                        place: nil, fallback: Self.setting(occasion))
+        } else {
+            setting = tryOnSetting(key: key, occasion: occasion)
+        }
         let job = beginTryOn(key)
         defer { finishTryOn(job, key: key) }
         #if DEBUG
