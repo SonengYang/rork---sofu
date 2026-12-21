@@ -1774,7 +1774,9 @@ final class SofuStore {
     func currentDayTryOn(_ key: String) -> Bool {
         guard key.contains("|adopt:") || key.contains("|daily:") else { return true }
         guard let plan else { return false }
-        return key == tryOnKey(items(plan).map(\.id), date: plan.date)
+        let pieces = items(plan)
+        guard inspirationIssue(plan, pieces: pieces) == nil else { return false }
+        return key == tryOnKey(pieces.map(\.id), date: plan.date)
     }
 
     /// Where the picture is taken: the plan the user wrote for that day, else the occasion's own scene.

@@ -36,7 +36,8 @@ private extension Store {
     var choices: [Choice] { [] }
     var displayDate: Date { Date(timeIntervalSince1970: 0) }
     var plan: Plan? { state.plans[todayKey] }
-    // Key construction is exercised separately by check-adoption.py.
+    // Complete synthetic plans here. Real availability and keys run in check-adoption.py.
+    func inspirationIssue(_ plan: Plan, pieces: [Item]) -> String? { nil }
     func items(_ plan: Plan) -> [Item] { plan.baseItemIds.map { Item(id: $0) } }
     func tryOnKey(_ ids: [String], date: String) -> String {
         let kind = plan?.source == "inspiration" ? "adopt:" : "daily:"

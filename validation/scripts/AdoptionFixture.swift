@@ -293,7 +293,9 @@ struct Input {
             if deleted { home.state.items.remove(at: 2) }
             precondition(home.curation == nil && home.plan == clear && home.state.logs.isEmpty)
             precondition(home.weatherPieces(clear).isEmpty, "invalid plan still drives outfit warmth")
+            precondition(!home.currentDayTryOn(clearKey), "stale Home try-on accepted after losing locked shoe")
             home.state = original
+            precondition(home.currentDayTryOn(clearKey))
         }
         home.tapSwap(rain, replacement)
         precondition(home.plan == clear && home.learning == 0, "stale tap: overrides=\(home.plan!.overrides), learning=\(home.learning)")
