@@ -157,6 +157,8 @@ ui = [decl(view, "    private " + prefix) for prefix in (
 ui.append("    @MainActor\n" + decl(view, "    private func renderTryOn("))
 ui += [decl(view, "    private func alreadyAdopted("), decl(view, "    private struct Adoption {"), decl(view, "    private func offerAdoption("),
       decl(view, "    private func adopt(")]
+ui.append(decl(view, "    private static func displayNames("))
+assert "names = Self.displayNames(input.items)" in view and "choice.pieceNames" in view
 # Execute the snapshot's dated form guard before anchor lookup.
 guard = view.split("        self.input = input", 1)[1].split("            let pool = DressChain.pool", 1)[0]
 assert "let selection = store.inspirationFormStyle(" in guard

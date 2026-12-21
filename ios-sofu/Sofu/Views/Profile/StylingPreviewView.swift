@@ -229,11 +229,16 @@ struct StylingPreviewView: View {
         let lock: String?
         let pieces: [Item]
         let reasons: [String]
+        let labels: [String: String]
+
+        var pieceNames: String {
+            pieces.map { labels[$0.id] ?? $0.name }.joined(separator: "、")
+        }
 
         var lockChange: String {
             guard updatesLock else { return "" }
             if let lock, let item = pieces.first(where: { $0.id == lock }) {
-                return "，锁定「\(item.name)」"
+                return "，锁定「\(labels[lock] ?? item.name)」"
             }
             return releasing.isEmpty ? "，解除原锁定" : ""
         }
@@ -313,7 +318,7 @@ struct StylingPreviewView: View {
             Button("取消", role: .cancel) { proposal = nil }
         } message: { choice in
             let action = !choice.releasing.isEmpty ? "替换这天的首页搭配并解除不可用单品的锁定" : choice.saved == nil ? "设为首页计划" : "替换这天的首页搭配（包括已换单品）"
-            Text("\(choice.date) · \(choice.occasion.rawValue)\n\(choice.pieces.map(\.name).joined(separator: "、"))\n\(action)\(choice.lockChange)。不会记为已穿。")
+            Text("\(choice.date) · \(choice.occasion.rawValue)\n\(choice.pieceNames)\n\(action)\(choice.lockChange)。不会记为已穿。")
         }
         .alert("首页计划", isPresented: Binding(get: { !adoptionMessage.isEmpty },
                                              set: { if !$0 { adoptionMessage = "" } })) {
@@ -396,7 +401,7 @@ struct StylingPreviewView: View {
         proposal = Adoption(request: request, date: input.dateKey, saved: displayedPlan,
                             releasing: store.unavailablePins(displayedPlan, excluding: selected),
                             occasion: input.occasion, intent: input.intent, lock: input.lockedItemId,
-                            pieces: look.ids.compactMap { byID[$0] }, reasons: look.reasons)
+                            pieces: look.ids.compactMap { byID[$0] }, reasons: look.reasons, labels: names)
         confirmAdoption = true
     }
 
@@ -541,6 +546,27 @@ struct StylingPreviewView: View {
         }
     }
 
+    // Use one label across the picker, the look and its confirmation. Never change stored names.
+    private static func displayNames(_ items: [Item]) -> [String: String] {
+        var labels = Dictionary(items.map { item in
+            let name = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            return (item.id, name.isEmpty ? "未命名单品" : name)
+        }, uniquingKeysWith: { first, _ in first })
+        let groups = Dictionary(grouping: labels.keys, by: { labels[$0]! })
+        for item in items {
+            guard let name = labels[item.id], (groups[name]?.count ?? 0) > 1 else { continue }
+            let color = item.colorName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let detail = color.isEmpty || name.contains(color) ? item.slot.label : color
+            labels[item.id] = "\(name)（\(detail)）"
+        }
+        for (name, ids) in Dictionary(grouping: labels.keys, by: { labels[$0]! }) where ids.count > 1 {
+            for (index, id) in ids.sorted().enumerated() {
+                labels[id] = "\(name) · \(index + 1)"
+            }
+        }
+        return labels
+    }
+
     private func changeLock(_ id: String?) {
         session.useSavedLock = false
         session.lockID = id
@@ -659,8 +685,7 @@ struct StylingPreviewView: View {
         availableLocks = input.items.filter(\.inRecPool).map(\.id)
         let travel = snapshot.travel
         shoeIDs = Set(input.items.filter { $0.slot == .shoes }.map(\.id))
-        names = Dictionary(input.items.map { ($0.id, $0.name.isEmpty ? "未命名单品" : $0.name) },
-                           uniquingKeysWith: { first, _ in first })
+        names = Self.displayNames(input.items)
         thumbnails = Dictionary(input.items.map { item in
             (item.id, ThumbnailInfo(
                 references: StylingPreviewResults.localThumbnailReferences([item.shownImg, item.img]),

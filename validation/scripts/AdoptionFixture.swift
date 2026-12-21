@@ -202,6 +202,7 @@ struct Input {
     var planDate = "", context = ""
     var session = StylingPreviewSession()
     var displayedLock: String?, displayedOccasion: Occasion?
+    var names: [String: String] = [:]
     var availableLocks: [String] = []
     var legacy: StylingPreviewResults?
     private var displayedRequest: Request?
@@ -506,16 +507,25 @@ struct Input {
         savedLock.favoriteItemId = "old"
         switched.store.state.items.append(Item(id: "old", slot: .top))
         switched.store.state.plans[key] = savedLock
+        switched.store.state.items[0].name = "衬衫"
+        switched.store.state.items[3].name = "衬衫"
+        switched.store.state.items[3].colorName = "蓝色"
         switched.changeLock("shirt")
         switched.session.occasion = .casual
         switched.session.skip(savedLock.baseItemIds)
         switched.displayedPlan = savedLock
         switched.displayedInput = Input(items: switched.store.state.items, dateKey: key, lockedItemId: switched.request.effectiveLock)
+        switched.names = Screen.displayNames(switched.displayedInput!.items)
+        precondition(switched.names == Screen.displayNames(switched.store.state.items.reversed()))
+        precondition(switched.names["pants"] != switched.names["shoe"])
+        precondition(switched.names["shirt"] != switched.names["old"], "duplicate lock labels: \(switched.names)")
         switched.shadow = .init(looks: [look])
         switched.displayedRequest = switched.request
         switched.offerAdoption(look)
         precondition(switched.store.plan == savedLock && switched.proposal?.lock == "shirt")
-        precondition(switched.proposal!.lockChange.contains("锁定"))
+        precondition(switched.proposal!.lockChange.contains("锁定") && switched.proposal!.lockChange.contains("白色"))
+        precondition(switched.proposal!.pieceNames.contains("白色") && !switched.proposal!.pieceNames.contains("蓝色"))
+        print("PASS: duplicate lock labels distinguish shirts through swap and adoption confirmation")
         let pendingLock = switched.proposal!
         switched.store.state.plans[key]?.lockedItemId = nil
         switched.adopt(pendingLock)
