@@ -969,7 +969,7 @@ final class SofuStore {
                     // Do not reuse any part of an expired explanation. The current
                     // shoe and dated forecast can still establish independent risks.
                     var reason = "已保留这套计划。原搭配理由无法核实，可在搭配灵感中重新选择。"
-                    if !plan.worn, let shoe = outfit.first(where: { $0.slot == .shoes }) {
+                    if rejectablePlan(on: plan.date) != nil, let shoe = outfit.first(where: { $0.slot == .shoes }) {
                         if state.commuteMode == "骑行", TravelAdvisor.cyclingHeelPenalty(shoe) != nil {
                             reason += " 骑行时细跟或高跟鞋踩踏可能不便。"
                         }

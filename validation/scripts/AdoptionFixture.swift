@@ -1416,6 +1416,18 @@ struct Input {
         precondition(freshAdvice.contains("沾水") && freshAdvice.contains("踩踏") && !freshAdvice.contains("仅骑行"))
         precondition(journey.plan == restored && journey.state.logs == savedJourney.logs)
         print("PASS: adopted shoe risks follow current trip and dated forecast independently")
+        journey.state.forecast = []
+        journey.toggleWear(key)
+        precondition(journey.plan?.worn == true)
+        let recordedLogs = journey.state.logs
+        for flag in [true, false] { // A merged wear log can precede the plan flag.
+            journey.state.plans[key]?.worn = flag
+            journey.state.forecast = savedJourney.forecast
+            journey.state.commuteMode = "开车"
+            precondition(journey.plannedIDs(key) == nil && journey.state.logs == recordedLogs)
+            precondition(journey.curation?.reason.contains("沾水") != true, "late rain advice on recorded day, worn=\(flag)")
+        }
+        print("PASS: logged day suppresses late advice even before plan flag arrives")
         // Recreate the previous v2 digest (no heel bit) with the old encoding.
         journey.state = savedJourney
         let oldEncoder = JSONEncoder()
