@@ -699,6 +699,16 @@ final class SofuStore {
 
     /// Legacy evening plans support advance marking. An adopted look is only
     /// a selection until its own local day.
+    // Evening Home displays tomorrow. Only offer to undo a matching record for today.
+    var eveningWearPlan: DayPlan? {
+        let key = todayKey
+        guard displayKey != key, let plan = state.plans[key], plan.date == key else { return nil }
+        let records = state.logs.filter { $0.date == key }
+        if !plan.worn { return records.isEmpty ? plan : nil }
+        guard records.count == 1, records[0].itemIds.sorted() == items(plan).map(\.id).sorted() else { return nil }
+        return plan
+    }
+
     func toggleWear(_ key: String? = nil) {
         let key = key ?? displayKey
         guard var plan = state.plans[key] else { return }

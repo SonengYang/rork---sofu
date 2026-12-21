@@ -342,7 +342,42 @@ struct Input {
         precondition(store.state.logs == history)
         print("PASS: late wear invalidates tomorrow's pending repeat; lock, skip, explicit retry and logs preserved")
     }
+    static func eveningUndo() {
+        let screen = Screen()
+        let store = screen.store
+        store.instant.addTimeInterval(60)
+        screen.syncPlanDate()
+        let today = store.todayKey, next = store.displayKey
+        let ids = ["pants", "shirt", "shoe"]
+        store.state.personalization = false
+        store.state.plans[today] = DayPlan(date: today, occasion: .commute, baseItemIds: ids)
+        store.state.items.append(Item(id: "other", slot: .top))
+        store.toggleWear(today)
+        screen.changeLock("shoe")
+        screen.session.skip(["other", "pants", "shoe"])
+        let look = StylingPreviewResults.Look(ids: ids)
+        screen.displayedInput = Input(items: store.state.items, dateKey: next, lockedItemId: "shoe")
+        screen.displayedRequest = screen.request
+        screen.shadow = .init(looks: [look])
+        screen.offerAdoption(look)
+        let pending = screen.proposal!
+        precondition(store.plannerWearInputs(on: next).0.contains(ids))
+        guard let worn = store.eveningWearPlan else { fatalError("evening undo unreachable") }
+        let logs = store.state.logs
+        store.state.logs = [WearLog(date: today, itemIds: ["other", "pants", "shoe"])]
+        precondition(store.eveningWearPlan == nil)
+        store.state.logs = logs
+        store.tapEveningWear(worn)
+        precondition(store.state.logs.isEmpty && store.plannerWearInputs(on: next).0.isEmpty)
+        screen.adopt(pending)
+        precondition(!screen.isCurrent(pending.request) && store.plan == nil)
+        precondition(screen.request.effectiveLock == "shoe" && screen.session.skipped.contains(["other","pants","shoe"]))
+        store.tapEveningWear(worn)
+        precondition(store.state.logs.isEmpty && store.eveningWearPlan?.worn == false)
+        print("PASS: evening undo retires pending repeat, keeps shoe and skip, ignores stale second tap")
+    }
     static func main() async throws {
+        eveningUndo()
         lateWear()
         datedSwap()
         editedShoe()

@@ -776,8 +776,8 @@ struct TodayView: View {
                         .font(.system(size: 14))
                         .foregroundStyle(Palette.secondary)
                     Spacer()
-                    if let today = store.state.plans[store.todayKey], !today.worn {
-                        Button("今天穿的：记一下") { showWorn = true }
+                    if let today = store.eveningWearPlan {
+                        Button(today.worn ? "今天穿的：已记录" : "今天穿的：记一下") { showWorn = true }
                             .font(.system(size: 13))
                             .foregroundStyle(Palette.green)
                     }
@@ -789,7 +789,7 @@ struct TodayView: View {
 
     /// Evening: yesterday's — today's — outfit can still be recorded for the journal.
     private var wornSheet: some View {
-        let plan = store.state.plans[store.todayKey]
+        let plan = store.eveningWearPlan
         let outfit = plan.map { store.items($0) } ?? []
         let issue = plan.flatMap { store.inspirationIssue($0, pieces: outfit) }
         return VStack(alignment: .leading, spacing: 18) {
@@ -813,11 +813,11 @@ struct TodayView: View {
                 }
             }
             Button {
-                guard let plan, store.state.plans[store.todayKey] == plan else { showWorn = false; return }
-                store.toggleWear(store.todayKey)
+                guard let plan, store.eveningWearPlan == plan else { showWorn = false; return }
+                store.toggleWear(plan.date)
                 showWorn = false
             } label: {
-                Text(plan?.worn == true ? "记下了 ✓" : "记下了")
+                Text(plan?.worn == true ? "撤销今天的穿着记录" : "记下了")
             }
             .buttonStyle(PrimaryButtonStyle())
             .disabled(outfit.isEmpty || issue != nil)

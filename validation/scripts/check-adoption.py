@@ -224,6 +224,10 @@ for name in ("updateItem", "futurePlan", "futurePieces", "futureSelectionIssue",
 methods.append(next(line for line in v4.splitlines() if line.startswith("    func journalEntry(")))
 # Exercise the actual home card condition. The fixture records SixScore calls, not scores.
 today = (app / "Views/Today/TodayView.swift").read_text()
+assert "if let today = store.eveningWearPlan {" in today and "let plan = store.eveningWearPlan" in today
+methods.append(decl(store, "    var eveningWearPlan:"))
+tap = today.split('    private var wornSheet:', 1)[1].split('            Button {', 1)[1].split('            } label:', 1)[0]
+methods.append("    func tapEveningWear(_ plan: DayPlan?) { let store = self; var showWorn = true\n" + tap + "        _ = showWorn\n    }")
 # Drive the actual Home swap/restore actions with a retained rendered plan.
 for method in ("swap(", "revertSwaps("):
     methods.append(decl(store, "    func " + method))
