@@ -101,7 +101,7 @@ struct TodayView: View {
         let items = store.items()
 
         VStack(alignment: .leading, spacing: 0) {
-            header
+            header(showPlanner: store.canDress && !store.needsColdStart && !items.isEmpty && store.inspirationIssue(plan, pieces: items) == nil)
 
             WeatherCard(outfit: items, cityOverride: store.displayCity)
                 .padding(.top, 12)
@@ -138,7 +138,7 @@ struct TodayView: View {
                     .transition(.opacity)
             } else if !plan.worn && !store.isPicked(plan) && plan.source != "daily" {
                 // 还没生成过：只显示输入区，不自动出推荐。
-                Text("选好上面的条件点「帮我搭配」，或者直接「随便搭」，会给你 2 套方案挑。")
+                Text("选好条件点「帮我搭配」，或直接「随便搭」。")
                     .font(.system(size: 14))
                     .foregroundStyle(Palette.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -734,7 +734,7 @@ struct TodayView: View {
 
     // MARK: Header
 
-    private var header: some View {
+    private func header(showPlanner: Bool) -> some View {
         let city = store.displayCity
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
@@ -750,6 +750,14 @@ struct TodayView: View {
                         .foregroundStyle(Palette.secondary)
                         .lineLimit(1)
                 }
+                #if SOFU_OUTFIT_PLANNER || (DEBUG && !SOFU_RORK_TRIAL)
+                if showPlanner {
+                    NavigationLink("搭配灵感") { StylingPreviewView(compareLegacy: false) }
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Palette.green)
+                        .fixedSize()
+                }
+                #endif
             }
             if store.eveningMode {
                 HStack(alignment: .firstTextBaseline) {

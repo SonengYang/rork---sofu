@@ -102,6 +102,12 @@ final class Store {
     func sixContext(occasion: Occasion, intent: DayIntent?) -> Occasion { occasion }
     var owned: [Item] { state.items.filter(\.owned) }
     var needsColdStart: Bool { ColdStart.needed(owned) } // Onboarded fixture.
+    var offersPlannerInHeader: Bool {
+        guard let plan else { return false }
+        let store = self
+        let items = store.items()
+        // HOME_ROUTE
+    }
     var offersDailyInput: Bool {
         let store = self
         let items = store.items()
@@ -401,6 +407,35 @@ struct Input {
         precondition(!home.offersDailyInput && home.starterPlannerTitle == nil)
         home.state.items[1].status = .clean
         precondition(home.offersDailyInput, "completed wardrobe stranded behind empty daily plan")
+        do {
+            let first = Screen()
+            first.syncPlanDate()
+            let store = first.store
+            store.state = home.state
+            precondition(!store.offersPlannerInHeader && store.starterPlannerTitle != nil)
+            store.state.items.append(Item(id: "other", slot: .top))
+            let original = ["shirt", "pants", "shoe"]
+            store.state.plans[date] = DayPlan(date: date, occasion: .commute, baseItemIds: original)
+            for source in ["routine", "daily", "auto", "tomorrow"] {
+                store.state.plans[date]?.source = source
+                precondition(store.offersPlannerInHeader)
+            }
+            store.state.plans[date]?.source = "routine"
+            first.session.occasion = .casual
+            first.changeLock("shoe")
+            first.session.skip(original)
+            let next = StylingPreviewResults.Look(ids: ["other", "pants", "shoe"])
+            first.displayedPlan = store.plan
+            first.displayedInput = Input(items: store.state.items, dateKey: date, lockedItemId: first.request.effectiveLock)
+            first.displayedRequest = first.request
+            first.shadow = .init(looks: [next])
+            first.offerAdoption(next)
+            precondition(store.plan?.baseItemIds == original && first.proposal?.lock == "shoe")
+            first.adopt(first.proposal!)
+            precondition(store.plan?.baseItemIds == next.ids && store.plan?.lockedItemId == "shoe")
+            precondition(store.plan?.occasion == .casual && store.state.logs.isEmpty)
+            print("PASS: populated routine and daily Home expose planner, scene and shoe lock survive swap and explicit adoption")
+        }
         let styled = Screen()
         styled.store.state = home.state
         styled.store.setPersonalization(false)

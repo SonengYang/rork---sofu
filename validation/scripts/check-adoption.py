@@ -204,6 +204,13 @@ methods.append(decl(store, "    var canDress:"))
 [home_input] = [line.strip() for line in today.splitlines() if line.strip().startswith("if store.canDress && !store.needsColdStart")]
 assert "dressInput(plan)" in today.split(home_input, 1)[1].split("}", 1)[0]
 fixture = fixture.replace("// HOME_INPUT", home_input)
+# The normal Home entry must stay outside the legacy generator's disabled controls.
+content = decl(today, "    private func content(")
+header = today.split("    /// Evening:", 1)[0].split("    private func header(", 1)[-1]
+assert 'NavigationLink("搭配灵感") { StylingPreviewView(compareLegacy: false) }' in header, "normal Home has no direct planner entry"
+assert "if showPlanner {" in header and "generatingTomorrow" not in header
+[route] = [line.strip() for line in content.splitlines() if line.strip().startswith("header(showPlanner: ")]
+fixture = fixture.replace("// HOME_ROUTE", "return " + route[len("header(showPlanner: "):-1])
 methods.append(decl(store, "    func outfitScore("))
 journal_source = (app / "Views/Journal/JournalView.swift").read_text()
 future_view = journal_source.split("struct FuturePlanView:", 1)[1]
