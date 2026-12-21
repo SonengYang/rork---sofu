@@ -109,7 +109,7 @@ struct TodayView: View {
         VStack(alignment: .leading, spacing: 0) {
             header(showPlanner: store.canDress && !store.needsColdStart && !items.isEmpty && store.inspirationIssue(plan, pieces: items) == nil)
 
-            WeatherCard(outfit: items, cityOverride: store.displayCity)
+            WeatherCard(outfit: store.inspirationIssue(plan, pieces: items) == nil ? items : [], cityOverride: store.displayCity)
                 .padding(.top, 12)
 
             // 任务三：统一输入区（目的、风格、核心单品 + 两个按钮），点按钮才生成。

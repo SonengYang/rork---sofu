@@ -286,6 +286,15 @@ struct Input {
         let clear = home.plan!
         let clearKey = home.tryOnKey(ids)
         precondition(clearKey != rainKey && home.plannedIDs(today) == ids && home.plannedIDs(tomorrow) == ids)
+        precondition(home.weatherPieces(clear).map(\.id) == ids)
+        let original = home.state
+        for deleted in [false, true] {
+            home.state.items[2].status = .washing
+            if deleted { home.state.items.remove(at: 2) }
+            precondition(home.curation == nil && home.plan == clear && home.state.logs.isEmpty)
+            precondition(home.weatherPieces(clear).isEmpty, "invalid plan still drives outfit warmth")
+            home.state = original
+        }
         home.tapSwap(rain, replacement)
         precondition(home.plan == clear && home.learning == 0, "stale tap: overrides=\(home.plan!.overrides), learning=\(home.learning)")
         precondition(home.curation?.reason == "晴天休闲" && home.plannedIDs(tomorrow) == ids)
