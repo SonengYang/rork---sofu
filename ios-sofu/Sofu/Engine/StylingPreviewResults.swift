@@ -102,7 +102,7 @@ struct StylingPreviewResults {
         let ids: [String]
         let reasons: [String]
         let score: Double?
-        enum Variant { case sameFoundation, similar }
+        enum Variant { case sameFoundation, similar, materialOnly }
         var variant: Variant?
 
         init(ids: [String], reasons: [String], score: Double? = nil) {
@@ -115,6 +115,7 @@ struct StylingPreviewResults {
             let base = shoeIDs.isDisjoint(with: ids) ? "第 \(number) 组 · 部分搭配 · 未含鞋" : "第 \(number) 套"
             switch variant {
             case .sameFoundation: return base + " · 主体未变，仅调整鞋包或配饰"
+            case .materialOnly: return base + " · 造型相近，主要差在面料"
             case .similar: return base + " · 主件已换，造型差异未确认"
             case nil: return base
             }
@@ -136,13 +137,18 @@ struct StylingPreviewResults {
         let identity = StylingClothingIdentity(rolesByID: garments.mapValues(\.role))
         let ranker = StylingCandidateRanker(garmentsByID: garments)
         let skipped = Set(input.excluding.compactMap { identity.clothing($0) })
+        let prior = skipped.map { Array($0) }
         return Self(looks: looks.map { look in
             guard let body = identity.clothing(look.ids) else { return look }
             var card = look
             if skipped.contains(body) {
                 card.variant = .sameFoundation
-            } else if skipped.contains(where: { !ranker.differs(Array($0), look.ids) }) {
-                card.variant = .similar
+            } else {
+                switch ranker.difference(from: prior, to: look.ids) {
+                case .none: card.variant = .similar
+                case .materialOnly: card.variant = .materialOnly
+                case .other: break
+                }
             }
             return card
         }, emptyMessage: emptyMessage)

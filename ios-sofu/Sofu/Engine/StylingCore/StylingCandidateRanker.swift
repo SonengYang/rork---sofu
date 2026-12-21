@@ -62,13 +62,19 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         let skipped = identity.skipped(in: request)
         var seen = Set<String>()
         var fresh = Set<String>()
+        var materialVariants = Set<String>()
         let priorClothing = distinctOutfits && !garmentsByID.isEmpty ? skipped.map { Array($0) } : []
         if !skipped.isEmpty {
             for candidate in eligible {
                 guard let body = identity.clothing(candidate.garmentIDs) else { continue }
-                if skipped.contains(body) || priorClothing.contains(where: { !differs($0, candidate.garmentIDs) }) {
+                let change = skipped.contains(body) ? Difference.none : difference(from: priorClothing, to: candidate.garmentIDs)
+                if change == .none {
                     seen.insert(candidate.id)
-                } else if evaluationByID[candidate.id]?.findings.contains(where: { $0.severity == .soft }) == false {
+                    continue
+                }
+                // A different fabric is a usable fallback, never an exclusion.
+                if change == .materialOnly { materialVariants.insert(candidate.id) }
+                if evaluationByID[candidate.id]?.findings.contains(where: { $0.severity == .soft }) == false {
                     fresh.insert(candidate.id)
                 }
             }
@@ -77,7 +83,6 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         // Once there is one, don't refill the slate with variants of a skipped outfit.
         var remaining = distinctOutfits && !fresh.isEmpty ? eligible.filter { !seen.contains($0.id) } : eligible
         var selected: [StylingCandidate] = []
-        var materialVariants = Set<String>()
 
         while !remaining.isEmpty && selected.count < request.requestedLookCount {
             func ranksLower(_ lhs: StylingCandidate, _ rhs: StylingCandidate) -> Bool {
@@ -93,8 +98,12 @@ struct StylingCandidateRanker: StylingCandidateRanking {
                         let right = rhs.garmentIDs.reduce(0.0) { $0 + (muggyAdjustments[$1] ?? 0) }
                         if left != right { return left > right }
                     }
+                    // Never move a flagged alternative ahead of a wearable swap for novelty.
+                    if !priorClothing.isEmpty && fresh.contains(lhs.id) != fresh.contains(rhs.id) {
+                        return fresh.contains(rhs.id)
+                    }
                     // At equal quality and comfort, show a new cut, color or layer
-                    // before another fabric variant of an already selected look.
+                    // before another fabric variant of a skipped or selected look.
                     if materialVariants.contains(lhs.id) != materialVariants.contains(rhs.id) {
                         return materialVariants.contains(lhs.id)
                     }
@@ -135,15 +144,23 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         return selected
     }
 
-    // A different inventory key or style label is not a visible change.
-    // Compare like roles only where both records supply a usable attribute.
-    func differs(_ lhs: [String], _ rhs: [String]) -> Bool {
-        difference(lhs, rhs) != .none
+    enum Difference { case none, materialOnly, other }
+
+    // Exact or indistinguishable foundations take precedence over fabric
+    // variants, regardless of the order of this request's skipped signatures.
+    func difference(from skipped: [[String]], to ids: [String]) -> Difference {
+        var closest = Difference.other
+        for prior in skipped {
+            switch difference(prior, ids, requireSimilarShape: true) {
+            case .none: return .none
+            case .materialOnly: closest = .materialOnly
+            case .other: break
+            }
+        }
+        return closest
     }
 
-    private enum Difference { case none, materialOnly, other }
-
-    private func difference(_ lhs: [String], _ rhs: [String]) -> Difference {
+    private func difference(_ lhs: [String], _ rhs: [String], requireSimilarShape: Bool = false) -> Difference {
         let a = lhs.compactMap { garmentsByID[$0] }
         let b = rhs.compactMap { garmentsByID[$0] }
         func known(_ value: String?) -> String? {
@@ -156,6 +173,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
             return x != y
         }
         var materialChanged = false
+        var shapeUnconfirmed = false
         for role in [StylingGarmentRole.top, .bottom, .onePiece, .outerwear] {
             let left = a.first { $0.role == role }, right = b.first { $0.role == role }
             if (left == nil) != (right == nil) { return .other }
@@ -170,6 +188,19 @@ struct StylingCandidateRanker: StylingCandidateRanking {
             }
             if changed(x.silhouette, y.silhouette) || cutChanged
                 || changed(x.length, y.length) { return .other }
+            // A skipped look is not evidence against a different garment with
+            // unknown cut or color. Only qualify documented near-matches.
+            if requireSimilarShape {
+                func matches(_ a: String?, _ b: String?) -> Bool {
+                    guard let value = known(a) else { return false }
+                    return value == known(b)
+                }
+                let sameShape = matches(x.silhouette, y.silhouette)
+                    || matches(x.recordedFitTag ?? x.fit, y.recordedFitTag ?? y.fit)
+                if !sameShape || !matches(x.colorFamily, y.colorFamily) {
+                    shapeUnconfirmed = true
+                }
+            }
             if changed(x.materialFeel, y.materialFeel)
                 || changed(x.materialStructureGroup, y.materialStructureGroup)
                 || changed(x.fabric, y.fabric) { materialChanged = true }
@@ -178,7 +209,8 @@ struct StylingCandidateRanker: StylingCandidateRanking {
                 if l.drop(while: { $0 == "#" }) != r.drop(while: { $0 == "#" }) { return .other }
             }
         }
-        return materialChanged ? .materialOnly : .none
+        if !materialChanged { return .none }
+        return shapeUnconfirmed ? .other : .materialOnly
     }
 
     private func coldLayer(

@@ -45,6 +45,20 @@ struct StylingIntegrationTests {
         let swap = try await planner.run(input: input, profile: Profile())
         #expect(!swap.candidates.isEmpty)
         #expect(swap.candidates.allSatisfy { $0.garmentIDs.contains("shoes") && !$0.garmentIDs.contains("crisp") })
+        let replacements = StylingPreviewResults.shadow(swap).markingVariants(of: input).looks
+        for card in replacements { print("SWAP", card.ids, card.score ?? 0) }
+        #expect(Set(replacements.compactMap(\.score)) == Set(cards.dropFirst().compactMap(\.score)))
+        #expect(replacements.prefix(2).filter { $0.ids.contains("trench") || $0.ids.contains("red") }.count == 2)
+        input.items.reverse()
+        let again = try await planner.run(input: input, profile: Profile())
+        #expect(again.candidates.map(\.signature) == swap.candidates.map(\.signature))
+
+        input.items.removeAll { ["red", "trench", "soft"].contains($0.id) }
+        input.excluding.insert(["shirt", "shoes", "trousers"])
+        let limited = try await planner.run(input: input, profile: Profile())
+        let fallback = try #require(StylingPreviewResults.shadow(limited).markingVariants(of: input).looks.first)
+        #expect(fallback.ids.contains("cotton") && fallback.ids.contains("shoes"))
+        #expect(fallback.title(number: 1, shoeIDs: ["shoes"]).contains("面料"))
     }
 
     @Test func lockedShoesKeepDistinctRecordedLayerStructures() async throws {
