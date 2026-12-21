@@ -15,8 +15,14 @@ struct TodayView: View {
     @State private var tomorrowError: String?
     /// 任务六：自由拼接不到 75 分时，问“放宽风格”还是“换个场景”；值是这次点的是不是随便搭
     @State private var lowMatchAuto: Bool?
-    @State private var generatingTomorrow = false
-    @State private var generatingAuto = false
+    @State private var dressRequest: (id: UUID, plan: DayPlan, auto: Bool)?
+    private var generatingTomorrow: Bool {
+        guard let request = dressRequest, let current = store.plan,
+              current.date == request.plan.date, !current.worn else { return false }
+        // 正常生成也会更新计划并可能提示只有一套；新采用的搭配不再等待旧任务。
+        return current.source != "inspiration" || current == request.plan
+    }
+    private var generatingAuto: Bool { generatingTomorrow && dressRequest?.auto == true }
     @State private var tryOnLoadingChoice: Int?
     @State private var swapChoiceIndex: Int?
     @State private var swapChoiceSlot: Slot = .top
@@ -348,12 +354,17 @@ struct TodayView: View {
     }
 
     private func runDress(auto: Bool, relax: Bool = false) {
-        guard !generatingTomorrow else { return }
-        generatingTomorrow = true
-        generatingAuto = auto
+        guard !generatingTomorrow, let plan = store.plan, !plan.worn else { return }
+        let id = UUID()
+        dressRequest = (id, plan, auto)
         Task {
+            guard dressRequest?.id == id else { return }
+            guard store.plan == plan else { dressRequest = nil; return }
             let msg = await store.generateDress(auto: auto, relax: relax)
-            withAnimation(.smooth) { generatingTomorrow = false; generatingAuto = false }
+            guard dressRequest?.id == id else { return }
+            let showFeedback = generatingTomorrow
+            withAnimation(.smooth) { dressRequest = nil }
+            guard showFeedback else { return }
             if msg == FreeCombinator.lowMatch {
                 lowMatchAuto = auto
             } else if let msg {

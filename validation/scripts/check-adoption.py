@@ -197,6 +197,14 @@ for name in ("updateItem", "futurePlan", "futurePieces", "futureSelectionIssue",
 methods.append(next(line for line in v4.splitlines() if line.startswith("    func journalEntry(")))
 # Exercise the actual home card condition. The fixture records SixScore calls, not scores.
 today = (app / "Views/Today/TodayView.swift").read_text()
+# Stop Home at the service await. Drive the real completion with a synthetic response.
+ui.append(today[today.index("    @State private var tomorrowError"):today.index("    @State private var tryOnLoadingChoice")].replace("@State ", ""))
+ui.append(decl(today, "    private func runDress(")
+          .replace("Task {", "do {")
+          .replace("let msg = await store.generateDress(auto: auto, relax: relax)", "finishHome = { [self] msg in")
+          .replace("withAnimation(.smooth)", "do")
+          .replace("FreeCombinator.lowMatch", '"lowMatch"') + "}")
+assert "} else if generatingTomorrow {" in today
 [condition] = [line.strip() for line in today.splitlines() if "store.outfitScore(items.map" in line]
 assert condition.startswith("if ") and condition.endswith("{")
 fixture = fixture.replace("// HOME_SCORE", condition)

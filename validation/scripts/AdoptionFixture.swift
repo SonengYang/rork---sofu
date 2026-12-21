@@ -220,6 +220,7 @@ struct Input {
     var compareLegacy = false, confirmAdoption = false
     var adoptionMessage = "", refreshID = UUID()
     private var proposal: Adoption?
+    var finishHome: ((String?) -> Void)?
     // VIEW
     static func main() async throws {
         let wardrobe = Store()
@@ -421,6 +422,10 @@ struct Input {
                 precondition(store.offersPlannerInHeader)
             }
             store.state.plans[date]?.source = "routine"
+            let daily = store.pendingDress(key: date, daily: true)
+            first.runDress(auto: true)
+            precondition(first.generatingTomorrow)
+            let finish = first.finishHome!
             first.session.occasion = .casual
             first.changeLock("shoe")
             first.session.skip(original)
@@ -434,6 +439,16 @@ struct Input {
             first.adopt(first.proposal!)
             precondition(store.plan?.baseItemIds == next.ids && store.plan?.lockedItemId == "shoe")
             precondition(store.plan?.occasion == .casual && store.state.logs.isEmpty)
+            let hidden = first.generatingTomorrow
+            finish("过期的衣橱不足提示")
+            precondition(!hidden && first.tomorrowError == nil, "adopted card hidden=\(hidden), stale alert=\(first.tomorrowError != nil)")
+            first.runDress(auto: false)
+            first.finishHome!("当前提示")
+            precondition(first.tomorrowError == "当前提示" && !first.generatingTomorrow)
+            store.toggleWear()
+            let worn = store.plan
+            precondition(worn?.worn == true && daily() != nil && store.plan == worn)
+            print("PASS: adoption retires Home spinner and alert; late daily cannot replace worn plan")
             print("PASS: populated routine and daily Home expose planner, scene and shoe lock survive swap and explicit adoption")
         }
         let styled = Screen()
