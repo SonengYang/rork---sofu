@@ -77,6 +77,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         // Once there is one, don't refill the slate with variants of a skipped outfit.
         var remaining = distinctOutfits && !fresh.isEmpty ? eligible.filter { !seen.contains($0.id) } : eligible
         var selected: [StylingCandidate] = []
+        var materialVariants = Set<String>()
 
         while !remaining.isEmpty && selected.count < request.requestedLookCount {
             func ranksLower(_ lhs: StylingCandidate, _ rhs: StylingCandidate) -> Bool {
@@ -91,6 +92,11 @@ struct StylingCandidateRanker: StylingCandidateRanking {
                         let left = lhs.garmentIDs.reduce(0.0) { $0 + (muggyAdjustments[$1] ?? 0) }
                         let right = rhs.garmentIDs.reduce(0.0) { $0 + (muggyAdjustments[$1] ?? 0) }
                         if left != right { return left > right }
+                    }
+                    // At equal quality and comfort, show a new cut, color or layer
+                    // before another fabric variant of an already selected look.
+                    if materialVariants.contains(lhs.id) != materialVariants.contains(rhs.id) {
+                        return materialVariants.contains(lhs.id)
                     }
                     // Stable tie-breaking makes identical inputs produce identical
                     // recommendation order across runs and devices.
@@ -115,9 +121,15 @@ struct StylingCandidateRanker: StylingCandidateRanking {
             // clothing combination. Locked items are common to all eligible looks.
             // Full signatures still govern same-day exclusions and recent history.
             let chosen = Set(next.garmentIDs).subtracting(reusableGarmentIDs)
-            remaining.removeAll {
-                Set($0.garmentIDs).subtracting(reusableGarmentIDs) == chosen
-                    || (distinctOutfits && !garmentsByID.isEmpty && !differs(next.garmentIDs, $0.garmentIDs))
+            remaining.removeAll { candidate in
+                if Set(candidate.garmentIDs).subtracting(reusableGarmentIDs) == chosen { return true }
+                guard distinctOutfits, !garmentsByID.isEmpty else { return false }
+                switch difference(next.garmentIDs, candidate.garmentIDs) {
+                case .none: return true
+                case .materialOnly: materialVariants.insert(candidate.id)
+                case .other: break
+                }
+                return false
             }
         }
         return selected
@@ -126,6 +138,12 @@ struct StylingCandidateRanker: StylingCandidateRanking {
     // A different inventory key or style label is not a visible change.
     // Compare like roles only where both records supply a usable attribute.
     func differs(_ lhs: [String], _ rhs: [String]) -> Bool {
+        difference(lhs, rhs) != .none
+    }
+
+    private enum Difference { case none, materialOnly, other }
+
+    private func difference(_ lhs: [String], _ rhs: [String]) -> Difference {
         let a = lhs.compactMap { garmentsByID[$0] }
         let b = rhs.compactMap { garmentsByID[$0] }
         func known(_ value: String?) -> String? {
@@ -137,9 +155,10 @@ struct StylingCandidateRanker: StylingCandidateRanking {
             guard let x = known(x), let y = known(y) else { return false }
             return x != y
         }
+        var materialChanged = false
         for role in [StylingGarmentRole.top, .bottom, .onePiece, .outerwear] {
             let left = a.first { $0.role == role }, right = b.first { $0.role == role }
-            if (left == nil) != (right == nil) { return true }
+            if (left == nil) != (right == nil) { return .other }
             guard let x = left, let y = right, x.id != y.id else { continue }
             // The editor stores Oversize as loose + oversize. Older records may
             // only have the extreme. Compare the same cut used by style scoring.
@@ -150,15 +169,16 @@ struct StylingCandidateRanker: StylingCandidateRanking {
                 cutChanged = changed(x.fit, y.fit)
             }
             if changed(x.silhouette, y.silhouette) || cutChanged
-                || changed(x.length, y.length) || changed(x.materialFeel, y.materialFeel)
+                || changed(x.length, y.length) { return .other }
+            if changed(x.materialFeel, y.materialFeel)
                 || changed(x.materialStructureGroup, y.materialStructureGroup)
-                || changed(x.fabric, y.fabric) { return true }
+                || changed(x.fabric, y.fabric) { materialChanged = true }
             if changed(x.colorFamily, y.colorFamily) {
-                guard let l = known(x.colorHex), let r = known(y.colorHex) else { return true }
-                if l.drop(while: { $0 == "#" }) != r.drop(while: { $0 == "#" }) { return true }
+                guard let l = known(x.colorHex), let r = known(y.colorHex) else { return .other }
+                if l.drop(while: { $0 == "#" }) != r.drop(while: { $0 == "#" }) { return .other }
             }
         }
-        return false
+        return materialChanged ? .materialOnly : .none
     }
 
     private func coldLayer(

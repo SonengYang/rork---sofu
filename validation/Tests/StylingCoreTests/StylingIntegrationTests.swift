@@ -3,6 +3,50 @@ import Testing
 @testable import StylingCore
 
 struct StylingIntegrationTests {
+    @Test func equalScoreLayerChangeBeforeFabricOnlySwap() async throws {
+        var input = fixture()
+        input.excluding = []
+        input.lockedItemId = "shoes"
+        input.items[0].fitFeedback = nil
+        input.items[0].materialFeel = "drape"
+        for id in ["crisp", "soft", "cotton", "trench", "red"] {
+            var layer = input.items[0]
+            layer.slot = .outer
+            layer.id = id
+            layer.name = id == "trench" ? "橄榄绿长风衣" : "藏蓝短夹克"
+            layer.color = id == "trench" ? "#556633" : "#223344"
+            layer.colorName = id == "trench" ? "橄榄绿" : "藏蓝"
+            layer.coatLength = id == "trench" ? "long" : "short"
+            if id == "red" {
+                layer.name = "酒红长外套"
+                layer.color = "#882233"
+                layer.colorName = "酒红"
+                layer.coatLength = "long"
+            }
+            layer.fit = "regular"
+            layer.materialFeel = nil
+            layer.structure = id == "crisp" ? "crisp" : "soft"
+            layer.fabric = id == "cotton" ? "棉" : "羊毛"
+            input.items.append(layer)
+        }
+        let planner = LegacyStylingShadowRunner.outfitPlanner
+        let result = try await planner.run(input: input, profile: Profile())
+        let cards = StylingPreviewResults.shadow(result).looks
+        for card in cards { print("LAYER ORDER", card.ids, card.score ?? 0, card.reasons) }
+        #expect(cards.first?.ids.contains("crisp") == true)
+        #expect(cards.contains { $0.ids.contains("trench") })
+        #expect(cards.contains { $0.ids.contains("red") })
+        #expect(Set(cards.dropFirst().compactMap(\.score)).count == 1)
+        #expect(cards.count == 3 && cards.allSatisfy { $0.ids.contains("shoes") })
+        input.items.reverse()
+        let reversed = try await planner.run(input: input, profile: Profile())
+        #expect(reversed.candidates.map(\.signature) == result.candidates.map(\.signature))
+        input.excluding = [try #require(cards.first).ids.sorted()]
+        let swap = try await planner.run(input: input, profile: Profile())
+        #expect(!swap.candidates.isEmpty)
+        #expect(swap.candidates.allSatisfy { $0.garmentIDs.contains("shoes") && !$0.garmentIDs.contains("crisp") })
+    }
+
     @Test func lockedShoesKeepDistinctRecordedLayerStructures() async throws {
         var base = fixture()
         base.excluding = []
