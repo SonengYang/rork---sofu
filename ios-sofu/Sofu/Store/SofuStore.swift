@@ -1687,6 +1687,13 @@ final class SofuStore {
             if piece.slot == .acc {
                 evidence.append([piece.metal, piece.jewelrySub, piece.glassesStyle])
             }
+            // TryOnDetail.materialLine also reads recorded structure when the feel
+            // does not already determine it. Keep keys unchanged for other pieces.
+            if [.top, .bottom, .outer].contains(piece.slot),
+               ItemAttrs.feelStructure(piece) == nil, piece.materialFeel != "heavy",
+               let structure = piece.structure, structure == "crisp" || structure == "soft" {
+                evidence.append([piece.id, structure])
+            }
             evidence.append([piece.id, piece.img, piece.isPlaceholderImage ? piece.flatImg : nil,
                              TryOnGenerator.describe(piece, in: ordered), piece.materialText,
                              piece.materialFeel, piece.silhouette, piece.length, piece.legLength, piece.coatLength])

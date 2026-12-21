@@ -53,7 +53,7 @@ typealias SofuStore = Store
 typealias AppState = State
 // This probe only uses recorded materials, never the legacy inference path.
 enum ItemAttrs {
-    static func text(_ item: Item) -> String { fatalError() }
+    static func text(_ item: Item) -> String { item.name }
     static func structure(_ item: Item, _ text: String) -> String { fatalError() }
 }
 
@@ -1295,6 +1295,34 @@ struct Input {
         precondition(!fitting.currentDayTryOn(coolKey))
         print("PASS: adopted try-on follows effective skin correction, observation and clear")
         fitting.state = card.state
+        do {
+            let previous = fitting.state.items[0]
+            var top = previous
+            top.name = "宽松白衬衫"
+            top.structure = "crisp"
+            fitting.updateItem(top)
+            let shown = fitting.items()
+            let old = fitting.tryOnKey(look.ids)
+            fitting.state.tryOns[old] = "structured-image"
+            let before = TryOnDetail.materialLine([top])
+            top.structure = "soft"
+            fitting.updateItem(top)
+            let after = TryOnDetail.materialLine([top])
+            precondition(before?.contains("crisp sharp") == true && after?.contains("soft fluid") == true)
+            precondition(!Store.matchesDisplayedPieces(fitting.items(), shown))
+            let fresh = fitting.tryOnKey(look.ids)
+            precondition(old != fresh && !fitting.currentDayTryOn(old) && fitting.state.tryOns[fresh] == nil,
+                         "structure change reused old try-on: \(before!) -> \(after!)")
+            precondition(fitting.state.tryOns[old] == "structured-image" && fitting.plan == restored)
+            top.materialFeel = "drape"
+            fitting.updateItem(top)
+            let manual = fitting.tryOnKey(look.ids)
+            top.structure = "crisp"
+            fitting.updateItem(top)
+            precondition(fitting.tryOnKey(look.ids) == manual)
+            print("PASS: structure change expires old try-on, manual override and history remain intact")
+            fitting.state = card.state
+        }
         let imageKey = fitting.tryOnKey(look.ids)
         fitting.state.tryOns[imageKey] = "synthetic-old"
         fitting.state.items[0].color = "#112233"

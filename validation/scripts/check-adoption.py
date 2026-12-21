@@ -179,6 +179,11 @@ fixture = fixture.replace("    // TRY_ON_ROLE", decl((app / "Engine/Layering.swi
 fixture = fixture.replace("    // READY", next(line for line in store.splitlines() if line.startswith("    var tryOnReady:")))
 attrs = (app / "Engine/ItemAttrs.swift").read_text()
 parts.append(bottom_length_rules(app / "Engine"))
+# Only the structure field is consumed by the real try-on fabric line.
+structure = next(line.strip() for line in decl(attrs, "    static func resolve(").splitlines() if line.strip().startswith("structure:"))
+parts.append("extension ItemAttrs {\n" + decl(attrs, "    static func feelStructure(") +
+             "\n    struct Resolved { let structure: String? }\n    static func resolve(_ i: Item) -> Resolved { let t = text(i); return Resolved(" + structure.rstrip(",") + ") }\n}")
+parts.append("enum TryOnDetail {\n" + decl((app / "Engine/TryOnDetail.swift").read_text(), "    static func materialLine(") + "\n}")
 fixture = fixture.replace("    // SKIRT", one_line((app / "Engine/Stylist.swift").read_text(), "isSkirt"))
 fixture = fixture.replace("    // SIGNATURE", decl((app / "Engine/Stylist.swift").read_text(), "    static func signature("))
 fixture = fixture.replace("    // REC_POOL", next(line for line in models.splitlines() if line.startswith("    var inRecPool:")))
