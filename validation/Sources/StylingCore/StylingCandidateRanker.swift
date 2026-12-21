@@ -151,6 +151,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
             }
             if changed(x.silhouette, y.silhouette) || cutChanged
                 || changed(x.length, y.length) || changed(x.materialFeel, y.materialFeel)
+                || changed(x.materialStructureGroup, y.materialStructureGroup)
                 || changed(x.fabric, y.fabric) { return true }
             if changed(x.colorFamily, y.colorFamily) {
                 guard let l = known(x.colorHex), let r = known(y.colorHex) else { return true }

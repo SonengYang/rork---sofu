@@ -1,5 +1,24 @@
 import Foundation
 
+extension StylingGarment {
+    // Ranking and evaluation must agree when a legacy structure supplies the only evidence.
+    var materialStructureGroup: String? {
+        // Soft and draping fabrics belong to the existing broad harmony group.
+        // Their personal preference tags remain distinct.
+        switch materialFeel {
+        case "crisp": return "structured"
+        case "drape", "soft": return "fluid"
+        default: break
+        }
+        switch recordedStructure {
+        case "crisp": return "structured"
+        case "soft": return "fluid"
+        default: break
+        }
+        return nil
+    }
+}
+
 /// A transparent, deterministic first-pass evaluator. Scores are decision support,
 /// not claims of objective beauty. Unknown facts receive neutral treatment.
 struct StylingRuleEvaluator: StylingCandidateEvaluating {
@@ -320,18 +339,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
     /// Unknown or ambiguous fabric labels are ignored rather than guessed.
     private func materialHarmony(_ garments: [StylingGarment]) -> (Double, String, Double) {
         func profile(_ garment: StylingGarment) -> String? {
-            // Soft and draping fabrics belong to the existing broad harmony group.
-            // Their personal preference tags remain distinct.
-            switch garment.materialFeel {
-            case "crisp": return "structured"
-            case "drape", "soft": return "fluid"
-            default: break
-            }
-            switch garment.recordedStructure {
-            case "crisp": return "structured"
-            case "soft": return "fluid"
-            default: break
-            }
+            if let group = garment.materialStructureGroup { return group }
             // Legacy labels can also occur in the editable fabric field.
             // Only accept standalone English descriptors, not substrings of
             // e.g. "unstructured" or "softshell". Ambiguous prose is neutral.

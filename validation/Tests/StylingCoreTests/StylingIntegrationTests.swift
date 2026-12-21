@@ -3,6 +3,60 @@ import Testing
 @testable import StylingCore
 
 struct StylingIntegrationTests {
+    @Test func lockedShoesKeepDistinctRecordedLayerStructures() async throws {
+        var base = fixture()
+        base.excluding = []
+        base.lockedItemId = "shoes"
+        base.items[0].fitFeedback = nil
+        base.items[0].materialFeel = "drape"
+        for structure in ["crisp", "soft"] {
+            var layer = base.items[0]
+            layer.slot = .outer
+            layer.id = structure
+            layer.name = structure == "crisp" ? "挺括夹克" : "软身夹克"
+            layer.color = "#223344"
+            layer.colorName = "藏蓝"
+            layer.materialFeel = nil
+            layer.structure = structure
+            layer.minTemp = 4
+            layer.maxTemp = 24
+            base.items.append(layer)
+        }
+        for (scene, temperature) in [(Occasion.commute, 6), (.casual, 21)] {
+            base.occasion = scene
+            base.ctx.occasion = scene
+            base.city = City(forDate: base.dateKey, sky: "晴", feelsLike: temperature, humidity: 50, wind: 1, isUnknown: false)
+            let trip = StylingPreviewResults.trip(base, mode: "步行", length: "20分钟内", outdoor: nil)
+            let input = StylingPreviewResults.sceneInput(base, travel: trip)
+            let result = try await LegacyStylingShadowRunner.outfitPlanner.run(input: input, profile: Profile())
+            let cards = StylingPreviewResults.shadow(result, trip: (trip, input.items))
+                .withTripAdvice(trip, items: input.items).markingVariants(of: input).looks
+            for card in cards {
+                let candidate = try #require(result.candidates.first { $0.garmentIDs == card.ids })
+                let evaluation = try #require(result.evaluations.first { $0.candidateID == candidate.id })
+                let material = try #require(evaluation.dimensionScores.first { $0.dimension == .materialHarmony })
+                print("PAIRED", scene.rawValue, card.ids, evaluation.weightedScore, material.score, card.reasons)
+                #expect(card.ids.contains("shoes"))
+                #expect(card.score == evaluation.weightedScore)
+                #expect(card.reasons.joined().contains("可能偏薄") == (temperature == 6))
+                let text = card.reasons.joined()
+                #expect(text.contains("「软身夹克」软塌") == card.ids.contains("soft"))
+                #expect(text.contains("「挺括夹克」挺括") == card.ids.contains("crisp"))
+                #expect(material.score == (card.ids.contains("crisp") ? 86 : card.ids.contains("soft") ? 82 : 75))
+            }
+            #expect(cards.count == 3)
+        }
+        base.items[4].structure = nil
+        let unknown = try await LegacyStylingShadowRunner.outfitPlanner.run(input: base, profile: Profile())
+        #expect(unknown.candidates.count == 2)
+        base.items[4].structure = "soft"
+        // The saved structure cannot create extra looks when explicit feel wins.
+        base.items[3].materialFeel = "drape"
+        base.items[4].materialFeel = "drape"
+        let same = try await LegacyStylingShadowRunner.outfitPlanner.run(input: base, profile: Profile())
+        #expect(same.candidates.count == 2)
+    }
+
     @Test func unorderedIntakeTagsDoNotCrowdOutDistinctLayer() async throws {
         var input = fixture()
         input.excluding = []
