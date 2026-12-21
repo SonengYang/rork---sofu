@@ -221,8 +221,42 @@ struct Input {
     var adoptionMessage = "", refreshID = UUID()
     private var proposal: Adoption?
     var finishHome: ((String?) -> Void)?
+    private enum AnchorLibrary { @MainActor static var lastFetch = 0.0 }
+    var starts = 0, interrupted = false
     // VIEW
     static func main() async throws {
+        do {
+            let screen = Screen()
+            screen.store.state.items = [Item(id: "top", slot: .top), Item(id: "pants", slot: .bottom),
+                                        Item(id: "shoe", slot: .shoes)] +
+                (0..<397).map { Item(id: "other-\($0)", slot: .top) }
+            screen.syncPlanDate()
+            await screen.compare(screen.request)
+            screen.session.occasion = .casual
+            await screen.compare(screen.request)
+            screen.changeLock("shoe")
+            await screen.compare(screen.request)
+            screen.session.skip(["other-0", "pants", "shoe"])
+            await screen.compare(screen.request)
+            let choices = screen.starts
+            await screen.compare(screen.request)
+            await screen.compare(screen.request)
+            precondition(choices == 4 && screen.starts == choices,
+                         "400 items: initial + edits=\(choices), unchanged returns=\(screen.starts - choices)")
+            screen.refreshID = UUID()
+            screen.interrupted = true
+            await screen.compare(screen.request)
+            screen.interrupted = false
+            await screen.compare(screen.request)
+            precondition(screen.starts == 6 && screen.shadow != nil)
+            screen.store.state.items[0].status = .washing
+            await screen.compare(screen.request)
+            precondition(screen.starts == 7 && screen.request.effectiveLock == "shoe")
+            AnchorLibrary.lastFetch += 1
+            await screen.compare(screen.request)
+            precondition(screen.starts == 8)
+            print("PASS: 400 items, initial + scene/lock/skip 4, unchanged returns 0, interrupted + resume 2, laundry 1, anchors 1")
+        }
         let wardrobe = Store()
         do {
             for (id, length, stale, color, expected) in [

@@ -164,9 +164,11 @@ nonisolated enum AnchorLibrary {
         return bundled()
     }
 
+    static var lastFetch: Double { UserDefaults.standard.double(forKey: fetchedKey) }
+
     static func refreshIfNeeded() async {
         clearLegacyCache()
-        let last = UserDefaults.standard.double(forKey: fetchedKey)
+        let last = lastFetch
         if last > 0, Date().timeIntervalSince1970 - last < 86_400 { return }
         guard let url = URL(string: "\(Backend.baseURL)/v1/anchors") else { return }
         var request = URLRequest(url: url)

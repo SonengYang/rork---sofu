@@ -204,6 +204,7 @@ struct StylingPreviewView: View {
     @State private var context = ""
     @State private var session = StylingPreviewSession()
     @State private var gate = StylingPreviewResults.RequestGate()
+    @State private var completedRevision: UUID?
     @State private var displayedRequest: Request?
     @State private var displayedLock: String?
     @State private var displayedOccasion: Occasion?
@@ -669,9 +670,15 @@ struct StylingPreviewView: View {
     private func compare(_ current: Request) async {
         guard !Task.isCancelled, isCurrent(current) else { return }
         let ticket = gate.begin()
+        // Tab return can restart .task with the same selection. Also require unchanged
+        // Store data (including wear history outside Request) and no day or anchor library change.
+        let revision = store.memo("plannerReturn|\(store.todayKey)|\(AnchorLibrary.lastFetch)") { UUID() }
+        if !compareLegacy, displayedRequest == current, completedRevision == revision,
+           shadow?.looks.isEmpty == false { return }
         let coalesce = displayedRequest?.refreshID == current.refreshID
             && displayedRequest != current
         guard await gate.ready(ticket, coalesce: coalesce), isCurrent(current) else { return }
+        completedRevision = nil
         legacy = nil
         shadow = nil
         let snapshot = StylingPreviewSnapshot(store: store, session: current.session)
@@ -714,6 +721,7 @@ struct StylingPreviewView: View {
             }
             guard gate.accepts(ticket), isCurrent(current) else { return }
             shadow = result
+            completedRevision = revision
             return
         }
         await StylingPreviewResults.compare(

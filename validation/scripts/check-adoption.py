@@ -157,6 +157,18 @@ ui = [decl(view, "    private " + prefix) for prefix in (
 ui.append("    @MainActor\n" + decl(view, "    private func renderTryOn("))
 ui += [decl(view, "    private func alreadyAdopted("), decl(view, "    private struct Adoption {"), decl(view, "    private func offerAdoption("),
       decl(view, "    private func adopt(")]
+# Exercise the real view task and gate. Count snapshot starts instead of running the engine.
+compare = decl(view, "    private func compare(")
+gate = decl((app / "Engine/StylingPreviewResults.swift").read_text(), "    @MainActor final class RequestGate")
+ui.append(gate)
+ui.append("    @MainActor private var gate = RequestGate()")
+ui.append(next(line for line in view.splitlines() if "var completedRevision:" in line).replace("@State ", ""))
+ui.append("    @MainActor\n" + compare.split("        let snapshot = StylingPreviewSnapshot")[0] + """
+        starts += 1
+        displayedRequest = current
+        if interrupted { return }
+        let result = StylingPreviewResults(looks: [.init(ids: ["top", "pants", "shoe"])])
+""" + compare.split("            guard gate.accepts(ticket), isCurrent(current) else { return }")[1].split("            return")[0] + "    }")
 ui.append(decl(view, "    private static func displayNames("))
 assert "names = Self.displayNames(input.items)" in view and "choice.pieceNames" in view
 # Execute the snapshot's dated form guard before anchor lookup.
