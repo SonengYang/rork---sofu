@@ -697,18 +697,22 @@ final class SofuStore {
         return Self.completeInspiration(pieces) ? nil : "这套搭配缺少必要衣物，原计划已保留，请重新选一套。"
     }
 
-    /// Legacy evening plans support advance marking. An adopted look is only
-    /// a selection until its own local day.
     // Evening Home displays tomorrow. Only offer to undo a matching record for today.
     var eveningWearPlan: DayPlan? {
         let key = todayKey
         guard displayKey != key, let plan = state.plans[key], plan.date == key else { return nil }
         let records = state.logs.filter { $0.date == key }
         if !plan.worn { return records.isEmpty ? plan : nil }
-        guard records.count == 1, records[0].itemIds.sorted() == items(plan).map(\.id).sorted() else { return nil }
+        guard records.count == 1, let record = records.first, !record.itemIds.isEmpty else { return nil }
+        let ids = record.itemIds.sorted()
+        if ids == items(plan).map(\.id).sorted() { return plan }
+        // Deleted pieces no longer resolve. Require the full original identity, never a subset.
+        guard plan.overrides.isEmpty, ids == plan.baseItemIds.sorted() else { return nil }
         return plan
     }
 
+    /// Legacy evening plans support advance marking. An adopted look is only
+    /// a selection until its own local day.
     func toggleWear(_ key: String? = nil) {
         let key = key ?? displayKey
         guard var plan = state.plans[key] else { return }

@@ -798,6 +798,9 @@ struct TodayView: View {
                 .foregroundStyle(Palette.ink)
             if let issue {
                 Text(issue).foregroundStyle(Palette.secondary)
+            } else if plan?.worn == true && outfit.isEmpty {
+                Text("原单品已移除，仍可撤销今天的穿着记录。")
+                    .foregroundStyle(Palette.secondary)
             } else if outfit.isEmpty {
                 Text("今天没有配好的穿搭")
                     .font(.system(size: 15))
@@ -820,7 +823,7 @@ struct TodayView: View {
                 Text(plan?.worn == true ? "撤销今天的穿着记录" : "记下了")
             }
             .buttonStyle(PrimaryButtonStyle())
-            .disabled(outfit.isEmpty || issue != nil)
+            .disabled((outfit.isEmpty && plan?.worn != true) || issue != nil)
         }
         .padding(20)
         .presentationDetents([.medium])

@@ -376,7 +376,32 @@ struct Input {
         precondition(store.state.logs.isEmpty && store.eveningWearPlan?.worn == false)
         print("PASS: evening undo retires pending repeat, keeps shoe and skip, ignores stale second tap")
     }
+    static func removedWear() {
+        let s = Store()
+        s.instant.addTimeInterval(60)
+        let day = s.todayKey, next = s.displayKey
+        let ids = ["shirt", "pants", "shoe"]
+        let prior = WearLog(date: "2026-12-17", itemIds: ["shirt"])
+        let tomorrow = DayPlan(date: next, occasion: .casual, baseItemIds: ["other"])
+        s.state.items.append(Item(id: "other", slot: .top))
+        s.state.logs = [prior]
+        s.state.plans[next] = tomorrow
+        s.state.plans[day] = DayPlan(date: day, occasion: .commute, baseItemIds: ids)
+        s.toggleWear(day)
+        s.state.items[2].status = .washing
+        precondition(s.eveningWearPlan != nil)
+        s.state.items.removeAll { $0.id == "shirt" }
+        guard let worn = s.eveningWearPlan else { fatalError("deleted shirt hides matching wear") }
+        s.state.logs[1].itemIds = ["different", "pants", "shoe"]
+        precondition(s.eveningWearPlan == nil)
+        s.state.logs[1].itemIds = ids
+        s.tapEveningWear(worn)
+        precondition(s.state.logs == [prior] && s.plan == tomorrow && s.state.plans[day]?.worn == false)
+        precondition(s.itemsById["shoe"]?.status == .washing && s.itemsById["shirt"] == nil)
+        print("PASS: removed shirt, washing shoe, conflicting log, prior day and tomorrow preserved")
+    }
     static func main() async throws {
+        removedWear()
         eveningUndo()
         lateWear()
         datedSwap()
