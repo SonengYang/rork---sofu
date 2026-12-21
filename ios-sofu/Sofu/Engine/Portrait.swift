@@ -85,7 +85,19 @@ nonisolated enum TryOnGenerator {
 
     /// 8.3: everything known about a garment, so the picture keeps its details (not just its colour).
     static func describe(_ item: Item, in ordered: [Item]) -> String {
-        var line = "\(item.slot.label): \(item.colorName) \(item.name)"
+        // Editing the swatch preserves the wardrobe title. Only detach an unambiguous
+        // old “X色” prefix from an exact shoe subtype, never free text or secondary colours.
+        let colour = item.colorName.trimmingCharacters(in: .whitespacesAndNewlines)
+        var title = item.name
+        if item.slot == .shoes, item.color2 == nil, ColorScience.isValidHex(item.color),
+           title.prefix(2).last == "色", !title.hasPrefix(colour),
+           title.hasSuffix("靴") || title.hasSuffix("鞋"),
+           AnchorParser.colours.contains(where: { $0.0 == colour || $0.0 + "色" == colour }),
+           AnchorParser.colours.contains(where: { $0.0 + "色" == String(title.prefix(2)) }) {
+            let subtype = String(title.dropFirst(2))
+            if AnchorParser.subtypeWords[subtype] != nil { title = subtype }
+        }
+        var line = "\(item.slot.label): \(colour) \(title)"
         var details: [String] = []
         if let s = item.styleName, !s.isEmpty { details.append(s) }
         if let k = item.kind, !k.isEmpty, !item.name.contains(k) { details.append(k) }

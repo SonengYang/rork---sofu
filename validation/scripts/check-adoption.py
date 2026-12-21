@@ -136,6 +136,14 @@ methods.append(next(line for line in store.splitlines() if "static let eveningSt
 clock = decl(store, "    var displayKey: String {")
 assert clock.count("let now = Date.now") == 1
 methods.append(clock.replace("let now = Date.now", "let now = instant"))
+palette = add[add.index("    static let colorTiers:"):add.index("    static let fits:")]
+parts.append("extension ItemReviewForm {\n" + palette.replace("ColorTone", "Item.Tone") +
+             decl(add, "    static func setColor(").replace("ColorTone", "Item.Tone") + "\n}")
+anchors = (app / "Engine/Anchors.swift").read_text()
+def table(prefix):
+    return prefix + anchors.split(prefix, 1)[1].split("\n    ]", 1)[0] + "\n    ]"
+parts.append("enum AnchorParser {\n" + table("    static let colours:") + "\n" + table("    static let subtypeWords:") + "\n}")
+parts.append("enum ColorScience {\n" + decl((app / "Engine/OutfitScorer.swift").read_text(), "    static func isValidHex(") + "\n}")
 portrait = next(path for path in app.rglob("Portrait.swift") if "enum TryOnGenerator" in path.read_text())
 methods.append(decl(store, "    static func tryOnPiece("))
 parts.append("enum TryOnGenerator {\n" + decl(portrait.read_text(), "    struct Piece:") + "\n" + decl(portrait.read_text(), "    static func describe(") + "\n}")

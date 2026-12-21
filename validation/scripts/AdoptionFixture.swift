@@ -19,12 +19,12 @@ enum FinishingAdvisor {
 typealias AccPack = String
 enum Slot: String { case top, bottom, shoes, bag, acc, outer }
 extension Slot { var label: String { rawValue } }
-enum ColorScience { static func isValidHex(_ s: String) -> Bool { s.hasPrefix("#") } }
+
 enum ClothingStatus { case clean, dirty, washing, stored }
 enum BrandNames { static func canonical(_ value: String?, known: [String]) -> String? { value } }
 struct Item: Hashable {
     var flatImg: String?, kind: String?, fabric: String?, collar: String?, sleeve: String?
-    enum Tone { case warm, neutral }
+    enum Tone { case warm, neutral, cool }
     var tone = Tone.neutral, taste: ItemTaste?
     var tags = [String]()
     var isPlaceholderImage: Bool { img.hasPrefix("symbol:") }
@@ -224,7 +224,46 @@ struct Input {
     private enum AnchorLibrary { @MainActor static var lastFetch = 0.0 }
     var starts = 0, interrupted = false
     // VIEW
+    static func editedShoe() {
+        let store = Store()
+        var boot = Item(fabric: "麂皮", name: "棕色短靴", color: "#6B4A35", colorName: "棕色", img: "fixture",
+                        id: "shoe", slot: .shoes)
+        let other = Item(fabric: "牛皮", name: boot.name, color: boot.color, colorName: boot.colorName,
+                         img: "fixture", id: "other-boot", slot: .shoes)
+        store.state.items.append(other)
+        ItemReviewForm.setColor(ItemReviewForm.colorTiers.first { $0.name == "藏青" }!, bright: false, on: &boot)
+        store.updateItem(boot)
+        let saved = store.itemsById["shoe"]!
+        func describe(_ item: Item) -> String { Store.tryOnPiece(item, in: [item]).line }
+        precondition(store.itemsById[other.id] == other && describe(other).contains("#6B4A35"))
+        let projected = LegacyItemAdapter.project(saved)
+        precondition(projected.name == other.name && projected.fabric == "麂皮")
+        precondition(projected.colorHex == "#2C3550" && projected.colorFamily == "藏青")
+        let line = describe(saved)
+        precondition(saved.name == other.name && saved.img == other.img && saved.color == "#2C3550")
+        precondition(line.contains("藏青 短靴") && !line.contains("棕色") && line.contains("#2C3550") && line.contains("麂皮"), line)
+        var old = other
+        old.colorName = "藏蓝"
+        old.color = "#223344"
+        precondition(describe(old).contains("藏蓝 短靴"))
+        old.colorName = ""
+        precondition(describe(old).contains(other.name))
+        old.colorName = "未知"
+        precondition(describe(old).contains(other.name))
+        old.colorName = "藏青"
+        old.color = "bad"
+        precondition(describe(old).contains(other.name))
+        boot.color2 = "#6B4A35"
+        precondition(describe(boot).contains(other.name) && describe(boot).contains("secondary colour exactly #6B4A35"))
+        boot.color2 = nil
+        for name in ["棕色拼白短靴", "复古棕色短靴", "短靴", "棕色故事联名款"] {
+            boot.name = name
+            precondition(describe(boot).contains(name))
+        }
+        print("PASS: edited shoe", line)
+    }
     static func main() async throws {
+        editedShoe()
         do {
             let screen = Screen()
             screen.store.state.items = [Item(id: "top", slot: .top), Item(id: "pants", slot: .bottom),
