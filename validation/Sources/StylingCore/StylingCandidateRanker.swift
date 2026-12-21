@@ -125,7 +125,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
 
     // A different inventory key or style label is not a visible change.
     // Compare like roles only where both records supply a usable attribute.
-    private func differs(_ lhs: [String], _ rhs: [String]) -> Bool {
+    func differs(_ lhs: [String], _ rhs: [String]) -> Bool {
         let a = lhs.compactMap { garmentsByID[$0] }
         let b = rhs.compactMap { garmentsByID[$0] }
         func known(_ value: String?) -> String? {

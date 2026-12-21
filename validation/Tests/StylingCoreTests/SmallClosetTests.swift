@@ -41,6 +41,37 @@ struct SmallClosetTests {
         }
     }
 
+    @Test func lockedShoeRecoversAfterEmptySkip() async throws {
+        var input = fixture()
+        input.lockedItemId = "flats"
+        input.items.remove(at: 1)
+        input.items[0].fabric = "亚麻"
+        func cards(_ snapshot: FiveInput) async throws -> [StylingPreviewResults.Look] {
+            let result = try await LegacyStylingShadowRunner.outfitPlanner.run(input: snapshot, profile: Profile())
+            return StylingPreviewResults.shadow(result).markingVariants(of: snapshot).looks
+        }
+        let first = try #require(try await cards(input).first)
+        input.excluding = [first.ids.sorted()]
+        let empty = try await cards(input)
+        #expect(empty.isEmpty)
+
+        var twin = input.items[0]
+        twin.id = "twin"
+        input.items.append(twin)
+        let fallback = try #require(try await cards(input).first)
+        #expect(Set(fallback.ids) == ["twin", "flats"])
+        #expect(fallback.title(number: 1, shoeIDs: ["flats"]) == "第 1 套 · 主件已换，造型差异未确认")
+
+        var knit = twin
+        knit.id = "knit"
+        knit.name = "针织连衣裙"
+        knit.fabric = "针织"
+        input.items.append(knit)
+        let fresh = try await cards(input)
+        #expect(fresh.map { Set($0.ids) } == [Set(["knit", "flats"])])
+        #expect(fresh.first?.title(number: 1, shoeIDs: ["flats"]) == "第 1 套")
+    }
+
     @Test func plannerLabelsBagOnlySwapUntilExplicitRestore() async throws {
         var input = fixture()
         input.lockedItemId = "linen"
