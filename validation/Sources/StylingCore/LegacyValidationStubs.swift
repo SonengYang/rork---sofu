@@ -12,7 +12,7 @@ struct Item: Sendable {
     var formality: Int; var minTemp: Int; var maxTemp: Int; var owned: Bool; var img: String
     var fit: String? = nil; var fitFeedback: String? = nil; var styleName: String? = nil; var kind: String? = nil
     var fabric: String? = nil; var material: String? = nil; var materialFeel: String? = nil
-    var thickness: String? = nil
+    var structure: String? = nil; var thickness: String? = nil
     var inRecPool: Bool { owned && status == .clean }
     var warmth: Int? = nil; var color2: String? = nil; var seasons: String? = nil; var occasions: String? = nil
     var waistRise: String? = nil

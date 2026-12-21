@@ -123,6 +123,7 @@ struct GarmentGuess {
                 let waist = mode == "manual" && item.id == "a" ? "low" : "high"
                 let structure = mode == "batch" && item.id == "b" ? "soft" : "crisp"
                 if projected.waistRise != (stale ? nil : waist) || projected.length != (stale ? nil : "floor")
+                    || projected.recordedStructure != (stale ? nil : structure)
                     || item.structure != (stale ? nil : structure) || (item.attrsChecked == true) == stale {
                     failures.append(mode + ":" + item.id)
                 }

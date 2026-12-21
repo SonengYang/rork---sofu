@@ -489,6 +489,27 @@ struct StylingIntegrationTests {
         try await check(true, rewarded: false)
     }
 
+    @Test func recordedStructureReachesCardWithoutInventingPersonalTaste() async throws {
+        var input = fixture()
+        input.excluding = []
+        input.items[0].fitFeedback = nil
+        input.items[1].materialFeel = "drape"
+        input.styleTrack = StyleTrack(styles: [:], colors: [:], materials: ["软糯": 1], fits: [:])
+        for (structure, feel, score) in [("crisp", nil, 86.0), ("soft", nil, 82),
+                                         ("unknown", nil, 75), ("crisp", "drape", 82)] {
+            input.items[0].structure = structure
+            input.items[0].materialFeel = feel
+            let result = try await LegacyStylingShadowRunner.outfitPlanner.run(input: input, profile: Profile())
+            let evaluation = try #require(result.evaluations.first)
+            let harmony = try #require(evaluation.dimensionScores.first { $0.dimension == .materialHarmony })
+            let card = try #require(StylingPreviewResults.shadow(result).looks.first)
+            print("STRUCTURE", structure, feel ?? "-", harmony.score, card.reasons)
+            #expect(harmony.score == score)
+            #expect(card.reasons.joined().contains("「宽松白衬衫」挺括") == (score == 86))
+            #expect(evaluation.dimensionScores.first { $0.dimension == .personalStyle }?.score == 75)
+        }
+    }
+
     @Test func plannerDrapeAliasesShareScoresAndReasons() async throws {
         var input = fixture()
         input.excluding = []

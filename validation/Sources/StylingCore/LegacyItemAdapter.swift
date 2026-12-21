@@ -89,6 +89,15 @@ enum LegacyItemAdapter {
         }
         // A designed Oversize cut can also carry the general "loose" attribute.
         garment.recordedFitTag = styleFitTag(item.fit, extreme: item.fitExtreme)
+        // ItemAttrs gives an explicit feel precedence over the older structure field.
+        // Never turn a soft structure into a specific preference for drape or softness.
+        switch role {
+        case .top, .bottom, .onePiece, .outerwear:
+            if let value = item.structure, value == "crisp" || value == "soft" {
+                garment.recordedStructure = value
+            }
+        default: break
+        }
         return garment
     }
 

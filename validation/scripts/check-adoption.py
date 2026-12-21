@@ -174,7 +174,7 @@ ui.append("""
         return nil
     }
 """)
-fixture = (here / "AdoptionFixture.swift").read_text().replace("// REC_POOL", "var metal, jewelrySub, glassesStyle: String?\n    // REC_POOL")
+fixture = (here / "AdoptionFixture.swift").read_text().replace("// REC_POOL", "var metal, jewelrySub, glassesStyle, structure: String?\n    // REC_POOL")
 fixture = fixture.replace("    // TRY_ON_ROLE", decl((app / "Engine/Layering.swift").read_text(), "    static func tryOnRole("))
 fixture = fixture.replace("    // READY", next(line for line in store.splitlines() if line.startswith("    var tryOnReady:")))
 attrs = (app / "Engine/ItemAttrs.swift").read_text()

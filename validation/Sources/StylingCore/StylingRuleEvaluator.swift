@@ -327,6 +327,11 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             case "drape", "soft": return "fluid"
             default: break
             }
+            switch garment.recordedStructure {
+            case "crisp": return "structured"
+            case "soft": return "fluid"
+            default: break
+            }
             // Legacy labels can also occur in the editable fabric field.
             // Only accept standalone English descriptors, not substrings of
             // e.g. "unstructured" or "softshell". Ambiguous prose is neutral.
@@ -358,7 +363,12 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             let tag: String
             switch garment.materialFeel {
             case "crisp", "drape", "soft": tag = recordedMaterialTag(garment.materialFeel) ?? ""
-            default: tag = ""
+            default:
+                switch garment.recordedStructure {
+                case "crisp": tag = "挺括"
+                case "soft": tag = "软塌"
+                default: tag = ""
+                }
             }
             return (group, "「\(garment.name)」" + tag)
         }

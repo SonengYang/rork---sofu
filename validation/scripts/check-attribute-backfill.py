@@ -18,7 +18,8 @@ item = decl(stub, "struct Item:").replace("// REC_POOL", """
     var attrsChecked, ripped: Bool?
 """)
 item = item.replace("let slot: Slot", "var slot: Slot")
-parts = ["extension Item {\n" + decl((engine / "GarmentKind.swift").read_text(), "    nonisolated mutating func setKind(") + "\n}",
+taste = decl((app / "Models/TasteModels.swift").read_text(), "nonisolated struct ItemTaste:").removeprefix("nonisolated ")
+parts = [taste, "extension Item {\n" + decl((engine / "GarmentKind.swift").read_text(), "    nonisolated mutating func setKind(") + "\n}",
          "enum PipelineProbe {\n" + decl((engine / "FivePipeline.swift").read_text(), "    static func tabooHit(") + "\n}",
          next(l for l in stub.splitlines() if l.startswith("enum Slot:")), next(l for l in stub.splitlines() if l.startswith("enum ClothingStatus")), item,
          (core / "LegacyItemAdapter.swift").read_text()]
