@@ -37,7 +37,7 @@ private extension Store {
     var displayDate: Date { Date(timeIntervalSince1970: 0) }
     var plan: Plan? { state.plans[todayKey] }
     // Complete synthetic plans here. Real availability and keys run in check-adoption.py.
-    func inspirationIssue(_ plan: Plan, pieces: [Item]) -> String? { nil }
+    func inspirationIssue(_ plan: Plan, pieces: [Item]) -> String? { state.items.contains { !$0.inRecPool && plan.baseItemIds.contains($0.id) } ? "washing" : nil }
     func items(_ plan: Plan) -> [Item] { plan.baseItemIds.map { Item(id: $0) } }
     func tryOnKey(_ ids: [String], date: String) -> String {
         let kind = plan?.source == "inspiration" ? "adopt:" : "daily:"
@@ -836,5 +836,27 @@ extension TryOnTests {
         _ = store.chooseDirection(d, hair: nil)
         #expect(store.v8.direction?.direction == d)
         #expect(!store.needsNewDirections)
+    }
+}
+
+extension TryOnTests {
+    @Test func restoredShoeDoesNotReviveOldFailure() async throws {
+        let s = Store()
+        s.state.profile.bodyPhotos = ["A"]
+        s.state.items = [Item(), Item(id: "shoe", slot: .shoes)]
+        let ids = ["shirt", "shoe"]
+        s.state.plans[s.todayKey] = Plan(baseItemIds: ids)
+        let key = s.tryOnKey(ids, date: s.todayKey)
+        let old = Task { await s.generateTryOn(items: s.state.items, key: key, occasion: .casual) }
+        try #require(await Service.next() == "generate-A")
+        s.state.items[1].inRecPool = false
+        s.state.items[1].inRecPool = true
+        let ready = !s.generatingTryOns.contains(key)
+        let retry = ready ? s.beginTryOn(key) : nil
+        Service.finish("generate-A", success: false)
+        await old.value
+        #expect(ready)
+        if let retry { #expect(s.isCurrentTryOn(retry, key: key) && s.generatingTryOns.contains(key)) }
+        #expect(!s.tryOnFailed.contains(key))
     }
 }

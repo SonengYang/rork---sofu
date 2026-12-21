@@ -21,7 +21,7 @@ code += "\n" + v4[v4.index("    // MARK: Portrait images"):v4.index("    // MARK
 fixture = Path(__file__).with_name("PortraitTextFixture.swift").read_text()
 retire = next(line.strip() for line in store.splitlines() if " { retireDirectionJobs() }" in line)
 assert "itemsCache = nil\n            retireStaleFlats()" in store
-fixture = fixture.replace("var state = State()", "var state = State() { didSet { " + retire + "; retireStaleFlats() } }")
+fixture = fixture.replace("var state = State()", "var state = State() { didSet { " + retire + "; retireStaleFlats(); retireInvalidAdoptedTryOns() } }")
 models = (package.parent / "ios-sofu/Sofu/Models/Models.swift").read_text()
 fixture = fixture.replace("// PORTRAIT_RESULTS", models[models.index("    struct PortraitStamp:"):models.index("    // End portrait results")])
 v8 = (package.parent / "ios-sofu/Sofu/Store/SofuStore+V8.swift").read_text()

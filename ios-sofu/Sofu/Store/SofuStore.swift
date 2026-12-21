@@ -28,6 +28,7 @@ final class SofuStore {
             retireStaleFlats()
             retireStaleAttrSources()
             derived.removeAll(keepingCapacity: true)
+            retireInvalidAdoptedTryOns()
             scheduleSave()
         }
     }
@@ -134,6 +135,16 @@ final class SofuStore {
         guard tryOnJobs[key] == job.id else { return }
         tryOnJobs[key] = nil
         generatingTryOns.remove(key)
+    }
+
+    // A temporary loss of a required piece must retire ownership even if
+    // the same key becomes usable again before the service returns.
+    func retireInvalidAdoptedTryOns() {
+        for key in tryOnJobs.keys.filter({ $0.contains("|adopt:") }) {
+            guard !currentDayTryOn(key) else { continue }
+            tryOnJobs[key] = nil
+            generatingTryOns.remove(key)
+        }
     }
 
     func retireDirectionJobs() {
