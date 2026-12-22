@@ -9,6 +9,10 @@ struct Item: Sendable {
     var formality: Int; var minTemp: Int; var maxTemp: Int; var owned: Bool; var img: String
     var fit: String? = nil; var fitFeedback: String? = nil; var styleName: String? = nil; var kind: String? = nil
     var fabric: String? = nil; var material: String? = nil; var materialFeel: String? = nil
+    var collar: String? = nil; var sleeve: String? = nil; var sleeveType: String? = nil; var neckline: String? = nil
+    var thickness: String? = nil; var waistRise: String? = nil; var structure: String? = nil; var sheen: String? = nil
+    var knit: String? = nil; var ripped: Bool? = nil; var jewelrySub: String? = nil; var metal: String? = nil
+    var hatStyle: String? = nil; var glassesStyle: String? = nil
     var warmth: Int? = nil; var color2: String? = nil; var seasons: String? = nil; var occasions: String? = nil
     var legLength: String? = nil; var coatLength: String? = nil; var length: String? = nil
     var silhouette: String? = nil; var fitExtreme: String? = nil; var userDisliked: Bool? = nil
@@ -30,11 +34,38 @@ struct FiveInput {
     var isMale = false; var styleGroup: String? = nil; var lockedItemId: String? = nil; var avoid: Set<String> = []
     var occasionText: String? = nil; var styleTrack: StyleTrack? = nil
 }
-struct Profile { var bodyPains: [String]? = nil; var preferredStyleTags: [StyleTagEvidence]? = nil }
-struct StyleTagSet { var styles: [String]; var colors: [String]; var fits: [String] }
+struct Profile {
+    var bodyPains: [String]? = nil; var preferredStyleTags: [StyleTagEvidence]? = nil
+    var height: Int? = nil; var legLengthCm: Int? = nil; var armLengthCm: Int? = nil
+    var shoulder: Int? = nil; var hips: Int = 90; var measured: Set<String> = []; var gender: String? = nil
+}
+struct StyleTagSet { var styles: [String]; var colors: [String]; var fits: [String]; var materials: [String] = [] }
 struct StyleTagEvidence { var tags: StyleTagSet }
-struct StyleTrack { var styles: [String: Double]; var colors: [String: Double]; var fits: [String: Double]
+struct StyleTrack {
+    var styles: [String: Double]; var colors: [String: Double]; var fits: [String: Double]
+    var materials: [String: Double] = [:]
     static func top(_ values: [String: Double], _ count: Int) -> [String] { values.sorted { $0.value > $1.value }.prefix(count).map(\.key) }
+}
+struct FamilyWeight: Codable, Sendable, Hashable { var id: String; var weight: Double }
+struct StyleDNA: Codable, Sendable, Hashable {
+    var summary: [String]; var signatures: [String]; var keep: [String]; var never: [String]
+    var palette: [String]; var families: [FamilyWeight]; var growth: [String]; var updated: String; var sources: Int?
+}
+struct BodyProportion { var legMeasured = false; var legStatus = "standard"; var armMeasured = false; var armStatus = "standard"; var shape: String? = nil }
+enum ProportionCalculator {
+    static func from(_ p: Profile) -> BodyProportion {
+        var result = BodyProportion()
+        if let h = p.height, h > 0, let leg = p.legLengthCm, leg > 0 {
+            let ratio = Double(leg) / Double(h)
+            if (0.45...0.72).contains(ratio) { result.legMeasured = true; result.legStatus = ratio < 0.58 ? "short" : (ratio > 0.62 ? "long" : "standard") }
+        }
+        if let h = p.height, h > 0, let arm = p.armLengthCm, arm > 0 {
+            let ratio = Double(arm) / Double(h)
+            if (0.24...0.42).contains(ratio) { result.armMeasured = true; result.armStatus = ratio < 0.31 ? "short" : (ratio > 0.35 ? "long" : "standard") }
+        }
+        if ["bust", "waist", "hips"].allSatisfy(p.measured.contains) { result.shape = "measured" }
+        return result
+    }
 }
 struct AnchorSlot { var slot: String; var type: String; var color: String; var fit: String }
 struct InspirationAnchor {

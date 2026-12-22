@@ -6,7 +6,10 @@ enum LegacyStylingInputAdapter {
     static func request(
         from input: FiveInput,
         city: City? = nil,
-        requestedLookCount: Int = 3
+        requestedLookCount: Int = 3,
+        commuteMode: String? = nil,
+        commuteLength: String? = nil,
+        outdoorTime: String? = nil
     ) -> StylingRequest {
         let weatherCity = city ?? input.city
         let rainWords = ["雨", "阵雨", "雷", "暴雨", "小雨", "中雨"]
@@ -19,6 +22,7 @@ enum LegacyStylingInputAdapter {
             humidityPercent: weatherCity.humidity.map(Double.init),
             precipitationProbability: nil,
             windSpeedKPH: nil, // City.wind is a Beaufort scale value, not km/h.
+            windForceBeaufort: weatherCity.isUnknown ? nil : weatherCity.wind,
             isRaining: isRaining
         )
 
@@ -50,9 +54,9 @@ enum LegacyStylingInputAdapter {
             lifestyle: StylingLifestyleContext(
                 occasion: input.occasionText ?? input.occasion.rawValue,
                 venue: nil,
-                commuteMode: .unknown,
-                activityLevel: .unknown,
-                expectedOutdoorExposureMinutes: nil,
+                commuteMode: commuteMode(from: commuteMode),
+                activityLevel: activityLevel(from: outdoorTime),
+                expectedOutdoorExposureMinutes: outdoorMinutes(from: outdoorTime, commuteLength: commuteLength),
                 weather: weather,
                 userNotes: notes.isEmpty ? nil : notes
             ),
@@ -68,6 +72,7 @@ enum LegacyStylingInputAdapter {
     static func preferences(
         profile: Profile,
         track: StyleTrack? = nil,
+        dna: StyleDNA? = nil,
         explicitlyAvoidedGarmentIDs: Set<String> = []
     ) -> StylingPreferenceProfile {
         let trackStyles = track.map { StyleTrack.top($0.styles, 5) } ?? []
@@ -82,14 +87,26 @@ enum LegacyStylingInputAdapter {
         let evidenceFits = (profile.preferredStyleTags ?? []).flatMap { $0.tags.fits }
         let silhouettes = uniquePreservingOrder(trackFits + evidenceFits)
 
+        let trackMaterials = track.map { StyleTrack.top($0.materials, 5) } ?? []
+        let evidenceMaterials = (profile.preferredStyleTags ?? []).flatMap { $0.tags.materials }
+        let materials = uniquePreservingOrder(trackMaterials + evidenceMaterials)
+        let dnaFamilies = (dna?.families ?? []).sorted { $0.weight > $1.weight }.map(\.id)
+
         return StylingPreferenceProfile(
-            preferredStyleFamilies: styleFamilies,
+            preferredStyleFamilies: uniquePreservingOrder(styleFamilies + dnaFamilies),
             dislikedStyleFamilies: [],
-            likedColors: likedColors,
+            likedColors: uniquePreservingOrder(likedColors + (dna?.palette ?? [])),
             dislikedColors: [],
             preferredSilhouettes: silhouettes,
             comfortNotes: [],
             explicitlyAvoidedGarmentIDs: explicitlyAvoidedGarmentIDs,
+            styleDNANever: dna?.never,
+            styleDNAKeep: dna?.keep,
+            styleDNASignatures: dna?.signatures,
+            styleDNAGrowth: dna?.growth,
+            styleDNASummary: dna?.summary,
+            styleFamilyWeights: dna?.families,
+            preferredMaterials: materials,
             defaultExpression: .understated
         )
     }
@@ -97,12 +114,28 @@ enum LegacyStylingInputAdapter {
     /// Only self-reported concerns are transferred. We deliberately do not infer body ratios
     /// from incomplete measurements or turn a user's concern into an objective body judgment.
     static func bodyProfile(from profile: Profile) -> BodyProportionProfile? {
-        let concerns = uniquePreservingOrder(profile.bodyPains ?? [])
-        guard !concerns.isEmpty else { return nil }
+        let measured = ProportionCalculator.from(profile)
+        var emphasis: [String] = []
+        if measured.legMeasured { emphasis.append("measured_leg_proportion:\(measured.legStatus)") }
+        if measured.armMeasured { emphasis.append("measured_arm_proportion:\(measured.armStatus)") }
+        if let shape = measured.shape { emphasis.append("measured_body_outline:\(shape)") }
+
+        let shoulderToHip: Double? = {
+            guard profile.measured.contains("shoulder"),
+                  profile.measured.contains("hips"),
+                  let shoulder = profile.shoulder,
+                  shoulder > 0, profile.hips > 0 else { return nil }
+            let ratio = Double(shoulder) / Double(profile.hips)
+            return (0.45...1.35).contains(ratio) ? ratio : nil
+        }()
+        let evidenceCount = [measured.legMeasured, measured.armMeasured, measured.shape != nil, shoulderToHip != nil]
+            .filter { $0 }.count
+        guard evidenceCount > 0 else { return nil }
         return BodyProportionProfile(
-            preferredEmphasis: [],
-            avoidEmphasis: concerns.map { "user_concern:\($0)" },
-            confidence: 0.25
+            shoulderToHip: shoulderToHip,
+            preferredEmphasis: emphasis,
+            avoidEmphasis: [],
+            confidence: min(0.9, 0.35 + Double(evidenceCount) * 0.14)
         )
     }
 
@@ -130,6 +163,36 @@ enum LegacyStylingInputAdapter {
                 expression: .understated
             )
         }
+    }
+
+    private static func commuteMode(from raw: String?) -> CommuteMode {
+        guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !value.isEmpty else { return .unknown }
+        switch value {
+        case "walking", "walk", "步行", "走路": return .walking
+        case "publictransit", "public_transit", "transit", "subway", "metro", "公交", "地铁", "公共交通": return .publicTransit
+        case "driving", "car", "开车", "自驾": return .driving
+        case "cycling", "bike", "bicycle", "骑行", "自行车": return .cycling
+        case "motorcycle", "motorbike", "摩托", "电动车": return .motorcycle
+        case "mixed", "mixedmode", "混合", "多种交通": return .mixed
+        default: return .unknown
+        }
+    }
+
+    private static func activityLevel(from raw: String?) -> ActivityLevel {
+        guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !value.isEmpty else { return .unknown }
+        if ["outdoor", "outdooractivity", "户外", "户外活动", "徒步"].contains(where: value.contains) { return .outdoorActivity }
+        if ["long", "extensive", "walking", "长时间步行", "大量步行"].contains(where: value.contains) { return .extensiveWalking }
+        if ["seated", "desk", "久坐", "室内办公"].contains(where: value.contains) { return .mostlySeated }
+        if ["light", "轻度", "少量活动"].contains(where: value.contains) { return .lightMovement }
+        return .unknown
+    }
+
+    private static func outdoorMinutes(from outdoor: String?, commuteLength: String?) -> Int? {
+        let source = [outdoor, commuteLength].compactMap { $0 }.joined(separator: " ")
+        let digits = source.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+        guard let value = digits.first, value > 0 else { return nil }
+        if source.contains("小时") || source.lowercased().contains("hour") { return min(1440, value * 60) }
+        return min(1440, value)
     }
 
     private static func values(for keys: [String], in dictionary: [String: String]) -> [String] {

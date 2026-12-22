@@ -356,7 +356,7 @@ struct StylingCoreTests {
         var profile = Profile()
         profile.height = 170
         profile.legLengthCm = 98
-        profile.armLengthCm = 57
+        profile.armLengthCm = 50
         profile.shoulder = 42
         profile.hips = 92
         profile.measured = ["shoulder", "hips"]
@@ -401,7 +401,7 @@ struct StylingCoreTests {
 
         #expect(request.lifestyle.commuteMode == .publicTransit)
         #expect(request.lifestyle.activityLevel == .outdoorActivity)
-        #expect(request.lifestyle.expectedOutdoorExposureMinutes == 45)
+        #expect(request.lifestyle.expectedOutdoorExposureMinutes == 30)
         #expect(request.lifestyle.weather.windForceBeaufort == 4)
         #expect(request.lifestyle.weather.windSpeedKPH == nil)
         #expect(request.lifestyle.weather.isRaining == true)

@@ -13,17 +13,25 @@ struct LegacyStylingShadowRunner: Sendable {
         input: FiveInput,
         profile: Profile,
         styleTrack: StyleTrack? = nil,
+        dna: StyleDNA? = nil,
+        commuteMode: String? = nil,
+        commuteLength: String? = nil,
+        outdoorTime: String? = nil,
         requestedLookCount: Int = 3
     ) async throws -> StylingEngineResult {
         let garments = LegacyItemAdapter.project(input.items)
         let preferences = LegacyStylingInputAdapter.preferences(
             profile: profile,
-            track: styleTrack ?? input.styleTrack
+            track: styleTrack ?? input.styleTrack,
+            dna: dna
         )
         let body = LegacyStylingInputAdapter.bodyProfile(from: profile)
         let request = LegacyStylingInputAdapter.request(
             from: input,
-            requestedLookCount: requestedLookCount
+            requestedLookCount: requestedLookCount,
+            commuteMode: commuteMode,
+            commuteLength: commuteLength,
+            outdoorTime: outdoorTime
         )
         let principles = LegacyStylingInputAdapter.principles(from: input.anchors)
 

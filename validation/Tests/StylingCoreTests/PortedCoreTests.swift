@@ -39,6 +39,55 @@ struct StylingCoreTests {
         )
     }
 
+    @Test func styleDNAAdapterPreservesNeverKeepAndGrowth() {
+        let dna = StyleDNA(summary: ["常穿自然宽松的日常衣物"], signatures: ["偏爱直筒裤"],
+            keep: ["保留宽松轮廓"], never: ["不穿裙子", "不穿高跟鞋"], palette: ["黑", "米色"],
+            families: [FamilyWeight(id: "Cityboy", weight: 0.8)], growth: ["尝试轻薄叠穿"],
+            updated: "2026-12-22", sources: 4)
+        let preferences = LegacyStylingInputAdapter.preferences(profile: Profile(), dna: dna)
+        #expect(preferences.styleDNANever == ["不穿裙子", "不穿高跟鞋"])
+        #expect(preferences.styleDNAKeep == ["保留宽松轮廓"])
+        #expect(preferences.styleDNAGrowth == ["尝试轻薄叠穿"])
+        #expect(preferences.likedColors == ["黑", "米色"])
+        #expect(preferences.preferredStyleFamilies.contains("Cityboy"))
+    }
+
+    @Test func bodyAdapterUsesConfirmedLegAndArmMeasurements() {
+        var profile = Profile()
+        profile.height = 170; profile.legLengthCm = 98; profile.armLengthCm = 50
+        let body = LegacyStylingInputAdapter.bodyProfile(from: profile)
+        #expect(body?.preferredEmphasis.contains("measured_leg_proportion:short") == true)
+        #expect(body?.preferredEmphasis.contains("measured_arm_proportion:short") == true)
+        #expect(body?.confidence ?? 0 > 0.5)
+    }
+
+    @Test func neverRuleRejectsOnlyMatchingSkirtGarment() {
+        let skirt = StylingGarment(id: "skirt", name: "黑色半身裙", role: .bottom)
+        let trousers = StylingGarment(id: "trousers", name: "黑色直筒裤", role: .bottom)
+        let preferences = StylingPreferenceProfile(styleDNANever: ["不穿裙子"])
+        let a = StylingHardConstraintChecker.inspect(StylingCandidate(garmentIDs: ["skirt"], styleDirection: "日常"),
+            garments: [skirt], preferences: preferences, request: StylingRequest())
+        let b = StylingHardConstraintChecker.inspect(StylingCandidate(garmentIDs: ["trousers"], styleDirection: "日常"),
+            garments: [trousers], preferences: preferences, request: StylingRequest())
+        #expect(a.contains { $0.code == "style_dna_never" && $0.severity == .hard })
+        #expect(!b.contains { $0.code == "style_dna_never" })
+    }
+
+    @Test func lifestyleAdapterPreservesCommuteOutdoorAndWindUnits() {
+        let city = City(sky: "小雨", feelsLike: 10, humidity: 80, wind: 4, isUnknown: false)
+        let input = FiveInput(items: [], occasion: .casual, intent: .relaxed, city: city,
+            ctx: SixContext(occasion: .casual, intent: .relaxed, height: nil, bust: nil, waist: nil, hips: nil, coldest: nil),
+            anchors: [], dateKey: "2026-12-22")
+        let request = LegacyStylingInputAdapter.request(from: input, commuteMode: "publicTransit",
+            commuteLength: "45分钟", outdoorTime: "户外步行30分钟")
+        #expect(request.lifestyle.commuteMode == .publicTransit)
+        #expect(request.lifestyle.activityLevel == .outdoorActivity)
+        #expect(request.lifestyle.expectedOutdoorExposureMinutes == 30)
+        #expect(request.lifestyle.weather.windForceBeaufort == 4)
+        #expect(request.lifestyle.weather.windSpeedKPH == nil)
+        #expect(request.lifestyle.weather.isRaining == true)
+    }
+
     @Test func oversizedGarmentIsAnOpportunityNotAnAutomaticRejection() {
         let shirt = garment("shirt", fit: .tooLarge)
         let candidate = StylingCandidate(garmentIDs: ["shirt"], styleDirection: "日常宽松")
