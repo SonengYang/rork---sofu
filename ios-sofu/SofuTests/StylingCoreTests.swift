@@ -413,6 +413,92 @@ struct StylingCoreTests {
         #expect(projected.length == "short")
     }
 
+    @MainActor @Test func singleBatchManualAndWishlistWritesUseTheExistingItemStore() throws {
+        let payload = """
+        {
+          "isClothing": true,
+          "name": "宽松白衬衫",
+          "slot": "top",
+          "colorName": "白色",
+          "colorHex": "#FFFFFF",
+          "tone": "neutral",
+          "isAccent": false,
+          "tags": ["white", "shirt"],
+          "formality": 2,
+          "minTemp": 10,
+          "maxTemp": 28,
+          "line": "unisex",
+          "fit": "loose",
+          "taste": {
+            "silhouette": 0.4,
+            "formality": 0.2,
+            "ornament": 0.0,
+            "energy": 0.1,
+            "color": "neutral",
+            "texture": "natural",
+            "culture": "contemporary",
+            "era": "contemporary"
+          },
+          "uncertain": [
+            { "field": "fabric", "options": ["棉", "羊毛"] }
+          ]
+        }
+        """
+        let guess = try JSONDecoder().decode(GarmentGuess.self, from: Data(payload.utf8))
+        let singleDraft = AddItemSheet.item(from: guess)
+        let batchDrafts = [AddItemSheet.item(from: guess), AddItemSheet.item(from: guess)]
+        #expect(singleDraft.source == "拍照识别")
+        #expect(singleDraft.unconfirmedAttributes == ["fabric"])
+        #expect(batchDrafts.count == 2)
+        #expect(batchDrafts.allSatisfy { $0.source == "拍照识别" })
+
+        let store = SofuStore()
+        let singleID = store.addItemReturningId(singleDraft, image: nil, original: nil, recognized: true)
+        let batchIDs = batchDrafts.map {
+            store.addItemReturningId($0, image: nil, original: nil, recognized: true)
+        }
+        var manualDraft = legacyWardrobeItem("manual-draft")
+        let manualID = store.addItemReturningId(manualDraft, image: nil, original: nil, recognized: false)
+
+        let wishDraft = legacyWardrobeItem("draft-wishlist")
+        let wishID1 = store.addWish(wishDraft, image: nil, advice: nil)
+        let wishID2 = store.addWish(wishDraft, image: nil, advice: nil)
+
+        #expect(!singleID.isEmpty)
+        #expect(Set(batchIDs).count == 2)
+        #expect(!batchIDs.contains(singleID))
+        #expect(!manualID.isEmpty)
+        #expect(wishID1 != wishID2)
+        #expect(store.itemsById[singleID]?.owned == true)
+        #expect(store.itemsById[singleID]?.source == "拍照识别")
+        #expect(store.itemsById[manualID]?.owned == true)
+        #expect(store.itemsById[manualID]?.source == "手动")
+        #expect(store.itemsById[wishID1]?.owned == false)
+        #expect(store.itemsById[wishID2]?.owned == false)
+        #expect(store.owned.contains { $0.id == singleID })
+        #expect(store.owned.contains { $0.id == manualID })
+        #expect(!store.owned.contains { $0.id == wishID1 || $0.id == wishID2 })
+        #expect(store.wishlist.contains { $0.id == wishID1 })
+        #expect(store.wishlist.contains { $0.id == wishID2 })
+    }
+
+    @Test func persistedItemStatusFlagsMapToAllFourClothingStates() {
+        var item = legacyWardrobeItem("persisted-status")
+        item.status = .clean
+        #expect(item.status == .clean)
+        item.status = .dirty
+        #expect(item.inHamper == true && item.laundry != true && item.stowed != true)
+        #expect(item.status == .dirty)
+        item.status = .washing
+        #expect(item.laundry == true && item.inHamper != true && item.stowed != true)
+        #expect(item.status == .washing)
+        item.status = .stored
+        #expect(item.stowed == true && item.laundry != true && item.inHamper != true)
+        #expect(item.status == .stored)
+        item.status = .clean
+        #expect(item.status == .clean)
+    }
+
     @Test func candidateGarmentIDsResolveOnlyToOriginalOwnedItems() {
         let owned = legacyWardrobeItem("owned-original")
         let wishlist = legacyWardrobeItem("wishlist-original", owned: false)
