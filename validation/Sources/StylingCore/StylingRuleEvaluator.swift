@@ -345,7 +345,50 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             return blendAnchor((72, "身体比例信息不足，采用中性评价，不推断用户身材短板。", 0.25), kind: .silhouette, candidate: candidate, garments: garments, request: request)
         }
         var result = 78.0
-        var notes: [String] = ["身体比例数据只作为轻度参考；在缺少统一比例策略标签时，不擅自推断身材问题。"]
+        var notes: [String] = []
+        let top = garments.first { $0.role == .top }
+        let bottom = garments.first { $0.role == .bottom }
+        if let ratio = body.torsoToLegs, let top, let bottom {
+            if ratio >= 0.72 {
+                if bottom.waistRise == "high" && (top.length == "short" || top.fit == "slim") {
+                    result += 9
+                    notes.append("实测腿身比例下，\(bottom.name)的高腰线与\(top.name)的短/合身上身有助于平衡上下比例")
+                } else if bottom.waistRise == "low" || top.length == "long" {
+                    result -= 6
+                    notes.append("实测腿身比例提示需留意\(top.name)的上衣长度与\(bottom.name)的腰线位置")
+                }
+            } else if ratio <= 0.61 {
+                if bottom.waistRise == "mid" && top.length != "short" {
+                    result += 5
+                    notes.append("实测腿身比例下，\(top.name)与\(bottom.name)保留了更舒展的上身空间")
+                } else if bottom.waistRise == "high" && top.length == "short" {
+                    result -= 3
+                    notes.append("这套高腰短上身组合可能压缩上身视觉空间，需结合本人偏好判断")
+                }
+            }
+        }
+        if let ratio = body.shoulderToHip, let top, let bottom {
+            if ratio >= 1.08 && (bottom.silhouette == "wide" || bottom.fit == "loose") && (top.structure == "soft" || top.materialFeel == "drape") {
+                result += 5
+                notes.append("\(top.name)的柔和质感与\(bottom.name)的下身量感形成平衡")
+            } else if ratio <= 0.9 && (top.structure == "crisp" || top.fit == "regular") && bottom.silhouette == "straight" {
+                result += 4
+                notes.append("\(top.name)的清晰肩部线条与\(bottom.name)的直线廓形形成稳定比例")
+            }
+        }
+        if body.avoidEmphasis.contains("lower_body_focus"), let bottom, bottom.isAccent {
+            result -= 4
+            notes.append("按用户自述的下身关注点，避免让\(bottom.name)成为过强视觉焦点")
+        }
+        if body.avoidEmphasis.contains("midsection_focus"), let top, top.fit == "slim" {
+            result -= 3
+            notes.append("按用户自述的腰腹关注点，\(top.name)的贴身程度需要本人确认")
+        }
+        if body.avoidEmphasis.contains("overwhelming_volume"), garments.filter({ $0.fit == "loose" || $0.fit == "oversized" }).count >= 2 {
+            result -= 4
+            notes.append("按用户自述的 petite 关注点，避免上下同时堆叠过多宽松量感")
+        }
+        if notes.isEmpty { notes.append("身体比例信息只作轻度参考，不把身形分类变成固定穿搭模板。") }
         if garments.contains(where: { $0.fitObservation == .tooLarge }) {
             if candidate.transformations.contains(where: { $0.id.hasPrefix("reinterpret-oversized") }) {
                 result += 5
