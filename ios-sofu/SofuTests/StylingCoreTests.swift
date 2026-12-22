@@ -961,6 +961,52 @@ struct StylingCoreTests {
         #expect(score(weekendFavored) > score(weekendUnfavored))
     }
 
+    @Test func workdayAndWeekendPreferencesChangeActualCandidateRankOrder() async throws {
+        let garments = [
+            StylingGarment(id: "minimal-top", name: "极简衬衫", role: .top, styleCues: ["极简"]),
+            StylingGarment(id: "minimal-bottom", name: "极简长裤", role: .bottom, styleCues: ["极简"]),
+            StylingGarment(id: "retro-top", name: "复古衬衫", role: .top, styleCues: ["复古"]),
+            StylingGarment(id: "retro-bottom", name: "复古长裤", role: .bottom, styleCues: ["复古"])
+        ]
+        let minimal = StylingCandidate(
+            id: "workday-look", garmentIDs: ["minimal-top", "minimal-bottom"], styleDirection: "极简",
+            diversityProfile: StylingDiversityProfile(
+                coreGarmentIDs: ["minimal-top", "minimal-bottom"], silhouette: "straight",
+                palette: "neutral", materials: "crisp", layering: "single"
+            )
+        )
+        let retro = StylingCandidate(
+            id: "weekend-look", garmentIDs: ["retro-top", "retro-bottom"], styleDirection: "复古",
+            diversityProfile: StylingDiversityProfile(
+                coreGarmentIDs: ["retro-top", "retro-bottom"], silhouette: "relaxed",
+                palette: "earth", materials: "soft", layering: "layered"
+            )
+        )
+        let candidates = [minimal, retro]
+        let evaluator = StylingRuleEvaluator()
+        let ranker = StylingCandidateRanker()
+        let request = StylingRequest(requestedLookCount: 1)
+        let workdayPreferences = LegacyStylingInputAdapter.preferences(
+            profile: Profile(), track: StyleTrack(kind: "workday", styles: ["极简": 1])
+        )
+        let weekendPreferences = LegacyStylingInputAdapter.preferences(
+            profile: Profile(), track: StyleTrack(kind: "weekend", styles: ["复古": 1])
+        )
+
+        let workdayEvaluations = try await evaluator.evaluate(
+            candidates, garments: garments, preferences: workdayPreferences, body: nil, request: request
+        )
+        let weekendEvaluations = try await evaluator.evaluate(
+            candidates, garments: garments, preferences: weekendPreferences, body: nil, request: request
+        )
+        let weights = StylingWeights()
+        let workdayRanked = ranker.rank(candidates, evaluations: workdayEvaluations, request: request, weights: weights)
+        let weekendRanked = ranker.rank(candidates, evaluations: weekendEvaluations, request: request, weights: weights)
+
+        #expect(workdayRanked.first?.id == "workday-look")
+        #expect(weekendRanked.first?.id == "weekend-look")
+    }
+
     @Test func journalEvidenceCannotOverwriteLongTermStyleProfile() {
         let original = StyleDNA(summary: ["本人日常穿搭"], signatures: ["偏爱直筒裤"], keep: ["自然廓形"],
                                 likedDirections: ["复古西装"], never: [], palette: ["黑"], families: [],
