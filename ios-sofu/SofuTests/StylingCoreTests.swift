@@ -950,7 +950,7 @@ struct StylingCoreTests {
     @Test func manualProfileSurvivesNextAIReadRecommendationAndAccountRestore() throws {
         var state = AppState()
         BodyProfileEvidence.confirmBodyDescription("肩胯比例接近", in: &state.profile)
-        BodyProfileEvidence.markUserMeasurement("height", in: &state.profile)
+        BodyProfileEvidence.markManualConfirmation("height", in: &state.profile)
         let ai = PortraitInfo(faceShape: "圆脸", hair: "短发", hairLength: "short", body: "肩宽明显", undertone: "neutral",
                               bodySource: "ai", bodyConfidence: 0.98, bodyUserConfirmed: false, bodyUpdatedAt: "2026-12-23")
         BodyProfileEvidence.applyAIObservation(ai, to: &state.profile)
@@ -961,6 +961,23 @@ struct StylingCoreTests {
         #expect(restored.profile.bodyDescription == "肩胯比例接近")
         #expect(restored.profile.bodyEvidence["height"]?.source == .manualConfirmed)
         #expect(LegacyStylingInputAdapter.bodyProfile(from: restored.profile)?.bodyDescription == "肩胯比例接近")
+    }
+
+    @Test func removedStyleLinesAndExplicitBoundariesSurviveAccountRestore() throws {
+        var state = AppState()
+        state.removedStyleDNALines = ["错误的穿搭判断"]
+        state.userStyleBoundaries = ["不接受裙子"]
+        let restored = try JSONDecoder().decode(AppState.self, from: JSONEncoder().encode(state))
+        #expect(restored.removedStyleDNALines == ["错误的穿搭判断"])
+        #expect(restored.userStyleBoundaries == ["不接受裙子"])
+        let dna = StyleDNA(summary: [], signatures: ["错误的穿搭判断"], keep: [],
+                           likedDirections: ["错误的穿搭判断"], never: [], palette: [],
+                           families: [], growth: [], updated: "2026-12-23", sources: 1)
+        let merged = StyleDNA.mergingStable(current: dna.applyingUserRemovals(Set(restored.removedStyleDNALines)),
+            incoming: dna, ownPhotoCount: 1, likedReferenceCount: 1)
+            .applyingUserRemovals(Set(restored.removedStyleDNALines))
+        #expect(!merged.signatures.contains("错误的穿搭判断"))
+        #expect(merged.likedDirections?.contains("错误的穿搭判断") != true)
     }
 
 }
