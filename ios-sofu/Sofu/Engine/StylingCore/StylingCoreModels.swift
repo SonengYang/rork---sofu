@@ -266,6 +266,7 @@ struct StylingPreferenceProfile: Codable, Hashable, Sendable {
     var styleDNAKeep: [String]?
     var styleDNASignatures: [String]?
     var styleDNAGrowth: [String]?
+    var styleDNAPreferences: [String]?
     var styleDNASummary: [String]?
     var styleFamilyWeights: [FamilyWeight]?
     var preferredMaterials: [String]?
@@ -286,6 +287,7 @@ struct StylingPreferenceProfile: Codable, Hashable, Sendable {
         styleDNAKeep: [String]? = nil,
         styleDNASignatures: [String]? = nil,
         styleDNAGrowth: [String]? = nil,
+        styleDNAPreferences: [String]? = nil,
         styleDNASummary: [String]? = nil,
         styleFamilyWeights: [FamilyWeight]? = nil,
         preferredMaterials: [String]? = nil,
@@ -305,6 +307,7 @@ struct StylingPreferenceProfile: Codable, Hashable, Sendable {
         self.styleDNAKeep = styleDNAKeep
         self.styleDNASignatures = styleDNASignatures
         self.styleDNAGrowth = styleDNAGrowth
+        self.styleDNAPreferences = styleDNAPreferences
         self.styleDNASummary = styleDNASummary
         self.styleFamilyWeights = styleFamilyWeights
         self.preferredMaterials = preferredMaterials
