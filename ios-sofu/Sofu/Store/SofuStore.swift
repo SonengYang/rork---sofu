@@ -1586,9 +1586,13 @@ final class SofuStore {
         defer { analyzingDNA = false }
         do {
             let reading = try await StyleDNAReader.analyze(own: Array(own), likes: Array(likes))
+            let sourceSafeDNA = reading.dna.normalizedForSources(
+                ownPhotoCount: own.count,
+                likedReferenceCount: likes.count
+            )
             let merged = StyleDNA.mergingStable(
                 current: state.styleDNA,
-                incoming: reading.dna,
+                incoming: sourceSafeDNA,
                 ownPhotoCount: own.count,
                 likedReferenceCount: likes.count
             )
@@ -1597,7 +1601,10 @@ final class SofuStore {
             state.styleDNA = dna
             // 任务五：新读出的照片标签替换旧的照片证据（日期即本次读取日，之后随时间衰减）
             if !own.isEmpty {
-                state.profile.preferredStyleTags = reading.photoTags
+                // Keep confirmed historical evidence; merge only new own-photo observations.
+                var tags = state.profile.preferredStyleTags ?? []
+                for item in reading.photoTags where !tags.contains(item) { tags.append(item) }
+                state.profile.preferredStyleTags = Array(tags.suffix(180))
             }
             if state.stretch == nil { state.stretch = StyleDNAReader.defaultStretch }
             #if DEBUG
@@ -1677,10 +1684,11 @@ final class SofuStore {
     }
 
     /// Each outfit photo in the journal tunes the portrait; a clear change asks first.
-    func checkJournalPortrait(_ image: UIImage) async {
-        guard state.portraitConsent == true, let current = state.profile.portraitInfo,
-              let data = image.jpeg(maxEdge: 768),
-              let check = try? await PortraitAnalyzer.check(data, against: current), check.samePerson else { return }
+    func checkJournalPortrait(_ image: UIImage) async -> Bool {
+        guard state.journalConsent == true, let data = image.jpeg(maxEdge: 768) else { return false }
+        guard state.portraitConsent == true else { return true }
+        guard let current = state.profile.portraitInfo else { return true }
+        guard let check = try? await PortraitAnalyzer.check(data, against: current), check.samePerson else { return false }
         #if DEBUG
         print("portrait_check changed=\(check.changed)")
         #endif
@@ -1691,6 +1699,7 @@ final class SofuStore {
         } else if state.profile.bodyPhotos.count < 6, let ref = Self.saveImage(image, prefix: "body") {
             state.profile.bodyPhotos.append(ref)
         }
+        return true
     }
 
     func acceptPendingPortrait() {
@@ -1909,8 +1918,8 @@ final class SofuStore {
         // 日记照只在用户同意“AI 点评日记照”后才发给 AI。
         guard state.journalConsent == true else { return }
         Task {
-            await checkJournalPortrait(image)
-            await refineStyleDNA(image)
+            let isOwnPhoto = await checkJournalPortrait(image)
+            if isOwnPhoto { await refineStyleDNA(image) }
             await readJournalPhoto(image, entryId: entryId, date: key)
         }
     }
