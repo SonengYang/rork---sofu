@@ -25,6 +25,19 @@ nonisolated struct StyleDNA: Codable, Sendable, Hashable {
     var sources: Int?
 }
 
+extension StyleDNA {
+    /// Applies explicit user corrections after every model read; inferred output cannot silently restore a deleted line.
+    func applyingUserRemovals(_ removed: Set<String>) -> StyleDNA {
+        var copy = self
+        copy.signatures.removeAll { removed.contains($0) }
+        copy.keep.removeAll { removed.contains($0) }
+        copy.never.removeAll { removed.contains($0) }
+        copy.growth.removeAll { removed.contains($0) }
+        copy.summary.removeAll { removed.contains($0) }
+        return copy
+    }
+}
+
 nonisolated enum StyleDNAReader {
     nonisolated private struct Raw: Codable, Sendable {
         var usable: Bool?
@@ -157,6 +170,7 @@ nonisolated enum StyleDNAReader {
         let raw = try JSONDecoder().decode(Raw.self, from: json)
         guard raw.usable != false else { return nil }
         return clean(raw, sources: (current.sources ?? 0) + 1)
+            .applyingUserRemovals([]) // user-level removals are reapplied by SofuStore after this read
     }
 
     private static func clean(_ raw: Raw, sources: Int) -> StyleDNA {
