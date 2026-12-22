@@ -1,0 +1,203 @@
+import Foundation
+
+nonisolated struct FamilyWeight: Codable, Sendable, Hashable {
+    var id: String
+    var weight: Double
+}
+
+/// The user's own way of dressing, read from their everyday photos and the outfits they like.
+/// Kept only on this phone. Everything the stylist does starts from here; fashion knowledge is a tool.
+nonisolated struct StyleDNA: Codable, Sendable, Hashable {
+    /// Two or three plain sentences about how they dress; no style names.
+    var summary: [String]
+    /// Habits that keep coming back: colours, cuts, layering, shoes, details.
+    var signatures: [String]
+    /// What makes them look like themselves; always kept.
+    var keep: [String]
+    /// Comfort lines never crossed.
+    var never: [String]
+    var palette: [String]
+    /// Internal only, never shown.
+    var families: [FamilyWeight]
+    /// Small steps that suit them and most people find good-looking.
+    var growth: [String]
+    var updated: String
+    var sources: Int?
+}
+
+nonisolated enum StyleDNAReader {
+    nonisolated private struct Raw: Codable, Sendable {
+        var usable: Bool?
+        var summary: [String]
+        var signatures: [String]
+        var keep: [String]
+        var never: [String]
+        var palette: [String]
+        var families: [FamilyWeight]
+        var growth: [String]
+        var photos: [PhotoTags]?
+    }
+
+    nonisolated private struct PhotoTags: Codable, Sendable {
+        var usable: Bool
+        var scene: String
+        var styles: [String]
+        var colors: [String]
+        var materials: [String]
+        var fits: [String]
+    }
+
+    /// 任务五：一次读出风格记录和每张生活照的标签。
+    nonisolated struct Reading: Sendable {
+        var dna: StyleDNA
+        var photoTags: [StyleTagEvidence]
+    }
+
+    private static var schema: [String: Any] { schema(photos: false) }
+
+    private static func schema(photos: Bool) -> [String: Any] {
+        let list: [String: Any] = ["type": "array", "items": ["type": "string"]]
+        func vocab(_ v: [String]) -> [String: Any] { ["type": "array", "items": ["type": "string", "enum": v] as [String: Any]] }
+        var required = ["usable", "summary", "signatures", "keep", "never", "palette", "families", "growth"]
+        var props: [String: Any] = [
+                "usable": ["type": "boolean"],
+                "summary": list, "signatures": list, "keep": list, "never": list, "palette": list, "growth": list,
+                "families": [
+                    "type": "array",
+                    "items": [
+                        "type": "object", "additionalProperties": false, "required": ["id", "weight"],
+                        "properties": [
+                            "id": ["type": "string", "enum": StyleFamilies.ids],
+                            "weight": ["type": "number"],
+                        ] as [String: Any],
+                    ] as [String: Any],
+                ] as [String: Any],
+            ]
+        if photos {
+            required.append("photos")
+            props["photos"] = [
+                "type": "array",
+                "items": [
+                    "type": "object", "additionalProperties": false,
+                    "required": ["usable", "scene", "styles", "colors", "materials", "fits"],
+                    "properties": [
+                        "usable": ["type": "boolean"],
+                        "scene": ["type": "string", "enum": StyleProfileEngine.scenes],
+                        "styles": vocab(StyleProfileEngine.styles),
+                        "colors": vocab(StyleProfileEngine.colors),
+                        "materials": vocab(StyleProfileEngine.materials),
+                        "fits": vocab(StyleProfileEngine.fits),
+                    ] as [String: Any],
+                ] as [String: Any],
+            ] as [String: Any]
+        }
+        return ["type": "object", "additionalProperties": false, "required": required, "properties": props]
+    }
+
+    private static let guide = """
+    字段：
+    - usable：照片里能看清穿着时为 true。
+    - summary：2–3 句白话，每句不超过 22 字，像朋友描述他平时怎么穿（如“常穿宽松的深色上衣配直筒裤，看着松弛但不邋遢”）。
+    - signatures：最多 6 条，每条不超过 16 字，他反复出现的穿法：常用颜色、版型、叠穿习惯、塞不塞衣角、卷不卷裤脚、鞋、配饰、小细节。
+    - keep：最多 4 条，每条不超过 16 字，最能让他像他自己的元素，以后搭配要一直保留。
+    - never：最多 4 条，每条不超过 14 字，他明显不碰的东西（如“不穿裙子”“不穿高跟”“不用亮色大面积”）。只写照片里有充分证据的；看不出来就留空，宁缺毋滥。
+    - palette：最多 5 个他常穿的颜色名。
+    - families：从下面的方向里选最接近的 1–3 个，weight 0–1，加起来约等于 1。只用于后台，不会给他看。
+    - growth：2–3 条，每条不超过 24 字，顺着他自己的风格、大多数人都会觉得更好看的小步提升，具体到动作或单品。优先从“他喜欢但还没穿过”的地方找。不能改造成另一种风格，不能越过 never。
+
+    可选方向：
+    \(StyleFamilies.catalogue)
+
+    所有文字只说衣服和穿法，不出现任何风格名称（如“极简风”“街头风”“法式”“日系”“韩系”“老钱风”），不评价长相、身材、胖瘦。
+    """
+
+    /// Reads the whole picture from the user's own photos and the outfits they saved because they like them.
+    static func analyze(own: [Data], likes: [Data]) async throws -> Reading {
+        let prompt = """
+        你是一位尊重个人风格的造型师。先看懂一个人自己怎么穿，再谈怎么变好看，绝不把他改造成别人。
+        前 \(own.count) 张是他本人的生活照\(likes.isEmpty ? "" : "，后 \(likes.count) 张是他存下来的、喜欢的穿搭（可能是别人，可能是截图）")。
+        只看衣服、颜色、版型、搭配和配饰，不看也不描述脸和身材。\(likes.isEmpty ? "" : "生活照代表他现在的样子，喜欢的穿搭代表他想靠近的方向；两者有出入时，summary 和 keep 以生活照为准，growth 往喜欢的方向走一小步。")
+        \(own.isEmpty ? "没有生活照时，按喜欢的穿搭推断他想要的样子，never 留空。" : "")
+        返回 JSON。
+        \(guide)
+        - photos：只对前 \(own.count) 张生活照逐张给标签，按顺序，正好 \(own.count) 条（没有生活照时为空数组）。每条：
+          usable（看得清穿着为 true）；scene：像上班/通勤/正式的穿着为 work，否则 weekend；
+          styles 选 1–2 个，colors 选 1–3 个（这身衣服的主要颜色），materials 选 1–2 个，fits 选 1–2 个，都只能从给定的选项里选。
+        """
+        let json = try await AIClient.json(name: "style_dna", schema: schema(photos: true),
+                                           content: [AIClient.text(prompt)] + (own + likes).map(AIClient.image),
+                                           actionId: UUID().uuidString, maxTokens: 1300)
+        let raw = try JSONDecoder().decode(Raw.self, from: json)
+        let today = DateKey.string(.now)
+        let tags = (raw.photos ?? []).prefix(own.count).compactMap { p -> StyleTagEvidence? in
+            guard p.usable else { return nil }
+            let t = StyleProfileEngine.clean(StyleTagSet(styles: p.styles, colors: p.colors, materials: p.materials, fits: p.fits))
+            guard !t.isEmpty else { return nil }
+            return StyleTagEvidence(date: today, source: "photo",
+                                    scene: StyleProfileEngine.scenes.contains(p.scene) ? p.scene : "weekend", tags: t)
+        }
+        return Reading(dna: clean(raw, sources: own.count + likes.count), photoTags: Array(tags))
+    }
+
+    /// A new outfit photo from the journal nudges the record; one photo never rewrites it.
+    static func refine(_ current: StyleDNA, photo: Data) async throws -> StyleDNA? {
+        let prompt = """
+        你是一位尊重个人风格的造型师。这是你对一个人穿衣风格的记录：
+        \(block(current))
+        这是他新穿的一身。只看衣服和搭配，不看脸和身材。
+        用这张照片微调记录：大部分内容保持原样；只有这张照片和记录明显不同、而且看起来是他自己的选择时，才补进 signatures 或调整 families 权重；
+        never 里的东西如果他自己穿了，就从 never 里去掉。照片里没人或看不清穿着时 usable 为 false。
+        返回完整的 JSON。
+        \(guide)
+        """
+        let json = try await AIClient.json(name: "style_dna_refine", schema: schema,
+                                           content: [AIClient.text(prompt), AIClient.image(photo)],
+                                           actionId: UUID().uuidString, maxTokens: 900,
+                                           model: AIConfig.fastModel, fallbacks: AIConfig.fastFallbacks)
+        let raw = try JSONDecoder().decode(Raw.self, from: json)
+        guard raw.usable != false else { return nil }
+        return clean(raw, sources: (current.sources ?? 0) + 1)
+    }
+
+    private static func clean(_ raw: Raw, sources: Int) -> StyleDNA {
+        func tidy(_ list: [String], _ n: Int, _ cap: Int) -> [String] {
+            list.map { Copywriter.clamp($0.trimmingCharacters(in: .whitespacesAndNewlines), cap) }
+                .filter { !$0.isEmpty }
+                .prefix(n).map { $0 }
+        }
+        var fams = raw.families.filter { StyleFamilies.byId[$0.id] != nil }.map { FamilyWeight(id: $0.id, weight: max(0, min(1, $0.weight))) }
+        let total = fams.reduce(0) { $0 + $1.weight }
+        if total > 0 { fams = fams.map { FamilyWeight(id: $0.id, weight: $0.weight / total) } }
+        return StyleDNA(summary: tidy(raw.summary, 3, 26),
+                        signatures: tidy(raw.signatures, 6, 18),
+                        keep: tidy(raw.keep, 4, 18),
+                        never: tidy(raw.never, 4, 16),
+                        palette: tidy(raw.palette, 5, 8),
+                        families: fams.sorted { $0.weight > $1.weight },
+                        growth: tidy(raw.growth, 3, 28),
+                        updated: DateKey.string(.now),
+                        sources: sources)
+    }
+
+    /// The record as the AI stylist reads it. Family names stay out: they are a tool, not the person.
+    static func block(_ dna: StyleDNA) -> String {
+        var lines = ["他平时的样子：\(dna.summary.joined(separator: "；"))"]
+        if !dna.signatures.isEmpty { lines.append("反复出现的穿法：\(dna.signatures.joined(separator: "；"))") }
+        if !dna.keep.isEmpty { lines.append("让他像他自己的（要保留）：\(dna.keep.joined(separator: "；"))") }
+        if !dna.never.isEmpty { lines.append("他不碰的（硬边界）：\(dna.never.joined(separator: "；"))") }
+        if !dna.palette.isEmpty { lines.append("常穿颜色：\(dna.palette.joined(separator: "、"))") }
+        if !dna.growth.isEmpty { lines.append("顺着他的提升方向：\(dna.growth.joined(separator: "；"))") }
+        return lines.joined(separator: "\n")
+    }
+
+    /// How far the "one small step" look may go, learnt from what the user picks.
+    static func stepSize(_ stretch: Double) -> String {
+        switch stretch {
+        case ..<0.3: "只动一处小地方：一件配饰、一个颜色、一种塞法或卷法，主体仍是他平时的穿法"
+        case ..<0.6: "可以换一件单品或调整一次比例，其余保持他平时的穿法"
+        default: "可以动两处，试一个他喜欢、但还没怎么穿过的相邻穿法，但仍要一眼看出是他"
+        }
+    }
+
+    static let defaultStretch = 0.25
+}

@@ -1,0 +1,108 @@
+[
+ {
+  "id": "tip_vest_slim_secret",
+  "triggerConditions": [
+   "马甲",
+   "高腰|直筒"
+  ],
+  "actionTag": "VEST_SLIMMING_RULES",
+  "visualLevel": "top",
+  "tipTexts": [
+   "穿马甲想显瘦，记住内搭要薄、领口打开、下装选直筒高腰，避免上半身太鼓。",
+   "马甲避雷口诀：内搭别太厚，避免上半身层层叠加，利用直筒裤平衡视觉，腰线一定要明确。",
+   "想要马甲不显壮，内搭选轻薄修身的款式，搭配高腰下装，整体比例会更利落。"
+  ],
+  "imagePromptModifier": "slimming vest outfit, thin inner layer, open collar, high waist pants, clean silhouette",
+  "avoidPrompt": "bulky inner layer, thick hoodie under vest, shapeless torso, low waist"
+ },
+ {
+  "id": "tip_vest_formal_coat",
+  "triggerConditions": [
+   "马甲",
+   "大衣"
+  ],
+  "actionTag": "VEST_LAYER_COAT",
+  "visualLevel": "top",
+  "tipTexts": [
+   "大衣内搭马甲是秋冬保暖的高级公式，内搭一件高领毛衣，层次丰富又显瘦不臃肿。",
+   "想保暖又想有型？试试大衣+马甲+高领毛衣的三明治叠穿，简约又高级。",
+   "风度和温度兼顾的穿法：长款大衣里叠穿马甲和高领毛衣，通勤日常两相宜。"
+  ],
+  "imagePromptModifier": "long coat over puffer vest, turtleneck sweater, winter layering, rich texture, high-end look",
+  "avoidPrompt": "single layer coat, flat outfit, cold look, thin fabric"
+ },
+ {
+  "id": "tip_vest_business_suit",
+  "triggerConditions": [
+   "马甲",
+   "西装"
+  ],
+  "actionTag": "VEST_BLAZER_STYLE",
+  "visualLevel": "top",
+  "occasions": [
+   "通勤",
+   "见客户",
+   "商务正装",
+   "面试"
+  ],
+  "tipTexts": [
+   "西装里面叠穿马甲，既保暖又不失正式感，非常适合通勤和商务场合，干练有型。",
+   "不想在冬天放弃西装？西装内搭一件轻薄羽绒马甲，干练与保暖兼顾，层次感满分。",
+   "商务穿搭进阶法：西服套装外面再加一件黑色马甲，打造利落不臃肿的职场精英感。"
+  ],
+  "imagePromptModifier": "blazer over vest, formal smart casual, suit and vest layering, professional winter look",
+  "avoidPrompt": "sloppy suit, casual hoodie under suit, messy layers"
+ },
+ {
+  "id": "tip_vest_denim_retro",
+  "triggerConditions": [
+   "马甲",
+   "牛仔|工装|格纹"
+  ],
+  "actionTag": "VEST_DENIM_RETRO",
+  "visualLevel": "top",
+  "tipTexts": [
+   "想要复古感？试试用马甲叠穿格纹衬衫，搭配工装裤或复古牛仔裤，轻松拿捏巴恩风。",
+   "马甲搭配牛仔衬衫和宽松牛仔裤，再加上一双靴子，复古有型且舒适耐看。",
+   "美拉德复古风穿搭：用棕色系内搭叠穿黑色马甲，下半身穿复古水洗蓝牛仔裤。"
+  ],
+  "imagePromptModifier": "barn style, vintage denim vest outfit, plaid shirt, vintage denim jeans, brown work boots",
+  "avoidPrompt": "modern sleek look, futuristic clothing, formal shoes with casual vest"
+ },
+ {
+  "id": "tip_vest_relaxed_layers",
+  "triggerConditions": [
+   "马甲",
+   "宽松|衬衫|卫衣|灯芯绒"
+  ],
+  "actionTag": "VEST_RELAXED_LAYER",
+  "visualLevel": "top",
+  "occasions": [
+   "休闲"
+  ],
+  "tipTexts": [
+   "日系松弛感秘诀：马甲内搭宽松白衬衫，再配一条灯芯绒裤，舒适自在又有秋冬氛围。",
+   "想穿出松弛感，可以用马甲叠穿宽松衬衫，露出一点衬衫下摆，增加穿搭层次。",
+   "休闲舒适穿搭公式：马甲+半拉链卫衣+运动裤，轻松减龄，保暖又日常。"
+  ],
+  "imagePromptModifier": "relaxed fit, oversized shirt under vest, corduroy pants, japanese casual style, comfortable",
+  "avoidPrompt": "tight fit, rigid clothing, formal stiff look"
+ },
+ {
+  "id": "tip_vest_academic_style",
+  "triggerConditions": [
+   "马甲",
+   "半身裙|百褶|短裙"
+  ],
+  "actionTag": "VEST_ACADEMIC_STYLE",
+  "visualLevel": "top",
+  "gender": "female",
+  "tipTexts": [
+   "学院风穿搭：马甲叠穿酒红色V领毛衣，搭配格纹百褶裙和乐福鞋，复古又减龄。",
+   "想要满满的少女感？用马甲搭配连帽卫衣和百褶裙，活力减龄，日常好穿。",
+   "英伦学院气质：利用马甲+衬衫叠穿，下半身搭配格纹元素，层次分明，书卷气十足。"
+  ],
+  "imagePromptModifier": "preppy style, vest over v-neck sweater, plaid skirt, loafers, academic look",
+  "avoidPrompt": "mature style, overly sexy, edgy fashion"
+ }
+]

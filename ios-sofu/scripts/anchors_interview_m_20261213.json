@@ -1,0 +1,64 @@
+[
+ {
+ "id": "anchor_m_interview_01",
+ "anchorHash": "male_interview_linear_minimal_blazer_pants_dark",
+ "gender": "male",
+ "category": "传统行业面试",
+ "scene": ["面试", "商务"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "linear",
+ "density": "minimal",
+ "colorStrategy": "monochrome",
+ "materialTendency": "structured"
+ },
+ "slots": [
+ {"slot": "top", "type": "白色/浅蓝衬衫", "color": "白色/浅蓝", "fit": "合身，领口熨平"},
+ {"slot": "outer", "type": "深蓝/黑色西装", "color": "深蓝/黑色", "fit": "合身"},
+ {"slot": "bottom", "type": "西裤", "color": "与西装同色系", "fit": "直筒"},
+ {"slot": "shoes", "type": "系带皮鞋 (Oxford/Derby)", "color": "黑色/深棕", "fit": "擦亮"},
+ {"slot": "accessory", "type": "深色长袜 + 皮带", "color": "与皮鞋同色", "fit": "低调素色"}
+ ],
+ "tips": "适合银行、国企、咨询等偏正式岗位。重点是稳重可靠，绝对不要穿浅色西服（显不庄重）。坐下时不要露出小腿皮肤，必须穿深色长袜。"
+ },
+ {
+ "id": "anchor_m_interview_02",
+ "anchorHash": "male_interview_organic_minimal_sweater_pants_neutral",
+ "gender": "male",
+ "category": "互联网/创意岗面试",
+ "scene": ["面试", "日常"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "organic",
+ "density": "minimal",
+ "colorStrategy": "analogous",
+ "materialTendency": "soft"
+ },
+ "slots": [
+ {"slot": "top", "type": "浅色Polo衫/薄针织衫", "color": "米色/浅灰", "fit": "合身"},
+ {"slot": "bottom", "type": "深色休闲西裤/直筒裤", "color": "深灰/黑色", "fit": "直筒"},
+ {"slot": "shoes", "type": "休闲皮鞋/纯色板鞋", "color": "黑色/棕色", "fit": "干净"}
+ ],
+ "tips": "适合普通民企、互联网或创意岗。整洁大于正装感，重点是干净利落，让人觉得你是来工作的，不是来走秀的。"
+ },
+ {
+ "id": "anchor_m_interview_03",
+ "anchorHash": "male_interview_linear_minimal_shirt_pants_monochrome",
+ "gender": "male",
+ "category": "万金油面试",
+ "scene": ["面试", "不确定公司风格"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "linear",
+ "density": "minimal",
+ "colorStrategy": "contrast",
+ "materialTendency": "structured"
+ },
+ "slots": [
+ {"slot": "top", "type": "浅蓝/白色衬衫", "color": "浅蓝/白色", "fit": "合身，不紧绷"},
+ {"slot": "bottom", "type": "深灰色/深蓝西裤", "color": "深灰/深蓝", "fit": "直筒"},
+ {"slot": "shoes", "type": "黑色皮鞋", "color": "黑色", "fit": "低帮"}
+ ],
+ "tips": "不确定公司风格时的安全牌。不用穿全套西装，单穿衬衫配西裤，80%的情况都能过关。"
+ }
+]

@@ -1,0 +1,76 @@
+// 用户 12-13 20:49 原文片段，未改动。共 4 条：SG_UM_F_01、SG_JR_M_01、SG_FC_F_02、SG_CF_F_01。
+// 无外层 scene/formality_range，片段式写法。look_id 中 JR 的 mix 里 "mori" 按已定归一为 japanese_mori。
+[
+{
+ "style": "unisex_minimal",
+ "gender": "female",
+ "look_id": "SG_UM_F_01",
+ "items": {
+ "top": "白色宽松圆领卫衣",
+ "bottom": "灰蓝色直筒阔腿牛仔裤",
+ "shoes": "灰白色复古跑鞋",
+ "accessories": ["银色极简耳钉"],
+ "outerwear": "深灰色廓形西装外套",
+ "bag": "黑色尼龙斜挎包"
+ },
+ "color_palette": ["白", "灰蓝", "深灰", "灰白"],
+ "fit_type": "上宽松+下阔腿,廓形西装增加结构感",
+ "suitable_body": ["通用", "梨形"],
+ "keywords": ["无性别极简", "松弛", "轻社交", "干净"],
+ "mix_compatible": ["cleanfit", "korean_minimal"]
+},
+{
+ "style": "japanese_retro",
+ "gender": "male",
+ "look_id": "SG_JR_M_01",
+ "items": {
+ "top": "深绿色条纹针织背心",
+ "bottom": "驼色灯芯绒直筒裤",
+ "shoes": "棕色翻毛皮沙漠靴",
+ "accessories": ["针织毛线帽"],
+ "outerwear": "深棕色麂皮夹克",
+ "bag": "帆布双肩包"
+ },
+ "color_palette": ["深绿", "驼色", "深棕", "棕"],
+ "fit_type": "上合身叠穿+下直筒,麂皮夹克增加复古质感",
+ "suitable_body": ["通用"],
+ "keywords": ["日系复古", "层次感", "轻社交", "文艺"],
+ "mix_compatible": ["vintage", "mori"]
+},
+{
+ "style": "french_chic",
+ "gender": "female",
+ "look_id": "SG_FC_F_02",
+ "items": {
+ "top": "黑色缎面吊带衫",
+ "bottom": "象牙白高腰阔腿裤",
+ "shoes": "裸色细带凉鞋",
+ "accessories": ["金色锁骨链", "金色手镯"],
+ "outerwear": "燕麦色针织长开衫",
+ "bag": "黑色皮质腋下包"
+ },
+ "color_palette": ["黑", "象牙白", "燕麦", "裸色"],
+ "fit_type": "上贴身+下阔腿,长开衫平衡露肤度",
+ "suitable_body": ["通用", "苹果形"],
+ "keywords": ["法式", "慵懒精致", "轻社交", "高级感"],
+ "mix_compatible": ["quiet_luxury", "elegant"]
+},
+{
+ "style": "cleanfit",
+ "gender": "female",
+ "look_id": "SG_CF_F_01",
+ "items": {
+ "top": "浅灰色修身打底衫",
+ "bottom": "白色直筒九分裤",
+ "shoes": "白色厚底乐福鞋",
+ "accessories": ["银色细戒指"],
+ "outerwear": "浅灰色短款西装外套",
+ "bag": "白色迷你方包"
+ },
+ "color_palette": ["浅灰", "白"],
+ "fit_type": "上修身+下直筒,短西装拉高腰线显腿长",
+ "suitable_body": ["小个子", "通用"],
+ "keywords": ["cleanfit", "极简", "轻社交", "干净"],
+ "mix_compatible": ["korean_minimal", "unisex_minimal"]
+}
+]

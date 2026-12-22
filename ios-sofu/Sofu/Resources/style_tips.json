@@ -1,0 +1,1024 @@
+[
+ {
+  "id": "tuck_front",
+  "triggerConditions": [
+   "衬衫|T恤|针织|毛衣",
+   "裤"
+  ],
+  "actionTag": "TUCK_IN",
+  "visualLevel": "top",
+  "tipTexts": [
+   "上衣只把前片塞进腰头，后片自然放下，腿显长一截。",
+   "试试只塞前面一角，腰线露出来，下半身立刻显长。",
+   "衣摆前片轻轻塞进裤腰，比全塞随性，比全放精神。"
+  ],
+  "imagePromptModifier": "front of the top casually tucked into the waistband, back hem left loose, visible waistline",
+  "avoidPrompt": "fully untucked top hiding the waist"
+ },
+ {
+  "id": "collar_peek",
+  "triggerConditions": [
+   "衬衫",
+   "针织|毛衣"
+  ],
+  "actionTag": "LAYER_COLLAR",
+  "visualLevel": "top",
+  "tipTexts": [
+   "毛衣或针织下让衬衫领露出一指宽，层次立刻出来。",
+   "衬衫领翻在毛衣外面，领口多一层，脸周围更有精神。",
+   "里面的衬衫领和袖口各露一点，叠穿感最自然。"
+  ],
+  "imagePromptModifier": "layered look, shirt collar neatly showing above the knit sweater neckline",
+  "avoidPrompt": "shirt collar hidden under the sweater"
+ },
+ {
+  "id": "cuff_roll",
+  "triggerConditions": [
+   "衬衫|卫衣|外套"
+  ],
+  "actionTag": "CUFF",
+  "visualLevel": "top",
+  "tipTexts": [
+   "衬衫或卫衣袖口往上卷一道，露出手腕，整个人更利落。",
+   "袖口挽到小臂中间，手腕露出来，显瘦又干练。",
+   "把袖子随手推高一点，露出的手腕会让整套更轻快。"
+  ],
+  "imagePromptModifier": "sleeves rolled up to the forearm, wrists visible",
+  "avoidPrompt": "sleeves covering the hands"
+ },
+ {
+  "id": "neck_space",
+  "triggerConditions": [
+   "高领"
+  ],
+  "actionTag": "FOLD_COLLAR",
+  "visualLevel": "top",
+  "tipTexts": [
+   "高领把领口翻下一折，或带条细项链，脖子立刻长一截。",
+   "高领翻折一道别堆在下巴下，脖子会显得更修长。",
+   "高领领口折得平整些，脸和脖子之间留出一点空间。"
+  ],
+  "imagePromptModifier": "neatly folded turtleneck collar, elongated neck line",
+  "avoidPrompt": "bunched turtleneck collar crowding the chin"
+ },
+ {
+  "id": "v_long_chain",
+  "triggerConditions": [
+   "V领"
+  ],
+  "actionTag": "LONG_NECKLACE",
+  "visualLevel": "acc",
+  "tipTexts": [
+   "V领越深，项链坠子越长正好落在领口里，比例最顺。",
+   "V领配一条吊坠刚好落在领口尖上，视线会往下延伸。",
+   "领口开得深就配长一点的链子，脖颈线条更舒展。"
+  ],
+  "imagePromptModifier": "pendant necklace resting inside the V-neckline",
+  "avoidPrompt": "choker necklace clashing with the V-neckline"
+ },
+ {
+  "id": "hem_roll",
+  "triggerConditions": [
+   "裤"
+  ],
+  "actionTag": "ROLL_HEM",
+  "visualLevel": "bottom",
+  "tipTexts": [
+   "裤脚挽起一道露脚踝，拖地感没了，干净利落。",
+   "裤脚往上卷一折，露出一点脚踝，整个人轻了。",
+   "裤长偏长时挽一道边，脚踝透气，比例也更好。"
+  ],
+  "imagePromptModifier": "trouser hems cuffed once, ankles visible",
+  "avoidPrompt": "trouser hems pooling on the shoes"
+ },
+ {
+  "id": "coat_open",
+  "triggerConditions": [
+   "外套|风衣|大衣|西装"
+  ],
+  "actionTag": "OPEN",
+  "visualLevel": "outer",
+  "tipTexts": [
+   "外套敞开穿，里面的颜色拼出来，层次比扣上更丰富。",
+   "外套不扣，前襟两条竖线会把人拉得更高。",
+   "敞开穿外套，内搭露出来，整套看着更松弛。"
+  ],
+  "imagePromptModifier": "outerwear worn open, inner layer visible, strong vertical lines",
+  "avoidPrompt": "fully buttoned-up coat"
+ },
+ {
+  "id": "waist_up",
+  "triggerConditions": [
+   "高腰",
+   "裤|裙"
+  ],
+  "actionTag": "TUCK_IN",
+  "visualLevel": "bottom",
+  "tipTexts": [
+   "高腰配塞衣角，是最省力的提比例方法，腿部线条立刻拉长。",
+   "高腰下装记得把上衣塞进去，腰线一出来腿就长了。",
+   "腰头提高、衣摆收进去，上短下长的比例最显高。"
+  ],
+  "imagePromptModifier": "high-waisted bottoms with the top tucked in, defined waistline",
+  "avoidPrompt": "top hanging over the waistband"
+ },
+ {
+  "id": "shoe_match",
+  "triggerConditions": [
+   "鞋|靴",
+   "裤"
+  ],
+  "actionTag": "COLOR_MATCH",
+  "visualLevel": "shoes",
+  "tipTexts": [
+   "鞋子颜色接近裤脚，腿会显长，颜色也更整体。",
+   "鞋和裤子同色系，腿部线条一路延伸下去。",
+   "裤脚和鞋颜色接上，下半身会看起来更修长。"
+  ],
+  "imagePromptModifier": "shoes in a similar tone to the trousers, seamless leg line",
+  "avoidPrompt": "high-contrast shoes cutting the leg line"
+ },
+ {
+  "id": "knit_half",
+  "triggerConditions": [
+   "针织|毛衣"
+  ],
+  "actionTag": "HALF_TUCK",
+  "visualLevel": "top",
+  "tipTexts": [
+   "针织下摆前面扎一半进腰，后面放下，不显紧绷。",
+   "毛衣前片轻塞一点进腰，保留软糯又有腰线。",
+   "针织衫半塞半放，松弛感和比例都照顾到了。"
+  ],
+  "imagePromptModifier": "knit sweater half-tucked at the front, relaxed drape at the back",
+  "avoidPrompt": "sweater stretched tight around the hips"
+ },
+ {
+  "id": "bag_short",
+  "triggerConditions": [
+   "包"
+  ],
+  "actionTag": "SHORTEN_STRAP",
+  "visualLevel": "bag",
+  "tipTexts": [
+   "单肩包带子收短，包口贴在胯上，比例更好看。",
+   "包带调短一点，包落在腰胯之间，人会显得更高。",
+   "斜挎或单肩包别垂太低，收到胯骨附近最利落。"
+  ],
+  "imagePromptModifier": "shoulder bag on a short strap, bag sitting at hip level",
+  "avoidPrompt": "bag dangling below the hips"
+ },
+ {
+  "id": "scarf_bag",
+  "triggerConditions": [
+   "包",
+   "丝巾"
+  ],
+  "actionTag": "SCARF_ON_BAG",
+  "visualLevel": "bag",
+  "tipTexts": [
+   "一条丝巾系在包柄上，是全身最小成本的点睛。",
+   "丝巾在包带上绕一圈，颜色立刻活起来。",
+   "把丝巾系在包上当装饰，比戴在脖子上更轻松。"
+  ],
+  "imagePromptModifier": "silk scarf tied on the bag handle"
+ },
+ {
+  "id": "shirt_button",
+  "triggerConditions": [
+   "衬衫"
+  ],
+  "actionTag": "UNBUTTON_TOP",
+  "visualLevel": "top",
+  "tipTexts": [
+   "衬衫最上面一颗解开，第二颗扣好，正式又透气。",
+   "衬衫领口松开一颗扣，脖子露出一点，没那么拘谨。",
+   "第一颗扣子解开，正式感还在，人看着更舒展。"
+  ],
+  "imagePromptModifier": "shirt with the top button undone, relaxed open collar",
+  "avoidPrompt": "shirt buttoned tightly to the neck"
+ },
+ {
+  "id": "skirt_boot",
+  "triggerConditions": [
+   "裙",
+   "靴"
+  ],
+  "actionTag": "GAP_SKIN",
+  "visualLevel": "shoes",
+  "tipTexts": [
+   "长裙配短靴，裙摆和靴筒之间留几指，腿显得更匀称。",
+   "裙摆和靴子之间露一小段腿，比例会更轻盈。",
+   "靴筒别和裙摆碰在一起，留点空隙腿更显细。"
+  ],
+  "imagePromptModifier": "small gap of skin between the skirt hem and boot shaft",
+  "avoidPrompt": "boots overlapping the skirt hem"
+ },
+ {
+  "id": "tee_blazer",
+  "triggerConditions": [
+   "T恤",
+   "西装"
+  ],
+  "actionTag": "LAYER_OUTER",
+  "visualLevel": "outer",
+  "tipTexts": [
+   "白T外面加西装或衬衫外套，正式和松弛刚好中和。",
+   "T恤配西装，一件随性一件正式，刚好平衡。",
+   "西装里换成T恤，通勤也能穿得不那么紧绷。"
+  ],
+  "imagePromptModifier": "simple T-shirt layered under a tailored blazer"
+ },
+ {
+  "id": "dark_light",
+  "triggerConditions": [
+   "外套|大衣|夹克"
+  ],
+  "actionTag": "LIGHT_INNER",
+  "visualLevel": "top",
+  "tipTexts": [
+   "深外套里配浅色内搭，脸周围亮起来，人显精神。",
+   "外套颜色深，就让内搭浅一点，气色会好很多。",
+   "深色外层加浅色内层，脸周围有光，整套不沉闷。"
+  ],
+  "imagePromptModifier": "light-colored inner layer under a dark outer layer, brightening the face",
+  "avoidPrompt": "all-dark layers around the face"
+ },
+ {
+  "id": "hoodie_hem",
+  "triggerConditions": [
+   "卫衣"
+  ],
+  "actionTag": "SHOW_HEM",
+  "visualLevel": "top",
+  "tipTexts": [
+   "卫衣下面露一点衬衫或T恤下摆，叠穿感天然成立。",
+   "让内搭下摆从卫衣底下露出一截，层次一下就有了。",
+   "卫衣里叠一件长一点的T恤，下摆露出来更有味道。"
+  ],
+  "imagePromptModifier": "inner shirt hem peeking out below the hoodie"
+ },
+ {
+  "id": "loafer_sock",
+  "triggerConditions": [
+   "乐福"
+  ],
+  "actionTag": "MID_SOCK",
+  "visualLevel": "shoes",
+  "tipTexts": [
+   "乐福鞋配中筒袜，学院感一下就出来了。",
+   "乐福鞋里露一截中筒袜，复古又俏皮。",
+   "中筒袜加乐福鞋，脚踝不空，学院味刚刚好。"
+  ],
+  "imagePromptModifier": "loafers paired with visible mid-calf socks"
+ },
+ {
+  "id": "belt_show",
+  "triggerConditions": [
+   "西裤|西装裤"
+  ],
+  "actionTag": "SHOW_BELT",
+  "visualLevel": "bottom",
+  "tipTexts": [
+   "西装裤配皮带、皮带露一截，腰线和精致度都有了。",
+   "西裤系上皮带并让它露出来，腰部会更利落。",
+   "一条细皮带点在腰上，西裤的正式感更完整。"
+  ],
+  "imagePromptModifier": "tailored trousers with a visible slim leather belt",
+  "avoidPrompt": "belt hidden under the top"
+ },
+ {
+  "id": "cardigan_mid",
+  "triggerConditions": [
+   "开衫"
+  ],
+  "actionTag": "MIDDLE_BUTTON",
+  "visualLevel": "top",
+  "tipTexts": [
+   "开衫只扣中间一颗，上下敞开，腰线最明显。",
+   "开衫扣一两颗在腰附近，自然收出腰身。",
+   "开衫别全扣，只扣中间，领口和下摆都松下来。"
+  ],
+  "imagePromptModifier": "cardigan fastened with only the middle button, cinched at the waist",
+  "avoidPrompt": "cardigan fully buttoned"
+ },
+ {
+  "id": "denim_white",
+  "triggerConditions": [
+   "牛仔",
+   "鞋"
+  ],
+  "actionTag": "WHITE_SHOES",
+  "visualLevel": "shoes",
+  "tipTexts": [
+   "牛仔裤配白色板鞋或帆布鞋，清爽不出错。",
+   "牛仔配一双白鞋，整套马上干净起来。",
+   "蓝牛仔加白色运动鞋，是最省心的清爽组合。"
+  ],
+  "imagePromptModifier": "blue denim paired with clean white sneakers"
+ },
+ {
+  "id": "satin_knit",
+  "triggerConditions": [
+   "缎",
+   "裙"
+  ],
+  "actionTag": "TEXTURE_MIX",
+  "visualLevel": "bottom",
+  "tipTexts": [
+   "缎面裙外面套针织，软硬一碰就出层次。",
+   "缎面的光泽配针织的软糯，质感对比很高级。",
+   "缎面裙搭一件针织，亮和哑放在一起更耐看。"
+  ],
+  "imagePromptModifier": "glossy satin skirt contrasted with a matte knit top"
+ },
+ {
+  "id": "stripe_plain",
+  "triggerConditions": [
+   "条纹"
+  ],
+  "actionTag": "PLAIN_BOTTOM",
+  "visualLevel": "bottom",
+  "tipTexts": [
+   "条纹上衣配纯色下装，条纹才不会显得乱。",
+   "上身有条纹，下身就选纯色，主次更分明。",
+   "条纹只留一处，其他地方用纯色收住。"
+  ],
+  "imagePromptModifier": "striped top with solid-colored bottoms",
+  "avoidPrompt": "clashing patterns"
+ },
+ {
+  "id": "print_plain",
+  "triggerConditions": [
+   "印花|碎花"
+  ],
+  "actionTag": "PLAIN_BOTTOM",
+  "visualLevel": "bottom",
+  "tipTexts": [
+   "印花上衣很抢眼，下装选纯色，让印花当主角。",
+   "花色只放在一件上，其余单品保持素色。",
+   "印花上衣配纯色下装，整套热闹却不乱。"
+  ],
+  "imagePromptModifier": "printed top with solid-colored bottoms, the print as the focal point",
+  "avoidPrompt": "clashing patterns"
+ },
+ {
+  "id": "suit_loafer",
+  "triggerConditions": [
+   "西装",
+   "乐福"
+  ],
+  "actionTag": "SOFTEN_SHOES",
+  "visualLevel": "shoes",
+  "tipTexts": [
+   "西装裤配乐福鞋，比皮鞋松一点，更日常。",
+   "西装搭乐福鞋，正式里多了一点轻松。",
+   "把皮鞋换成乐福鞋，西装也能穿去周末。"
+  ],
+  "imagePromptModifier": "tailored suit paired with loafers"
+ },
+ {
+  "id": "coat_scarf",
+  "triggerConditions": [
+   "大衣",
+   "围巾"
+  ],
+  "actionTag": "LOOSE_SCARF",
+  "visualLevel": "acc",
+  "tipTexts": [
+   "大衣敞穿时围巾松松绕一圈，脖子不空，暖和也好看。",
+   "围巾随意搭在脖子上别系紧，大衣会更有型。",
+   "大衣配围巾，松松垂下两条竖线，人显高。"
+  ],
+  "imagePromptModifier": "scarf loosely draped around the neck over an open coat",
+  "avoidPrompt": "scarf wrapped tightly up to the chin"
+ },
+ {
+  "id": "short_high",
+  "triggerConditions": [
+   "短款",
+   "高腰"
+  ],
+  "actionTag": "HIGH_WAIST",
+  "visualLevel": "bottom",
+  "tipTexts": [
+   "短外套配高腰裤，比例直接拉满。",
+   "短款上衣接高腰下装，腰线一抬腿就长。",
+   "短上衣别配低腰，高腰才能把比例拉开。"
+  ],
+  "imagePromptModifier": "cropped jacket over high-waisted bottoms, elevated waistline",
+  "avoidPrompt": "low-rise bottoms"
+ },
+ {
+  "id": "long_short",
+  "triggerConditions": [
+   "长款",
+   "外套"
+  ],
+  "actionTag": "SHOW_LEGS",
+  "visualLevel": "bottom",
+  "tipTexts": [
+   "长外套里面穿短裤或短裙，露出腿线更轻盈。",
+   "长外套配短下装，露出的腿让整体不压个子。",
+   "长款外面、短款里面，上长下短反而显腿长。"
+  ],
+  "imagePromptModifier": "long coat over a short skirt or shorts, legs visible"
+ },
+ {
+  "id": "turtle_loose",
+  "triggerConditions": [
+   "高领",
+   "宽松"
+  ],
+  "actionTag": "TUCK_IN",
+  "visualLevel": "top",
+  "tipTexts": [
+   "宽松高领毛衣前片塞进腰头，上身不臃肿，腰线也出来了。",
+   "宽松高领塞进一点腰里，软糯和利落都有。",
+   "高领毛衣偏大时，前面塞一角，人就不会被衣服吞掉。"
+  ],
+  "imagePromptModifier": "loose turtleneck sweater front-tucked into the waistband",
+  "avoidPrompt": "bulky sweater hiding the waist"
+ },
+ {
+  "id": "loose_slim",
+  "triggerConditions": [
+   "宽松",
+   "修身"
+  ],
+  "actionTag": "PROPORTION",
+  "visualLevel": "bottom",
+  "tipTexts": [
+   "上宽下窄或上窄下宽，一松一紧，整体比例最稳。",
+   "宽松的搭修身的，一件松一件紧，比例自然好看。",
+   "上下别都宽松，留一件贴身的，人才有轮廓。"
+  ],
+  "imagePromptModifier": "balanced silhouette, one loose piece paired with one fitted piece",
+  "avoidPrompt": "oversized top with oversized bottoms"
+ },
+ {
+  "id": "oversize_cuff",
+  "triggerConditions": [
+   "宽松",
+   "外套"
+  ],
+  "actionTag": "CUFF",
+  "visualLevel": "outer",
+  "tipTexts": [
+   "宽松外套把袖子往上推到小臂，露出手腕，不显被衣服吞掉。",
+   "大外套的袖子推高一点，露出手腕整个人更轻。",
+   "外套偏大时，把袖子堆到小臂，显得随性有型。"
+  ],
+  "imagePromptModifier": "oversized jacket with sleeves pushed up to the forearm",
+  "avoidPrompt": "sleeves covering the hands"
+ },
+ {
+  "id": "tip_body_shape_triangle",
+  "triggerConditions": [
+   "夹克|外套",
+   "直筒"
+  ],
+  "actionTag": "FIT_BALANCE_TRIANGLE",
+  "visualLevel": "top",
+  "gender": "male",
+  "tipTexts": [
+   "你是三角身材（肩宽>胯宽），建议选合身夹克，保持下半身干净，强化肩线。",
+   "三角身材男生看过来：利用直筒裤和合身夹克平衡上下比例。",
+   "肩宽优于胯宽，穿搭上可以强化肩部线条，下半身尽量简约利落。"
+  ],
+  "imagePromptModifier": "fitted jacket, broad shoulders, straight leg pants, balanced silhouette",
+  "avoidPrompt": "tight pants, sloped shoulders, skinny fit"
+ },
+ {
+  "id": "tip_body_shape_pear",
+  "triggerConditions": [
+   "外套",
+   "直筒|裤"
+  ],
+  "actionTag": "FIT_BALANCE_PEAR",
+  "visualLevel": "top",
+  "tipTexts": [
+   "梨形身材（胯宽>肩宽），上半身多做结构感，选挺括夹克微微扩肩，下半身保持利落。",
+   "如果你胯比肩宽，建议上半身穿挺括的外套增加分量感，避免下半身过于修身。",
+   "梨形身材穿搭公式：挺括短夹克 + 直筒裤，有效平衡视觉重心。"
+  ],
+  "imagePromptModifier": "structured short jacket, shoulder padding, straight leg pants, hiding hips",
+  "avoidPrompt": "tight top, skinny jeans, wide hips emphasis"
+ },
+ {
+  "id": "tip_body_shape_h",
+  "triggerConditions": [
+   "宽松",
+   "外套|裤"
+  ],
+  "actionTag": "FIT_BALANCE_H",
+  "visualLevel": "top",
+  "tipTexts": [
+   "H型身材（肩胯宽度接近），推荐用宽松廓形外套撑出层次感，比如宽松麂皮外套。",
+   "H型身材别穿得太紧身，选宽松有骨感的面料，比如宽松外套搭配阔腿裤，能增加整体体积感。",
+   "肩胯同宽的H型身材，需要利用有厚度、有骨感的面料撑起廓形，告别单薄感。"
+  ],
+  "imagePromptModifier": "loose suede jacket, wide leg pants, thick fabric, voluminous silhouette",
+  "avoidPrompt": "skinny fit, thin fabric, tight silhouette"
+ },
+ {
+  "id": "tip_layer_sandwich",
+  "triggerConditions": [
+   "外套",
+   "毛衣|针织|打底"
+  ],
+  "actionTag": "LAYER_SANDWICH",
+  "visualLevel": "top",
+  "tipTexts": [
+   "秋冬穿搭公式：按温度选三明治叠穿。内层贴身穿德绒保暖，中间层加毛衣增温，外层用外套挡风。",
+   "天冷了不知道怎么穿？记住“三明治叠穿法”，内层贴身，中层保暖，外层防风。",
+   "温差大时，用内搭、毛衣和夹克组合成三层叠穿，既能保暖又能随时穿脱调整。"
+  ],
+  "imagePromptModifier": "sandwich layering, turtleneck inner, sweater middle, jacket outer, winter outfit",
+  "avoidPrompt": "single layer, flat outfit, thin clothing in winter"
+ },
+ {
+  "id": "tip_visual_illusion_sherman",
+  "triggerConditions": [
+   "外套",
+   "上衣"
+  ],
+  "actionTag": "ILLUSION_SHERMAN",
+  "visualLevel": "top",
+  "gender": "male",
+  "tipTexts": [
+   "利用舒曼错觉：内搭颜色深，外套颜色浅（内深外浅），能收缩视觉，让上半身更显窄。",
+   "肩宽男生优先选深色内搭，搭浅色外套，深色收缩浅色做边界，显瘦效果极佳。",
+   "想要上半身显瘦，试试内搭黑色、外套浅卡其，利用色彩边界制造视觉收缩感。"
+  ],
+  "imagePromptModifier": "dark inner shirt, light outer jacket, contrast layering, visual shrinkage",
+  "avoidPrompt": "light inner shirt, dark outer jacket, broad upper body"
+ },
+ {
+  "id": "tip_visual_illusion_muller_lyer",
+  "triggerConditions": [
+   "V领|圆领"
+  ],
+  "actionTag": "ILLUSION_MULLER_LYER",
+  "visualLevel": "top",
+  "tipTexts": [
+   "利用缪勒莱尔错觉：V领+A字下摆更高更瘦，领口打开一点，裤子留点余量。",
+   "圆领容易把视觉卡在脖子上显脸大，建议换成V领内搭，拉长颈部线条。",
+   "穿外套时，里面的衬衫领口解开一颗扣子制造V领，能引导视线向上，显高显瘦。"
+  ],
+  "imagePromptModifier": "v-neck, unbuttoned collar, elongated neckline, flared hem",
+  "avoidPrompt": "crew neck, tight collar, short neck"
+ },
+ {
+  "id": "tip_color_rule_3",
+  "triggerConditions": [
+   "上衣|连衣裙"
+  ],
+  "actionTag": "COLOR_RULE_3",
+  "visualLevel": "top",
+  "tipTexts": [
+   "全身颜色不要超过3种。同色不同材质也是增加层次感的好办法。",
+   "新手穿搭口诀：色彩不超过三种，同色系可以通过不同材质的碰撞来区分层次。",
+   "想要高级感，把身上的颜色控制在3种以内，利用面料的厚薄和反光来制造丰富度。"
+  ],
+  "imagePromptModifier": "three color rule, monochrome with texture variation, cohesive color palette",
+  "avoidPrompt": "rainbow colors, too many colors, clashing patterns"
+ },
+ {
+  "id": "tip_fabric_quality",
+  "triggerConditions": [
+   "毛衣|针织|外套"
+  ],
+  "actionTag": "FABRIC_QUALITY",
+  "visualLevel": "top",
+  "tipTexts": [
+   "秋冬高级感的核心在于面料：避雷薄透软亮，优先选厚实挺括的重磅毛圈或羊毛混纺。",
+   "面料选不对，穿搭白费。尽量避开容易显廉价的薄透面料，选择有厚度和质感的材质。",
+   "高级感穿搭往往面料先行，厚实的重磅牛仔、挺括的羊毛混纺能瞬间提升衣服的质感。"
+  ],
+  "imagePromptModifier": "heavyweight fabric, structured material, wool blend, high quality texture",
+  "avoidPrompt": "thin fabric, transparent, shiny polyester, cheap material"
+ },
+ {
+  "id": "tip_visual_balance_shoulder",
+  "triggerConditions": [
+   "夹克|外套",
+   "阔腿|直筒"
+  ],
+  "actionTag": "VISUAL_BALANCE_SHOULDER",
+  "visualLevel": "top",
+  "tipTexts": [
+   "视觉平衡法则：肩宽胯窄，就用阔腿裤去平衡；胯宽肩窄，就加强肩线设计。",
+   "想让整个人看起来挺拔，核心是肩膀平衡，通过阔腿裤或垫肩外套来弥补比例。",
+   "无论你是肩宽还是胯宽，穿搭的目的都是“肩膀平衡”，用上下装的版型来中和比例。"
+  ],
+  "imagePromptModifier": "balanced shoulder to hip ratio, wide leg pants for narrow hips, structured shoulders for wide hips",
+  "avoidPrompt": "unbalanced proportions, tight pants with broad shoulders, narrow shoulders with wide hips"
+ },
+ {
+  "id": "tip_accessory_limit_3",
+  "triggerConditions": [
+   "配饰|手表|项链"
+  ],
+  "actionTag": "ACCESSORY_LIMIT_3",
+  "visualLevel": "top",
+  "tipTexts": [
+   "配饰负责加分，不负责堆满全身。全身配饰控制在3件以内，选位置不重复、颜色呼应的款式。",
+   "穿搭做减法，配饰也一样。手表、项链、包包挑一两件点缀即可，切勿喧宾夺主。",
+   "亮点有一两个就够了。配饰控制在3件内，避免给人用力过猛的感觉。"
+  ],
+  "imagePromptModifier": "minimalist accessories, max 3 accessories, watch and simple necklace, clean look",
+  "avoidPrompt": "cluttered accessories, too much jewelry, heavy accessories"
+ },
+ {
+  "id": "tip_color_social_black",
+  "triggerConditions": [
+   "黑"
+  ],
+  "actionTag": "COLOR_PSYCHOLOGY_BLACK",
+  "visualLevel": "top",
+  "occasions": [
+   "商务正装",
+   "聚会",
+   "婚礼"
+  ],
+  "tipTexts": [
+   "出席高端社交场合，穿黑色最稳妥，不仅显瘦，还能展现沉稳高级的气场。",
+   "需要镇住场子的时候，全黑穿搭（比如黑西装+黑高领）绝不会出错。",
+   "在正式晚宴或高端酒会，黑色能让你看起来更值得信赖，低调又奢华。"
+  ],
+  "imagePromptModifier": "elegant black outfit, black suit, black turtleneck, evening event, high society",
+  "avoidPrompt": "bright colors, casual clothes, messy outfit"
+ },
+ {
+  "id": "tip_color_relax_green",
+  "triggerConditions": [
+   "橄榄绿|绿色|军绿"
+  ],
+  "actionTag": "COLOR_PSYCHOLOGY_GREEN",
+  "visualLevel": "top",
+  "occasions": [
+   "休闲",
+   "约会"
+  ],
+  "tipTexts": [
+   "想让对方觉得放松、容易亲近，试试低饱和度的绿色单品，比如橄榄绿针织衫。",
+   "周末约会或者居家，绿色系穿搭能传递出自然、没有攻击性的舒适感。",
+   "橄榄绿开衫搭配白T恤，视觉上很治愈，很适合放松的社交场合。"
+  ],
+  "imagePromptModifier": "relaxed green cardigan, olive green knit, white t-shirt, cozy atmosphere",
+  "avoidPrompt": "stiff formal wear, aggressive styling, dark heavy look"
+ },
+ {
+  "id": "tip_color_career_charcoal",
+  "triggerConditions": [
+   "炭灰|深灰|灰色"
+  ],
+  "actionTag": "COLOR_PSYCHOLOGY_CHARCOAL",
+  "visualLevel": "top",
+  "occasions": [
+   "通勤",
+   "见客户",
+   "商务正装",
+   "面试"
+  ],
+  "tipTexts": [
+   "想展现专业靠谱的职场形象，炭灰色是首选，既沉稳又有质感。",
+   "搞事业就穿炭灰色，比如炭灰色西服搭配浅色内搭，干练不沉闷。",
+   "去见客户或开会，穿炭灰色能增加你的专业度和可信度。"
+  ],
+  "imagePromptModifier": "charcoal grey blazer, professional look, smart casual, office setting",
+  "avoidPrompt": "flashy clothes, unprofessional, sloppy"
+ },
+ {
+  "id": "tip_color_luck_burgundy",
+  "triggerConditions": [
+   "酒红|红色"
+  ],
+  "actionTag": "COLOR_PSYCHOLOGY_RED",
+  "visualLevel": "top",
+  "tipTexts": [
+   "想转运或者提升气色，试试红色系，比如酒红色毛衣，亮眼又不会太浮夸。",
+   "酒红色能给人带来热情和能量，非常适合约会或需要一点好运的日子。",
+   "本命年或者想换换心情，用一件酒红色毛衣开启充满活力的一天。"
+  ],
+  "imagePromptModifier": "burgundy sweater, red knitwear, warm and energetic vibe, casual date",
+  "avoidPrompt": "dull colors, boring outfit, lifeless"
+ },
+ {
+  "id": "tip_vest_slim_secret",
+  "triggerConditions": [
+   "马甲",
+   "高腰|直筒"
+  ],
+  "actionTag": "VEST_SLIMMING_RULES",
+  "visualLevel": "top",
+  "tipTexts": [
+   "穿马甲想显瘦，记住内搭要薄、领口打开、下装选直筒高腰，避免上半身太鼓。",
+   "马甲避雷口诀：内搭别太厚，避免上半身层层叠加，利用直筒裤平衡视觉，腰线一定要明确。",
+   "想要马甲不显壮，内搭选轻薄修身的款式，搭配高腰下装，整体比例会更利落。"
+  ],
+  "imagePromptModifier": "slimming vest outfit, thin inner layer, open collar, high waist pants, clean silhouette",
+  "avoidPrompt": "bulky inner layer, thick hoodie under vest, shapeless torso, low waist"
+ },
+ {
+  "id": "tip_vest_formal_coat",
+  "triggerConditions": [
+   "马甲",
+   "大衣"
+  ],
+  "actionTag": "VEST_LAYER_COAT",
+  "visualLevel": "top",
+  "tipTexts": [
+   "大衣内搭马甲是秋冬保暖的高级公式，内搭一件高领毛衣，层次丰富又显瘦不臃肿。",
+   "想保暖又想有型？试试大衣+马甲+高领毛衣的三明治叠穿，简约又高级。",
+   "风度和温度兼顾的穿法：长款大衣里叠穿马甲和高领毛衣，通勤日常两相宜。"
+  ],
+  "imagePromptModifier": "long coat over puffer vest, turtleneck sweater, winter layering, rich texture, high-end look",
+  "avoidPrompt": "single layer coat, flat outfit, cold look, thin fabric"
+ },
+ {
+  "id": "tip_vest_business_suit",
+  "triggerConditions": [
+   "马甲",
+   "西装"
+  ],
+  "actionTag": "VEST_BLAZER_STYLE",
+  "visualLevel": "top",
+  "occasions": [
+   "通勤",
+   "见客户",
+   "商务正装",
+   "面试"
+  ],
+  "tipTexts": [
+   "西装里面叠穿马甲，既保暖又不失正式感，非常适合通勤和商务场合，干练有型。",
+   "不想在冬天放弃西装？西装内搭一件轻薄羽绒马甲，干练与保暖兼顾，层次感满分。",
+   "商务穿搭进阶法：西服套装外面再加一件黑色马甲，打造利落不臃肿的职场精英感。"
+  ],
+  "imagePromptModifier": "blazer over vest, formal smart casual, suit and vest layering, professional winter look",
+  "avoidPrompt": "sloppy suit, casual hoodie under suit, messy layers"
+ },
+ {
+  "id": "tip_vest_denim_retro",
+  "triggerConditions": [
+   "马甲",
+   "牛仔|工装|格纹"
+  ],
+  "actionTag": "VEST_DENIM_RETRO",
+  "visualLevel": "top",
+  "tipTexts": [
+   "想要复古感？试试用马甲叠穿格纹衬衫，搭配工装裤或复古牛仔裤，轻松拿捏巴恩风。",
+   "马甲搭配牛仔衬衫和宽松牛仔裤，再加上一双靴子，复古有型且舒适耐看。",
+   "美拉德复古风穿搭：用棕色系内搭叠穿黑色马甲，下半身穿复古水洗蓝牛仔裤。"
+  ],
+  "imagePromptModifier": "barn style, vintage denim vest outfit, plaid shirt, vintage denim jeans, brown work boots",
+  "avoidPrompt": "modern sleek look, futuristic clothing, formal shoes with casual vest"
+ },
+ {
+  "id": "tip_vest_relaxed_layers",
+  "triggerConditions": [
+   "马甲",
+   "宽松|衬衫|卫衣|灯芯绒"
+  ],
+  "actionTag": "VEST_RELAXED_LAYER",
+  "visualLevel": "top",
+  "occasions": [
+   "休闲"
+  ],
+  "tipTexts": [
+   "日系松弛感秘诀：马甲内搭宽松白衬衫，再配一条灯芯绒裤，舒适自在又有秋冬氛围。",
+   "想穿出松弛感，可以用马甲叠穿宽松衬衫，露出一点衬衫下摆，增加穿搭层次。",
+   "休闲舒适穿搭公式：马甲+半拉链卫衣+运动裤，轻松减龄，保暖又日常。"
+  ],
+  "imagePromptModifier": "relaxed fit, oversized shirt under vest, corduroy pants, japanese casual style, comfortable",
+  "avoidPrompt": "tight fit, rigid clothing, formal stiff look"
+ },
+ {
+  "id": "tip_vest_academic_style",
+  "triggerConditions": [
+   "马甲",
+   "半身裙|百褶|短裙"
+  ],
+  "actionTag": "VEST_ACADEMIC_STYLE",
+  "visualLevel": "top",
+  "gender": "female",
+  "tipTexts": [
+   "学院风穿搭：马甲叠穿酒红色V领毛衣，搭配格纹百褶裙和乐福鞋，复古又减龄。",
+   "想要满满的少女感？用马甲搭配连帽卫衣和百褶裙，活力减龄，日常好穿。",
+   "英伦学院气质：利用马甲+衬衫叠穿，下半身搭配格纹元素，层次分明，书卷气十足。"
+  ],
+  "imagePromptModifier": "preppy style, vest over v-neck sweater, plaid skirt, loafers, academic look",
+  "avoidPrompt": "mature style, overly sexy, edgy fashion"
+ },
+ {
+  "id": "tip_sweatshirt_suit_pants",
+  "triggerConditions": [
+   "卫衣",
+   "西装裤|西裤"
+  ],
+  "actionTag": "SWEATSHIRT_TAILORED",
+  "visualLevel": "top",
+  "tipTexts": [
+   "卫衣配西装裤，休闲与正式的完美平衡。选一条垂顺感好的高腰西裤，能中和卫衣的休闲感，通勤穿也很高级。",
+   "不想把卫衣穿得太随便？换上一条西装裤。记得把衣角稍微塞一点进裤腰，拉长比例的同时又保留了松弛感。",
+   "灰色卫衣搭配黑色高腰阔腿西裤，舒适显瘦又有气质，轻松拿捏松弛有度的通勤风。"
+  ],
+  "imagePromptModifier": "sweatshirt with tailored trousers, high waisted wide-leg dress pants, elegant casual style, half-tucked shirt",
+  "avoidPrompt": "sloppy sweatpants, messy outfit, baggy pants"
+ },
+ {
+  "id": "tip_sweatshirt_jeans",
+  "triggerConditions": [
+   "卫衣",
+   "牛仔裤",
+   "直筒"
+  ],
+  "actionTag": "SWEATSHIRT_DENIM",
+  "visualLevel": "top",
+  "tipTexts": [
+   "卫衣+直筒牛仔裤是永不过时的经典。微宽松的版型加上直筒裤，轻松穿出美式复古感。",
+   "不知道穿什么出门时，选卫衣配直筒牛仔裤准没错。修饰腿型，日常休闲又减龄。",
+   "想要显瘦又百搭？卫衣不用太大，搭配一条深蓝色直筒牛仔裤，休闲利落，满分级别的日常穿搭。"
+  ],
+  "imagePromptModifier": "sweatshirt with straight leg jeans, classic american casual, vintage denim, clean fit",
+  "avoidPrompt": "skinny jeans, tight pants, overly oversized top"
+ },
+ {
+  "id": "tip_sweatshirt_midi_skirt",
+  "triggerConditions": [
+   "卫衣",
+   "半身裙|长裙|百褶裙|直筒裙"
+  ],
+  "actionTag": "SWEATSHIRT_SKIRT",
+  "visualLevel": "top",
+  "gender": "female",
+  "tipTexts": [
+   "卫衣搭半身裙，休闲中带点温柔的女人味。推荐搭配缎面或A字长裙，材质碰撞更显高级。",
+   "把卫衣穿出优雅感？试试搭配一条有垂坠感的高腰半身裙，温柔又知性，非常适合约会或通勤。",
+   "避免搭配过于蓬松的裙子，选修身一点的直筒裙或百褶裙，卫衣下摆稍微塞一点，显高又显瘦。"
+  ],
+  "imagePromptModifier": "sweatshirt with midi skirt, satin skirt or a-line skirt, feminine casual, elegant flowy skirt",
+  "avoidPrompt": "puffy tutu skirt, short tight mini skirt"
+ },
+ {
+  "id": "tip_sweatshirt_long_coat",
+  "triggerConditions": [
+   "卫衣",
+   "大衣"
+  ],
+  "actionTag": "SWEATSHIRT_LONG_COAT",
+  "visualLevel": "top",
+  "tipTexts": [
+   "卫衣叠穿长大衣，秋冬保暖又有层次感。注意大衣版型要挺括，内搭卫衣不要太厚重，避免臃肿。",
+   "想要气场全开又不失休闲感，用连帽卫衣做内搭，外面披一件质感好的长款大衣，走起路来非常有范儿。",
+   "长款大衣内搭卫衣时，露出一点帽子增加层次，大衣选H版型更显瘦显高。"
+  ],
+  "imagePromptModifier": "hoodie under long coat, structured wool coat, winter layering, street style chic",
+  "avoidPrompt": "bulky hoodie under tight coat, puffy coat, shapeless silhouette"
+ },
+ {
+  "id": "tip_sweatshirt_leather_jacket",
+  "triggerConditions": [
+   "卫衣",
+   "皮夹克|皮衣"
+  ],
+  "actionTag": "SWEATSHIRT_LEATHER",
+  "visualLevel": "top",
+  "tipTexts": [
+   "卫衣+皮夹克是美式复古的经典搭配。皮衣的硬朗和卫衣的休闲碰撞，帅气又有型。",
+   "想穿出酷感？选一件略微宽松的卫衣搭配短款皮夹克，既显瘦又有层次，日常出街超好看。",
+   "黑色卫衣配棕色皮衣，再搭一条牛仔裤，轻轻松松打造复古街头风。"
+  ],
+  "imagePromptModifier": "hoodie under leather jacket, cool street style, vintage brown leather, edgy casual",
+  "avoidPrompt": "formal suit, delicate clothing, oversized puffy jacket"
+ },
+ {
+  "id": "tip_sweatshirt_shirt_layer",
+  "triggerConditions": [
+   "卫衣",
+   "衬衫"
+  ],
+  "actionTag": "SWEATSHIRT_SHIRT_LAYER",
+  "visualLevel": "top",
+  "tipTexts": [
+   "卫衣里叠穿衬衫，露出领口、袖口和下摆，能瞬间增加层次感，知性又时髦。",
+   "想穿出学院风？用圆领卫衣内搭一件白衬衫，露出一点衣领和下摆，显得精致又有书卷气。",
+   "穿卫衣觉得单调？里面加一件条纹或白色衬衫，注意卫衣不要过长，露出衬衫下摆更显高。"
+  ],
+  "imagePromptModifier": "sweatshirt over collared shirt, showing collar cuffs and hem, preppy style, layered look",
+  "avoidPrompt": "flat single layer, shirt fully covered by sweatshirt"
+ },
+ {
+  "id": "tip_sweatshirt_advance_rules",
+  "triggerConditions": [
+   "卫衣"
+  ],
+  "actionTag": "SWEATSHIRT_ADVANCED_RULES",
+  "visualLevel": "top",
+  "tipTexts": [
+   "把卫衣穿出高级感的3个秘诀：颜色少而协调（控制在3种内）、材质有对比（比如卫衣搭缎面裙）、注意松紧层次（上宽下窄）。",
+   "卫衣也能穿出高级感，关键在于基础色搭配+材质碰撞，避免全身都穿宽松软塌的材质。",
+   "颜色不过三、增加硬挺或垂顺的下装、遵守上松下紧的原则，你的卫衣穿搭就能瞬间升级。"
+  ],
+  "imagePromptModifier": "elevated sweatshirt look, textured fabric contrast, tonal color palette, balanced proportions",
+  "avoidPrompt": "clashing colors, shapeless outfit, cheap looking fabric"
+ },
+ {
+  "id": "tip_sweatshirt_shoe_style",
+  "triggerConditions": [
+   "卫衣",
+   "运动鞋|短靴|乐福鞋|皮鞋"
+  ],
+  "actionTag": "SWEATSHIRT_SHOE_MATCH",
+  "visualLevel": "bottom",
+  "tipTexts": [
+   "鞋子决定整体风格：搭配运动鞋休闲减龄，搭配短靴增加秋冬质感，搭配乐福鞋则更偏通勤精致。",
+   "穿卫衣不知道怎么选鞋？想要轻松就选运动鞋，想要复古一点就搭棕色短靴。",
+   "别小看鞋子，卫衣配皮鞋或乐福鞋，能立刻把休闲装拉升一个档次，混搭感十足。"
+  ],
+  "imagePromptModifier": "sweatshirt with loafers, sweatshirt with leather boots, stylish footwear, elevated casual",
+  "avoidPrompt": "flip flops, sandals with sweatshirt"
+ },
+ {
+  "id": "tip_retro_sporty_zipup",
+  "triggerConditions": [
+   "运动外套|拉链外套|运动拉链|拉链运动",
+   "工装裤"
+  ],
+  "actionTag": "RETRO_SPORTY_STYLE",
+  "visualLevel": "top",
+  "tipTexts": [
+   "想把复古运动风穿出潮感？选一件高饱和度的拼色运动拉链外套，下半身搭配宽松的深色工装裤，上亮下暗，非常有街头感。",
+   "拉链运动外套不要拉得太死板，拉开一点露出内搭，下身配一条宽松多口袋的工装裤，瞬间拉满千禧年的复古街头感。",
+   "高饱和度的宝蓝色复古运动外套非常吸睛，搭配深色宽松工装裤和一双做旧感的运动鞋，帅气又随性。"
+  ],
+  "imagePromptModifier": "retro sporty style, high saturation blue track jacket, zip up, dark baggy cargo pants, vintage sneakers, streetwear",
+  "avoidPrompt": "formal wear, tight pants, monochromatic dull outfit, clean minimalist look"
+ },
+ {
+  "id": "tip_minimal_cityboy_tucked",
+  "triggerConditions": [
+   "长袖|针织衫|修身",
+   "阔腿裤|工装裤",
+   "皮带"
+  ],
+  "actionTag": "MINIMAL_CITYBOY_TUCK",
+  "visualLevel": "bottom",
+  "tipTexts": [
+   "打造日系极简City Boy风，试试用修身的深色长袖上衣，搭配一条版型宽松的浅色阔腿裤，利用一根黑色皮带明确腰线，极其显腿长。",
+   "上衣全塞进裤腰也能很时髦！选一件微修身的深色长袖，搭配一条有垂感的卡其色阔腿工装裤，系上一条黑皮带，利落又高级。",
+   "上紧下松的终极奥义：修身上衣+黑色皮带+宽松阔腿裤。皮带不仅能分割上下比例，还能让休闲装瞬间增加精致感。"
+  ],
+  "imagePromptModifier": "minimal city boy style, slim dark long sleeve shirt tucked in, high waisted wide-leg khaki pants, black leather belt, clean look",
+  "avoidPrompt": "untucked shirt, baggy top, low waist pants, sloppy silhouette"
+ },
+ {
+  "id": "tip_leather_shoes_daily",
+  "triggerConditions": [
+   "休闲裤|阔腿裤|工装裤",
+   "皮鞋|乐福鞋"
+  ],
+  "actionTag": "LEATHER_SHOES_CASUAL_MIX",
+  "visualLevel": "bottom",
+  "tipTexts": [
+   "休闲阔腿裤也能搭出高级感？把运动鞋换成一双黑色的厚底皮鞋，立刻中和了裤子的休闲感，提升整体质感。",
+   "想要有点不一样的混搭感，试试用黑色的皮鞋来搭配卡其色或军绿色的宽松工装裤，稳重又不失潮流感。",
+   "日常穿阔腿裤时，脚上踩一双有分量感的黑皮鞋或乐福鞋，能让整体穿搭显得更有分量和成熟度。"
+  ],
+  "imagePromptModifier": "black leather shoes paired with casual wide-leg pants, smart casual mix, elevated daily wear, thick sole derby shoes",
+  "avoidPrompt": "running shoes with formal pants, flip flops, mismatched footwear"
+ },
+ {
+  "id": "tip_cityboy_high_contrast_accent",
+  "triggerConditions": [
+   "工装",
+   "黑|灰|卡其|棕|军绿|橄榄绿"
+  ],
+  "actionTag": "ACCENT_COLOR_POP",
+  "visualLevel": "top",
+  "tipTexts": [
+   "整体穿搭偏暗色系时，用一个高饱和度的亮色单品（如亮橙色冷帽、荧光绿挂件）来提亮，能瞬间打破沉闷感。",
+   "大地色或灰黑色系叠穿怕太闷？在帽子、包带或袜子上做文章，一点亮色就能让穿搭变得非常有亮点。",
+   "日系工装风的精髓在于“暗中有亮”，一身深色搭配，只要加一顶亮橙色的冷帽，日潮感立刻就出来了。"
+  ],
+  "imagePromptModifier": "dark earth tone outfit with a bright orange beanie, neon green accessory, high contrast color pop, japanese streetwear",
+  "avoidPrompt": "dull monochrome outfit, no bright accents, boring dark look"
+ },
+ {
+  "id": "tip_cityboy_multi_layer",
+  "triggerConditions": [
+   "夹克|马甲",
+   "衬衫"
+  ],
+  "actionTag": "MULTI_LAYER_CITYBOY",
+  "visualLevel": "top",
+  "tipTexts": [
+   "City Boy的叠穿秘诀：衬衫敞开当外套，外面再套一件工装夹克或马甲，领口和下摆露出层次，宽松但不邋遢。",
+   "想让基础款穿出高级感？尝试外套+衬衫+内搭T恤的三层叠穿，注意外层要短、内层要长，露出衣角更有范儿。",
+   "日系穿搭怎么少得了叠穿？用格纹衬衫或牛仔衬衫作为中间层，外面搭配飞行员夹克或马甲，立体又有型。"
+  ],
+  "imagePromptModifier": "multi-layered outfit, jacket over plaid shirt, unbuttoned shirt, loose fit, oversized silhouette, city boy style",
+  "avoidPrompt": "single layer shirt, tight fitting clothes, boring flat outfit"
+ }
+]

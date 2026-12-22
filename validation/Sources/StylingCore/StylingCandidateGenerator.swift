@@ -1,0 +1,233 @@
+import Foundation
+
+/// Deterministic wardrobe search. It creates outfit possibilities; it does not decide
+/// whether a look is beautiful. That decision belongs to the evaluator/ranker stages.
+struct StylingCandidateGenerator: StylingCandidateGenerating {
+    var maximumCandidates: Int = 900
+
+    func generate(
+        garments: [StylingGarment],
+        preferences: StylingPreferenceProfile,
+        body: BodyProportionProfile?,
+        request: StylingRequest,
+        principles: [StylePrinciple]
+    ) async throws -> [StylingCandidate] {
+        guard maximumCandidates > 0 else { return [] }
+        let usable = garments.filter {
+            $0.isOwned && $0.availability == .available && !$0.isMutedByUser &&
+            !request.excludedGarmentIDs.contains($0.id) &&
+            !preferences.explicitlyAvoidedGarmentIDs.contains($0.id)
+        }
+
+        // A locked/preferred item is a user instruction, not a ranking hint.
+        // If it cannot be used today, return no candidates rather than silently ignoring it.
+        let usableByID = Dictionary(usable.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        guard request.preferredGarmentIDs.allSatisfy({ usableByID[$0] != nil }) else { return [] }
+        let required = request.preferredGarmentIDs.compactMap { usableByID[$0] }
+        let requiredOnePieces = required.filter { $0.role == .onePiece }
+        let requiredTops = required.filter { $0.role == .top }
+        let requiredBottoms = required.filter { $0.role == .bottom }
+        let requiredExtras = required.filter { ![.onePiece, .top, .bottom].contains($0.role) }
+
+        // A one-piece garment cannot be combined with a separately locked top/bottom
+        // foundation in this first version. Do not invent an impossible outfit structure.
+        guard requiredOnePieces.count <= 1, requiredTops.count <= 1, requiredBottoms.count <= 1 else { return [] }
+        guard requiredOnePieces.isEmpty || (requiredTops.isEmpty && requiredBottoms.isEmpty) else { return [] }
+
+        // Rotate deterministic search order per request so the same early wardrobe
+        // records do not monopolize the candidate budget on every recommendation.
+        let onePieces = ordered(requiredOnePieces.isEmpty
+            ? usable.filter { $0.role == .onePiece }
+            : requiredOnePieces, requestID: request.requestID)
+        let tops = ordered(usable.filter { $0.role == .top }, requestID: request.requestID)
+        let bottoms = ordered(usable.filter { $0.role == .bottom }, requestID: request.requestID)
+        let outerwear = ordered(usable.filter { $0.role == .outerwear }, requestID: request.requestID)
+        let shoes = ordered(usable.filter { $0.role == .shoes }, requestID: request.requestID)
+        let bags = ordered(usable.filter { $0.role == .bag }, requestID: request.requestID)
+        let accessories = ordered(usable.filter { $0.role == .accessory }, requestID: request.requestID)
+
+        let directions = styleDirections(garments: usable, preferences: preferences, principles: principles, expression: request.expression)
+        guard !directions.isEmpty else { return [] }
+
+        var results: [StylingCandidate] = []
+        var seen = Set<String>()
+
+        // Interleave foundations and traverse separates diagonally, so neither
+        // dresses nor the first top monopolize a bounded candidate budget.
+        let pieces = requiredTops.isEmpty && requiredBottoms.isEmpty ? onePieces : []
+        let topChoices = requiredTops.isEmpty ? tops : requiredTops
+        let bottomChoices = requiredBottoms.isEmpty ? bottoms : requiredBottoms
+        let pairCount = requiredOnePieces.isEmpty ? topChoices.count * bottomChoices.count : 0
+        var pieceIndex = 0
+        var pairIndex = 0
+        while pieceIndex < pieces.count || pairIndex < pairCount {
+            var bases: [[StylingGarment]] = []
+            if pieceIndex < pieces.count {
+                bases.append([pieces[pieceIndex]])
+                pieceIndex += 1
+            }
+            if pairIndex < pairCount {
+                let topIndex = pairIndex % topChoices.count
+                let bottomIndex = (pairIndex / topChoices.count + topIndex) % bottomChoices.count
+                bases.append([topChoices[topIndex], bottomChoices[bottomIndex]])
+                pairIndex += 1
+            }
+            for base in bases {
+                appendVariants(
+                    base: base, outerwear: outerwear, shoes: shoes, bags: bags,
+                    accessories: accessories, requiredExtras: requiredExtras,
+                    directions: directions, principles: principles,
+                    preferences: preferences, request: request, into: &results, seen: &seen
+                )
+                if results.count >= maximumCandidates { return results }
+            }
+        }
+
+        return results
+    }
+
+    private func appendVariants(
+        base: [StylingGarment],
+        outerwear: [StylingGarment],
+        shoes: [StylingGarment],
+        bags: [StylingGarment],
+        accessories: [StylingGarment],
+        requiredExtras: [StylingGarment],
+        directions: [String],
+        principles: [StylePrinciple],
+        preferences: StylingPreferenceProfile,
+        request: StylingRequest,
+        into results: inout [StylingCandidate],
+        seen: inout Set<String>
+    ) {
+        let startingCount = results.count
+        let perBaseLimit = 12
+        guard results.count < maximumCandidates else { return }
+        func options(for role: StylingGarmentRole, from pool: [StylingGarment], limit: Int) -> [StylingGarment?] {
+            let locked = requiredExtras.filter { $0.role == role }
+            if !locked.isEmpty { return locked.map(Optional.some) }
+            let available = Array(pool.prefix(limit)).map(Optional.some)
+            // Daily outfits include available footwear. Partial styling requires an explicit request mode.
+            if role == .shoes { return available.isEmpty ? [nil] : available }
+            return [nil] + available
+        }
+        let outerOptions = options(for: .outerwear, from: outerwear, limit: 6)
+        let shoeOptions = options(for: .shoes, from: shoes, limit: 30)
+        // Bags and accessories are deliberately optional. The generator does not
+        // assume that more styling elements make an outfit better.
+        let bagOptions = options(for: .bag, from: bags, limit: 8)
+        let accessoryOptions = options(for: .accessory, from: accessories, limit: 8)
+
+        for outer in outerOptions {
+            for shoe in shoeOptions {
+                for bag in bagOptions {
+                    for accessory in accessoryOptions {
+                        var selected = base
+                        if let outer { selected.append(outer) }
+                        if let shoe { selected.append(shoe) }
+                        if let bag { selected.append(bag) }
+                        if let accessory { selected.append(accessory) }
+                        guard selected.count <= 6 else { continue }
+                        guard request.preferredGarmentIDs.isSubset(of: Set(selected.map(\.id))) else { continue }
+                        let ids = selected.map(\.id).sorted()
+                        guard Set(ids).count == ids.count else { continue }
+                        let signature = ids.joined(separator: "|")
+                        guard !request.excludedOutfitSignatures.contains(signature) else { continue }
+                        let transformations = selected.compactMap { garment -> StylingTransformation? in
+                            guard garment.fitObservation == .tooLarge else { return nil }
+                            return StylingTransformation(
+                                id: "reinterpret-oversized-\(garment.id)",
+                                targetGarmentIDs: [garment.id],
+                                action: "尝试有意保留宽松轮廓，并通过袖口、衣摆或下装比例整理整体造型",
+                                intendedVisualEffect: "让偏大的版型成为自然、协调的风格表达",
+                                conditions: ["活动舒适", "符合用户偏好", "整体比例协调"],
+                                cautions: ["不强制塞衣角或卷袖", "若穿着不舒适则不采用"],
+                                confidence: 0.65
+                            )
+                        }
+
+                        // Keep several plausible style readings for the same garments.
+                        // An item is not permanently assigned to one style family.
+                        for styleDirection in directions.prefix(3) {
+                            let principleIDs = principles
+                                .filter { normalized($0.family) == normalized(styleDirection) }
+                                .map(\.id)
+                            let candidateSignature = signature + "::" + normalized(styleDirection)
+                            guard seen.insert(candidateSignature).inserted else { continue }
+                            let candidate = StylingCandidate(
+                                id: stableID(candidateSignature),
+                                garmentIDs: ids,
+                                styleDirection: styleDirection,
+                                expression: request.expression,
+                                transformations: transformations,
+                                principleIDs: principleIDs,
+                                explanation: transformations.isEmpty
+                                    ? "以现有衣物建立自然、适合当前生活情境的搭配。"
+                                    : "尝试把原本偏大的单品转化为有意的宽松轮廓，同时保持日常可穿性。",
+                                generationSource: "wardrobe_search"
+                            )
+                            results.append(candidate)
+                                if results.count >= maximumCandidates || results.count - startingCount >= perBaseLimit { return }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func styleDirections(
+        garments: [StylingGarment],
+        preferences: StylingPreferenceProfile,
+        principles: [StylePrinciple],
+        expression: StyleExpression
+    ) -> [String] {
+        let disliked = Set(preferences.dislikedStyleFamilies.map(normalized))
+        var values: [String] = []
+        values.append(contentsOf: preferences.preferredStyleFamilies.filter {
+            !disliked.contains(normalized($0))
+        })
+        let allowedPrinciples = principles.filter { principle in
+            guard !disliked.contains(normalized(principle.family)) else { return false }
+            switch expression {
+            case .understated: return principle.expression == .understated
+            case .distinctive: return principle.expression != .experimental
+            case .experimental: return true
+            }
+        }
+        values.append(contentsOf: allowedPrinciples.map(\.family))
+        if values.isEmpty {
+            values.append(contentsOf: garments.flatMap(\.styleCues).filter {
+                !disliked.contains(normalized($0))
+            })
+        }
+        if values.isEmpty {
+            // Do not silently fall back to a style the user explicitly dislikes.
+            values = disliked.contains(normalized("自然日常")) ? [] : ["自然日常"]
+        }
+        var seen = Set<String>()
+        return values.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .filter { seen.insert(normalized($0)).inserted }
+            .prefix(6)
+            .map { $0 }
+    }
+
+    private func ordered(_ garments: [StylingGarment], requestID: String) -> [StylingGarment] {
+        garments.sorted {
+            stableID("\(requestID)|\($0.id)") < stableID("\(requestID)|\($1.id)")
+        }
+    }
+
+    private func normalized(_ value: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    private func stableID(_ value: String) -> String {
+        // Stable FNV-1a identifier; avoids random IDs changing between repeated requests.
+        var hash: UInt64 = 14695981039346656037
+        for byte in value.utf8 {
+            hash ^= UInt64(byte)
+            hash &*= 1099511628211
+        }
+        return String(hash, radix: 16)
+    }
+}

@@ -1,0 +1,62 @@
+[
+ {
+ "id": "anchor_m_interview_04",
+ "anchorHash": "male_interview_linear_minimal_shirt_white_formal",
+ "gender": "male",
+ "category": "极正式型面试",
+ "scene": ["面试", "银行", "国企", "法律"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "linear",
+ "density": "minimal",
+ "colorStrategy": "contrast",
+ "materialTendency": "structured"
+ },
+ "slots": [
+ {"slot": "top", "type": "白色府绸衬衫", "color": "纯白/米白", "fit": "合身，挺括"},
+ {"slot": "bottom", "type": "深色西裤", "color": "黑色/深灰", "fit": "直筒"},
+ {"slot": "shoes", "type": "黑色系带皮鞋", "color": "黑色", "fit": "擦亮"}
+ ],
+ "tips": "适合银行、国企、法律等正式型公司。白色府绸衬衫最正式、不出错，干净利落，正统稳重。"
+ },
+ {
+ "id": "anchor_m_interview_05",
+ "anchorHash": "male_interview_organic_minimal_shirt_blue_office",
+ "gender": "male",
+ "category": "普通办公室面试",
+ "scene": ["面试", "行政", "运营", "销售"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "linear",
+ "density": "minimal",
+ "colorStrategy": "analogous",
+ "materialTendency": "structured"
+ },
+ "slots": [
+ {"slot": "top", "type": "浅蓝色牛津纺衬衫", "color": "雾霾蓝/天空蓝", "fit": "合身，不紧绷"},
+ {"slot": "bottom", "type": "深色西裤", "color": "深灰/藏青", "fit": "直筒"},
+ {"slot": "shoes", "type": "皮鞋/纯色板鞋", "color": "黑色/棕色", "fit": "干净"}
+ ],
+ "tips": "适合普通办公室、行政、运营岗。浅蓝色柔和职业，不显严肃，比纯白多了一份亲和力。"
+ },
+ {
+ "id": "anchor_m_interview_06",
+ "anchorHash": "male_interview_curved_moderate_shirt_striped_creative",
+ "gender": "male",
+ "category": "互联网/创意岗面试",
+ "scene": ["面试", "互联网", "设计", "新媒体"],
+ "bodyType": ["通用"],
+ "designParams": {
+ "formality": "organic",
+ "density": "moderate",
+ "colorStrategy": "analogous",
+ "materialTendency": "structured"
+ },
+ "slots": [
+ {"slot": "top", "type": "细条纹牛津纺衬衫", "color": "蓝白条纹/灰白条纹", "fit": "合身，可挽袖口"},
+ {"slot": "bottom", "type": "卡其色/深色休闲裤", "color": "卡其/深蓝", "fit": "直筒"},
+ {"slot": "shoes", "type": "休闲皮鞋/极简小白鞋", "color": "棕色/白色", "fit": "干净"}
+ ],
+ "tips": "适合互联网、设计、新媒体岗。细条纹有个性、显质感，但不花哨，不会显得用力过猛。"
+ }
+]

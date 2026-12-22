@@ -1,0 +1,132 @@
+[
+ {
+  "id": "anchor_20261212_028",
+  "anchorHash": "male_street_vintage_structured_jacket_cargo_black",
+  "gender": "male",
+  "category": "日系复古",
+  "scene": ["出街", "日常"],
+  "bodyType": ["通用"],
+  "designParams": {
+   "formality": "casual",
+   "density": "layered",
+   "colorStrategy": "high_contrast",
+   "materialTendency": "structured"
+  },
+  "slots": [
+   {"slot": "top", "type": "黑色工装夹克", "color": "黑色", "fit": "短款宽松"},
+   {"slot": "top", "type": "格纹衬衫+白T", "color": "红黑格/白", "fit": "宽松"},
+   {"slot": "bottom", "type": "阔腿休闲裤", "color": "黑色", "fit": "超大廓形"},
+   {"slot": "shoes", "type": "复古运动鞋", "color": "红黑", "fit": "常规"},
+   {"slot": "accessory", "type": "红色棒球帽/墨镜", "color": "红色/黑色", "fit": "点缀"}
+  ],
+  "tips": "黑色工装夹克叠穿格纹衬衫，用红色的帽子和鞋子作为上下呼应，打破全黑的沉闷。"
+ },
+ {
+  "id": "anchor_20261212_029",
+  "anchorHash": "male_cityboy_oversized_minimal_technical_jacket_pants_navy",
+  "gender": "male",
+  "category": "日系高街",
+  "scene": ["日常", "通勤"],
+  "bodyType": ["通用"],
+  "designParams": {
+   "formality": "casual",
+   "density": "minimal",
+   "colorStrategy": "monochrome",
+   "materialTendency": "technical"
+  },
+  "slots": [
+   {"slot": "top", "type": "立领运动夹克", "color": "藏青", "fit": "短款微阔"},
+   {"slot": "bottom", "type": "工装牛仔裤", "color": "黑色", "fit": "超大阔腿"},
+   {"slot": "shoes", "type": "厚底皮鞋/大头皮鞋", "color": "黑色", "fit": "厚重"},
+   {"slot": "accessory", "type": "黑色棒球帽", "color": "黑色", "fit": "常规"}
+  ],
+  "tips": "上短下长的极致体现，藏青色短夹克搭配超大黑色阔腿裤，厚底鞋撑起裤脚，非常利落。"
+ },
+ {
+  "id": "anchor_20261212_030",
+  "anchorHash": "male_street_dark_minimal_bomber_pants_brown",
+  "gender": "male",
+  "category": "日系街头",
+  "scene": ["日常", "出街"],
+  "bodyType": ["通用"],
+  "designParams": {
+   "formality": "casual",
+   "density": "layered",
+   "colorStrategy": "earth_tone",
+   "materialTendency": "soft"
+  },
+  "slots": [
+   {"slot": "top", "type": "黑色飞行员夹克", "color": "黑色", "fit": "超大廓形"},
+   {"slot": "top", "type": "印花长袖/卫衣", "color": "多色", "fit": "宽松"},
+   {"slot": "bottom", "type": "阔腿休闲裤", "color": "深咖", "fit": "宽松"},
+   {"slot": "shoes", "type": "雪地靴/毛毛鞋", "color": "沙色", "fit": "厚重"},
+   {"slot": "accessory", "type": "针织围巾/棒球帽/手套", "color": "深灰", "fit": "保暖"}
+  ],
+  "tips": "冬季保暖混搭，黑色大廓形夹克搭配深咖色阔腿裤，利用围巾和手套增加日系氛围。"
+ },
+ {
+  "id": "anchor_20261212_031",
+  "anchorHash": "male_cityboy_oversized_minimal_striped_tee_pants_white",
+  "gender": "male",
+  "category": "日系休闲",
+  "scene": ["日常", "出街"],
+  "bodyType": ["通用"],
+  "designParams": {
+   "formality": "casual",
+   "density": "minimal",
+   "colorStrategy": "high_contrast",
+   "materialTendency": "soft"
+  },
+  "slots": [
+   {"slot": "top", "type": "黑白条纹长袖", "color": "黑白", "fit": "宽松"},
+   {"slot": "bottom", "type": "白色阔腿裤", "color": "白色", "fit": "超大阔腿"},
+   {"slot": "shoes", "type": "复古运动鞋", "color": "深棕", "fit": "常规"},
+   {"slot": "accessory", "type": "棒球帽/深色帆布包", "color": "深灰/黑", "fit": "休闲"}
+  ],
+  "tips": "黑白条纹长袖搭配白色超大阔腿裤，上繁下简，利用深色配饰压住大面积白色的轻飘感。"
+ },
+ {
+  "id": "anchor_20261212_032",
+  "anchorHash": "male_formal_vintage_minimal_cardigan_jeans_red",
+  "gender": "male",
+  "category": "复古学院",
+  "scene": ["约会", "通勤"],
+  "bodyType": ["通用"],
+  "designParams": {
+   "formality": "smart_casual",
+   "density": "layered",
+   "colorStrategy": "high_contrast",
+   "materialTendency": "soft"
+  },
+  "slots": [
+   {"slot": "top", "type": "针织开衫", "color": "酒红", "fit": "合身"},
+   {"slot": "top", "type": "条纹衬衫", "color": "蓝白", "fit": "修身"},
+   {"slot": "top", "type": "黑色领带", "color": "黑色", "fit": "常规"},
+   {"slot": "bottom", "type": "直筒牛仔裤", "color": "黑灰", "fit": "宽松"},
+   {"slot": "shoes", "type": "方头厚底皮鞋", "color": "黑色", "fit": "厚重"},
+   {"slot": "accessory", "type": "黑色单肩包", "color": "黑色", "fit": "简约"}
+  ],
+  "tips": "酒红开衫内搭衬衫和领带，复古学院风十足，下半身用黑灰牛仔和厚底皮鞋平衡上半身的正式感。"
+ },
+ {
+  "id": "anchor_20261212_033",
+  "anchorHash": "male_street_avantgarde_oversized_camo_jeans_grey",
+  "gender": "male",
+  "category": "暗黑高街",
+  "scene": ["出街", "潮流"],
+  "bodyType": ["通用"],
+  "designParams": {
+   "formality": "casual",
+   "density": "minimal",
+   "colorStrategy": "earth_tone",
+   "materialTendency": "rugged"
+  },
+  "slots": [
+   {"slot": "top", "type": "迷彩夹克", "color": "迷彩", "fit": "宽松"},
+   {"slot": "bottom", "type": "做旧阔腿牛仔裤", "color": "灰黑", "fit": "超大廓形"},
+   {"slot": "shoes", "type": "厚底大头鞋", "color": "黑色", "fit": "厚重"},
+   {"slot": "accessory", "type": "棒球帽/墨镜/腰链", "color": "黑/银", "fit": "金属点缀"}
+  ],
+  "tips": "街头高街风，迷彩夹克搭配做旧灰黑阔腿裤，脚踩厚底大头鞋，加上金属腰链和墨镜，气场极强。"
+ }
+]

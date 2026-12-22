@@ -1,0 +1,44 @@
+import Foundation
+
+enum Slot: String { case top, bottom, outer, shoes, bag, acc }
+enum ClothingStatus { case clean, dirty, washing, stored }
+enum ColorTone { case warm, cool, neutral }
+struct Item: Sendable {
+    var id: String; var name: String; var slot: Slot; var color: String; var colorName: String
+    var tone: ColorTone; var isAccent: Bool; var style: [String]; var tags: [String]
+    var formality: Int; var minTemp: Int; var maxTemp: Int; var owned: Bool; var img: String
+    var fit: String? = nil; var fitFeedback: String? = nil; var styleName: String? = nil; var kind: String? = nil
+    var fabric: String? = nil; var material: String? = nil; var materialFeel: String? = nil
+    var warmth: Int? = nil; var color2: String? = nil; var seasons: String? = nil; var occasions: String? = nil
+    var legLength: String? = nil; var coatLength: String? = nil; var length: String? = nil
+    var silhouette: String? = nil; var fitExtreme: String? = nil; var userDisliked: Bool? = nil
+    var laundry: Bool? = nil; var inHamper: Bool? = nil; var stowed: Bool? = nil
+    var isOnePiece: Bool { tags.contains("onepiece") }
+    var status: ClothingStatus { stowed == true ? .stored : (laundry == true ? .washing : (inHamper == true ? .dirty : .clean)) }
+    var materialText: String? { material ?? fabric }
+}
+enum Occasion: String { case commute = "通勤", casual = "休闲", interview = "面试", client = "见客户", business = "商务正装", date = "约会", party = "聚会", wedding = "婚礼" }
+enum DayIntent: String { case sharp = "干练", relaxed = "松弛", gentle = "温柔", lively = "有精神", lowkey = "低调", bold = "出挑" }
+struct City {
+    var sky: String; var feelsLike: Int; var humidity: Int?; var wind: Int; var isUnknown: Bool
+    static let unknown = City(sky: "", feelsLike: 0, humidity: nil, wind: 0, isUnknown: true)
+}
+struct SixContext { var occasion: Occasion; var intent: DayIntent?; var height: Int?; var bust: Int?; var waist: Int?; var hips: Int?; var coldest: Int? }
+struct FiveInput {
+    var items: [Item]; var occasion: Occasion; var intent: DayIntent?; var city: City; var ctx: SixContext
+    var anchors: [InspirationAnchor]; var dateKey: String; var excluding: Set<[String]> = []; var recentOutfits: Set<[String]> = []
+    var isMale = false; var styleGroup: String? = nil; var lockedItemId: String? = nil; var avoid: Set<String> = []
+    var occasionText: String? = nil; var styleTrack: StyleTrack? = nil
+}
+struct Profile { var bodyPains: [String]? = nil; var preferredStyleTags: [StyleTagEvidence]? = nil }
+struct StyleTagSet { var styles: [String]; var colors: [String]; var fits: [String] }
+struct StyleTagEvidence { var tags: StyleTagSet }
+struct StyleTrack { var styles: [String: Double]; var colors: [String: Double]; var fits: [String: Double]
+    static func top(_ values: [String: Double], _ count: Int) -> [String] { values.sorted { $0.value > $1.value }.prefix(count).map(\.key) }
+}
+struct AnchorSlot { var slot: String; var type: String; var color: String; var fit: String }
+struct InspirationAnchor {
+    var id: String; var anchorHash: String? = nil; var gender: String? = nil; var category: String
+    var scene: [String] = []; var bodyType: [String]? = nil; var designParams: [String: String]
+    var slots: [AnchorSlot]; var tips: String
+}

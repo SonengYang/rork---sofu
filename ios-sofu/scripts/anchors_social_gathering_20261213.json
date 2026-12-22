@@ -1,0 +1,769 @@
+[
+  {
+    "id": "anchor_sg_fc_f_01",
+    "anchorHash": "french_chic_female_sg_sg_fc_f_01",
+    "gender": "female",
+    "category": "法式浪漫",
+    "scene": [
+      "聚会",
+      "社交"
+    ],
+    "bodyType": [
+      "通用"
+    ],
+    "designParams": {
+      "formality": "formal",
+      "formalityLevel": "5",
+      "styleId": "french_chic",
+      "fitType": "上合身+下微喇,丝绒材质拉高质感",
+      "palette": "酒红、黑、金",
+      "keywords": "法式、微醺感、轻社交、精致",
+      "mixCompatible": "quiet_luxury,korean_romantic",
+      "colorStrategy": "low_saturation"
+    },
+    "slots": [
+      {
+        "slot": "top",
+        "type": "V领丝绒上衣",
+        "color": "酒红",
+        "fit": ""
+      },
+      {
+        "slot": "bottom",
+        "type": "高腰微喇长裤",
+        "color": "黑色",
+        "fit": ""
+      },
+      {
+        "slot": "shoes",
+        "type": "尖头猫跟穆勒鞋",
+        "color": "黑色",
+        "fit": ""
+      },
+      {
+        "slot": "accessory",
+        "type": "丝绒手拿包",
+        "color": "酒红",
+        "fit": ""
+      },
+      {
+        "slot": "accessory",
+        "type": "细链项链",
+        "color": "金",
+        "fit": ""
+      },
+      {
+        "slot": "accessory",
+        "type": "圆环耳环",
+        "color": "金",
+        "fit": ""
+      }
+    ],
+    "tips": ""
+  },
+  {
+    "id": "anchor_sg_kr_f_01",
+    "anchorHash": "korean_romantic_female_sg_sg_kr_f_01",
+    "gender": "female",
+    "category": "韩系温柔",
+    "scene": [
+      "聚会",
+      "社交"
+    ],
+    "bodyType": [
+      "小个子",
+      "梨形"
+    ],
+    "designParams": {
+      "formality": "formal",
+      "formalityLevel": "4",
+      "styleId": "korean_romantic",
+      "fitType": "上宽松+下A字裙摆,短款外套拉高腰线",
+      "palette": "奶白、浅灰、浅驼、米白",
+      "keywords": "韩系浪漫、甜而不腻、轻社交、温柔",
+      "mixCompatible": "french_chic,korean_minimal",
+      "colorStrategy": "low_saturation",
+      "materialTendency": "natural"
+    },
+    "slots": [
+      {
+        "slot": "top",
+        "type": "泡泡袖针织开衫",
+        "color": "奶白",
+        "fit": ""
+      },
+      {
+        "slot": "bottom",
+        "type": "百褶中长裙",
+        "color": "浅灰",
+        "fit": ""
+      },
+      {
+        "slot": "outer",
+        "type": "羊毛短外套",
+        "color": "浅驼",
+        "fit": ""
+      },
+      {
+        "slot": "shoes",
+        "type": "玛丽珍鞋",
+        "color": "米白",
+        "fit": ""
+      },
+      {
+        "slot": "accessory",
+        "type": "链条小包",
+        "color": "奶油白",
+        "fit": ""
+      },
+      {
+        "slot": "accessory",
+        "type": "珍珠发夹",
+        "color": "",
+        "fit": ""
+      },
+      {
+        "slot": "accessory",
+        "type": "细手链",
+        "color": "银",
+        "fit": ""
+      }
+    ],
+    "tips": ""
+  },
+  {
+    "id": "anchor_sg_km_m_01",
+    "anchorHash": "korean_minimal_male_sg_sg_km_m_01",
+    "gender": "male",
+    "category": "韩系极简",
+    "scene": [
+      "聚会",
+      "社交"
+    ],
+    "bodyType": [
+      "通用"
+    ],
+    "designParams": {
+      "formality": "formal",
+      "formalityLevel": "5",
+      "styleId": "korean_minimal",
+      "fitType": "上合身+下锥形,短大衣利落不压身高",
+      "palette": "燕麦、深灰、藏蓝、深棕",
+      "keywords": "韩系极简、干净、轻社交、低饱和",
+      "mixCompatible": "cleanfit,unisex_minimal",
+      "colorStrategy": "low_saturation"
+    },
+    "slots": [
+      {
+        "slot": "top",
+        "type": "半高领羊绒衫",
+        "color": "燕麦",
+        "fit": ""
+      },
+      {
+        "slot": "bottom",
+        "type": "锥形休闲裤",
+        "color": "深灰",
+        "fit": ""
+      },
+      {
+        "slot": "outer",
+        "type": "羊毛短大衣",
+        "color": "藏蓝",
+        "fit": ""
+      },
+      {
+        "slot": "shoes",
+        "type": "切尔西靴",
+        "color": "深棕",
+        "fit": ""
+      },
+      {
+        "slot": "accessory",
+        "type": "皮带",
+        "color": "棕色",
+        "fit": ""
+      }
+    ],
+    "tips": ""
+  },
+  {
+    "id": "anchor_sg_vt_f_01",
+    "anchorHash": "vintage_female_sg_sg_vt_f_01",
+    "gender": "female",
+    "category": "复古",
+    "scene": [
+      "聚会",
+      "社交"
+    ],
+    "bodyType": [
+      "通用"
+    ],
+    "designParams": {
+      "formality": "formal",
+      "formalityLevel": "4",
+      "styleId": "vintage",
+      "fitType": "上合身+下直筒,工装夹克增加复古层次",
+      "palette": "焦糖、深棕、军绿、棕",
+      "keywords": "复古、工装感、轻社交、文艺",
+      "mixCompatible": "japanese_retro,cleanfit",
+      "colorStrategy": "low_saturation"
+    },
+    "slots": [
+      {
+        "slot": "top",
+        "type": "灯芯绒衬衫",
+        "color": "焦糖",
+        "fit": ""
+      },
+      {
+        "slot": "bottom",
+        "type": "高腰直筒牛仔裤",
+        "color": "深棕",
+        "fit": ""
+      },
+      {
+        "slot": "outer",
+        "type": "工装夹克",
+        "color": "军绿",
+        "fit": ""
+      },
+      {
+        "slot": "shoes",
+        "type": "系带牛津鞋",
+        "color": "棕色",
+        "fit": ""
+      },
+      {
+        "slot": "accessory",
+        "type": "帆布邮差包",
+        "color": "棕色",
+        "fit": ""
+      },
+      {
+        "slot": "accessory",
+        "type": "复古金属圆框眼镜",
+        "color": "",
+        "fit": ""
+      },
+      {
+        "slot": "accessory",
+        "type": "皮质手环",
+        "color": "棕色",
+        "fit": ""
+      }
+    ],
+    "tips": ""
+  },
+  {
+    "id": "anchor_sg_um_f_01",
+    "anchorHash": "unisex_minimal_female_sg_sg_um_f_01",
+    "gender": "female",
+    "category": "无性别极简",
+    "scene": [
+      "聚会",
+      "社交"
+    ],
+    "bodyType": [
+      "通用",
+      "梨形"
+    ],
+    "designParams": {
+      "formality": "formal",
+      "formalityLevel": "4",
+      "styleId": "unisex_minimal",
+      "fitType": "上宽松+下阔腿,廓形西装增加结构感",
+      "palette": "白、灰蓝、深灰、灰白",
+      "keywords": "无性别极简、松弛、轻社交、干净",
+      "mixCompatible": "cleanfit,korean_minimal",
+      "colorStrategy": "low_saturation"
+    },
+    "slots": [
+      {
+        "slot": "top",
+        "type": "圆领卫衣",
+        "color": "白色",
+        "fit": "宽松"
+      },
+      {
+        "slot": "bottom",
+        "type": "直筒阔腿牛仔裤",
+        "color": "灰蓝",
+        "fit": ""
+      },
+      {
+        "slot": "outer",
+        "type": "廓形西装外套",
+        "color": "深灰",
+        "fit": ""
+      },
+      {
+        "slot": "shoes",
+        "type": "复古跑鞋",
+        "color": "灰白",
+        "fit": ""
+      },
+      {
+        "slot": "accessory",
+        "type": "尼龙斜挎包",
+        "color": "黑色",
+        "fit": ""
+      },
+      {
+        "slot": "accessory",
+        "type": "极简耳钉",
+        "color": "银",
+        "fit": ""
+      }
+    ],
+    "tips": ""
+  },
+  {
+    "id": "anchor_sg_jr_m_01",
+    "anchorHash": "japanese_retro_male_sg_sg_jr_m_01",
+    "gender": "male",
+    "category": "日系复古",
+    "scene": [
+      "聚会",
+      "社交"
+    ],
+    "bodyType": [
+      "通用"
+    ],
+    "designParams": {
+      "formality": "formal",
+      "formalityLevel": "4",
+      "styleId": "japanese_retro",
+      "fitType": "上合身叠穿+下直筒,麂皮夹克增加复古质感",
+      "palette": "深绿、驼色、深棕、棕",
+      "keywords": "日系复古、层次感、轻社交、文艺",
+      "mixCompatible": "vintage,japanese_mori",
+      "colorStrategy": "low_saturation",
+      "materialTendency": "natural"
+    },
+    "slots": [
+      {
+        "slot": "top",
+        "type": "条纹针织背心",
+        "color": "深绿",
+        "fit": ""
+      },
+      {
+        "slot": "bottom",
+        "type": "灯芯绒直筒裤",
+        "color": "驼色",
+        "fit": ""
+      },
+      {
+        "slot": "outer",
+        "type": "麂皮夹克",
+        "color": "深棕",
+        "fit": ""
+      },
+      {
+        "slot": "shoes",
+        "type": "翻毛皮沙漠靴",
+        "color": "棕色",
+        "fit": ""
+      },
+      {
+        "slot": "accessory",
+        "type": "帆布双肩包",
+        "color": "",
+        "fit": ""
+      },
+      {
+        "slot": "accessory",
+        "type": "针织毛线帽",
+        "color": "",
+        "fit": ""
+      }
+    ],
+    "tips": ""
+  },
+  {
+    "id": "anchor_sg_fc_f_02",
+    "anchorHash": "french_chic_female_sg_sg_fc_f_02",
+    "gender": "female",
+    "category": "法式浪漫",
+    "scene": [
+      "聚会",
+      "社交"
+    ],
+    "bodyType": [
+      "通用",
+      "苹果形"
+    ],
+    "designParams": {
+      "formality": "formal",
+      "formalityLevel": "5",
+      "styleId": "french_chic",
+      "fitType": "上贴身+下阔腿,长开衫平衡露肤度",
+      "palette": "黑、象牙白、燕麦、裸色",
+      "keywords": "法式、慵懒精致、轻社交、高级感",
+      "mixCompatible": "quiet_luxury,elegant",
+      "colorStrategy": "low_saturation",
+      "materialTendency": "natural"
+    },
+    "slots": [
+      {
+        "slot": "top",
+        "type": "缎面吊带衫",
+        "color": "黑色",
+        "fit": ""
+      },
+      {
+        "slot": "bottom",
+        "type": "高腰阔腿裤",
+        "color": "象牙白",
+        "fit": ""
+      },
+      {
+        "slot": "outer",
+        "type": "针织长开衫",
+        "color": "燕麦",
+        "fit": ""
+      },
+      {
+        "slot": "shoes",
+        "type": "细带凉鞋",
+        "color": "裸色",
+        "fit": ""
+      },
+      {
+        "slot": "accessory",
+        "type": "皮质腋下包",
+        "color": "黑色",
+        "fit": ""
+      },
+      {
+        "slot": "accessory",
+        "type": "锁骨链",
+        "color": "金",
+        "fit": ""
+      },
+      {
+        "slot": "accessory",
+        "type": "手镯",
+        "color": "金",
+        "fit": ""
+      }
+    ],
+    "tips": ""
+  },
+  {
+    "id": "anchor_sg_cf_f_01",
+    "anchorHash": "cleanfit_female_sg_sg_cf_f_01",
+    "gender": "female",
+    "category": "Cleanfit",
+    "scene": [
+      "聚会",
+      "社交"
+    ],
+    "bodyType": [
+      "小个子",
+      "通用"
+    ],
+    "designParams": {
+      "formality": "formal",
+      "formalityLevel": "5",
+      "styleId": "cleanfit",
+      "fitType": "上修身+下直筒,短西装拉高腰线显腿长",
+      "palette": "浅灰、白",
+      "keywords": "cleanfit、极简、轻社交、干净",
+      "mixCompatible": "korean_minimal,unisex_minimal",
+      "colorStrategy": "low_saturation"
+    },
+    "slots": [
+      {
+        "slot": "top",
+        "type": "打底衫",
+        "color": "浅灰",
+        "fit": "修身"
+      },
+      {
+        "slot": "bottom",
+        "type": "直筒九分裤",
+        "color": "白色",
+        "fit": ""
+      },
+      {
+        "slot": "outer",
+        "type": "短款西装外套",
+        "color": "浅灰",
+        "fit": ""
+      },
+      {
+        "slot": "shoes",
+        "type": "厚底乐福鞋",
+        "color": "白色",
+        "fit": ""
+      },
+      {
+        "slot": "accessory",
+        "type": "迷你方包",
+        "color": "白色",
+        "fit": ""
+      },
+      {
+        "slot": "accessory",
+        "type": "细戒指",
+        "color": "银",
+        "fit": ""
+      }
+    ],
+    "tips": ""
+  },
+  {
+    "id": "anchor_sg_km_f_01",
+    "anchorHash": "korean_minimal_female_sg_sg_km_f_01",
+    "gender": "female",
+    "category": "韩系极简",
+    "scene": [
+      "聚会",
+      "社交"
+    ],
+    "bodyType": [
+      "通用",
+      "小个子"
+    ],
+    "designParams": {
+      "formality": "formal",
+      "formalityLevel": "4",
+      "styleId": "korean_minimal",
+      "fitType": "上合身+下直筒裙,短羽绒利落不臃肿",
+      "palette": "浅卡其、深灰、黑",
+      "keywords": "韩系极简、温柔、轻社交、干净利落",
+      "mixCompatible": "korean_romantic,cleanfit",
+      "colorStrategy": "low_saturation",
+      "materialTendency": "natural"
+    },
+    "slots": [
+      {
+        "slot": "top",
+        "type": "圆领针织毛衣",
+        "color": "浅卡其",
+        "fit": ""
+      },
+      {
+        "slot": "bottom",
+        "type": "直筒毛呢中裙",
+        "color": "深灰",
+        "fit": ""
+      },
+      {
+        "slot": "outer",
+        "type": "短款羽绒服",
+        "color": "黑色",
+        "fit": ""
+      },
+      {
+        "slot": "shoes",
+        "type": "平底芭蕾鞋",
+        "color": "黑色",
+        "fit": ""
+      },
+      {
+        "slot": "accessory",
+        "type": "帆布托特包",
+        "color": "深灰",
+        "fit": ""
+      },
+      {
+        "slot": "accessory",
+        "type": "极简项链",
+        "color": "银",
+        "fit": ""
+      }
+    ],
+    "tips": ""
+  },
+  {
+    "id": "anchor_sg_ql_f_01",
+    "anchorHash": "quiet_luxury_female_sg_sg_ql_f_01",
+    "gender": "female",
+    "category": "老钱静奢",
+    "scene": [
+      "聚会",
+      "社交"
+    ],
+    "bodyType": [
+      "通用"
+    ],
+    "designParams": {
+      "formality": "formal",
+      "formalityLevel": "6",
+      "styleId": "quiet_luxury",
+      "fitType": "上合身+下阔腿,长大衣垂坠感拉满",
+      "palette": "象牙白、深棕、驼色",
+      "keywords": "静奢、高级感、轻社交、低调质感",
+      "mixCompatible": "french_chic,elegant",
+      "colorStrategy": "low_saturation"
+    },
+    "slots": [
+      {
+        "slot": "top",
+        "type": "高领羊绒衫",
+        "color": "象牙白",
+        "fit": ""
+      },
+      {
+        "slot": "bottom",
+        "type": "垂感阔腿裤",
+        "color": "深棕",
+        "fit": ""
+      },
+      {
+        "slot": "outer",
+        "type": "双面羊绒大衣",
+        "color": "驼色",
+        "fit": ""
+      },
+      {
+        "slot": "shoes",
+        "type": "尖头短靴",
+        "color": "深棕",
+        "fit": ""
+      },
+      {
+        "slot": "accessory",
+        "type": "皮质手提包",
+        "color": "深棕",
+        "fit": ""
+      },
+      {
+        "slot": "accessory",
+        "type": "细链手表",
+        "color": "金",
+        "fit": ""
+      }
+    ],
+    "tips": ""
+  },
+  {
+    "id": "anchor_sg_vt_m_01",
+    "anchorHash": "vintage_male_sg_sg_vt_m_01",
+    "gender": "male",
+    "category": "复古",
+    "scene": [
+      "聚会",
+      "社交"
+    ],
+    "bodyType": [
+      "通用"
+    ],
+    "designParams": {
+      "formality": "formal",
+      "formalityLevel": "4",
+      "styleId": "vintage",
+      "fitType": "上宽松+下直筒,灯芯绒外套增加复古温度",
+      "palette": "米白、深靛蓝、驼色、棕",
+      "keywords": "复古、粗棒针、轻社交、温暖感",
+      "mixCompatible": "japanese_retro,japanese_mori",
+      "colorStrategy": "low_saturation"
+    },
+    "slots": [
+      {
+        "slot": "top",
+        "type": "粗棒针毛衣",
+        "color": "米白",
+        "fit": ""
+      },
+      {
+        "slot": "bottom",
+        "type": "直筒牛仔裤",
+        "color": "深靛蓝",
+        "fit": ""
+      },
+      {
+        "slot": "outer",
+        "type": "灯芯绒翻领外套",
+        "color": "驼色",
+        "fit": ""
+      },
+      {
+        "slot": "shoes",
+        "type": "工装靴",
+        "color": "棕色",
+        "fit": ""
+      },
+      {
+        "slot": "accessory",
+        "type": "皮带",
+        "color": "棕色",
+        "fit": ""
+      },
+      {
+        "slot": "accessory",
+        "type": "复古帆布腰带",
+        "color": "",
+        "fit": ""
+      }
+    ],
+    "tips": ""
+  },
+  {
+    "id": "anchor_sg_kr_m_01",
+    "anchorHash": "korean_romantic_male_sg_sg_kr_m_01",
+    "gender": "male",
+    "category": "韩系温柔",
+    "scene": [
+      "聚会",
+      "社交"
+    ],
+    "bodyType": [
+      "通用",
+      "偏瘦"
+    ],
+    "designParams": {
+      "formality": "formal",
+      "formalityLevel": "4",
+      "styleId": "korean_romantic",
+      "fitType": "上合身+下直筒,长开衫增加柔和层次",
+      "palette": "浅粉、浅灰、浅驼、白",
+      "keywords": "韩系浪漫、温柔、轻社交、少年感",
+      "mixCompatible": "korean_minimal,unisex_minimal",
+      "colorStrategy": "low_saturation",
+      "materialTendency": "natural"
+    },
+    "slots": [
+      {
+        "slot": "top",
+        "type": "圆领针织毛衣",
+        "color": "浅粉",
+        "fit": ""
+      },
+      {
+        "slot": "bottom",
+        "type": "直筒休闲裤",
+        "color": "浅灰",
+        "fit": ""
+      },
+      {
+        "slot": "outer",
+        "type": "针织长开衫",
+        "color": "浅驼",
+        "fit": ""
+      },
+      {
+        "slot": "shoes",
+        "type": "低帮帆布鞋",
+        "color": "白色",
+        "fit": ""
+      },
+      {
+        "slot": "accessory",
+        "type": "帆布斜挎小包",
+        "color": "米色",
+        "fit": ""
+      },
+      {
+        "slot": "accessory",
+        "type": "细手链",
+        "color": "银",
+        "fit": ""
+      }
+    ],
+    "tips": ""
+  }
+]
