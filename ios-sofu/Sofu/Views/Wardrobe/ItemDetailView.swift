@@ -471,6 +471,18 @@ struct ItemEditSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                if let pending = item.unconfirmedAttributes, !pending.isEmpty {
+                    Section("AI 属性待确认") {
+                        ForEach(pending, id: \.self) { field in
+                            HStack {
+                                Text(field)
+                                Spacer()
+                                Button("确认当前值") { confirm(field) }
+                                    .font(.system(size: 13, weight: .medium))
+                            }
+                        }
+                    }
+                }
                 Section {
                     TextField("名称", text: $item.name)
                     Picker("品类", selection: Binding(get: { ItemReviewForm.category(item) },
