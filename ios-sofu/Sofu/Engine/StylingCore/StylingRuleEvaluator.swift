@@ -110,6 +110,26 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
                 confidence = max(confidence, 0.55)
             }
         }
+        let sceneStyle = preferences.sceneStyleWeights ?? [:]
+        let sceneColors = preferences.sceneColorWeights ?? [:]
+        let sceneMaterials = preferences.sceneMaterialWeights ?? [:]
+        let sceneFits = preferences.sceneFitWeights ?? [:]
+        var sceneSignals = 0.0
+        var sceneCount = 0
+        for garment in garments {
+            for cue in garment.styleCues {
+                if let weight = sceneStyle[cue] { sceneSignals += weight; sceneCount += 1 }
+            }
+            if let color = garment.colorFamily, let weight = sceneColors[color] { sceneSignals += weight; sceneCount += 1 }
+            if let material = garment.materialFeel, let weight = sceneMaterials[material] { sceneSignals += weight; sceneCount += 1 }
+            if let fit = garment.fit, let weight = sceneFits[fit] { sceneSignals += weight; sceneCount += 1 }
+        }
+        if sceneCount > 0 {
+            let sceneAffinity = sceneSignals / Double(sceneCount)
+            score += (sceneAffinity - 0.5) * 10
+            reasons.append("工作日/周末对应的个人偏好参与排序")
+            confidence = max(confidence, 0.65)
+        }
         let identityTerms = (preferences.styleDNAKeep ?? []) + (preferences.styleDNASignatures ?? [])
         let identityMatches = garments.filter { garment in
             let facts = ([garment.name, garment.garmentKind, garment.styleName, garment.silhouette,
