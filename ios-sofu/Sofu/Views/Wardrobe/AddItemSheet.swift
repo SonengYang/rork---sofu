@@ -472,6 +472,7 @@ struct ItemReviewForm: View {
 
     @State private var editingAttr: ItemAttr?
     @State private var confirmed: Set<String> = []
+    @State private var editingAttrFlag: String?
 
     // MARK: 选项表
 
@@ -696,7 +697,9 @@ struct ItemReviewForm: View {
             }
         }
         .sheet(item: $editingAttr) { attr in
-            AttrPickerSheet(attr: attr, item: $draft)
+            AttrPickerSheet(attr: attr, item: $draft) {
+                if let flag = editingAttrFlag { confirm(flag) }
+            }
                 .presentationDetents([.height(attr == .brand ? 220 : attr == .slot ? 480 : 340)])
                 .presentationBackground(Palette.canvas)
         }
@@ -841,8 +844,8 @@ struct ItemReviewForm: View {
 
     private func sheetRow(_ title: String, attr: ItemAttr, flag: String?) -> some View {
         Button {
+            editingAttrFlag = flag
             editingAttr = attr
-            if let flag { confirm(flag) }
         } label: {
             rowLabel(title, value: attr.value(draft), flagged: flag.map { unsure.contains($0) } ?? false, chevron: "chevron.right")
         }
@@ -869,8 +872,8 @@ struct ItemReviewForm: View {
                 }
             }
             Button("其他（自己填）") {
+                editingAttrFlag = "colorName"
                 editingAttr = .color
-                confirm("colorName")
             }
         } label: {
             rowLabel("主颜色", value: draft.colorName.isEmpty ? nil : draft.colorName, swatch: draft.color,
@@ -972,6 +975,7 @@ enum ItemAttr: String, Identifiable, CaseIterable {
 struct AttrPickerSheet: View {
     let attr: ItemAttr
     @Binding var item: Item
+    var onConfirm: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
 
@@ -979,17 +983,19 @@ struct AttrPickerSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             Text(attr.label).font(.serif(22)).foregroundStyle(Palette.ink).padding(.top, 24)
             if attr == .slot {
-                KindPicker(item: $item) { dismiss() }
+                KindPicker(item: $item) { onConfirm(); dismiss() }
             }
             if !attr.options.isEmpty {
                 FlowChips(options: attr.options, selected: attr.value(item)) { v in
                     attr.set(v, on: &item)
+                    onConfirm()
                     dismiss()
                 }
             }
             if attr == .brand {
                 BrandField(placeholder: "输入或挑一个品牌", onPick: { picked in
                     attr.set(picked, on: &item)
+                    onConfirm()
                     dismiss()
                 }, text: $text)
             } else if attr != .slot && attr != .fit && attr != .price {
@@ -1012,6 +1018,7 @@ struct AttrPickerSheet: View {
 
     private func commit() {
         attr.set(text, on: &item)
+        onConfirm()
         dismiss()
     }
 }
