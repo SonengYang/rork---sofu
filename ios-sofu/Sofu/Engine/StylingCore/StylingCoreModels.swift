@@ -66,6 +66,7 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
     var colorHex: String?
     var secondaryColorHex: String?
     var colorFamily: String?
+    var taste: ItemTaste?
     var isAccent: Bool
     var styleCues: [String]
     var silhouette: String?
@@ -115,6 +116,7 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
         colorHex: String? = nil,
         secondaryColorHex: String? = nil,
         colorFamily: String? = nil,
+        taste: ItemTaste? = nil,
         isAccent: Bool = false,
         styleCues: [String] = [],
         silhouette: String? = nil,
@@ -161,6 +163,7 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
         self.colorHex = colorHex
         self.secondaryColorHex = secondaryColorHex
         self.colorFamily = colorFamily
+        self.taste = taste
         self.isAccent = isAccent
         self.styleCues = styleCues
         self.silhouette = silhouette
@@ -363,6 +366,8 @@ struct StylingRequest: Codable, Hashable, Sendable {
     /// Same-day rejected combinations are excluded completely; recently worn looks are only penalized.
     var excludedOutfitSignatures: Set<String>
     var requestedLookCount: Int
+    /// Transient anchor principles used by evaluation; not persisted user data.
+    var stylePrinciples: [StylePrinciple]
 
     init(
         requestID: String = UUID().uuidString,
@@ -373,7 +378,8 @@ struct StylingRequest: Codable, Hashable, Sendable {
         excludedGarmentIDs: Set<String> = [],
         recentOutfitSignatures: Set<String> = [],
         excludedOutfitSignatures: Set<String> = [],
-        requestedLookCount: Int = 3
+        requestedLookCount: Int = 3,
+        stylePrinciples: [StylePrinciple] = []
     ) {
         self.requestID = requestID
         self.userIntent = userIntent
@@ -384,11 +390,12 @@ struct StylingRequest: Codable, Hashable, Sendable {
         self.recentOutfitSignatures = recentOutfitSignatures
         self.excludedOutfitSignatures = excludedOutfitSignatures
         self.requestedLookCount = min(5, max(1, requestedLookCount))
+        self.stylePrinciples = stylePrinciples
     }
 
     private enum CodingKeys: String, CodingKey {
         case requestID, userIntent, lifestyle, expression, preferredGarmentIDs
-        case excludedGarmentIDs, recentOutfitSignatures, excludedOutfitSignatures, requestedLookCount
+        case excludedGarmentIDs, recentOutfitSignatures, excludedOutfitSignatures, requestedLookCount, stylePrinciples
     }
 
     /// Requests are transient today, but tolerant decoding keeps future cached/API payloads
@@ -404,7 +411,8 @@ struct StylingRequest: Codable, Hashable, Sendable {
             excludedGarmentIDs: try container.decodeIfPresent(Set<String>.self, forKey: .excludedGarmentIDs) ?? [],
             recentOutfitSignatures: try container.decodeIfPresent(Set<String>.self, forKey: .recentOutfitSignatures) ?? [],
             excludedOutfitSignatures: try container.decodeIfPresent(Set<String>.self, forKey: .excludedOutfitSignatures) ?? [],
-            requestedLookCount: try container.decodeIfPresent(Int.self, forKey: .requestedLookCount) ?? 3
+            requestedLookCount: try container.decodeIfPresent(Int.self, forKey: .requestedLookCount) ?? 3,
+            stylePrinciples: try container.decodeIfPresent([StylePrinciple].self, forKey: .stylePrinciples) ?? []
         )
     }
 }
