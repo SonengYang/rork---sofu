@@ -149,6 +149,8 @@ nonisolated struct Item: Codable, Identifiable, Hashable, Sendable {
     var washStartTime: Double?
     // 任务六：“今天不想穿”累计 3 次 → 不再推荐（详情页可恢复）
     var userDisliked: Bool?
+    /// AI-recognized fields still awaiting user confirmation; optional for old wardrobe records.
+    var unconfirmedAttributes: [String]?
 
     /// The picture to show: the flat lay once it is ready, else the cut-out.
     var shownImg: String { flatImg ?? img }
