@@ -18,12 +18,15 @@ struct LegacyWardrobeSnapshot: Sendable {
     }
     /// Exact pool the candidate generator is allowed to consider before request-level exclusions.
     var candidatePool: [StylingGarment] {
-        garments.filter { $0.isOwned && $0.availability == .available && !$0.isMutedByUser }
+        garments.filter { $0.isOwned && $0.isCategoryKnown && $0.availability == .available && !$0.isMutedByUser }
     }
 }
 
 enum LegacyItemAdapter {
     static func project(_ item: Item) -> StylingGarment {
+        let unresolved = Set(item.unconfirmedAttributes ?? [])
+        func known<T>(_ value: T?, _ field: String) -> T? { unresolved.contains(field) ? nil : value }
+
         let role: StylingGarmentRole
         if item.isOnePiece {
             role = .onePiece
@@ -60,40 +63,41 @@ enum LegacyItemAdapter {
 
         let length: String?
         switch role {
-        case .bottom: length = nonEmpty(item.legLength) ?? nonEmpty(item.length)
-        case .outerwear: length = nonEmpty(item.coatLength) ?? nonEmpty(item.length)
-        case .top, .onePiece: length = item.length
-        case .shoes, .bag, .accessory: length = item.length
+        case .bottom: length = known(nonEmpty(item.legLength) ?? nonEmpty(item.length), "length")
+        case .outerwear: length = known(nonEmpty(item.coatLength) ?? nonEmpty(item.length), "length")
+        case .top, .onePiece: length = known(nonEmpty(item.length), "length")
+        case .shoes, .bag, .accessory: length = known(nonEmpty(item.length), "length")
         }
 
         var cues = item.style
-        if let styleName = item.styleName, !styleName.isEmpty { cues.append(styleName) }
-        if let kind = item.kind, !kind.isEmpty { cues.append(kind) }
+        if let styleName = known(nonEmpty(item.styleName), "styleName") { cues.append(styleName) }
+        if let kind = nonEmpty(item.kind), !kind.isEmpty { cues.append(kind) }
 
         return StylingGarment(
             id: item.id,
             name: item.name,
             role: role,
-            colorHex: item.color,
-            secondaryColorHex: item.color2,
-            colorFamily: item.colorName,
-            colorTone: item.tone.rawValue,
+            isCategoryKnown: !unresolved.contains("slot"),
+            colorHex: unresolved.contains("colorName") ? nil : nonEmpty(item.color),
+            secondaryColorHex: unresolved.contains("colorName") ? nil : nonEmpty(item.color2),
+            colorFamily: known(nonEmpty(item.colorName), "colorName"),
+            colorTone: known(item.tone.rawValue, "colorName"),
             taste: item.taste,
             isAccent: item.isAccent,
             styleCues: Array(Set(cues)).sorted(),
-            silhouette: item.silhouette,
-            fit: nonEmpty(item.fit),
+            silhouette: known(nonEmpty(item.silhouette), "silhouette"),
+            fit: known(nonEmpty(item.fit), "fit"),
             fitObservation: fitObservation,
             length: length,
-            fabric: nonEmpty(item.material) ?? nonEmpty(item.fabric),
-            materialFeel: item.materialFeel,
+            fabric: unresolved.contains("fabric") ? nil : (nonEmpty(item.material) ?? nonEmpty(item.fabric)),
+            materialFeel: known(nonEmpty(item.materialFeel), "materialFeel"),
             garmentKind: item.kind,
-            styleName: item.styleName,
+            styleName: known(nonEmpty(item.styleName), "styleName"),
             legacyTags: item.tags,
             collar: item.collar,
             sleeve: item.sleeve,
-            sleeveType: item.sleeveType,
-            neckline: item.neckline,
+            sleeveType: known(nonEmpty(item.sleeveType), "sleeveType"),
+            neckline: known(nonEmpty(item.neckline), "neckline"),
             thickness: item.thickness,
             waistRise: item.waistRise,
             legLength: item.legLength,
@@ -102,8 +106,8 @@ enum LegacyItemAdapter {
             sheen: item.sheen,
             knit: item.knit,
             ripped: item.ripped,
-            jewelrySubtype: item.jewelrySub,
-            metal: item.metal,
+            jewelrySubtype: known(nonEmpty(item.jewelrySub), "jewelrySub"),
+            metal: known(nonEmpty(item.metal), "metal"),
             hatStyle: item.hatStyle,
             glassesStyle: item.glassesStyle,
             fitExtreme: item.fitExtreme,
@@ -119,7 +123,7 @@ enum LegacyItemAdapter {
             isMutedByUser: item.userDisliked == true,
             // The legacy schema does not reliably record field provenance. Do not invent
             // confidence values; the new model keeps this empty until provenance is added.
-            fieldConfidence: [:]
+            fieldConfidence: Dictionary(uniqueKeysWithValues: unresolved.map { ($0, 0.0) })
         )
     }
 
