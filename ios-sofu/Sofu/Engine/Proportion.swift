@@ -81,6 +81,14 @@ struct BodyProfileEvidence: Sendable, Hashable {
         )
     }
 
+    static func markManualConfirmation(_ field: String, in profile: inout Profile) {
+        profile.bodyEvidence[field] = BodyFieldEvidence(
+            source: .manualConfirmed, confidence: 1, userConfirmed: true, updatedAt: DateKey.string(.now)
+        )
+        profile.measurementsUpdatedAt = DateKey.string(.now)
+        profile.measured.insert(field)
+    }
+
     static func markUserMeasurement(_ field: String, in profile: inout Profile) {
         profile.bodyEvidence[field] = BodyFieldEvidence(
             source: .selfMeasured, confidence: 1, userConfirmed: true, updatedAt: DateKey.string(.now)
