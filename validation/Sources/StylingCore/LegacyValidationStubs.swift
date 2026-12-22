@@ -2,7 +2,7 @@ import Foundation
 
 enum Slot: String { case top, bottom, outer, shoes, bag, acc }
 enum ClothingStatus { case clean, dirty, washing, stored }
-enum ColorTone { case warm, cool, neutral }
+enum ColorTone: String { case warm, cool, neutral }
 struct Item: Sendable {
     var id: String; var name: String; var slot: Slot; var color: String; var colorName: String
     var tone: ColorTone; var isAccent: Bool; var style: [String]; var tags: [String]
