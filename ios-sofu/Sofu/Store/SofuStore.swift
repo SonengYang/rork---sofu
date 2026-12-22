@@ -812,6 +812,7 @@ final class SofuStore {
                 let ai = try await AnchorReasoner.write(looks, intent: input.intent,
                                                         occasion: plan.occasionText ?? plan.occasion.rawValue,
                                                         actionId: UUID().uuidString)
+                guard state.curatorConsent == true else { return }
                 reasons = zip(ai, zip(reasons, looks)).map { a, rl in
                     a.isEmpty ? rl.0 : AccessoryMount.sanitize(a, wardrobe: rl.1.items, anchorItems: rl.1.anchor?.items, fallback: rl.0)
                 }
@@ -878,7 +879,9 @@ final class SofuStore {
         )
         do {
             let result = try await StyleCurator.curate(input, actionId: UUID().uuidString)
-            guard ranked.indices.contains(result.pick) else { return nil }
+            guard state.curatorConsent == true,
+                  state.plans[displayKey]?.worn == false,
+                  ranked.indices.contains(result.pick) else { return nil }
             var ids = ranked[result.pick].itemIds
             if let favId = plan.favoriteItemId, let fav = map[favId] { ids = withFavorite(ids, fav: fav) }
             var finishing = result.finishing
@@ -1057,7 +1060,9 @@ final class SofuStore {
 
     /// One stylist round: the looks that pass the rules, the 14-day repeat limit and the user's rejections.
     private func composeRound(_ input: StyleComposer.Input, plan: DayPlan, codes: [String: Item], allowStep: Bool) async -> [Curation]? {
-        guard let result = try? await StyleComposer.compose(input, actionId: UUID().uuidString) else { return nil }
+        guard state.curatorConsent == true,
+              let result = try? await StyleComposer.compose(input, actionId: UUID().uuidString),
+              state.curatorConsent == true else { return nil }
         let st = stylist
         let rule = OccasionBook.rule(plan.occasion)
         let p = state.profile
@@ -1176,6 +1181,7 @@ final class SofuStore {
         defer { stylingKey = nil }
         do {
             let style = try await DailyStyler.style(input)
+            guard state.curatorConsent == true else { return }
             state.dailyStyles[key] = style
             noteFinishing(style)
             let cutoff = DateKey.string(Date.now.addingTimeInterval(-7 * 86_400))
@@ -1369,7 +1375,8 @@ final class SofuStore {
         var place = ""
         var offset = 0
         var note = OccasionBook.recognise(trimmed).map(OccasionBook.readback) ?? ""
-        if state.curatorConsent == true, let intent = try? await TripPlanner.parse(trimmed) {
+        if state.curatorConsent == true, let intent = try? await TripPlanner.parse(trimmed),
+           state.curatorConsent == true {
             occasion = Occasion(rawValue: intent.occasion) ?? occasion
             place = intent.place
             offset = intent.dayOffset
