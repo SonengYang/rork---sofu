@@ -58,8 +58,24 @@ struct BodyMeasureSection: View {
         }
         .onAppear(perform: load)
         .onChange(of: threeText) { _, v in saveThree(v) }
-        .onChange(of: legText) { _, v in profile.legLengthCm = Self.number(v) }
-        .onChange(of: armText) { _, v in profile.armLengthCm = Self.number(v) }
+        .onChange(of: legText) { _, v in
+            profile.legLengthCm = Self.number(v)
+            if let value = profile.legLengthCm, value > 0 {
+                profile.bodyEvidence["legLengthCm"] = BodyFieldEvidence(source: .selfMeasured, confidence: 1, userConfirmed: true, updatedAt: DateKey.string(.now))
+                profile.measurementsUpdatedAt = DateKey.string(.now)
+            } else {
+                profile.bodyEvidence.removeValue(forKey: "legLengthCm")
+            }
+        }
+        .onChange(of: armText) { _, v in
+            profile.armLengthCm = Self.number(v)
+            if let value = profile.armLengthCm, value > 0 {
+                profile.bodyEvidence["armLengthCm"] = BodyFieldEvidence(source: .selfMeasured, confidence: 1, userConfirmed: true, updatedAt: DateKey.string(.now))
+                profile.measurementsUpdatedAt = DateKey.string(.now)
+            } else {
+                profile.bodyEvidence.removeValue(forKey: "armLengthCm")
+            }
+        }
     }
 
     // MARK: 任务八测量说明文案
@@ -157,9 +173,16 @@ struct BodyMeasureSection: View {
             profile.waist = p.waist
             profile.hips = p.hips
             profile.measured.formUnion(["bust", "waist", "hips"])
+            let now = DateKey.string(.now)
+            profile.measurementsUpdatedAt = now
+            for field in ["bust", "waist", "hips"] {
+                profile.bodyEvidence[field] = BodyFieldEvidence(source: .selfMeasured, confidence: 1, userConfirmed: true, updatedAt: now)
+            }
         } else if t.isEmpty {
             // 清空就不再当作亲手量的，推算时不用；数值留着给尺码估算兜底。
             profile.measured.subtract(["bust", "waist", "hips"])
+            for field in ["bust", "waist", "hips"] { profile.bodyEvidence.removeValue(forKey: field) }
+            profile.measurementsUpdatedAt = DateKey.string(.now)
         }
     }
 }
