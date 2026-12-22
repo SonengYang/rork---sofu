@@ -250,6 +250,9 @@ struct StylingPreferenceProfile: Codable, Hashable, Sendable {
     var styleDNASummary: [String]?
     var styleFamilyWeights: [FamilyWeight]?
     var preferredMaterials: [String]?
+    var tasteScalars: [String: Double]?
+    var tasteCategories: [String: [String: Double]]?
+    var tasteSignals: Double?
     var defaultExpression: StyleExpression
 
     init(
@@ -267,6 +270,9 @@ struct StylingPreferenceProfile: Codable, Hashable, Sendable {
         styleDNASummary: [String]? = nil,
         styleFamilyWeights: [FamilyWeight]? = nil,
         preferredMaterials: [String]? = nil,
+        tasteScalars: [String: Double]? = nil,
+        tasteCategories: [String: [String: Double]]? = nil,
+        tasteSignals: Double? = nil,
         defaultExpression: StyleExpression = .understated
     ) {
         self.preferredStyleFamilies = preferredStyleFamilies
@@ -283,6 +289,9 @@ struct StylingPreferenceProfile: Codable, Hashable, Sendable {
         self.styleDNASummary = styleDNASummary
         self.styleFamilyWeights = styleFamilyWeights
         self.preferredMaterials = preferredMaterials
+        self.tasteScalars = tasteScalars
+        self.tasteCategories = tasteCategories
+        self.tasteSignals = tasteSignals
         self.defaultExpression = defaultExpression
     }
 }

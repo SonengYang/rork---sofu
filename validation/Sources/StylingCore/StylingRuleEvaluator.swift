@@ -86,27 +86,72 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         if !request.preferredGarmentIDs.isDisjoint(with: Set(candidate.garmentIDs)) {
             return (98, "优先使用了用户本次指定的单品。", 0.95)
         }
-        guard !preferences.preferredStyleFamilies.isEmpty else {
-            return (75, "没有足够的明确风格偏好，先采用自然、克制的日常表达。", 0.35)
+        var score = 75.0
+        var reasons: [String] = []
+        var confidence = 0.35
+        if preferred.contains(direction) {
+            score += 16
+            reasons.append("造型方向符合用户偏好的风格")
+            confidence = max(confidence, 0.9)
+        } else if !preferred.isEmpty {
+            let matches = garments.flatMap(\\.styleCues).filter { preferred.contains(normalized($0)) }.count
+            if matches > 0 { score += 7; reasons.append("单品中保留了用户偏好的风格线索"); confidence = max(confidence, 0.7) }
         }
-        if preferred.contains(direction) { return (94, "造型方向符合用户偏好的风格。", 0.9) }
-        let cueMatches = garments.flatMap(\.styleCues).filter { cue in preferred.contains(normalized(cue)) }.count
         let identityTerms = (preferences.styleDNAKeep ?? []) + (preferences.styleDNASignatures ?? [])
         let identityMatches = garments.filter { garment in
             let facts = ([garment.name, garment.garmentKind, garment.styleName, garment.silhouette,
                           garment.fit, garment.fabric, garment.materialFeel, garment.colorFamily]
-                .compactMap { $0 } + garment.styleCues + (garment.legacyTags ?? []))
-                .map(normalized).joined(separator: " ")
-            return identityTerms.contains { term in
-                let key = normalized(term)
-                return !key.isEmpty && facts.contains(key)
-            }
+                .compactMap { $0 } + garment.styleCues + (garment.legacyTags ?? [])).map(normalized).joined(separator: " ")
+            return identityTerms.contains { term in let key = normalized(term); return !key.isEmpty && facts.contains(key) }
         }.count
-        if cueMatches > 0 || identityMatches > 0 {
-            let score = identityMatches > 0 ? 88.0 : 80.0
-            return (score, identityMatches > 0 ? "保留了个人风格档案中的标志性穿法或元素。" : "单品中包含用户偏好的风格线索。", 0.7)
+        if identityMatches > 0 { score += min(10, Double(identityMatches) * 3); reasons.append("保留了个人风格档案中的标志性穿法或元素"); confidence = max(confidence, 0.7) }
+        if let taste = tasteAffinity(garments, preferences: preferences) {
+            score += (taste.score - 0.5) * 24
+            reasons.append(taste.score >= 0.65 ? "单品组合符合用户长期穿着与选择形成的审美偏好" : "个人审美坐标参与了本套评价")
+            confidence = max(confidence, taste.confidence)
         }
-        return (68, "保留个人风格基础，同时尝试轻度变化。", 0.55)
+        if reasons.isEmpty { reasons.append("没有足够的明确偏好，先采用自然、克制的日常表达") }
+        return (clamp(score), reasons.joined(separator: "；"), confidence)
+    }
+
+    /// Existing on-device TasteEngine coordinates only; unknown garment facts are skipped.
+    private func tasteAffinity(_ garments: [StylingGarment], preferences: StylingPreferenceProfile) -> (score: Double, confidence: Double)? {
+        guard let scalars = preferences.tasteScalars, let categories = preferences.tasteCategories,
+              (preferences.tasteSignals ?? 0) > 0, !garments.isEmpty else { return nil }
+        var values: [Double] = []
+        for garment in garments where garment.role != .accessory {
+            let fit = (garment.fit ?? "").lowercased()
+            let observed: [String: Double?] = [
+                "silhouette": fit == "loose" ? 0.6 : (fit == "slim" ? -0.6 : nil),
+                "formality": garment.formality.map { Double($0 - 3) / 2 },
+                "ornament": garment.isAccent ? 0 : nil,
+                "energy": {
+                    let cues = (garment.styleCues + (garment.legacyTags ?? [])).joined(separator: " ").lowercased()
+                    if ["工装", "机能", "靴", "皮夹克", "boots", "street"].contains(where: cues.contains) { return 0.5 }
+                    if ["蕾丝", "碎花", "裙", "lace", "floral"].contains(where: cues.contains) { return -0.5 }
+                    return nil
+                }()
+            ]
+            for (key, actual) in observed {
+                guard let target = scalars[key], let actual else { continue }
+                values.append(1 - min(1, abs(target - actual) / 2))
+            }
+            let catValues: [String: String?] = [
+                "color": garment.colorFamily,
+                "texture": [garment.materialFeel, garment.fabric].compactMap { $0 }.first,
+                "culture": (garment.styleCues + (garment.legacyTags ?? [])).first,
+                "era": garment.styleName
+            ]
+            for (key, actual) in catValues {
+                guard let actual, let weights = categories[key] else { continue }
+                let total = weights.values.reduce(0, +)
+                guard total > 0 else { continue }
+                let matched = weights.first { normalized($0.key) == normalized(actual) }?.value ?? 0
+                values.append(min(1, max(0, matched / total)))
+            }
+        }
+        guard !values.isEmpty else { return nil }
+        return (values.reduce(0, +) / Double(values.count), min(0.9, 0.35 + (preferences.tasteSignals ?? 0) / 20))
     }
 
     private func visualHarmony(_ garments: [StylingGarment]) -> (Double, String, Double) {
