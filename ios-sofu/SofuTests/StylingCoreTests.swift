@@ -986,12 +986,16 @@ struct StylingCoreTests {
         let evaluator = StylingRuleEvaluator()
         let ranker = StylingCandidateRanker()
         let request = StylingRequest(requestedLookCount: 1)
-        let workdayPreferences = LegacyStylingInputAdapter.preferences(
-            profile: Profile(), track: StyleTrack(kind: "workday", styles: ["极简": 1])
+        let tracks = StyleTracks(
+            workday: StyleTrack(kind: "workday", styles: ["极简": 1]),
+            weekend: StyleTrack(kind: "weekend", styles: ["复古": 1])
         )
-        let weekendPreferences = LegacyStylingInputAdapter.preferences(
-            profile: Profile(), track: StyleTrack(kind: "weekend", styles: ["复古": 1])
-        )
+        let workdayTrack = tracks.track(for: "2026-12-21")
+        let weekendTrack = tracks.track(for: "2026-12-26")
+        #expect(workdayTrack.kind == "workday")
+        #expect(weekendTrack.kind == "weekend")
+        let workdayPreferences = LegacyStylingInputAdapter.preferences(profile: Profile(), track: workdayTrack)
+        let weekendPreferences = LegacyStylingInputAdapter.preferences(profile: Profile(), track: weekendTrack)
 
         var workdayEvaluations: [StylingEvaluation] = []
         var weekendEvaluations: [StylingEvaluation] = []
