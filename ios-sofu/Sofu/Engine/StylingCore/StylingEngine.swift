@@ -80,7 +80,7 @@ struct StylingEngine: Sendable {
         var diagnostics: [String] = []
         if !request.preferredGarmentIDs.isEmpty {
             let usableIDs = Set(garments.filter {
-                $0.isOwned && $0.availability == .available && !$0.isMutedByUser &&
+                $0.isOwned && $0.isCategoryKnown && $0.availability == .available && !$0.isMutedByUser &&
                 !request.excludedGarmentIDs.contains($0.id) &&
                 !preferences.explicitlyAvoidedGarmentIDs.contains($0.id)
             }.map(\.id))
