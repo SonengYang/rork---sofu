@@ -177,7 +177,7 @@ enum StylingHardConstraintChecker {
 
     /// Only enforce clear, item-level boundaries. Ambiguous prose stays preserved in StyleDNA
     /// and is not guessed into a hard rule.
-    private static func matchesStyleDNANever(_ rules: [String], garment: StylingGarment) -> Bool {
+    static func matchesStyleDNANever(_ rules: [String], garment: StylingGarment) -> Bool {
         let text = ([garment.name, garment.garmentKind, garment.styleName, garment.fit,
                      garment.fitExtreme, garment.collar, garment.sleeve, garment.neckline,
                      garment.legacyTags?.joined(separator: " ")].compactMap { $0 })
