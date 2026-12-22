@@ -24,7 +24,31 @@ concurrency:
 
 jobs:
   swift-validation:
-    name: Swift tests, iOS build, and Release build
+    name: Swift tests and Release build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Runner diagnostics
+        run: |
+          echo "event=${{ github.event_name }}"
+          echo "ref=${{ github.ref }}"
+          echo "sha=${{ github.sha }}"
+          echo "runner=${{ runner.os }} / ${{ runner.arch }}"
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install Swift
+        uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: "6.2"
+      - name: Run StylingCore tests
+        working-directory: validation
+        run: swift test
+      - name: Release build
+        working-directory: validation
+        run: swift build -c release
+
+  ios-build:
+    name: iOS app and test-target build
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -38,11 +62,5 @@ jobs:
           xcodebuild -version
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Run StylingCore tests
-        working-directory: validation
-        run: swift test
       - name: Build iOS app and test targets
         run: xcodebuild build-for-testing -project ios-sofu/Sofu.xcodeproj -scheme Sofu -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
-      - name: Release build
-        working-directory: validation
-        run: swift build -c release
