@@ -1120,6 +1120,37 @@ struct StylingCoreTests {
         #expect(store.state.v8?.journalNotes.isEmpty == true)
     }
 
+    @Test func reEnablingPortraitConsentDoesNotRestoreDeletedAIProfileWithoutNewPhotos() {
+        let store = SofuStore()
+        store.state.portraitConsent = true
+        store.state.profile.portraitInfo = PortraitInfo(
+            faceShape: "圆脸", hair: "短发", hairLength: "short", body: "肩部明显更宽",
+            undertone: "neutral", bodySource: "ai", bodyConfidence: 0.95,
+            bodyUserConfirmed: false, bodyUpdatedAt: "2026-12-23"
+        )
+        store.state.profile.bodyDescription = "AI推测肩部明显更宽"
+        store.state.profile.bodyDescriptionSource = BodyEvidenceSource.aiRecognized.rawValue
+        store.state.profile.bodyPhotos = []
+        store.state.styleDNA = StyleDNA(
+            summary: ["AI识别的长期偏好"], signatures: ["错误风格"], keep: [],
+            likedDirections: [], never: [], palette: [], families: [], growth: [],
+            updated: "2026-12-23", sources: 1
+        )
+        let versionBeforeWithdrawal = store.state.profile.portraitVersion
+
+        store.setPortraitConsent(false)
+        #expect(store.state.profile.portraitInfo == nil)
+        #expect(store.state.profile.bodyDescription == nil)
+        #expect(store.state.styleDNA == nil)
+        #expect(store.state.profile.portraitVersion == versionBeforeWithdrawal + 1)
+
+        store.setPortraitConsent(true)
+        #expect(store.state.profile.bodyPhotos.isEmpty)
+        #expect(store.state.profile.portraitInfo == nil)
+        #expect(store.state.profile.bodyDescription == nil)
+        #expect(store.state.styleDNA == nil)
+    }
+
     @Test func portraitConsentWithdrawalPreservesJournalAndReferencePermissions() {
         let store = SofuStore()
         store.state.portraitConsent = true
