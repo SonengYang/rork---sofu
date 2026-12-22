@@ -1424,19 +1424,14 @@ final class SofuStore {
     }
     func setPhotoConsent(_ on: Bool) { state.photoConsent = on }
 
-    /// Agreeing to send one's own photos also turns on the AI features that use them.
-    /// Withdrawing deletes the photos, the portrait and every try-on image.
+    /// Portrait consent is scoped to the user's own body photos, portrait analysis and try-on images.
+    /// It must not silently grant or revoke the separate garment-photo, liked-reference or curator consents.
     func setPortraitConsent(_ on: Bool) {
         if on {
             state.portraitConsent = true
-            state.aiConsent = true
-            state.curatorConsent = true
-            state.photoConsent = true
             return
         }
         state.portraitConsent = false
-        // 撤回即关闭照片使用：日记照、喜欢的截图也不再发给 AI。
-        state.photoConsent = false
         state.profile.bodyPhotos.forEach(Self.deleteImage)
         state.profile.bodyPhotos = []
         state.tryOns.values.forEach(Self.deleteImage)
@@ -1446,10 +1441,8 @@ final class SofuStore {
         state.pendingPortrait = nil
         state.pendingPortraitPhoto = nil
         state.profile.portraitVersion += 1
-        state.styleDNA = nil
-        likePhotos.forEach(Self.deleteImage)
-        state.likePhotos = nil
-        // 撤回肖像同意要把已生成的肖像图、特写和 360° 图一并删掉，不能只删源照片。
+        // Keep independently consented liked-reference photos and their style evidence.
+        // The portrait itself and generated try-ons are removed below.
         state.profile.portraitFace.map(Self.deleteImage)
         state.profile.portraitBody.map(Self.deleteImage)
         state.profile.portraitFace = nil
