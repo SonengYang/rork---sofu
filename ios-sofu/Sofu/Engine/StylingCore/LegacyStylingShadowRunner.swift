@@ -74,7 +74,8 @@ struct LegacyStylingShadowRunner: Sendable {
             profile: profile,
             track: styleTrack ?? input.styleTrack,
             dna: dna,
-            taste: taste
+            taste: taste,
+            explicitStyleBoundaries: profileStyleBoundaries
         )
         let body = LegacyStylingInputAdapter.bodyProfile(from: profile)
         let request = LegacyStylingInputAdapter.request(
