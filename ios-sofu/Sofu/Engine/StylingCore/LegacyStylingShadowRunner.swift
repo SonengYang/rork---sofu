@@ -38,6 +38,7 @@ struct LegacyStylingShadowRunner: Sendable {
         styleTrack: StyleTrack? = nil,
         dna: StyleDNA? = nil,
         taste: TasteProfile? = nil,
+        explicitStyleBoundaries: [String] = [],
         commuteMode: String? = nil,
         commuteLength: String? = nil,
         outdoorTime: String? = nil,
@@ -50,6 +51,7 @@ struct LegacyStylingShadowRunner: Sendable {
             styleTrack: styleTrack,
             dna: dna,
             taste: taste,
+            explicitStyleBoundaries: explicitStyleBoundaries,
             commuteMode: commuteMode,
             commuteLength: commuteLength,
             outdoorTime: outdoorTime,
@@ -64,6 +66,7 @@ struct LegacyStylingShadowRunner: Sendable {
         styleTrack: StyleTrack? = nil,
         dna: StyleDNA? = nil,
         taste: TasteProfile? = nil,
+        explicitStyleBoundaries: [String] = [],
         commuteMode: String? = nil,
         commuteLength: String? = nil,
         outdoorTime: String? = nil,
@@ -75,7 +78,7 @@ struct LegacyStylingShadowRunner: Sendable {
             track: styleTrack ?? input.styleTrack,
             dna: dna,
             taste: taste,
-            explicitStyleBoundaries: profileStyleBoundaries
+            explicitStyleBoundaries: explicitStyleBoundaries
         )
         let body = LegacyStylingInputAdapter.bodyProfile(from: profile)
         let request = LegacyStylingInputAdapter.request(
