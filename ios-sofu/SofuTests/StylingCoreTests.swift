@@ -24,6 +24,18 @@ struct StylingCoreTests {
         )
     }
 
+    private func legacyWardrobeItem(
+        _ id: String,
+        slot: Slot = .top,
+        owned: Bool = true
+    ) -> Item {
+        Item(
+            id: id, name: id, slot: slot, color: "#8B7355", colorName: "棕色",
+            tone: .warm, isAccent: false, style: [], tags: [], formality: 3,
+            minTemp: 5, maxTemp: 25, owned: owned, img: "symbol:tshirt"
+        )
+    }
+
     private func request(
         excluded: Set<String> = [],
         commute: CommuteMode = .unknown,
@@ -399,6 +411,42 @@ struct StylingCoreTests {
         #expect(projected.fitFeedback == "fit")
         #expect(projected.fabric == "羊毛")
         #expect(projected.length == "short")
+    }
+
+    @Test func legacyWardrobeSnapshotSeparatesOwnedWishlistAndUnavailableItems() {
+        var clean = legacyWardrobeItem("clean")
+        var wish = legacyWardrobeItem("wish", owned: false)
+        var dirty = legacyWardrobeItem("dirty")
+        var washing = legacyWardrobeItem("washing")
+        var stored = legacyWardrobeItem("stored")
+        var muted = legacyWardrobeItem("muted")
+        dirty.status = .dirty
+        washing.status = .washing
+        stored.status = .stored
+        muted.userDisliked = true
+
+        let snapshot = LegacyItemAdapter.snapshot([clean, wish, dirty, washing, stored, muted])
+        #expect(snapshot.totalCount == 6)
+        #expect(snapshot.ownedCount == 5)
+        #expect(snapshot.wishlistCount == 1)
+        #expect(snapshot.unavailableOwnedCount == 3)
+        #expect(snapshot.mutedOwnedCount == 1)
+        #expect(snapshot.candidatePool.map(\.id) == ["clean"])
+    }
+
+    @Test func legacyItemAdapterPreservesUnknownAndRoleSpecificLengthAndFitSemantics() {
+        var trouser = legacyWardrobeItem("trouser", slot: .bottom)
+        trouser.legLength = nil
+        trouser.length = "full"
+        trouser.fit = nil
+        trouser.fitExtreme = "oversize"
+        trouser.material = " "
+        trouser.fabric = "羊毛"
+        let projected = LegacyItemAdapter.project(trouser)
+        #expect(projected.length == "full")
+        #expect(projected.fit == nil)
+        #expect(projected.fitExtreme == "oversize")
+        #expect(projected.fabric == "羊毛")
     }
 
     @Test func legacyItemAdapterMapsClothingStatusToAvailability() {
