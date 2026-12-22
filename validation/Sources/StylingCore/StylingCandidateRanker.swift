@@ -25,7 +25,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
             // The exact same garment set is not a distinct recommendation merely
             // because it carries a different style label.
             let distinctRemaining = remaining.filter { candidate in
-                !selected.contains { Set($0.garmentIDs) == Set(candidate.garmentIDs) }
+                selected.allSatisfy { isSubstantivelyDifferent(candidate, from: $0) }
             }
             guard !distinctRemaining.isEmpty else { break }
             let next = distinctRemaining.max { lhs, rhs in
@@ -49,6 +49,26 @@ struct StylingCandidateRanker: StylingCandidateRanking {
             remaining.removeAll { $0.id == next.id }
         }
         return selected
+    }
+
+    /// A recommendation must change at least two core pieces or at least two
+    /// visual dimensions (silhouette, palette, material, layering). A shoe/accessory
+    /// swap alone never creates a new look.
+    private func isSubstantivelyDifferent(_ lhs: StylingCandidate, from rhs: StylingCandidate) -> Bool {
+        let a = lhs.diversityProfile
+        let b = rhs.diversityProfile
+        let coreA = (a?.coreGarmentIDs ?? Set(lhs.garmentIDs)).subtracting(reusableGarmentIDs)
+        let coreB = (b?.coreGarmentIDs ?? Set(rhs.garmentIDs)).subtracting(reusableGarmentIDs)
+        let changedCorePieces = max(coreA.count, coreB.count) - coreA.intersection(coreB).count
+        if changedCorePieces >= 2 { return true }
+        guard let a, let b else { return false }
+        let changedDimensions = [
+            a.silhouette != b.silhouette,
+            a.palette != b.palette,
+            a.materials != b.materials,
+            a.layering != b.layering
+        ].filter { $0 }.count
+        return changedDimensions >= 2
     }
 
     private func adjustedScore(
