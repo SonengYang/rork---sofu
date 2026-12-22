@@ -100,6 +100,22 @@ struct StylingCoreTests {
         #expect(preferences.tasteSignals == 8)
     }
 
+    @Test func anchorColorSilhouetteAndMaterialRelationshipsAffectEvaluation() async throws {
+        let principle = StylePrinciple(id: "anchor-test", family: "松弛周末", visualPrinciples: [],
+            silhouetteRelationships: ["silhouette:上松下紧"], colorRelationships: ["colorStrategy:analogous"],
+            materialRelationships: ["materialTendency:structured"], everydayTranslation: "测试", expression: .understated)
+        let garments = [
+            StylingGarment(id: "top", name: "宽松棕色衬衫", role: .top, colorHex: "#D2691E", colorFamily: "棕", fit: "loose", fabric: "棉", structure: "crisp"),
+            StylingGarment(id: "bottom", name: "修身驼色长裤", role: .bottom, colorHex: "#8B4513", colorFamily: "驼", fit: "slim", silhouette: "straight", waistRise: "high", fabric: "羊毛", structure: "crisp"),
+            StylingGarment(id: "shoes", name: "深棕鞋", role: .shoes, colorHex: "#654321", colorFamily: "深棕", fabric: "皮革")
+        ]
+        let candidate = StylingCandidate(garmentIDs: ["top", "bottom", "shoes"], styleDirection: "松弛周末", principleIDs: ["anchor-test"])
+        let result = try await StylingRuleEvaluator().evaluate(candidate, garments: garments, preferences: StylingPreferenceProfile(), body: nil, request: StylingRequest(stylePrinciples: [principle]))
+        #expect(result.dimensionScores.first(where: { $0.dimension == .visualHarmony })?.explanation.contains("锚点关系参与评价") == true)
+        #expect(result.dimensionScores.first(where: { $0.dimension == .materialHarmony })?.explanation.contains("锚点关系参与评价") == true)
+        #expect(result.dimensionScores.first(where: { $0.dimension == .proportion })?.explanation.contains("锚点关系参与评价") == true)
+    }
+
     @Test func oversizedGarmentIsAnOpportunityNotAnAutomaticRejection() {
         let shirt = garment("shirt", fit: .tooLarge)
         let candidate = StylingCandidate(garmentIDs: ["shirt"], styleDirection: "日常宽松")
