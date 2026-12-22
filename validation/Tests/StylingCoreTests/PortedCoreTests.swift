@@ -39,6 +39,15 @@ struct StylingCoreTests {
         )
     }
 
+    @Test func legacyItemAdapterPreservesPerItemTaste() {
+        var item = Item(id: "taste-item", name: "棕色针织上衣", slot: .top)
+        let taste = ItemTaste(silhouette: 0.45, formality: 0.2, ornament: -0.1, energy: 0.3,
+            color: "earth", texture: "natural", culture: "japanese", era: "contemporary")
+        item.taste = taste
+        let projected = LegacyItemAdapter.project(item)
+        #expect(projected.taste == taste)
+    }
+
     @Test func styleDNAAdapterPreservesNeverKeepAndGrowth() {
         let dna = StyleDNA(summary: ["常穿自然宽松的日常衣物"], signatures: ["偏爱直筒裤"],
             keep: ["保留宽松轮廓"], never: ["不穿裙子", "不穿高跟鞋"], palette: ["黑", "米色"],
