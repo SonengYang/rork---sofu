@@ -1582,6 +1582,20 @@ final class SofuStore {
     }
 
     /// The user strikes out a line that is not them.
+    /// Explicit user-confirmed hard boundary. AI-inferred never lines are not accepted as hard rules.
+    func setStyleHardBoundary(_ line: String, enabled: Bool) {
+        let value = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else { return }
+        if enabled {
+            if !state.userStyleBoundaries.contains(value) { state.userStyleBoundaries.append(value) }
+        } else {
+            state.userStyleBoundaries.removeAll { $0 == value }
+        }
+        guard var dna = state.styleDNA else { return }
+        dna.never = state.userStyleBoundaries
+        state.styleDNA = dna
+    }
+
     func removeDNALine(_ line: String) {
         guard var dna = state.styleDNA else { return }
         dna.signatures.removeAll { $0 == line }
