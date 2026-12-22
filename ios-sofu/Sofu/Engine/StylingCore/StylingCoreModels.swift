@@ -463,6 +463,15 @@ struct StylingTransformation: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+struct StylingDiversityProfile: Codable, Hashable, Sendable {
+    /// Foundation pieces only; shoes, bags and accessories may be reused.
+    var coreGarmentIDs: Set<String>
+    var silhouette: String
+    var palette: String
+    var materials: String
+    var layering: String
+}
+
 struct StylingCandidate: Codable, Hashable, Sendable, Identifiable {
     var id: String
     var garmentIDs: [String]
@@ -472,6 +481,7 @@ struct StylingCandidate: Codable, Hashable, Sendable, Identifiable {
     var principleIDs: [String]
     var explanation: String
     var generationSource: String
+    var diversityProfile: StylingDiversityProfile?
 
     init(
         id: String = UUID().uuidString,
@@ -481,7 +491,8 @@ struct StylingCandidate: Codable, Hashable, Sendable, Identifiable {
         transformations: [StylingTransformation] = [],
         principleIDs: [String] = [],
         explanation: String = "",
-        generationSource: String = "wardrobe_search"
+        generationSource: String = "wardrobe_search",
+        diversityProfile: StylingDiversityProfile? = nil
     ) {
         self.id = id
         self.garmentIDs = Array(Set(garmentIDs)).sorted()
@@ -491,6 +502,7 @@ struct StylingCandidate: Codable, Hashable, Sendable, Identifiable {
         self.principleIDs = principleIDs
         self.explanation = explanation
         self.generationSource = generationSource
+        self.diversityProfile = diversityProfile
     }
 
     var signature: String { garmentIDs.sorted().joined(separator: "|") }
