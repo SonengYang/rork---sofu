@@ -510,6 +510,7 @@ final class SofuStore {
         if !sig.isEmpty, !rejected.contains(sig) { rejected.append(sig) }
         plan.rejected = rejected
         learn(current, weight: TasteEngine.notMyStyle)
+        recordStyleFeedbackSource()
         noteRedo(displayKey)
         let rec = stylist.recommend(plan.occasion, excluding: rejected).itemIds
         let skip = Set(v11.skipped[displayKey] ?? [])
@@ -587,6 +588,7 @@ final class SofuStore {
         state.plans[displayKey] = plan
         state.curations[key] = chosen
         learn(chosen.ids.compactMap { itemsById[$0] }, weight: TasteEngine.swapIn)
+        recordStyleFeedbackSource()
         notePick(chosen, among: sets)
         // 7.9: how far the small step may go follows what the user actually picks.
         if state.personalization, sets.contains(where: { $0.isStep == true }) {
@@ -1597,6 +1599,21 @@ final class SofuStore {
             print("style_dna_refined sources=\(next.sources ?? 0)")
             #endif
         }
+    }
+
+    private func recordStyleFeedbackSource() {
+        guard state.personalization, state.styleDNA != nil else { return }
+        let today = DateKey.string(.now)
+        guard var dna = state.styleDNA else { return }
+        var sources = dna.sourceBreakdown ?? []
+        if let index = sources.firstIndex(where: { $0.kind == "user_feedback" }) {
+            sources[index].count += 1
+            sources[index].updated = today
+        } else {
+            sources.append(StyleEvidenceSource(kind: "user_feedback", count: 1, updated: today))
+        }
+        dna.sourceBreakdown = sources
+        state.styleDNA = dna
     }
 
     /// The user strikes out a line that is not them.
