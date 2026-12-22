@@ -184,23 +184,23 @@ enum StylingHardConstraintChecker {
             .joined(separator: " ").lowercased()
         return rules.contains { raw in
             let rule = raw.lowercased()
-            if rule.contains("不穿裙") || rule.contains("不穿半裙") {
+            if ["不穿裙", "不穿半裙", "不接受裙", "拒绝裙", "不要裙"].contains(where: rule.contains) {
                 return (garment.role == .bottom || garment.role == .onePiece) &&
                     (text.contains("裙") || text.contains("skirt") || text.contains("dress"))
             }
-            if rule.contains("不穿高跟") {
+            if ["不穿高跟", "不接受高跟", "拒绝高跟", "不要高跟"].contains(where: rule.contains) {
                 return garment.role == .shoes && ["高跟", "细跟", "stiletto", "heel"].contains(where: text.contains)
             }
-            if rule.contains("不穿短裤") {
+            if ["不穿短裤", "不接受短裤", "拒绝短裤", "不要短裤"].contains(where: rule.contains) {
                 return garment.role == .bottom && (text.contains("短裤") || text.contains("shorts"))
             }
-            if rule.contains("不穿紧身") {
+            if ["不穿紧身", "不接受紧身", "拒绝紧身", "不要紧身"].contains(where: rule.contains) {
                 return ["slim", "tight", "紧身", "修身"].contains(where: text.contains)
             }
-            if rule.contains("不穿露肩") || rule.contains("不穿一字肩") {
+            if ["不穿露肩", "不穿一字肩", "不接受露肩", "拒绝露肩"].contains(where: rule.contains) {
                 return ["露肩", "一字肩", "off-shoulder"].contains(where: text.contains)
             }
-            if rule.contains("不穿无袖") {
+            if ["不穿无袖", "不接受无袖", "拒绝无袖"].contains(where: rule.contains) {
                 return garment.role == .top && ["无袖", "sleeveless"].contains(where: text.contains)
             }
             return false
