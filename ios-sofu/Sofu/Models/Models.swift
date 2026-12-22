@@ -508,6 +508,7 @@ struct Profile: Codable, Hashable {
     /// 任务七：肩膀外侧量到手腕骨（cm），选填
     var armLengthCm: Int?
     /// Provenance for the free-text AI body observation; numeric measurements stay authoritative in Profile.
+    var bodyDescription: String? = nil
     var bodyDescriptionSource: String? = nil       // ai / manual
     var bodyDescriptionConfidence: Double? = nil   // 0...1
     var bodyDescriptionConfirmed: Bool? = nil
@@ -572,6 +573,7 @@ struct Profile: Codable, Hashable {
         preferredStyleTags = try c.decodeIfPresent([StyleTagEvidence].self, forKey: .preferredStyleTags)
         legLengthCm = try c.decodeIfPresent(Int.self, forKey: .legLengthCm)
         armLengthCm = try c.decodeIfPresent(Int.self, forKey: .armLengthCm)
+        bodyDescription = try c.decodeIfPresent(String.self, forKey: .bodyDescription)
         bodyDescriptionSource = try c.decodeIfPresent(String.self, forKey: .bodyDescriptionSource)
         bodyDescriptionConfidence = try c.decodeIfPresent(Double.self, forKey: .bodyDescriptionConfidence)
         bodyDescriptionConfirmed = try c.decodeIfPresent(Bool.self, forKey: .bodyDescriptionConfirmed)
