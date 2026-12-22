@@ -10,6 +10,7 @@ nonisolated enum PortraitAnalyzer {
             "hair": ["type": "string"],
             "hairLength": ["type": "string", "enum": ["short", "medium", "long"]],
             "body": ["type": "string"],
+            "bodyConfidence": ["type": "number", "minimum": 0, "maximum": 1],
             "undertone": ["type": "string", "enum": ["warm", "cool", "neutral"]],
         ]
     }
@@ -19,6 +20,7 @@ nonisolated enum PortraitAnalyzer {
     - hair：现在的发型，不超过 12 字，写长度、卷直、颜色、刘海（如“齐肩微卷、深棕、无刘海”）。
     - hairLength：short 短发（不过耳）、medium 中长（耳下到锁骨）、long 长发（过锁骨）。
     - body：身形比例，不超过 16 字，只写中性的比例事实（如“肩宽与胯同宽、腿长占比高”），不用胖瘦美丑等评价词。
+    - bodyConfidence：对 body 这条视觉描述的模型自评置信度 0...1；照片角度/遮挡影响判断时降低，不确定时给 0.3 以下。它不是测量数据，不能覆盖用户数据。
     - undertone：肤色冷暖，看手腕、脖子和脸的底色。
     """
 
@@ -29,7 +31,7 @@ nonisolated enum PortraitAnalyzer {
         """
         let schema: [String: Any] = [
             "type": "object", "additionalProperties": false,
-            "required": ["faceShape", "hair", "hairLength", "body", "undertone"], "properties": portraitProps,
+            "required": ["faceShape", "hair", "hairLength", "body", "bodyConfidence", "undertone"], "properties": portraitProps,
         ]
         let json = try await AIClient.json(name: "portrait", schema: schema,
                                            content: [AIClient.text(prompt)] + photos.map(AIClient.image),
@@ -44,10 +46,13 @@ nonisolated enum PortraitAnalyzer {
         var hair: String
         var hairLength: String
         var body: String
+        var bodyConfidence: Double?
         var undertone: String
 
         var info: PortraitInfo {
-            PortraitInfo(faceShape: faceShape, hair: hair, hairLength: hairLength, body: body, undertone: undertone)
+            PortraitInfo(faceShape: faceShape, hair: hair, hairLength: hairLength, body: body, undertone: undertone,
+                         bodySource: "ai", bodyConfidence: bodyConfidence, bodyUserConfirmed: false,
+                         bodyUpdatedAt: DateKey.string(.now))
         }
     }
 
