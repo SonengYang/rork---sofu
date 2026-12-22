@@ -1047,6 +1047,31 @@ struct StylingCoreTests {
         #expect(store.owned.contains(where: { $0.id == "shoes" }))
     }
 
+    @MainActor @Test func storePhotoRemovalRevokesOnlyMatchingEvidenceAndKeepsOtherSources() {
+        let store = SofuStore()
+        store.state.profile.bodyPhotos = ["file:body-a.jpg", "file:body-b.jpg"]
+        let first = StyleTagEvidence(
+            date: "2026-12-20", source: "photo", scene: "weekend",
+            tags: StyleTagSet(styles: ["复古"]), photoRef: "file:body-a.jpg"
+        )
+        let second = StyleTagEvidence(
+            date: "2026-12-21", source: "photo", scene: "work",
+            tags: StyleTagSet(styles: ["干练"]), photoRef: "file:body-b.jpg"
+        )
+        let journal = StyleTagEvidence(
+            date: "2026-12-22", source: "journal", scene: "weekend",
+            tags: StyleTagSet(styles: ["运动"]), journalEntryID: "day-1"
+        )
+        store.state.profile.preferredStyleTags = [first, second, journal]
+
+        store.removeBodyPhoto("file:body-a.jpg")
+
+        #expect(store.state.profile.bodyPhotos == ["file:body-b.jpg"])
+        #expect(store.state.profile.preferredStyleTags?.contains(first) == false)
+        #expect(store.state.profile.preferredStyleTags?.contains(second) == true)
+        #expect(store.state.profile.preferredStyleTags?.contains(journal) == true)
+    }
+
     @Test func deletingOnePortraitPhotoRemovesOnlyItsAttributedStyleEvidence() {
         let deleted = StyleTagEvidence(
             date: "2026-12-20", source: "photo", scene: "weekend",
@@ -1207,7 +1232,9 @@ struct StylingCoreTests {
         state.pendingPortraitPhoto = "file:body-test.jpg"
         state.profile.bodyPhotos = ["file:body-a.jpg", "file:body-b.jpg"]
         state.profile.measured = ["height"]
-        state.profile.bodyEvidence["height"] = BodyFieldEvidence(source: .manualConfirmed)
+        state.profile.bodyEvidence["height"] = BodyFieldEvidence(
+            source: .manualConfirmed, confidence: 1, userConfirmed: true, updatedAt: "2026-12-23"
+        )
         state.profile.preferredStyleTags = [
             StyleTagEvidence(date: "2026-12-20", source: "photo", scene: "work",
                              tags: StyleTagSet(styles: ["干练"]), photoRef: "file:body-a.jpg"),

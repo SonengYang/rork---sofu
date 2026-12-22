@@ -1526,7 +1526,7 @@ final class SofuStore {
         // mixed result on portrait withdrawal; retain independently consented liked-reference
         // files and rebuild from them only when photoConsent remains enabled.
         state.styleDNA = nil
-        state.profile.preferredStyleTags = nil
+        state.profile.preferredStyleTags = (state.profile.preferredStyleTags ?? []).filter { $0.source != "photo" }
         state.profile.portraitFace.map(Self.deleteImage)
         state.profile.portraitBody.map(Self.deleteImage)
         state.profile.portraitFace = nil
@@ -1582,7 +1582,7 @@ final class SofuStore {
                 state.profile.bodyDescriptionUpdatedAt = nil
             }
             state.profile.portraitInfo = nil
-            state.profile.preferredStyleTags = nil
+            // Keep independently attributed journal observations; only own-photo evidence was removed above.
             state.styleDNA = nil
         }
         Task {
