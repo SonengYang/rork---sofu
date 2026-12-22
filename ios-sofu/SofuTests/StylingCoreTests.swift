@@ -152,11 +152,11 @@ struct StylingCoreTests {
     @Test func measuredLegRatioChangesProportionScoreAndNamesTheGarments() async throws {
         let body = BodyProportionProfile(torsoToLegs: 0.74, confidence: 0.85)
         let balanced = [
-            StylingGarment(id: "short-top", name: "短款白上衣", role: .top, length: "short", fit: "slim"),
+            StylingGarment(id: "short-top", name: "短款白上衣", role: .top, fit: "slim", length: "short"),
             StylingGarment(id: "high-bottom", name: "高腰直筒裤", role: .bottom, silhouette: "straight", waistRise: "high")
         ]
         let unbalanced = [
-            StylingGarment(id: "long-top", name: "長款上衣", role: .top, length: "long", fit: "regular"),
+            StylingGarment(id: "long-top", name: "長款上衣", role: .top, fit: "regular", length: "long"),
             StylingGarment(id: "low-bottom", name: "低腰长裤", role: .bottom, silhouette: "straight", waistRise: "low")
         ]
         let evaluator = StylingRuleEvaluator()
