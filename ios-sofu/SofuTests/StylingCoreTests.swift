@@ -1073,4 +1073,51 @@ struct StylingCoreTests {
         #expect(store.state.aiConsent == true)
     }
 
+
+    @Test func explicitHardBoundaryBlocksMatchingGarmentFromRecommendationPool() async throws {
+        let garments = [
+            garment("white-shirt", role: .top),
+            StylingGarment(id: "black-skirt", name: "黑色半身裙", role: .bottom, garmentKind: "半身裙"),
+            garment("sneakers", role: .shoes)
+        ]
+        let result = try await StylingEngine().recommend(
+            garments: garments,
+            preferences: StylingPreferenceProfile(styleDNANever: ["不接受裙子"]),
+            request: StylingRequest(requestedLookCount: 5)
+        )
+        #expect(!result.candidates.isEmpty == false)
+        #expect(result.candidates.allSatisfy { !$0.garmentIDs.contains("black-skirt") })
+        #expect(result.evaluations.allSatisfy { !$0.hasHardViolation })
+    }
+
+    @Test func explicitExcludedGarmentIsRemovedBeforeCandidateGeneration() async throws {
+        let garments = [
+            garment("shirt", role: .top),
+            StylingGarment(id: "blocked-skirt", name: "半身裙", role: .bottom, garmentKind: "半身裙"),
+            garment("trousers", role: .bottom),
+            garment("shoes", role: .shoes)
+        ]
+        let result = try await StylingEngine().recommend(
+            garments: garments,
+            preferences: StylingPreferenceProfile(),
+            request: StylingRequest(excludedGarmentIDs: ["blocked-skirt"], requestedLookCount: 5)
+        )
+        #expect(!result.candidates.isEmpty)
+        #expect(result.candidates.allSatisfy { !$0.garmentIDs.contains("blocked-skirt") })
+    }
+
+    @Test func softPreferenceDoesNotBlockMatchingGarmentFromRecommendationPool() async throws {
+        let garments = [
+            garment("shirt", role: .top),
+            StylingGarment(id: "liked-skirt", name: "半身裙", role: .bottom, garmentKind: "半身裙")
+        ]
+        let result = try await StylingEngine().recommend(
+            garments: garments,
+            preferences: StylingPreferenceProfile(styleDNAPreferences: ["喜欢裙装"]),
+            request: StylingRequest(requestedLookCount: 5)
+        )
+        #expect(result.candidates.contains { $0.garmentIDs.contains("liked-skirt") })
+        #expect(result.evaluations.allSatisfy { !$0.hasHardViolation })
+    }
+
 }
