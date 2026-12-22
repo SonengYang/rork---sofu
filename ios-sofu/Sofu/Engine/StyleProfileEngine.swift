@@ -20,6 +20,8 @@ nonisolated struct StyleTagEvidence: Codable, Sendable, Hashable {
     var tags: StyleTagSet
     /// Stable local photo reference for own-photo evidence; nil on legacy records.
     var photoRef: String? = nil
+    /// Journal entry identity makes short-term evidence independently replaceable/removable.
+    var journalEntryID: String? = nil
 }
 
 /// 一条画像轨道：各词 0–1 的偏好强度（最高的为 1）。
@@ -77,6 +79,21 @@ nonisolated enum StyleProfileEngine {
         with incoming: [StyleTagEvidence]
     ) -> [StyleTagEvidence] {
         existing.filter { $0.source != "photo" } + incoming.filter { $0.source == "photo" }
+    }
+
+    /// A journal entry contributes one replaceable short-term observation, never durable StyleDNA.
+    static func replacingJournalEvidence(
+        in existing: [StyleTagEvidence],
+        with incoming: StyleTagEvidence
+    ) -> [StyleTagEvidence] {
+        existing.filter { $0.source != "journal" || $0.journalEntryID != incoming.journalEntryID } + [incoming]
+    }
+
+    static func removingJournalEvidence(
+        _ evidence: [StyleTagEvidence],
+        entryID: String
+    ) -> [StyleTagEvidence] {
+        evidence.filter { $0.source != "journal" || $0.journalEntryID != entryID }
     }
 
     // MARK: 时间衰减

@@ -1093,6 +1093,52 @@ struct StylingCoreTests {
         #expect(replaced.contains(newPhoto))
     }
 
+    @Test func journalEvidenceUpdatesArePerEntryAndDoNotChangeLongTermProfile() {
+        let longTerm = StyleDNA(
+            summary: ["本人长期习惯"], signatures: ["常穿直筒裤"], keep: ["自然廓形"],
+            likedDirections: ["复古西装"], never: [], palette: ["黑"], families: [],
+            growth: ["尝试轻薄叠穿"], updated: "2026-12-01", sources: 2
+        )
+        let first = StyleTagEvidence(
+            date: "2026-12-20", source: "journal", scene: "weekend",
+            tags: StyleTagSet(styles: ["复古"], colors: ["棕色"]), journalEntryID: "day-1"
+        )
+        let revised = StyleTagEvidence(
+            date: "2026-12-20", source: "journal", scene: "weekend",
+            tags: StyleTagSet(styles: ["极简"], colors: ["黑"]), journalEntryID: "day-1"
+        )
+        let otherDay = StyleTagEvidence(
+            date: "2026-12-21", source: "journal", scene: "work",
+            tags: StyleTagSet(styles: ["干练"]), journalEntryID: "day-2"
+        )
+        let updated = StyleProfileEngine.replacingJournalEvidence(
+            in: [first, otherDay], with: revised
+        )
+        #expect(updated.count == 2)
+        #expect(updated.contains(revised))
+        #expect(!updated.contains(first))
+        #expect(updated.contains(otherDay))
+        #expect(longTerm.summary == ["本人长期习惯"])
+        #expect(longTerm.signatures == ["常穿直筒裤"])
+        #expect(longTerm.likedDirections == ["复古西装"])
+        #expect(longTerm.updated == "2026-12-01")
+    }
+
+    @Test func withdrawingJournalConsentRemovesOnlyJournalDerivedShortTermEvidence() {
+        let photo = StyleTagEvidence(
+            date: "2026-12-20", source: "photo", scene: "work",
+            tags: StyleTagSet(styles: ["极简"]), photoRef: "file:body-a.jpg"
+        )
+        let journal = StyleTagEvidence(
+            date: "2026-12-21", source: "journal", scene: "weekend",
+            tags: StyleTagSet(styles: ["复古"]), journalEntryID: "day-1"
+        )
+        let retained = StyleProfileEngine.removingJournalEvidence(
+            [photo, journal], entryID: "day-1"
+        )
+        #expect(retained == [photo])
+    }
+
     @Test func journalEvidenceCannotOverwriteLongTermStyleProfile() {
         let original = StyleDNA(summary: ["本人日常穿搭"], signatures: ["偏爱直筒裤"], keep: ["自然廓形"],
                                 likedDirections: ["复古西装"], never: [], palette: ["黑"], families: [],
@@ -1159,6 +1205,15 @@ struct StylingCoreTests {
         state.journalConsent = true
         state.pendingPortraitJournalEntryId = "journal-entry-42"
         state.pendingPortraitPhoto = "file:body-test.jpg"
+        state.profile.bodyPhotos = ["file:body-a.jpg", "file:body-b.jpg"]
+        state.profile.measured = ["height"]
+        state.profile.bodyEvidence["height"] = BodyFieldEvidence(source: .manualConfirmed)
+        state.profile.preferredStyleTags = [
+            StyleTagEvidence(date: "2026-12-20", source: "photo", scene: "work",
+                             tags: StyleTagSet(styles: ["干练"]), photoRef: "file:body-a.jpg"),
+            StyleTagEvidence(date: "2026-12-21", source: "journal", scene: "weekend",
+                             tags: StyleTagSet(styles: ["复古"]), journalEntryID: "journal-entry-42")
+        ]
         let snapshot = CloudSync.encode(state)
         let restored = try JSONDecoder().decode(AppState.self, from: snapshot)
         #expect(restored.aiConsent == true)
@@ -1168,6 +1223,11 @@ struct StylingCoreTests {
         #expect(restored.journalConsent == true)
         #expect(restored.pendingPortraitJournalEntryId == "journal-entry-42")
         #expect(restored.pendingPortraitPhoto == "file:body-test.jpg")
+        #expect(restored.profile.measured.contains("height"))
+        #expect(restored.profile.bodyEvidence["height"]?.source == .manualConfirmed)
+        #expect(restored.profile.bodyPhotos == ["file:body-a.jpg", "file:body-b.jpg"])
+        #expect(restored.profile.preferredStyleTags?.count == 2)
+        #expect(restored.profile.preferredStyleTags?.contains(where: { $0.journalEntryID == "journal-entry-42" }) == true)
     }
 
     @Test func portraitAndJournalConsentRemainIndependentWhenOneIsWithdrawn() throws {

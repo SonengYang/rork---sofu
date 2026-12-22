@@ -1463,6 +1463,7 @@ final class SofuStore {
         guard !on else { return }
         // Remove only AI outputs derived from journal photos; retain the journal itself,
         // portrait data, reference-photo data and unrelated AI permissions.
+        state.profile.preferredStyleTags = (state.profile.preferredStyleTags ?? []).filter { $0.source != "journal" }
         var profileDNA = state.styleDNA
         if var dna = profileDNA {
             dna.sourceBreakdown = (dna.sourceBreakdown ?? []).filter { $0.kind != "journal" }
@@ -1722,27 +1723,23 @@ final class SofuStore {
 
     /// A journal outfit photo nudges the record; with no record yet it starts one.
     func refineStyleDNA(_ image: UIImage, entryId: String) async {
+        // Journal outfit analysis uses the journal-photo permission only. Portrait permission
+        // is required separately only when the same image is used for body/face change analysis.
         guard state.personalization, state.journalConsent == true,
-              state.portraitConsent == true,
               state.journal.contains(where: { $0.id == entryId }),
               !analyzingDNA, let data = image.jpeg(maxEdge: 768) else { return }
-        guard let current = state.styleDNA else {
-            await analyzeStyleDNA()
-            return
-        }
-        let portraitVersion = state.profile.portraitVersion
         analyzingDNA = true
         defer { analyzingDNA = false }
-        if let next = try? await StyleDNAReader.refine(current, photo: data),
-           state.journalConsent == true, state.portraitConsent == true,
-           state.profile.portraitVersion == portraitVersion,
-           state.styleDNA == current,
+        if let evidence = try? await StyleDNAReader.readJournalEvidence(
+            photo: data, entryID: entryId, date: DateKey.string(.now)
+        ), state.journalConsent == true,
            state.journal.contains(where: { $0.id == entryId }) {
-            var dna = next.applyingUserRemovals(Set(state.removedStyleDNALines))
-            dna.never = state.userStyleBoundaries
-            state.styleDNA = dna
+            let current = state.profile.preferredStyleTags ?? []
+            state.profile.preferredStyleTags = Array(
+                StyleProfileEngine.replacingJournalEvidence(in: current, with: evidence).suffix(180)
+            )
             #if DEBUG
-            print("style_dna_refined sources=\(next.sources ?? 0)")
+            print("journal_style_evidence_updated entry=\(entryId)")
             #endif
         }
     }

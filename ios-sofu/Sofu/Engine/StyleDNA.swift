@@ -245,9 +245,53 @@ nonisolated enum StyleDNAReader {
         return Reading(dna: dna, photoTags: Array(tags))
     }
 
+    /// Read one journal outfit into short-term evidence. This does not mutate StyleDNA.
+    static func readJournalEvidence(photo: Data, entryID: String, date: String) async throws -> StyleTagEvidence? {
+        let list: [String: Any] = ["type": "array", "items": ["type": "string"]]
+        func vocab(_ values: [String]) -> [String: Any] {
+            ["type": "array", "items": ["type": "string", "enum": values] as [String: Any]]
+        }
+        let schema: [String: Any] = [
+            "type": "object", "additionalProperties": false,
+            "required": ["usable", "scene", "styles", "colors", "materials", "fits"],
+            "properties": [
+                "usable": ["type": "boolean"],
+                "scene": ["type": "string", "enum": StyleProfileEngine.scenes],
+                "styles": vocab(StyleProfileEngine.styles),
+                "colors": vocab(StyleProfileEngine.colors),
+                "materials": vocab(StyleProfileEngine.materials),
+                "fits": vocab(StyleProfileEngine.fits)
+            ]
+        ]
+        let prompt = """
+        只分析这张日历照片中可见的穿搭，不推断身份、脸或身材。
+        看不清衣服时 usable=false。只输出给定词表中的服装风格、颜色、材质感觉和版型标签。
+        scene 只能是 work 或 weekend。
+        """
+        let json = try await AIClient.json(
+            name: "style_dna_journal_tags", schema: schema,
+            content: [AIClient.text(prompt), AIClient.image(photo)],
+            actionId: UUID().uuidString, maxTokens: 180,
+            model: AIConfig.fastModel, fallbacks: AIConfig.fastFallbacks
+        )
+        guard (json["usable"] as? Bool) == true,
+              let scene = json["scene"] as? String else { return nil }
+        let tags = StyleProfileEngine.clean(StyleTagSet(
+            styles: json["styles"] as? [String] ?? [],
+            colors: json["colors"] as? [String] ?? [],
+            materials: json["materials"] as? [String] ?? [],
+            fits: json["fits"] as? [String] ?? []
+        ))
+        guard !tags.isEmpty else { return nil }
+        return StyleTagEvidence(
+            date: date, source: "journal",
+            scene: StyleProfileEngine.scenes.contains(scene) ? scene : "weekend",
+            tags: tags, journalEntryID: entryID
+        )
+    }
+
+    /// Legacy boolean-only check remains available for old callers and compatibility tests.
     /// Journal photos are event evidence, not permission to rewrite stable identity.
-    /// One new day can add one attributed journal observation but cannot replace habits,
-    /// liked directions, user boundaries, palette or long-term family weights.
     static func refine(_ current: StyleDNA, photo: Data) async throws -> StyleDNA? {
         let prompt = """
         判断这张日历穿搭照片是否清楚可见本人穿着。不要重写任何长期风格档案，也不要推断拒绝边界。
