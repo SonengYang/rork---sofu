@@ -62,7 +62,7 @@ struct BodyProfileEvidence: Sendable, Hashable {
             resolved[field] = BodyMeasurementEvidence(value: value, evidence: evidence)
         }
         let portrait = profile.portraitInfo
-        let description = portrait?.body.trimmingCharacters(in: .whitespacesAndNewlines)
+        let description = (profile.bodyDescription ?? portrait?.body)?.trimmingCharacters(in: .whitespacesAndNewlines)
         let bodyText = (description?.isEmpty == false) ? description : nil
         let bodySource = BodyEvidenceSource(rawValue: profile.bodyDescriptionSource ?? portrait?.bodySource ?? "ai") ?? .aiRecognized
         let descriptionEvidence = bodyText.map {
@@ -106,7 +106,7 @@ struct BodyProfileEvidence: Sendable, Hashable {
         )
         if existing.userConfirmed || existing.source.priority > incoming.source.priority {
             var portrait = info
-            portrait.body = profile.portraitInfo?.body ?? info.body
+            portrait.body = profile.bodyDescription ?? profile.portraitInfo?.body ?? info.body
             portrait.bodySource = existing.source.rawValue
             portrait.bodyConfidence = existing.confidence
             portrait.bodyUserConfirmed = existing.userConfirmed
@@ -115,6 +115,7 @@ struct BodyProfileEvidence: Sendable, Hashable {
             return
         }
         profile.portraitInfo = info
+        profile.bodyDescription = info.body
         profile.bodyDescriptionSource = incoming.source.rawValue
         profile.bodyDescriptionConfidence = incoming.confidence
         profile.bodyDescriptionConfirmed = false
@@ -124,6 +125,7 @@ struct BodyProfileEvidence: Sendable, Hashable {
     static func confirmBodyDescription(_ text: String, in profile: inout Profile) {
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { return }
+        profile.bodyDescription = value
         profile.bodyDescriptionSource = BodyEvidenceSource.manualConfirmed.rawValue
         profile.bodyDescriptionConfidence = 1
         profile.bodyDescriptionConfirmed = true
