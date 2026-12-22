@@ -221,9 +221,7 @@ struct StylingCoreTests {
         profile.bodyPains = ["petite", "legs"]
         let body = LegacyStylingInputAdapter.bodyProfile(from: profile)
 
-        #expect(body?.torsoToLegs == nil)
-        #expect(body?.confidence == 0.25)
-        #expect(body?.avoidEmphasis.contains("user_concern:petite") == true)
+        #expect(body == nil)
     }
 
     @Test func legacyAnchorAdapterTransfersPrinciplesButNotFixedGarmentRecipes() {
