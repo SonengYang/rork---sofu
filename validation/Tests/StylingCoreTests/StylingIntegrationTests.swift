@@ -68,4 +68,31 @@ struct StylingIntegrationTests {
         )
         #expect(result.candidates.isEmpty)
     }
+
+    @Test func rejectingAnOutfitDoesNotExcludeItsShoesFromOtherCandidates() async throws {
+        let garments = [
+            StylingGarment(id: "top-a", name: "上衣A", role: .top),
+            StylingGarment(id: "top-b", name: "上衣B", role: .top),
+            StylingGarment(id: "bottom-a", name: "裤子A", role: .bottom),
+            StylingGarment(id: "bottom-b", name: "裤子B", role: .bottom),
+            StylingGarment(id: "daily-shoes", name: "日常鞋", role: .shoes)
+        ]
+        let rejectedSignature = "bottom-a|daily-shoes|top-a"
+        let candidates = try await StylingCandidateGenerator().generate(
+            garments: garments,
+            preferences: StylingPreferenceProfile(preferredStyleFamilies: ["日常"]),
+            body: nil,
+            request: StylingRequest(
+                excludedOutfitSignatures: [rejectedSignature],
+                requestedLookCount: 3
+            ),
+            principles: []
+        )
+
+        #expect(!candidates.isEmpty)
+        #expect(candidates.allSatisfy { $0.garmentIDs.contains("daily-shoes") })
+        #expect(candidates.allSatisfy { $0.signature != rejectedSignature })
+        #expect(candidates.contains { $0.garmentIDs.contains("top-b") })
+    }
+
 }
