@@ -138,13 +138,13 @@ extension SofuStore {
                 commuteMode: shadowCommuteMode,
                 commuteLength: shadowCommuteLength,
                 outdoorTime: shadowOutdoorTime,
-                requestedLookCount: max(1, count)
+                requestedLookCount: 3
             )
         }
 
         // 凑不够两套时，run 内部先走“保目的 + 加风格元素”的兜底。
         var run = await Task.detached(priority: .userInitiated) { FivePipeline.run(runInput) }.value
-        let legacyShadowSignatures = Set(run.looks.map { Set($0.itemIds).sorted().joined(separator: "|") })
+        let legacyShadowSignatures = Set(run.looks.map { $0.ids.joined(separator: "|") })
         Task(priority: .utility) {
             guard let shadow = await shadowTask.value else { return }
             let newSignatures = Set(shadow.candidates.map(\.signature))
