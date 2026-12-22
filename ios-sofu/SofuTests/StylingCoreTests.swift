@@ -1078,6 +1078,7 @@ struct StylingCoreTests {
         let garments = [
             garment("white-shirt", role: .top),
             StylingGarment(id: "black-skirt", name: "黑色半身裙", role: .bottom, garmentKind: "半身裙"),
+            garment("straight-trousers", role: .bottom),
             garment("sneakers", role: .shoes)
         ]
         let result = try await StylingEngine().recommend(
@@ -1085,7 +1086,7 @@ struct StylingCoreTests {
             preferences: StylingPreferenceProfile(styleDNANever: ["不接受裙子"]),
             request: StylingRequest(requestedLookCount: 5)
         )
-        #expect(!result.candidates.isEmpty == false)
+        #expect(!result.candidates.isEmpty)
         #expect(result.candidates.allSatisfy { !$0.garmentIDs.contains("black-skirt") })
         #expect(result.evaluations.allSatisfy { !$0.hasHardViolation })
     }
