@@ -98,6 +98,18 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             let matches = garments.flatMap(\.styleCues).filter { preferred.contains(normalized($0)) }.count
             if matches > 0 { score += 7; reasons.append("单品中保留了用户偏好的风格线索"); confidence = max(confidence, 0.7) }
         }
+        // A liked reference is a soft preference: it nudges evaluation but never creates a hard finding.
+        let softDirections = (preferences.styleDNAPreferences ?? []).map(normalized)
+        if !softDirections.isEmpty {
+            let softHits = garments.flatMap(\.styleCues).map(normalized).filter { cue in
+                softDirections.contains { direction in direction.contains(cue) || cue.contains(direction) }
+            }.count
+            if softHits > 0 {
+                score += min(6, Double(softHits) * 2)
+                reasons.append("参考图里的喜好方向作为软偏好参与排序")
+                confidence = max(confidence, 0.55)
+            }
+        }
         let identityTerms = (preferences.styleDNAKeep ?? []) + (preferences.styleDNASignatures ?? [])
         let identityMatches = garments.filter { garment in
             let facts = ([garment.name, garment.garmentKind, garment.styleName, garment.silhouette,
