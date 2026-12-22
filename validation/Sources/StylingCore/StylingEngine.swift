@@ -40,7 +40,8 @@ struct StylingEngine: Sendable {
         evaluationRequest.stylePrinciples = principles
         var evaluations: [StylingEvaluation] = []
         evaluations.reserveCapacity(generated.count)
-        for candidate in generated {
+        var explainedCandidates = generated
+        for (index, candidate) in generated.enumerated() {
             var evaluation = try await evaluator.evaluate(
                 candidate,
                 garments: garments,
@@ -54,6 +55,7 @@ struct StylingEngine: Sendable {
                     $0 + $1.score * (weights.values[$1.dimension] ?? 0)
                 } / totalWeight
             }
+            explainedCandidates[index].explanation = evaluation.reason ?? candidate.explanation
             evaluations.append(evaluation)
         }
 
@@ -65,7 +67,7 @@ struct StylingEngine: Sendable {
             effectiveRanker = standard
         }
         let ranked = effectiveRanker.rank(
-            generated,
+            explainedCandidates,
             evaluations: evaluations,
             request: request,
             weights: weights
