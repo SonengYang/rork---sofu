@@ -1260,7 +1260,10 @@ final class SofuStore {
             state.tryOns[key] = kept
             return
         }
-        let person = state.profile.bodyPhotos.prefix(3).compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
+        guard state.portraitConsent == true else { return }
+        let portraitVersion = state.profile.portraitVersion
+        let portraitRefs = Array(state.profile.bodyPhotos.prefix(3))
+        let person = portraitRefs.compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
         guard !person.isEmpty else { return }
         // 8.1: layers from the skin out, each with its role, plus the stylist's own wearing note.
         let ordered = Layering.wearOrder(items)
@@ -1289,7 +1292,13 @@ final class SofuStore {
                                                             height: state.profile.height, weight: state.profile.weight,
                                                             outfit: items),
                                                           avoid: TryOnDetail.avoid(usedPack))
+            guard state.portraitConsent == true,
+                  state.profile.portraitVersion == portraitVersion,
+                  Array(state.profile.bodyPhotos.prefix(3)) == portraitRefs else { return }
             let fixed = await ColorCalibrator.calibrateOutfit(image, pieces: Self.calibrationPieces(items))
+            guard state.portraitConsent == true,
+                  state.profile.portraitVersion == portraitVersion,
+                  Array(state.profile.bodyPhotos.prefix(3)) == portraitRefs else { return }
             guard let ref = Self.saveImage(fixed, prefix: "tryon") else { return }
             state.tryOns[key] = ref
             pruneTryOns()
