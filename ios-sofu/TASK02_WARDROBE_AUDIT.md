@@ -139,9 +139,9 @@ These are committed test cases, not passing test results. No test is described a
 
 - Workflow ID `454757546` is reported by GitHub as **active**.
 - The branch ref `refactor/styling-core-phase5` was confirmed to point at the latest code.
-- Push events were confirmed: run `51032034515` is associated with latest test commit `5d6223c0dfeb9110d123d24695b678a164d8f019`.
+- Push events were confirmed: latest audited commit `2aba9e163d735580a2cb87944473100548b93a62` has run `51032139951`. The preceding code/test commit `5d6223c0dfeb9110d123d24695b678a164d8f019` also triggered run `51032034515`.
 - The workflow was updated with a `workflow_dispatch` trigger, explicit read-only permissions, expanded pull-request path filters, runner diagnostics, and a split between portable Swift validation and the macOS iOS simulator test.
-- The latest workflow requests both `ubuntu-latest` and `macos-15` runners. Both jobs terminate before runner allocation with `runner_id = 0`, blank runner names, empty step arrays, and no downloadable job logs.
+- The latest workflow requests both `ubuntu-latest` and `macos-15` runners. In run `51032139951`, both jobs terminate before runner allocation with `runner_id = 0`, blank runner names, empty step arrays, and no downloadable job logs. The latest attempt therefore did not run the Swift test suite, iOS simulator tests, or Release build.
 - The same pre-allocation failure occurs on both OS labels. This rules out a typo unique to the `macos-15` label and demonstrates that the branch push and workflow trigger are working. It does **not** prove the exact account-side cause.
 - The available GitHub connection cannot read repository Actions billing/hosted-runner usage settings or the internal runner-provisioning failure message. The most likely remaining causes are an account/repository hosted-runner billing or usage restriction, an Actions policy/runner-group restriction, or a GitHub-side runner provisioning incident. The evidence does not distinguish these.
 - A manual rerun of the latest split workflow was also attempted; both jobs again failed before receiving a runner.
