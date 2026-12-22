@@ -106,7 +106,7 @@ struct StylingCoreTests {
             materialRelationships: ["materialTendency:structured"], everydayTranslation: "测试", expression: .understated)
         let garments = [
             StylingGarment(id: "top", name: "宽松棕色衬衫", role: .top, colorHex: "#D2691E", colorFamily: "棕", fit: "loose", fabric: "棉", structure: "crisp"),
-            StylingGarment(id: "bottom", name: "修身驼色长裤", role: .bottom, colorHex: "#8B4513", colorFamily: "驼", silhouette: "straight", fit: "slim", waistRise: "high", fabric: "羊毛", structure: "crisp"),
+            StylingGarment(id: "bottom", name: "修身驼色长裤", role: .bottom, colorHex: "#8B4513", colorFamily: "驼", silhouette: "straight", fit: "slim", fabric: "羊毛", structure: "crisp", waistRise: "high"),
             StylingGarment(id: "shoes", name: "深棕鞋", role: .shoes, colorHex: "#654321", colorFamily: "深棕", fabric: "皮革")
         ]
         let candidate = StylingCandidate(garmentIDs: ["top", "bottom", "shoes"], styleDirection: "松弛周末", principleIDs: ["anchor-test"])
