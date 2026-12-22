@@ -733,6 +733,9 @@ final class SofuStore {
         // Value snapshots cross the detached-task boundary; no live store reference is captured.
         let shadowProfileData = try? JSONEncoder().encode(state.profile)
         let shadowTasteData = effectiveTaste.flatMap { try? JSONEncoder().encode($0) }
+        let shadowDNAData = personalDNA.flatMap { try? JSONEncoder().encode($0) }
+        let shadowStyleTrack = styleTracks?.track(for: input.dateKey)
+        let shadowBoundaries = state.userStyleBoundaries
         Task.detached(priority: .utility) {
             do {
                 guard let profileData = shadowProfileData,
@@ -741,11 +744,15 @@ final class SofuStore {
                     return
                 }
                 let shadowTaste = shadowTasteData.flatMap { try? JSONDecoder().decode(TasteProfile.self, from: $0) }
+                let shadowDNA = shadowDNAData.flatMap { try? JSONDecoder().decode(StyleDNA.self, from: $0) }
                 let shadow = try await shadowRunner.run(
                     wardrobe: wardrobeSnapshot,
                     input: input,
                     profile: shadowProfile,
+                    styleTrack: shadowStyleTrack,
+                    dna: shadowDNA,
                     taste: shadowTaste,
+                    explicitStyleBoundaries: shadowBoundaries,
                     requestedLookCount: 3
                 )
                 print("styling_core_shadow total=\(wardrobeSnapshot.totalCount) owned=\(wardrobeSnapshot.ownedCount) wishlist=\(wardrobeSnapshot.wishlistCount) unavailable=\(wardrobeSnapshot.unavailableOwnedCount) muted=\(wardrobeSnapshot.mutedOwnedCount) eligible=\(wardrobeSnapshot.candidatePool.count) candidates=\(shadow.candidates.count)")
