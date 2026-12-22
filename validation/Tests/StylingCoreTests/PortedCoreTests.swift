@@ -40,7 +40,7 @@ struct StylingCoreTests {
     }
 
     @Test func legacyItemAdapterPreservesPerItemTaste() {
-        var item = Item(id: "taste-item", name: "棕色针织上衣", slot: .top)
+        var item = Item(id: "taste-item", name: "棕色针织上衣", slot: .top, color: "#8B4513", colorName: "棕", tone: .warm, isAccent: false, style: [], tags: [], formality: 2, minTemp: 0, maxTemp: 0, owned: true, img: "taste-item")
         let taste = ItemTaste(silhouette: 0.45, formality: 0.2, ornament: -0.1, energy: 0.3,
             color: "earth", texture: "natural", culture: "japanese", era: "contemporary")
         item.taste = taste
