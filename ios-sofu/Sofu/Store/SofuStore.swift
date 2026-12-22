@@ -1469,6 +1469,13 @@ final class SofuStore {
         state.tryOns.values.forEach(Self.deleteImage)
         state.tryOns = [:]
         state.profile.portraitInfo = nil
+        if state.profile.bodyDescriptionSource == BodyEvidenceSource.aiRecognized.rawValue {
+            state.profile.bodyDescription = nil
+            state.profile.bodyDescriptionSource = nil
+            state.profile.bodyDescriptionConfidence = nil
+            state.profile.bodyDescriptionConfirmed = nil
+            state.profile.bodyDescriptionUpdatedAt = nil
+        }
         if let p = state.pendingPortraitPhoto { Self.deleteImage(p) }
         state.pendingPortrait = nil
         state.pendingPortraitPhoto = nil
@@ -1521,6 +1528,19 @@ final class SofuStore {
         state.profile.bodyPhotos.removeAll { $0 == ref }
         Self.deleteImage(ref)
         state.profile.portraitVersion += 1
+        if state.profile.bodyPhotos.isEmpty,
+           state.profile.bodyDescriptionSource == BodyEvidenceSource.aiRecognized.rawValue {
+            state.profile.bodyDescription = nil
+            state.profile.bodyDescriptionSource = nil
+            state.profile.bodyDescriptionConfidence = nil
+            state.profile.bodyDescriptionConfirmed = nil
+            state.profile.bodyDescriptionUpdatedAt = nil
+            state.profile.portraitInfo = nil
+        }
+        Task {
+            await analyzePortrait()
+            await analyzeStyleDNA()
+        }
     }
 
     func analyzePortrait() async {
@@ -1735,6 +1755,7 @@ final class SofuStore {
 
     func setPersonalization(_ on: Bool) {
         state.personalization = on
+        if on { Task { await analyzeStyleDNA() } }
         if !on {
             // Off means nothing learned is kept.
             state.taste = TasteProfile()
