@@ -1546,7 +1546,7 @@ final class SofuStore {
         defer { analyzingDNA = false }
         do {
             let reading = try await StyleDNAReader.analyze(own: Array(own), likes: Array(likes))
-            state.styleDNA = reading.dna
+            state.styleDNA = reading.dna.applyingUserRemovals(Set(state.removedStyleDNALines))
             // 任务五：新读出的照片标签替换旧的照片证据（日期即本次读取日，之后随时间衰减）
             if !own.isEmpty {
                 state.profile.preferredStyleTags = reading.photoTags
@@ -1565,7 +1565,7 @@ final class SofuStore {
 
     /// A journal outfit photo nudges the record; with no record yet it starts one.
     func refineStyleDNA(_ image: UIImage) async {
-        guard state.personalization, state.portraitConsent == true,
+        guard state.personalization, state.journalConsent == true,
               !analyzingDNA, let data = image.jpeg(maxEdge: 768) else { return }
         guard let current = state.styleDNA else {
             await analyzeStyleDNA()
@@ -1574,7 +1574,7 @@ final class SofuStore {
         analyzingDNA = true
         defer { analyzingDNA = false }
         if let next = try? await StyleDNAReader.refine(current, photo: data) {
-            state.styleDNA = next
+            state.styleDNA = next.applyingUserRemovals(Set(state.removedStyleDNALines))
             #if DEBUG
             print("style_dna_refined sources=\(next.sources ?? 0)")
             #endif
@@ -1588,6 +1588,10 @@ final class SofuStore {
         dna.keep.removeAll { $0 == line }
         dna.never.removeAll { $0 == line }
         dna.growth.removeAll { $0 == line }
+        dna.summary.removeAll { $0 == line }
+        if !state.removedStyleDNALines.contains(line) {
+            state.removedStyleDNALines.append(line)
+        }
         state.styleDNA = dna
     }
 
@@ -1620,6 +1624,7 @@ final class SofuStore {
         state.pendingPortrait = nil
         state.pendingPortraitPhoto = nil
         state.profile.portraitVersion += 1
+        Task { await analyzePortrait() }
     }
 
     func declinePendingPortrait() {
