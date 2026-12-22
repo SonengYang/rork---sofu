@@ -13,7 +13,7 @@ struct Item: Sendable {
     var thickness: String? = nil; var waistRise: String? = nil; var structure: String? = nil; var sheen: String? = nil
     var knit: String? = nil; var ripped: Bool? = nil; var jewelrySub: String? = nil; var metal: String? = nil
     var hatStyle: String? = nil; var glassesStyle: String? = nil
-    var warmth: Int? = nil; var color2: String? = nil; var seasons: String? = nil; var occasions: String? = nil
+    var warmth: Int? = nil; var color2: String? = nil; var seasons: String? = nil; var occasions: String? = nil; var taste: ItemTaste? = nil
     var legLength: String? = nil; var coatLength: String? = nil; var length: String? = nil
     var silhouette: String? = nil; var fitExtreme: String? = nil; var userDisliked: Bool? = nil
     var laundry: Bool? = nil; var inHamper: Bool? = nil; var stowed: Bool? = nil
