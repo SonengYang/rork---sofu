@@ -73,6 +73,7 @@ enum LegacyStylingInputAdapter {
         profile: Profile,
         track: StyleTrack? = nil,
         dna: StyleDNA? = nil,
+        taste: TasteProfile? = nil,
         explicitlyAvoidedGarmentIDs: Set<String> = []
     ) -> StylingPreferenceProfile {
         let trackStyles = track.map { StyleTrack.top($0.styles, 5) } ?? []
@@ -107,6 +108,9 @@ enum LegacyStylingInputAdapter {
             styleDNASummary: dna?.summary,
             styleFamilyWeights: dna?.families,
             preferredMaterials: materials,
+            tasteScalars: taste?.scalars,
+            tasteCategories: taste?.cats,
+            tasteSignals: taste?.signals,
             defaultExpression: .understated
         )
     }

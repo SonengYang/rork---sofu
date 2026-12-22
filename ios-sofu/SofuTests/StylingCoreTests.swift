@@ -405,6 +405,14 @@ struct StylingCoreTests {
         #expect(request.lifestyle.weather.isRaining == true)
     }
 
+    @Test func legacyAdapterPassesExistingTasteCoordinates() {
+        let taste = TasteProfile(scalars: ["silhouette": 0.65], cats: ["color": ["earth": 4.0]], signals: 8)
+        let preferences = LegacyStylingInputAdapter.preferences(profile: Profile(), taste: taste)
+        #expect(preferences.tasteScalars?["silhouette"] == 0.65)
+        #expect(preferences.tasteCategories?["color"]?["earth"] == 4.0)
+        #expect(preferences.tasteSignals == 8)
+    }
+
     @Test func legacyAdapterRecognizesExplicitOversizeAttributeWithoutGuessingFromLooseFit() {
         let oversize = Item(
             id: "oversize", name: "宽松衬衫", slot: .top, color: "#FFFFFF", colorName: "白",
