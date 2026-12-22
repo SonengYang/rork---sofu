@@ -362,6 +362,11 @@ nonisolated struct PortraitInfo: Codable, Hashable, Sendable {
     var body: String
     var undertone: String       // warm / cool / neutral
     var facialHair: String?     // 无胡须 / 短胡茬 / 有胡子（简短描述）
+    /// Provenance for the AI-only free-text body observation; measured values remain in Profile.
+    var bodySource: String? = nil       // ai / manual
+    var bodyConfidence: Double? = nil   // 0...1
+    var bodyUserConfirmed: Bool? = nil
+    var bodyUpdatedAt: String? = nil
 }
 
 /// Tomorrow's finishing touches: always hair, makeup (or grooming) and accessories, plus a lucky colour and one small detail.
