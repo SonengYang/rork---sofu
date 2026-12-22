@@ -855,7 +855,7 @@ struct ItemReviewForm: View {
             ForEach(Self.colorTiers, id: \.name) { c in
                 Button {
                     Self.setColor(c, bright: false, on: &draft)
-                    confirmed.insert("colorName")
+                    confirm("colorName")
                 } label: {
                     if draft.colorName == c.name { Label(c.name, systemImage: "checkmark") } else { Text(c.name) }
                 }
@@ -864,13 +864,13 @@ struct ItemReviewForm: View {
                 ForEach(Self.brights, id: \.name) { c in
                     Button(c.name) {
                         Self.setColor(c, bright: true, on: &draft)
-                        confirmed.insert("colorName")
+                        confirm("colorName")
                     }
                 }
             }
             Button("其他（自己填）") {
                 editingAttr = .color
-                confirmed.insert("colorName")
+                confirm("colorName")
             }
         } label: {
             rowLabel("主颜色", value: draft.colorName.isEmpty ? nil : draft.colorName, swatch: draft.color,
