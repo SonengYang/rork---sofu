@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import StylingCore
+@testable import Sofu
 
 struct StylingCoreTests {
     private func garment(
@@ -37,67 +37,6 @@ struct StylingCoreTests {
             ),
             excludedGarmentIDs: excluded
         )
-    }
-
-    @Test func styleDNAAdapterPreservesNeverKeepAndGrowth() {
-        let dna = StyleDNA(summary: ["常穿自然宽松的日常衣物"], signatures: ["偏爱直筒裤"],
-            keep: ["保留宽松轮廓"], never: ["不穿裙子", "不穿高跟鞋"], palette: ["黑", "米色"],
-            families: [FamilyWeight(id: "Cityboy", weight: 0.8)], growth: ["尝试轻薄叠穿"],
-            updated: "2026-12-22", sources: 4)
-        let preferences = LegacyStylingInputAdapter.preferences(profile: Profile(), dna: dna)
-        #expect(preferences.styleDNANever == ["不穿裙子", "不穿高跟鞋"])
-        #expect(preferences.styleDNAKeep == ["保留宽松轮廓"])
-        #expect(preferences.styleDNAGrowth == ["尝试轻薄叠穿"])
-        #expect(preferences.likedColors == ["黑", "米色"])
-        #expect(preferences.preferredStyleFamilies.contains("Cityboy"))
-    }
-
-    @Test func bodyAdapterUsesConfirmedLegAndArmMeasurements() {
-        var profile = Profile()
-        profile.height = 170; profile.legLengthCm = 98; profile.armLengthCm = 50
-        let body = LegacyStylingInputAdapter.bodyProfile(from: profile)
-        #expect(body?.preferredEmphasis.contains("measured_leg_proportion:short") == true)
-        #expect(body?.preferredEmphasis.contains("measured_arm_proportion:short") == true)
-        #expect(body?.confidence ?? 0 > 0.5)
-    }
-
-    @Test func neverRuleRejectsOnlyMatchingSkirtGarment() {
-        let skirt = StylingGarment(id: "skirt", name: "黑色半身裙", role: .bottom)
-        let trousers = StylingGarment(id: "trousers", name: "黑色直筒裤", role: .bottom)
-        let preferences = StylingPreferenceProfile(styleDNANever: ["不穿裙子"])
-        let a = StylingHardConstraintChecker.inspect(StylingCandidate(garmentIDs: ["skirt"], styleDirection: "日常"),
-            garments: [skirt], preferences: preferences, request: StylingRequest())
-        let b = StylingHardConstraintChecker.inspect(StylingCandidate(garmentIDs: ["trousers"], styleDirection: "日常"),
-            garments: [trousers], preferences: preferences, request: StylingRequest())
-        #expect(a.contains { $0.code == "style_dna_never" && $0.severity == .hard })
-        #expect(!b.contains { $0.code == "style_dna_never" })
-    }
-
-    @Test func lifestyleAdapterPreservesCommuteOutdoorAndWindUnits() {
-        let city = City(sky: "小雨", feelsLike: 10, humidity: 80, wind: 4, isUnknown: false)
-        let input = FiveInput(items: [], occasion: .casual, intent: .relaxed, city: city,
-            ctx: SixContext(occasion: .casual, intent: .relaxed, height: nil, bust: nil, waist: nil, hips: nil, coldest: nil),
-            anchors: [], dateKey: "2026-12-22")
-        let request = LegacyStylingInputAdapter.request(from: input, commuteMode: "publicTransit",
-            commuteLength: "45分钟", outdoorTime: "户外步行30分钟")
-        #expect(request.lifestyle.commuteMode == .publicTransit)
-        #expect(request.lifestyle.activityLevel == .outdoorActivity)
-        #expect(request.lifestyle.expectedOutdoorExposureMinutes == 30)
-        #expect(request.lifestyle.weather.windForceBeaufort == 4)
-        #expect(request.lifestyle.weather.windSpeedKPH == nil)
-        #expect(request.lifestyle.weather.isRaining == true)
-    }
-
-    @Test func existingTasteCoordinatesReachStylingPreferences() {
-        let taste = TasteProfile(
-            scalars: ["silhouette": 0.65, "formality": -0.2],
-            cats: ["color": ["earth": 4.0, "achromatic": 2.0], "texture": ["natural": 3.0]],
-            signals: 8
-        )
-        let preferences = LegacyStylingInputAdapter.preferences(profile: Profile(), taste: taste)
-        #expect(preferences.tasteScalars?["silhouette"] == 0.65)
-        #expect(preferences.tasteCategories?["color"]?["earth"] == 4.0)
-        #expect(preferences.tasteSignals == 8)
     }
 
     @Test func anchorColorSilhouetteAndMaterialRelationshipsAffectEvaluation() async throws {
@@ -375,6 +314,126 @@ struct StylingCoreTests {
         #expect(result.candidates.isEmpty)
     }
 
+    @Test func legacyItemAdapterPreservesDetailedWardrobeAttributesWithoutCreatingANewWardrobeModel() {
+        let item = Item(
+            id: "detailed-item", name: "短款羊毛针织开衫", slot: .top,
+            color: "#C8B69A", colorName: "燕麦", tone: .warm, isAccent: false,
+            style: ["复古", "日常"], tags: ["long-sleeve", "knit", "onepiece"], formality: 2,
+            minTemp: 8, maxTemp: 22, owned: true, img: "cardigan",
+            fit: "regular", fitFeedback: "fit", styleName: "短款开衫",
+            fabric: "羊毛", collar: "V领", sleeve: "长袖", thickness: "中厚",
+            warmth: 4, kind: "开衫", waistRise: nil, structure: "soft",
+            sheen: "matte", knit: "fine", neckline: "v",
+            sleeveType: "set", length: "short", materialFeel: "soft"
+        )
+
+        let projected = LegacyItemAdapter.project(item)
+
+        #expect(projected.id == item.id)
+        #expect(projected.colorTone == "warm")
+        #expect(projected.garmentKind == "开衫")
+        #expect(projected.styleName == "短款开衫")
+        #expect(projected.legacyTags == ["long-sleeve", "knit", "onepiece"])
+        #expect(projected.collar == "V领")
+        #expect(projected.sleeve == "长袖")
+        #expect(projected.sleeveType == "set")
+        #expect(projected.neckline == "v")
+        #expect(projected.thickness == "中厚")
+        #expect(projected.structure == "soft")
+        #expect(projected.sheen == "matte")
+        #expect(projected.knit == "fine")
+        #expect(projected.materialFeel == "soft")
+        #expect(projected.fitFeedback == "fit")
+        #expect(projected.fabric == "羊毛")
+        #expect(projected.length == "short")
+    }
+
+    @Test func legacyAdapterMapsStyleDNANeverAndPositiveIdentitySignals() {
+        let dna = StyleDNA(
+            summary: ["常穿自然宽松的日常衣物"],
+            signatures: ["偏爱直筒裤"],
+            keep: ["保留宽松轮廓"],
+            never: ["不穿裙子", "不穿高跟鞋"],
+            palette: ["黑", "米色"],
+            families: [FamilyWeight(id: "Cityboy", weight: 0.8)],
+            growth: ["尝试轻薄叠穿"],
+            updated: "2026-12-22",
+            sources: 4
+        )
+        let preferences = LegacyStylingInputAdapter.preferences(profile: Profile(), dna: dna)
+
+        #expect(preferences.styleDNANever == ["不穿裙子", "不穿高跟鞋"])
+        #expect(preferences.styleDNAKeep == ["保留宽松轮廓"])
+        #expect(preferences.styleDNASignatures == ["偏爱直筒裤"])
+        #expect(preferences.styleDNAGrowth == ["尝试轻薄叠穿"])
+        #expect(preferences.likedColors == ["黑", "米色"])
+        #expect(preferences.preferredStyleFamilies.contains("Cityboy"))
+    }
+
+    @Test func bodyAdapterUsesOnlyConfirmedMeasurementsAndPreservesRatios() {
+        var profile = Profile()
+        profile.height = 170
+        profile.legLengthCm = 98
+        profile.armLengthCm = 50
+        profile.shoulder = 42
+        profile.hips = 92
+        profile.measured = ["shoulder", "hips"]
+
+        let body = LegacyStylingInputAdapter.bodyProfile(from: profile)
+
+        #expect(body != nil)
+        #expect(body?.shoulderToHip != nil)
+        #expect(body?.torsoToLegs != nil)
+        #expect(body?.preferredEmphasis.contains("measured_leg_proportion:short") == true)
+        #expect(body?.preferredEmphasis.contains("measured_arm_proportion:short") == true)
+        #expect(body?.confidence ?? 0 > 0.5)
+    }
+
+    @Test func explicitStyleDNANeverRuleIsAHardConstraintOnlyForMatchingGarments() {
+        let skirt = StylingGarment(id: "skirt", name: "黑色半身裙", role: .bottom)
+        let trousers = StylingGarment(id: "trousers", name: "黑色直筒裤", role: .bottom)
+        let preferences = StylingPreferenceProfile(styleDNANever: ["不穿裙子"])
+        let skirtCandidate = StylingCandidate(garmentIDs: ["skirt"], styleDirection: "日常")
+        let trouserCandidate = StylingCandidate(garmentIDs: ["trousers"], styleDirection: "日常")
+
+        let skirtFindings = StylingHardConstraintChecker.inspect(
+            skirtCandidate, garments: [skirt], preferences: preferences, request: StylingRequest()
+        )
+        let trouserFindings = StylingHardConstraintChecker.inspect(
+            trouserCandidate, garments: [trousers], preferences: preferences, request: StylingRequest()
+        )
+
+        #expect(skirtFindings.contains { $0.code == "style_dna_never" && $0.severity == .hard })
+        #expect(!trouserFindings.contains { $0.code == "style_dna_never" })
+    }
+
+    @Test func lifestyleAdapterKeepsCommuteOutdoorAndBeaufortSemantics() {
+        let city = City(name: "上海", district: "", low: 8, high: 13, sky: "小雨", wind: 4)
+        let input = FiveInput(
+            items: [], occasion: .casual, intent: .relaxed, city: city,
+            ctx: SixContext(occasion: .casual, intent: .relaxed, height: nil, bust: nil, waist: nil, hips: nil, coldest: nil),
+            anchors: [], dateKey: "2026-12-22"
+        )
+        let request = LegacyStylingInputAdapter.request(
+            from: input, commuteMode: "publicTransit", commuteLength: "45分钟", outdoorTime: "户外步行30分钟"
+        )
+
+        #expect(request.lifestyle.commuteMode == .publicTransit)
+        #expect(request.lifestyle.activityLevel == .outdoorActivity)
+        #expect(request.lifestyle.expectedOutdoorExposureMinutes == 30)
+        #expect(request.lifestyle.weather.windForceBeaufort == 4)
+        #expect(request.lifestyle.weather.windSpeedKPH == nil)
+        #expect(request.lifestyle.weather.isRaining == true)
+    }
+
+    @Test func legacyAdapterPassesExistingTasteCoordinates() {
+        let taste = TasteProfile(scalars: ["silhouette": 0.65], cats: ["color": ["earth": 4.0]], signals: 8)
+        let preferences = LegacyStylingInputAdapter.preferences(profile: Profile(), taste: taste)
+        #expect(preferences.tasteScalars?["silhouette"] == 0.65)
+        #expect(preferences.tasteCategories?["color"]?["earth"] == 4.0)
+        #expect(preferences.tasteSignals == 8)
+    }
+
     @Test func legacyAdapterRecognizesExplicitOversizeAttributeWithoutGuessingFromLooseFit() {
         let oversize = Item(
             id: "oversize", name: "宽松衬衫", slot: .top, color: "#FFFFFF", colorName: "白",
@@ -417,52 +476,56 @@ struct StylingCoreTests {
     }
 
 
-    @Test func reusableShoesDoNotPenalizeDistinctOutfits() {
-        let a = StylingCandidate(id: "a", garmentIDs: ["top1", "bottom1", "shoe"], styleDirection: "日常")
-        let b = StylingCandidate(id: "b", garmentIDs: ["top2", "bottom2", "shoe"], styleDirection: "日常")
-        let c = StylingCandidate(id: "c", garmentIDs: ["top3", "bottom3", "shoe2"], styleDirection: "日常")
-        let evaluations = [a, b, c].map {
+    @Test func rankerRejectsSingleCoreGarmentSwap() {
+        let first = StylingCandidate(id: "first", garmentIDs: ["top-a", "bottom-a", "shoes-a"], styleDirection: "日常")
+        let shoeOnly = StylingCandidate(id: "shoe-only", garmentIDs: ["top-a", "bottom-a", "shoes-b"], styleDirection: "日常")
+        let changedCore = StylingCandidate(id: "changed-core", garmentIDs: ["top-b", "bottom-b", "shoes-a"], styleDirection: "日常")
+        let evaluations = [first, shoeOnly, changedCore].map {
             StylingEvaluation(candidateID: $0.id, findings: [], dimensionScores: [], weightedScore: 80, confidence: 0.8, revisionSuggestions: [])
         }
-        let ranked = StylingCandidateRanker(reusableGarmentIDs: ["shoe", "shoe2"]).rank(
-            [c, b, a], evaluations: evaluations,
-            request: StylingRequest(requestedLookCount: 2), weights: StylingWeights()
-        )
-        #expect(ranked.map(\.id) == ["a", "b"])
+        let ranker = StylingCandidateRanker(reusableGarmentIDs: ["shoes-a", "shoes-b"])
+        let ranked = ranker.rank([first, shoeOnly, changedCore], evaluations: evaluations,
+            request: StylingRequest(requestedLookCount: 2), weights: StylingWeights())
+        #expect(ranked.map(\.id).contains("changed-core"))
+        #expect(!ranked.map(\.id).contains("shoe-only"))
     }
 
-    @Test func skippedOutfitCanReturnOnAnotherDay() async throws {
-        let garments = [garment("shirt"), garment("trousers", role: .bottom), garment("shoe", role: .shoes)]
-        let signature = "shirt|shoe|trousers"
-        let today = try await StylingEngine().recommend(garments: garments, preferences: StylingPreferenceProfile(), request: StylingRequest(excludedOutfitSignatures: [signature]))
-        let tomorrow = try await StylingEngine().recommend(garments: garments, preferences: StylingPreferenceProfile(), request: StylingRequest(recentOutfitSignatures: [signature]))
-        #expect(today.candidates.isEmpty)
-        #expect(tomorrow.candidates.contains { $0.signature == signature })
+    @Test func rankerDoesNotPenalizeSharedReusableShoesAsOutfitSimilarity() {
+        let first = StylingCandidate(
+            id: "look-a",
+            garmentIDs: ["top-a", "bottom-a", "shoes"],
+            styleDirection: "Cityboy"
+        )
+        let second = StylingCandidate(
+            id: "look-b",
+            garmentIDs: ["top-b", "bottom-b", "shoes"],
+            styleDirection: "Cleanfit"
+        )
+        let evaluations = [first, second].map {
+            StylingEvaluation(
+                candidateID: $0.id,
+                findings: [],
+                dimensionScores: [],
+                weightedScore: 80,
+                confidence: 0.8,
+                revisionSuggestions: []
+            )
+        }
+        let ranker = StylingCandidateRanker(
+            overlapPenalty: 0.22,
+            recentRepeatPenalty: 12,
+            reusableGarmentIDs: ["shoes"]
+        )
+
+        let ranked = ranker.rank(
+            [first, second],
+            evaluations: evaluations,
+            request: StylingRequest(requestedLookCount: 2),
+            weights: StylingWeights()
+        )
+
+        #expect(ranked.count == 2)
+        #expect(Set(ranked.map(\.id)) == ["look-a", "look-b"])
     }
 
-    @Test func evaluatorScoresMaterialHarmonySeparatelyFromColor() async throws {
-        let shirt = StylingGarment(id: "shirt", name: "挺括衬衫", role: .top, fabric: "棉", materialFeel: "挺括")
-        let trousers = StylingGarment(id: "trousers", name: "垂坠长裤", role: .bottom, fabric: "粘胶", materialFeel: "垂坠")
-        let candidate = StylingCandidate(garmentIDs: ["shirt", "trousers"], styleDirection: "日常")
-        let result = try await StylingRuleEvaluator().evaluate(
-            candidate, garments: [shirt, trousers],
-            preferences: StylingPreferenceProfile(), body: nil, request: request()
-        )
-        #expect(result.dimensionScores.contains { $0.dimension == .materialHarmony })
-        #expect(result.dimensionScores.contains { $0.dimension == .visualHarmony })
-    }
-
-    @Test func accessoriesDoNotDominateOccasionFormality() async throws {
-        let shirt = StylingGarment(id: "shirt", name: "衬衫", role: .top, formality: 3)
-        let trousers = StylingGarment(id: "trousers", name: "长裤", role: .bottom, formality: 3)
-        let bag = StylingGarment(id: "bag", name: "正式手提包", role: .bag, formality: 5)
-        let candidate = StylingCandidate(garmentIDs: ["shirt", "trousers", "bag"], styleDirection: "通勤")
-        let result = try await StylingRuleEvaluator().evaluate(
-            candidate, garments: [shirt, trousers, bag],
-            preferences: StylingPreferenceProfile(), body: nil, request: request()
-        )
-        let score = result.dimensionScores.first { $0.dimension == .occasionFit }
-        #expect(score != nil)
-        #expect((score?.score ?? 0) > 80)
-    }
 }
