@@ -476,6 +476,20 @@ struct StylingCoreTests {
     }
 
 
+    @Test func rankerRejectsSingleCoreGarmentSwap() {
+        let first = StylingCandidate(id: "first", garmentIDs: ["top-a", "bottom-a", "shoes-a"], styleDirection: "日常")
+        let shoeOnly = StylingCandidate(id: "shoe-only", garmentIDs: ["top-a", "bottom-a", "shoes-b"], styleDirection: "日常")
+        let changedCore = StylingCandidate(id: "changed-core", garmentIDs: ["top-b", "bottom-b", "shoes-a"], styleDirection: "日常")
+        let evaluations = [first, shoeOnly, changedCore].map {
+            StylingEvaluation(candidateID: $0.id, findings: [], dimensionScores: [], weightedScore: 80, confidence: 0.8, revisionSuggestions: [])
+        }
+        let ranker = StylingCandidateRanker(reusableGarmentIDs: ["shoes-a", "shoes-b"])
+        let ranked = ranker.rank([first, shoeOnly, changedCore], evaluations: evaluations,
+            request: StylingRequest(requestedLookCount: 2), weights: StylingWeights())
+        #expect(ranked.map(\.id).contains("changed-core"))
+        #expect(!ranked.map(\.id).contains("shoe-only"))
+    }
+
     @Test func rankerDoesNotPenalizeSharedReusableShoesAsOutfitSimilarity() {
         let first = StylingCandidate(
             id: "look-a",
