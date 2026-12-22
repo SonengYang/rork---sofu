@@ -99,7 +99,7 @@ Regression tests cover clean / dirty / washing / stored, wishlist, muted items, 
 
 ## Candidate ID round-trip (Task 02, item 4)
 
-- Candidate `garmentIDs` retain the stable legacy `Item.id`.
+- Candidate `garmentIDs` retain the stable legacy `Item.id`. New wishlist records receive unique IDs at save time; no shared placeholder ID is persisted.
 - `LegacyStylingShadowRunner.resolveItems(for:from:)` resolves only to original owned Item records; missing IDs and wishlist-only IDs return nil.
 - A regression test covers a valid owned ID, a wishlist ID, and a missing ID.
 - The shadow runner now checks every generated candidate against the original `input.items` and throws a diagnostic error if any ID cannot resolve to an owned source Item.
