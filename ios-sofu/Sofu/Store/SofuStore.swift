@@ -1455,6 +1455,7 @@ final class SofuStore {
         }
         var learned = v8
         learned.journalNotes = [:]
+        learned.praises = []
         v8 = learned
         state.pendingPortrait = nil
         if let pending = state.pendingPortraitPhoto { Self.deleteImage(pending) }
@@ -1501,6 +1502,7 @@ final class SofuStore {
         if let p = state.pendingPortraitPhoto { Self.deleteImage(p) }
         state.pendingPortrait = nil
         state.pendingPortraitPhoto = nil
+        state.pendingPortraitJournalEntryId = nil
         state.profile.portraitVersion += 1
         // StyleDNA currently combines own-photo and liked-reference evidence. Invalidate the
         // mixed result on portrait withdrawal; retain independently consented liked-reference
