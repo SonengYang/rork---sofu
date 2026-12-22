@@ -36,6 +36,45 @@ nonisolated struct StyleDNA: Codable, Sendable, Hashable {
 }
 
 extension StyleDNA {
+    /// Re-analysis adds source evidence but never replaces an established identity with one batch.
+    static func mergingStable(current: StyleDNA?, incoming: StyleDNA, ownPhotoCount: Int, likedReferenceCount: Int) -> StyleDNA {
+        guard let current else { return incoming }
+        var merged = current
+        if ownPhotoCount > 0 {
+            // Current habits remain stable. New analysis may add genuinely new signatures, not erase prior ones.
+            merged.signatures = Array((current.signatures + incoming.signatures).reduce(into: [String]()) { result, value in
+                if !result.contains(value) { result.append(value) }
+            }.prefix(8))
+            merged.keep = Array((current.keep + incoming.keep).reduce(into: [String]()) { result, value in
+                if !result.contains(value) { result.append(value) }
+            }.prefix(6))
+            if current.summary.isEmpty { merged.summary = incoming.summary }
+            if current.palette.isEmpty { merged.palette = incoming.palette }
+            if current.families.isEmpty { merged.families = incoming.families }
+        }
+        if likedReferenceCount > 0 {
+            // Reference images contribute to exploration only, never to present-day habits.
+            merged.growth = Array((current.growth + incoming.growth).reduce(into: [String]()) { result, value in
+                if !result.contains(value) { result.append(value) }
+            }.prefix(5))
+        }
+        // User boundaries are maintained outside AI-generated output.
+        merged.never = current.never
+        merged.updated = current.updated
+        merged.sources = (current.sources ?? 0) + (incoming.sources ?? 0)
+        var counts = Dictionary((current.sourceBreakdown ?? []).map { ($0.kind, $0) }, uniquingKeysWith: { _, last in last })
+        for item in incoming.sourceBreakdown ?? [] {
+            if var existing = counts[item.kind] {
+                existing.count = max(existing.count, item.count)
+                existing.updated = item.updated
+                counts[item.kind] = existing
+            } else {
+                counts[item.kind] = item
+            }
+        }
+        merged.sourceBreakdown = counts.values.sorted { $0.kind < $1.kind }
+        return merged
+    }
     /// Applies explicit user corrections after every model read; inferred output cannot silently restore a deleted line.
     func applyingUserRemovals(_ removed: Set<String>) -> StyleDNA {
         var copy = self
