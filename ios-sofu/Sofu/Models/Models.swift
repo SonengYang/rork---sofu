@@ -513,6 +513,8 @@ struct Profile: Codable, Hashable {
     var bodyDescriptionConfirmed: Bool? = nil
     var bodyDescriptionUpdatedAt: String? = nil
     var measurementsUpdatedAt: String? = nil
+    /// Per-field provenance; legacy confirmed fields are inferred as selfMeasured during resolution.
+    var bodyEvidence: [String: BodyFieldEvidence] = [:]
 
     init() {}
 
@@ -564,6 +566,7 @@ struct Profile: Codable, Hashable {
         bodyDescriptionConfirmed = try c.decodeIfPresent(Bool.self, forKey: .bodyDescriptionConfirmed)
         bodyDescriptionUpdatedAt = try c.decodeIfPresent(String.self, forKey: .bodyDescriptionUpdatedAt)
         measurementsUpdatedAt = try c.decodeIfPresent(String.self, forKey: .measurementsUpdatedAt)
+        bodyEvidence = try c.decodeIfPresent([String: BodyFieldEvidence].self, forKey: .bodyEvidence) ?? [:]
         if portrait.hasPrefix("makeup_") { portrait = "" }
     }
 }
