@@ -94,7 +94,7 @@ extension StyleDNA {
         var counts = Dictionary((current.sourceBreakdown ?? []).map { ($0.kind, $0) }, uniquingKeysWith: { _, last in last })
         for item in incoming.sourceBreakdown ?? [] {
             if var existing = counts[item.kind] {
-                existing.count = max(existing.count, item.count)
+                existing.count = item.count
                 existing.updated = item.updated
                 counts[item.kind] = existing
             } else {
