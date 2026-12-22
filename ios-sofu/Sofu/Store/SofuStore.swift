@@ -1573,6 +1573,7 @@ final class SofuStore {
         )
         Self.deleteImage(ref)
         state.profile.portraitVersion += 1
+        state.styleDNA = state.styleDNA?.removingOwnPhotoEvidence()
         if state.profile.bodyPhotos.isEmpty {
             if state.profile.bodyDescriptionSource == BodyEvidenceSource.aiRecognized.rawValue {
                 state.profile.bodyDescription = nil
@@ -1582,8 +1583,7 @@ final class SofuStore {
                 state.profile.bodyDescriptionUpdatedAt = nil
             }
             state.profile.portraitInfo = nil
-            // Keep independently attributed journal observations; only own-photo evidence was removed above.
-            state.styleDNA = nil
+            // Journal observations and liked-reference preferences are independently attributed.
         }
         Task {
             await analyzePortrait()
@@ -1652,8 +1652,12 @@ final class SofuStore {
     /// Reads how the user dresses from their own photos and the outfits they like.
     func analyzeStyleDNA() async {
         guard state.personalization, !analyzingDNA else { return }
-        let ownRefs = state.portraitConsent == true ? Array(state.profile.bodyPhotos.prefix(5)) : []
-        let likeRefs = canReadLikes ? Array(likePhotos.prefix(4)) : []
+        let ownRefs = StyleDataUseAuthorization.mayAnalyzeOwnPortrait(
+            portraitConsent: state.portraitConsent
+        ) ? Array(state.profile.bodyPhotos.prefix(5)) : []
+        let likeRefs = StyleDataUseAuthorization.mayAnalyzeLikedReferences(
+            referencePhotoConsent: state.photoConsent
+        ) ? Array(likePhotos.prefix(4)) : []
         let portraitVersion = state.profile.portraitVersion
         let ownPairs: [(ref: String, data: Data)] = ownRefs.compactMap { ref in
             guard let data = Self.loadImage(ref)?.jpeg(maxEdge: 896) else { return nil }
@@ -1725,7 +1729,8 @@ final class SofuStore {
     func refineStyleDNA(_ image: UIImage, entryId: String) async {
         // Journal outfit analysis uses the journal-photo permission only. Portrait permission
         // is required separately only when the same image is used for body/face change analysis.
-        guard state.personalization, state.journalConsent == true,
+        guard state.personalization,
+              StyleDataUseAuthorization.mayAnalyzeJournalOutfit(journalConsent: state.journalConsent),
               state.journal.contains(where: { $0.id == entryId }),
               !analyzingDNA, let data = image.jpeg(maxEdge: 768) else { return }
         analyzingDNA = true
@@ -1793,13 +1798,16 @@ final class SofuStore {
     /// Each outfit photo in the journal tunes the portrait; a clear change asks first.
     func checkJournalPortrait(_ image: UIImage, entryId: String) async -> Bool {
         // Journal AI permission alone never authorizes portrait/profile learning.
-        guard state.journalConsent == true, state.portraitConsent == true,
-              state.journal.contains(where: { $0.id == entryId }),
+        guard StyleDataUseAuthorization.mayCheckPortraitChangeFromJournal(
+            journalConsent: state.journalConsent, portraitConsent: state.portraitConsent
+        ), state.journal.contains(where: { $0.id == entryId }),
               let data = image.jpeg(maxEdge: 768),
               let current = state.profile.portraitInfo else { return false }
         let portraitVersion = state.profile.portraitVersion
         guard let check = try? await PortraitAnalyzer.check(data, against: current), check.samePerson,
-              state.journalConsent == true, state.portraitConsent == true,
+              StyleDataUseAuthorization.mayCheckPortraitChangeFromJournal(
+                journalConsent: state.journalConsent, portraitConsent: state.portraitConsent
+              ),
               state.profile.portraitVersion == portraitVersion,
               state.journal.contains(where: { $0.id == entryId }) else { return false }
         #if DEBUG

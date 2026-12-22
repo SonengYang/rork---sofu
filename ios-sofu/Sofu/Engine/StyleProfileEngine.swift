@@ -44,6 +44,17 @@ nonisolated struct StyleTracks: Sendable, Hashable {
     }
 }
 
+/// Authorization is evaluated for the specific data use, not inferred from another AI permission.
+nonisolated enum StyleDataUseAuthorization {
+    static func mayAnalyzeOwnPortrait(portraitConsent: Bool?) -> Bool { portraitConsent == true }
+    static func mayAnalyzeJournalOutfit(journalConsent: Bool?) -> Bool { journalConsent == true }
+    static func mayAnalyzeLikedReferences(referencePhotoConsent: Bool?) -> Bool { referencePhotoConsent == true }
+    static func mayCheckPortraitChangeFromJournal(journalConsent: Bool?, portraitConsent: Bool?) -> Bool {
+        mayAnalyzeJournalOutfit(journalConsent: journalConsent) &&
+        mayAnalyzeOwnPortrait(portraitConsent: portraitConsent)
+    }
+}
+
 nonisolated enum StyleProfileEngine {
     // 词表：风格前五个和首页风格选择一致，能直接对上锚点；后三个只作记录。
     static let styles = ["干练", "温柔", "慵懒", "复古", "极简", "街头", "运动", "甜美"]

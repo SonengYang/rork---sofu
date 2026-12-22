@@ -43,6 +43,22 @@ nonisolated struct StyleDNA: Codable, Sendable, Hashable {
 }
 
 extension StyleDNA {
+    /// Remove durable claims derived from the own-photo set before rebuilding from remaining sources.
+    /// User-confirmed boundaries live separately and are deliberately preserved.
+    func removingOwnPhotoEvidence() -> StyleDNA? {
+        var copy = self
+        copy.summary = []
+        copy.signatures = []
+        copy.keep = []
+        copy.palette = []
+        copy.families = []
+        copy.sourceBreakdown = (copy.sourceBreakdown ?? []).filter { $0.kind != "own_photo" }
+        copy.sources = copy.sourceBreakdown?.reduce(0) { $0 + $1.count }
+        guard !(copy.likedDirections ?? []).isEmpty || !copy.growth.isEmpty ||
+              !(copy.sourceBreakdown ?? []).isEmpty else { return nil }
+        return copy
+    }
+
     /// Split mixed model output by its actual source before merging into a durable profile.
     /// Own photos may update habits; liked references may update soft preferences only.
     func normalizedForSources(ownPhotoCount: Int, likedReferenceCount: Int) -> StyleDNA {

@@ -1072,6 +1072,46 @@ struct StylingCoreTests {
         #expect(store.state.profile.preferredStyleTags?.contains(journal) == true)
     }
 
+    @Test func dataUsePermissionsAreSeparatedByTheDataActuallySentToAI() {
+        #expect(StyleDataUseAuthorization.mayAnalyzeOwnPortrait(portraitConsent: true))
+        #expect(!StyleDataUseAuthorization.mayAnalyzeOwnPortrait(portraitConsent: false))
+        #expect(StyleDataUseAuthorization.mayAnalyzeJournalOutfit(journalConsent: true))
+        #expect(!StyleDataUseAuthorization.mayAnalyzeJournalOutfit(journalConsent: false))
+        #expect(StyleDataUseAuthorization.mayAnalyzeLikedReferences(referencePhotoConsent: true))
+        #expect(!StyleDataUseAuthorization.mayAnalyzeLikedReferences(referencePhotoConsent: false))
+        #expect(StyleDataUseAuthorization.mayCheckPortraitChangeFromJournal(
+            journalConsent: true, portraitConsent: true
+        ))
+        #expect(!StyleDataUseAuthorization.mayCheckPortraitChangeFromJournal(
+            journalConsent: true, portraitConsent: false
+        ))
+        #expect(!StyleDataUseAuthorization.mayCheckPortraitChangeFromJournal(
+            journalConsent: false, portraitConsent: true
+        ))
+    }
+
+    @Test func removingOwnPhotoEvidenceRebuildsOnlyOwnPhotoDerivedStyleDNA() {
+        let dna = StyleDNA(
+            summary: ["从本人照片得出的描述"], signatures: ["常穿直筒裤"], keep: ["自然廓形"],
+            likedDirections: ["喜欢复古西装"], never: ["不接受裙子"], palette: ["黑"],
+            families: [FamilyWeight(id: "minimal", weight: 1)], growth: ["尝试轻薄叠穿"],
+            updated: "2026-12-01", sources: 3,
+            sourceBreakdown: [
+                StyleEvidenceSource(kind: "own_photo", count: 2, updated: "2026-12-01"),
+                StyleEvidenceSource(kind: "liked_reference", count: 1, updated: "2026-12-01")
+            ]
+        )
+        let rebuilt = dna.removingOwnPhotoEvidence()
+        #expect(rebuilt?.summary.isEmpty == true)
+        #expect(rebuilt?.signatures.isEmpty == true)
+        #expect(rebuilt?.keep.isEmpty == true)
+        #expect(rebuilt?.palette.isEmpty == true)
+        #expect(rebuilt?.likedDirections == ["喜欢复古西装"])
+        #expect(rebuilt?.growth == ["尝试轻薄叠穿"])
+        #expect(rebuilt?.never == ["不接受裙子"])
+        #expect(rebuilt?.sourceBreakdown?.map(\\.kind) == ["liked_reference"])
+    }
+
     @Test func deletingOnePortraitPhotoRemovesOnlyItsAttributedStyleEvidence() {
         let deleted = StyleTagEvidence(
             date: "2026-12-20", source: "photo", scene: "weekend",
