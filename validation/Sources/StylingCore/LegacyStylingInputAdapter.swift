@@ -132,14 +132,29 @@ enum LegacyStylingInputAdapter {
             let ratio = Double(shoulder) / Double(profile.hips)
             return (0.45...1.35).contains(ratio) ? ratio : nil
         }()
+        // legLengthCm is measured from navel to floor; convert it to torso/leg ratio.
+        let torsoToLegs: Double? = measured.legRatio.map { (1 - $0) / $0 }
+        var avoid: [String] = []
+        for concern in profile.bodyPains ?? [] {
+            switch concern {
+            case "legs": avoid.append("lower_body_focus")
+            case "shoulders": avoid.append("shoulder_focus")
+            case "belly": avoid.append("midsection_focus")
+            case "pear": avoid.append("lower_body_volume")
+            case "apple": avoid.append("midsection_volume")
+            case "petite": avoid.append("overwhelming_volume")
+            default: break
+            }
+        }
         let evidenceCount = [measured.legMeasured, measured.armMeasured, measured.shape != nil, shoulderToHip != nil]
             .filter { $0 }.count
-        guard evidenceCount > 0 else { return nil }
+        guard evidenceCount > 0 || !avoid.isEmpty else { return nil }
         return BodyProportionProfile(
+            torsoToLegs: torsoToLegs,
             shoulderToHip: shoulderToHip,
             preferredEmphasis: emphasis,
-            avoidEmphasis: [],
-            confidence: min(0.9, 0.35 + Double(evidenceCount) * 0.14)
+            avoidEmphasis: avoid,
+            confidence: min(0.9, 0.35 + Double(evidenceCount) * 0.14 + (avoid.isEmpty ? 0 : 0.08))
         )
     }
 
