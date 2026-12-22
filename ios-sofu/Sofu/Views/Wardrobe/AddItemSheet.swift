@@ -460,6 +460,7 @@ struct AddItemSheet: View {
         item.color2 = c2.hasPrefix("#") && c2.count == 7 && c2 != item.color.uppercased() ? c2 : nil
         SlotRules.classify(&item, aiKind: g.kind)
         GarmentRecognizer.applyAttrs(g, to: &item)
+        item.unconfirmedAttributes = g.uncertain.map(\.field)
         return item
     }
 }
@@ -590,7 +591,17 @@ struct ItemReviewForm: View {
     private var cat: String { Self.category(draft) }
     private var isGarment: Bool { ["上装", "下装", "连衣裙", "外套"].contains(cat) }
     private var hasNeck: Bool { ["上装", "连衣裙", "外套"].contains(cat) }
-    private var unsure: Set<String> { Set(uncertain.map(\.field)).subtracting(confirmed) }
+    private func confirm(_ field: String) {
+        confirmed.insert(field)
+        var unresolved = Set(draft.unconfirmedAttributes ?? [])
+        unresolved.remove(field)
+        if field == "slot" { unresolved.remove("kind") }
+        draft.unconfirmedAttributes = unresolved.isEmpty ? nil : unresolved.sorted()
+    }
+
+    private var unsure: Set<String> {
+        Set(uncertain.map(\.field)).union(draft.unconfirmedAttributes ?? []).subtracting(confirmed)
+    }
 
     private var lengthKey: String? {
         switch draft.slot {
@@ -648,7 +659,7 @@ struct ItemReviewForm: View {
 
             if draft.slot != .acc {
                 group("面料与材质") {
-                    sheetRow("面料", attr: .fabric, flag: nil)
+                    sheetRow("面料", attr: .fabric, flag: "fabric")
                     keyRow("materialFeel")
                     if draft.slot != .bag && draft.slot != .shoes {
                         menuRow("厚度", value: ItemBands.thicknessLabel(draft), options: ItemBands.thickness.map(\.label), flag: nil) {
@@ -734,7 +745,7 @@ struct ItemReviewForm: View {
                 ForEach(options, id: \.value) { o in
                     Button {
                         draft.metal = o.value
-                        confirmed.insert("metal")
+                        confirm("metal")
                     } label: {
                         if draft.metal == o.value { Label(o.label, systemImage: "checkmark") } else { Text(o.label) }
                     }
@@ -796,7 +807,7 @@ struct ItemReviewForm: View {
             ForEach(options, id: \.self) { o in
                 Button {
                     pick(o)
-                    if let flag { confirmed.insert(flag) }
+                    if let flag { confirm(flag) }
                 } label: {
                     if value == o { Label(o, systemImage: "checkmark") } else { Text(o) }
                 }
@@ -816,13 +827,13 @@ struct ItemReviewForm: View {
             ForEach(option?.values ?? [], id: \.0) { v in
                 Button {
                     ItemAttrs.set(&draft, key, v.0)
-                    confirmed.insert(flag)
+                    confirm(flag)
                 } label: {
                     if stored == v.0 { Label(v.1, systemImage: "checkmark") } else { Text(v.1) }
                 }
             }
             Divider()
-            Button("不确定") { ItemAttrs.set(&draft, key, nil); confirmed.insert(flag) }
+            Button("不确定") { ItemAttrs.set(&draft, key, nil); confirm(flag) }
         } label: {
             rowLabel(option?.label ?? key, value: shown, flagged: unsure.contains(flag), chevron: "chevron.up.chevron.down")
         }
@@ -831,7 +842,7 @@ struct ItemReviewForm: View {
     private func sheetRow(_ title: String, attr: ItemAttr, flag: String?) -> some View {
         Button {
             editingAttr = attr
-            if let flag { confirmed.insert(flag) }
+            if let flag { confirm(flag) }
         } label: {
             rowLabel(title, value: attr.value(draft), flagged: flag.map { unsure.contains($0) } ?? false, chevron: "chevron.right")
         }
