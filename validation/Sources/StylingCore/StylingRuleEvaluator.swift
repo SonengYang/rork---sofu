@@ -94,7 +94,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             reasons.append("造型方向符合用户偏好的风格")
             confidence = max(confidence, 0.9)
         } else if !preferred.isEmpty {
-            let matches = garments.flatMap(\\.styleCues).filter { preferred.contains(normalized($0)) }.count
+            let matches = garments.flatMap(\.styleCues).filter { preferred.contains(normalized($0)) }.count
             if matches > 0 { score += 7; reasons.append("单品中保留了用户偏好的风格线索"); confidence = max(confidence, 0.7) }
         }
         let identityTerms = (preferences.styleDNAKeep ?? []) + (preferences.styleDNASignatures ?? [])
