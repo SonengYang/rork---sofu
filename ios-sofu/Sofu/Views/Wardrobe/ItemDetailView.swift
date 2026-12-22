@@ -485,6 +485,7 @@ struct ItemEditSheet: View {
                 }
                 Section {
                     TextField("名称", text: $item.name)
+                    field("款式名", $item.styleName, confirms: "styleName")
                     Picker("品类", selection: Binding(get: { ItemReviewForm.category(item) },
                                                      set: { ItemReviewForm.setCategory($0, on: &item); confirm("slot") })) {
                         ForEach(ItemReviewForm.categories, id: \.self) { Text($0).tag($0) }
@@ -532,7 +533,7 @@ struct ItemEditSheet: View {
                     }
                     if ["上装", "连衣裙", "外套"].contains(ItemReviewForm.category(item)) {
                         Picker("领口", selection: Binding(get: { ItemReviewForm.neckLabel(item) ?? "" },
-                                                         set: { if !$0.isEmpty { ItemReviewForm.setNeck($0, on: &item) } })) {
+                                                         set: { if !$0.isEmpty { ItemReviewForm.setNeck($0, on: &item); confirm("neckline") } })) {
                             Text("—").tag("")
                             ForEach(ItemReviewForm.necks.map(\.label), id: \.self) { Text($0).tag($0) }
                             if let n = ItemReviewForm.neckLabel(item), !ItemReviewForm.necks.contains(where: { $0.label == n }) { Text(n).tag(n) }
