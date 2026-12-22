@@ -9,6 +9,18 @@ struct LegacyStylingShadowRunner: Sendable {
         self.engine = engine
     }
 
+    /// Resolve candidate IDs back to the original persisted Item records.
+    /// Wishlist entries and missing IDs are deliberately not resolvable as wardrobe pieces.
+    static func resolveItems(for candidate: StylingCandidate, from items: [Item]) -> [Item]? {
+        let ownedByID = Dictionary(
+            items.filter(\.owned).map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        guard !candidate.garmentIDs.isEmpty,
+              candidate.garmentIDs.allSatisfy({ ownedByID[$0] != nil }) else { return nil }
+        return candidate.garmentIDs.compactMap { ownedByID[$0] }
+    }
+
     func run(
         input: FiveInput,
         profile: Profile,
