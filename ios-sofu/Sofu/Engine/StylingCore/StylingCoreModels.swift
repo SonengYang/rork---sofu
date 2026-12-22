@@ -270,6 +270,11 @@ struct StylingPreferenceProfile: Codable, Hashable, Sendable {
     var styleDNASummary: [String]?
     var styleFamilyWeights: [FamilyWeight]?
     var preferredMaterials: [String]?
+    /// Scene-specific StyleProfileEngine evidence weights (workday/weekend); soft ranking only.
+    var sceneStyleWeights: [String: Double]?
+    var sceneColorWeights: [String: Double]?
+    var sceneMaterialWeights: [String: Double]?
+    var sceneFitWeights: [String: Double]?
     var tasteScalars: [String: Double]?
     var tasteCategories: [String: [String: Double]]?
     var tasteSignals: Double?
@@ -291,6 +296,10 @@ struct StylingPreferenceProfile: Codable, Hashable, Sendable {
         styleDNASummary: [String]? = nil,
         styleFamilyWeights: [FamilyWeight]? = nil,
         preferredMaterials: [String]? = nil,
+        sceneStyleWeights: [String: Double]? = nil,
+        sceneColorWeights: [String: Double]? = nil,
+        sceneMaterialWeights: [String: Double]? = nil,
+        sceneFitWeights: [String: Double]? = nil,
         tasteScalars: [String: Double]? = nil,
         tasteCategories: [String: [String: Double]]? = nil,
         tasteSignals: Double? = nil,
@@ -311,6 +320,10 @@ struct StylingPreferenceProfile: Codable, Hashable, Sendable {
         self.styleDNASummary = styleDNASummary
         self.styleFamilyWeights = styleFamilyWeights
         self.preferredMaterials = preferredMaterials
+        self.sceneStyleWeights = sceneStyleWeights
+        self.sceneColorWeights = sceneColorWeights
+        self.sceneMaterialWeights = sceneMaterialWeights
+        self.sceneFitWeights = sceneFitWeights
         self.tasteScalars = tasteScalars
         self.tasteCategories = tasteCategories
         self.tasteSignals = tasteSignals
