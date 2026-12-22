@@ -1044,6 +1044,13 @@ struct StylingCoreTests {
             signals: 7
         )
         let tasteBefore = store.state.taste
+        store.state.styleDNA = StyleDNA(
+            summary: ["本人日常偏好"], signatures: ["常穿直筒裤"], keep: ["自然廓形"],
+            likedDirections: ["复古西装"], never: [], palette: ["黑"], families: [],
+            growth: ["尝试轻薄叠穿"], updated: "2026-12-23", sources: 2,
+            sourceBreakdown: [StyleEvidenceSource(kind: "own_photo", count: 2, updated: "2026-12-23")]
+        )
+        let dnaBefore = store.state.styleDNA
         let key = store.displayKey
         store.state.plans[key] = DayPlan(
             date: key, occasion: .casual, baseItemIds: ["shirt", "trousers", "shoes"]
@@ -1052,6 +1059,8 @@ struct StylingCoreTests {
         store.rejectToday()
 
         #expect(store.state.taste == tasteBefore)
+        #expect(store.state.styleDNA == dnaBefore)
+        #expect(store.state.styleDNA?.sourceBreakdown?.contains(where: { $0.kind == "user_feedback" }) != true)
         #expect(store.state.items.first(where: { $0.id == "shoes" })?.userDisliked != true)
         #expect(store.state.plans[key]?.rejected?.isEmpty == false)
         #expect(store.owned.contains(where: { $0.id == "shoes" }))

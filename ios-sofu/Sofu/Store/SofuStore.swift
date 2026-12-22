@@ -520,8 +520,8 @@ final class SofuStore {
         if !sig.isEmpty, !rejected.contains(sig) { rejected.append(sig) }
         plan.rejected = rejected
         // Rejecting a combination is not a negative judgement of every garment in it.
-        // Long-term item taste changes only through explicit item feedback, swaps and repeated choices.
-        recordStyleFeedbackSource()
+        // A rejected combination is not a durable item preference signal or a positive/negative
+        // long-term style-DNA source. Keep only the combination rejection and redo bookkeeping.
         noteRedo(displayKey)
         let rec = stylist.recommend(plan.occasion, excluding: rejected).itemIds
         let skip = Set(v11.skipped[displayKey] ?? [])
