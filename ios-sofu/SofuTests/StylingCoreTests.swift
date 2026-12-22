@@ -449,6 +449,40 @@ struct StylingCoreTests {
         #expect(projected.fabric == "羊毛")
     }
 
+    @Test func legacyItemAdapterMapsRealWardrobeCategoryColorMaterialSilhouetteAndLength() {
+        var item = legacyWardrobeItem("real-trouser", slot: .bottom)
+        item.color = "#3A4658"
+        item.color2 = "#B9A27B"
+        item.colorName = "藏青"
+        item.tone = .cool
+        item.material = "羊毛"
+        item.fabric = "斜纹"
+        item.materialFeel = "drape"
+        item.silhouette = "wide"
+        item.fit = "loose"
+        item.legLength = "full"
+        item.length = "regular"
+        item.seasons = "秋冬/春"
+        item.occasions = "通勤、约会"
+        let projected = LegacyItemAdapter.project(item)
+        #expect(projected.role == .bottom)
+        #expect(projected.colorHex == "#3A4658")
+        #expect(projected.secondaryColorHex == "#B9A27B")
+        #expect(projected.colorFamily == "藏青")
+        #expect(projected.colorTone == "cool")
+        #expect(projected.fabric == "羊毛")
+        #expect(projected.materialFeel == "drape")
+        #expect(projected.silhouette == "wide")
+        #expect(projected.fit == "loose")
+        #expect(projected.length == "full")
+        #expect(projected.seasonTags == ["秋冬", "春"])
+        #expect(projected.occasionTags == ["通勤", "约会"])
+
+        var dress = legacyWardrobeItem("real-dress", slot: .top)
+        dress.tags = ["onepiece"]
+        #expect(LegacyItemAdapter.project(dress).role == .onePiece)
+    }
+
     @Test func legacyItemAdapterMapsClothingStatusToAvailability() {
         var item = Item(id: "status-item", name: "状态测试上衣", slot: .top, color: "#FFFFFF", colorName: "白", tone: .neutral, isAccent: false, style: [], tags: [], formality: 2, minTemp: 0, maxTemp: 0, owned: true, img: "status")
         item.status = .dirty
