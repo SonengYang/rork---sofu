@@ -338,4 +338,43 @@ struct StylingCoreTests {
         #expect(Set(candidates.map(\.id)).count == candidates.count)
     }
 
+
+    @Test func rankerDoesNotPenalizeSharedReusableShoesAsOutfitSimilarity() {
+        let first = StylingCandidate(
+            id: "look-a",
+            garmentIDs: ["top-a", "bottom-a", "shoes"],
+            styleDirection: "Cityboy"
+        )
+        let second = StylingCandidate(
+            id: "look-b",
+            garmentIDs: ["top-b", "bottom-b", "shoes"],
+            styleDirection: "Cleanfit"
+        )
+        let evaluations = [first, second].map {
+            StylingEvaluation(
+                candidateID: $0.id,
+                findings: [],
+                dimensionScores: [],
+                weightedScore: 80,
+                confidence: 0.8,
+                revisionSuggestions: []
+            )
+        }
+        let ranker = StylingCandidateRanker(
+            overlapPenalty: 0.22,
+            recentRepeatPenalty: 12,
+            reusableGarmentIDs: ["shoes"]
+        )
+
+        let ranked = ranker.rank(
+            [first, second],
+            evaluations: evaluations,
+            request: StylingRequest(requestedLookCount: 2),
+            weights: StylingWeights()
+        )
+
+        #expect(ranked.count == 2)
+        #expect(Set(ranked.map(\.id)) == ["look-a", "look-b"])
+    }
+
 }
