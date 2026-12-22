@@ -1674,8 +1674,10 @@ final class SofuStore {
     }
 
     /// A journal outfit photo nudges the record; with no record yet it starts one.
-    func refineStyleDNA(_ image: UIImage) async {
+    func refineStyleDNA(_ image: UIImage, entryId: String) async {
         guard state.personalization, state.journalConsent == true,
+              state.portraitConsent == true,
+              state.journal.contains(where: { $0.id == entryId }),
               !analyzingDNA, let data = image.jpeg(maxEdge: 768) else { return }
         guard let current = state.styleDNA else {
             await analyzeStyleDNA()
@@ -1683,7 +1685,9 @@ final class SofuStore {
         }
         analyzingDNA = true
         defer { analyzingDNA = false }
-        if let next = try? await StyleDNAReader.refine(current, photo: data) {
+        if let next = try? await StyleDNAReader.refine(current, photo: data),
+           state.journalConsent == true, state.portraitConsent == true,
+           state.journal.contains(where: { $0.id == entryId }) {
             var dna = next.applyingUserRemovals(Set(state.removedStyleDNALines))
             dna.never = state.userStyleBoundaries
             state.styleDNA = dna
@@ -1746,7 +1750,9 @@ final class SofuStore {
               state.journal.contains(where: { $0.id == entryId }),
               let data = image.jpeg(maxEdge: 768),
               let current = state.profile.portraitInfo else { return false }
-        guard let check = try? await PortraitAnalyzer.check(data, against: current), check.samePerson else { return false }
+        guard let check = try? await PortraitAnalyzer.check(data, against: current), check.samePerson,
+              state.journalConsent == true, state.portraitConsent == true,
+              state.journal.contains(where: { $0.id == entryId }) else { return false }
         #if DEBUG
         print("portrait_check changed=\(check.changed)")
         #endif
@@ -1993,7 +1999,7 @@ final class SofuStore {
         guard state.journalConsent == true else { return }
         Task {
             let isOwnPhoto = await checkJournalPortrait(image, entryId: entryId)
-            if isOwnPhoto { await refineStyleDNA(image) }
+            if isOwnPhoto { await refineStyleDNA(image, entryId: entryId) }
             await readJournalPhoto(image, entryId: entryId, date: key)
         }
     }
