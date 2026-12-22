@@ -1015,6 +1015,84 @@ struct StylingCoreTests {
         #expect(weekendRanked.first?.id == "weekend-look")
     }
 
+    @MainActor @Test func rejectingAnOutfitDoesNotLowerTheTasteOfItsIndividualGarments() {
+        let store = SofuStore()
+        var shirt = legacyWardrobeItem("shirt", slot: .top)
+        var trousers = legacyWardrobeItem("trousers", slot: .bottom)
+        var shoes = legacyWardrobeItem("shoes", slot: .shoes)
+        let shirtTaste = ItemTaste(silhouette: 0.7, formality: 0.2, ornament: -0.2, energy: 0.1,
+                                   color: "earth", texture: "natural", culture: "western", era: "classic")
+        let shoeTaste = ItemTaste(silhouette: 0.4, formality: 0.3, ornament: -0.1, energy: 0.2,
+                                  color: "achromatic", texture: "refined", culture: "western", era: "classic")
+        shirt.taste = shirtTaste
+        trousers.taste = shirtTaste
+        shoes.taste = shoeTaste
+        store.state.items = [shirt, trousers, shoes]
+        store.state.taste = TasteProfile(
+            scalars: ["silhouette": 0.62, "formality": 0.18],
+            cats: ["color": ["earth": 3.0], "texture": ["natural": 2.0]],
+            signals: 7
+        )
+        let tasteBefore = store.state.taste
+        let key = store.displayKey
+        store.state.plans[key] = DayPlan(
+            date: key, occasion: .casual, baseItemIds: ["shirt", "trousers", "shoes"]
+        )
+
+        store.rejectToday()
+
+        #expect(store.state.taste == tasteBefore)
+        #expect(store.state.items.first(where: { $0.id == "shoes" })?.userDisliked != true)
+        #expect(store.state.plans[key]?.rejected?.isEmpty == false)
+        #expect(store.owned.contains(where: { $0.id == "shoes" }))
+    }
+
+    @Test func deletingOnePortraitPhotoRemovesOnlyItsAttributedStyleEvidence() {
+        let deleted = StyleTagEvidence(
+            date: "2026-12-20", source: "photo", scene: "weekend",
+            tags: StyleTagSet(styles: ["复古"], colors: ["棕色"]), photoRef: "file:body-a.jpg"
+        )
+        let retained = StyleTagEvidence(
+            date: "2026-12-21", source: "photo", scene: "work",
+            tags: StyleTagSet(styles: ["干练"], colors: ["黑"]), photoRef: "file:body-b.jpg"
+        )
+        let journal = StyleTagEvidence(
+            date: "2026-12-22", source: "journal", scene: "weekend",
+            tags: StyleTagSet(styles: ["运动"]), photoRef: nil
+        )
+
+        let afterDelete = StyleProfileEngine.removingPhotoEvidence(
+            [deleted, retained, journal], photoRef: "file:body-a.jpg"
+        )
+
+        #expect(!afterDelete.contains(deleted))
+        #expect(afterDelete.contains(retained))
+        #expect(afterDelete.contains(journal))
+    }
+
+    @Test func successfulPhotoReanalysisReplacesOnlyPhotoEvidenceAndKeepsJournalEvidence() {
+        let oldPhoto = StyleTagEvidence(
+            date: "2026-12-20", source: "photo", scene: "weekend",
+            tags: StyleTagSet(styles: ["复古"]), photoRef: "file:old.jpg"
+        )
+        let journal = StyleTagEvidence(
+            date: "2026-12-21", source: "journal", scene: "work",
+            tags: StyleTagSet(styles: ["干练"])
+        )
+        let newPhoto = StyleTagEvidence(
+            date: "2026-12-22", source: "photo", scene: "work",
+            tags: StyleTagSet(styles: ["极简"]), photoRef: "file:remaining.jpg"
+        )
+
+        let replaced = StyleProfileEngine.replacingPhotoEvidence(
+            in: [oldPhoto, journal], with: [newPhoto]
+        )
+
+        #expect(!replaced.contains(oldPhoto))
+        #expect(replaced.contains(journal))
+        #expect(replaced.contains(newPhoto))
+    }
+
     @Test func journalEvidenceCannotOverwriteLongTermStyleProfile() {
         let original = StyleDNA(summary: ["本人日常穿搭"], signatures: ["偏爱直筒裤"], keep: ["自然廓形"],
                                 likedDirections: ["复古西装"], never: [], palette: ["黑"], families: [],

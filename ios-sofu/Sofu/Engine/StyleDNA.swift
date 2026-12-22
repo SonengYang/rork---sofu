@@ -208,7 +208,7 @@ nonisolated enum StyleDNAReader {
     """
 
     /// Reads the whole picture from the user's own photos and the outfits they saved because they like them.
-    static func analyze(own: [Data], likes: [Data]) async throws -> Reading {
+    static func analyze(own: [Data], likes: [Data], ownPhotoIDs: [String]? = nil) async throws -> Reading {
         let prompt = """
         你是一位尊重个人风格的造型师。先看懂一个人自己怎么穿，再谈怎么变好看，绝不把他改造成别人。
         前 \(own.count) 张是他本人的生活照\(likes.isEmpty ? "" : "，后 \(likes.count) 张是他存下来的、喜欢的穿搭（可能是别人，可能是截图）")。
@@ -228,12 +228,14 @@ nonisolated enum StyleDNAReader {
                                            actionId: UUID().uuidString, maxTokens: 1300)
         let raw = try JSONDecoder().decode(Raw.self, from: json)
         let today = DateKey.string(.now)
-        let tags = (raw.photos ?? []).prefix(own.count).compactMap { p -> StyleTagEvidence? in
+        let tags = (raw.photos ?? []).enumerated().prefix(own.count).compactMap { index, p -> StyleTagEvidence? in
             guard p.usable else { return nil }
             let t = StyleProfileEngine.clean(StyleTagSet(styles: p.styles, colors: p.colors, materials: p.materials, fits: p.fits))
             guard !t.isEmpty else { return nil }
+            let photoRef = ownPhotoIDs.flatMap { $0.indices.contains(index) ? $0[index] : nil }
             return StyleTagEvidence(date: today, source: "photo",
-                                    scene: StyleProfileEngine.scenes.contains(p.scene) ? p.scene : "weekend", tags: t)
+                                    scene: StyleProfileEngine.scenes.contains(p.scene) ? p.scene : "weekend",
+                                    tags: t, photoRef: photoRef)
         }
         var dna = clean(raw, sources: own.count + likes.count)
         dna.sourceBreakdown = [

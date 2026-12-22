@@ -519,7 +519,8 @@ final class SofuStore {
         var rejected = plan.rejected ?? []
         if !sig.isEmpty, !rejected.contains(sig) { rejected.append(sig) }
         plan.rejected = rejected
-        learn(current, weight: TasteEngine.notMyStyle)
+        // Rejecting a combination is not a negative judgement of every garment in it.
+        // Long-term item taste changes only through explicit item feedback, swaps and repeated choices.
         recordStyleFeedbackSource()
         noteRedo(displayKey)
         let rec = stylist.recommend(plan.occasion, excluding: rejected).itemIds
@@ -1566,6 +1567,9 @@ final class SofuStore {
 
     func removeBodyPhoto(_ ref: String) {
         state.profile.bodyPhotos.removeAll { $0 == ref }
+        state.profile.preferredStyleTags = StyleProfileEngine.removingPhotoEvidence(
+            state.profile.preferredStyleTags ?? [], photoRef: ref
+        )
         Self.deleteImage(ref)
         state.profile.portraitVersion += 1
         if state.profile.bodyPhotos.isEmpty {
@@ -1650,7 +1654,11 @@ final class SofuStore {
         let ownRefs = state.portraitConsent == true ? Array(state.profile.bodyPhotos.prefix(5)) : []
         let likeRefs = canReadLikes ? Array(likePhotos.prefix(4)) : []
         let portraitVersion = state.profile.portraitVersion
-        let own = ownRefs.compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
+        let ownPairs: [(ref: String, data: Data)] = ownRefs.compactMap { ref in
+            guard let data = Self.loadImage(ref)?.jpeg(maxEdge: 896) else { return nil }
+            return (ref, data)
+        }
+        let own = ownPairs.map(\.data)
         let likes = likeRefs.compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
         guard !own.isEmpty || !likes.isEmpty else { return }
         analyzingDNA = true
@@ -1658,7 +1666,9 @@ final class SofuStore {
         do {
             // Separate model reads make source attribution enforceable rather than relying on
             // one mixed prompt to correctly distinguish the user's photos from reference images.
-            let ownReading = own.isEmpty ? nil : try await StyleDNAReader.analyze(own: Array(own), likes: [])
+            let ownReading = own.isEmpty ? nil : try await StyleDNAReader.analyze(
+                own: own, likes: [], ownPhotoIDs: ownPairs.map(\.ref)
+            )
             // Do not start a second network request with reference photos after that permission was withdrawn.
             guard likeRefs.isEmpty || (state.photoConsent == true
                     && Array(likePhotos.prefix(4)) == likeRefs) else { return }
@@ -1692,10 +1702,11 @@ final class SofuStore {
             var dna = merged.applyingUserRemovals(Set(state.removedStyleDNALines))
             dna.never = state.userStyleBoundaries
             state.styleDNA = dna
-            if let photoTags = ownReading?.photoTags, !photoTags.isEmpty {
-                var tags = state.profile.preferredStyleTags ?? []
-                for item in photoTags where !tags.contains(item) { tags.append(item) }
-                state.profile.preferredStyleTags = Array(tags.suffix(180))
+            if let photoTags = ownReading?.photoTags {
+                let existing = state.profile.preferredStyleTags ?? []
+                state.profile.preferredStyleTags = Array(
+                    StyleProfileEngine.replacingPhotoEvidence(in: existing, with: photoTags).suffix(180)
+                )
             }
             if state.stretch == nil { state.stretch = StyleDNAReader.defaultStretch }
             #if DEBUG

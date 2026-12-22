@@ -18,6 +18,8 @@ nonisolated struct StyleTagEvidence: Codable, Sendable, Hashable {
     /// work / weekend
     var scene: String
     var tags: StyleTagSet
+    /// Stable local photo reference for own-photo evidence; nil on legacy records.
+    var photoRef: String? = nil
 }
 
 /// 一条画像轨道：各词 0–1 的偏好强度（最高的为 1）。
@@ -60,6 +62,21 @@ nonisolated enum StyleProfileEngine {
         }
         return StyleTagSet(styles: keep(t.styles, styles), colors: keep(t.colors, colors),
                            materials: keep(t.materials, materials), fits: keep(t.fits, fits))
+    }
+
+    /// Remove only evidence produced by the deleted photo. Unattributed legacy evidence
+    /// is retained until a successful re-analysis can replace the complete photo evidence set.
+    static func removingPhotoEvidence(_ evidence: [StyleTagEvidence], photoRef: String) -> [StyleTagEvidence] {
+        evidence.filter { $0.source != "photo" || $0.photoRef != photoRef }
+    }
+
+    /// Replace the photo-derived evidence set after a successful read of the current photos.
+    /// Journal observations are independent and are never removed by a portrait-photo refresh.
+    static func replacingPhotoEvidence(
+        in existing: [StyleTagEvidence],
+        with incoming: [StyleTagEvidence]
+    ) -> [StyleTagEvidence] {
+        existing.filter { $0.source != "photo" } + incoming.filter { $0.source == "photo" }
     }
 
     // MARK: 时间衰减
