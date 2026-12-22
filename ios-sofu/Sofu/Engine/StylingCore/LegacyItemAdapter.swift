@@ -2,6 +2,26 @@ import Foundation
 
 /// Migration boundary: legacy Item remains the persisted source of truth while the new
 /// styling engine consumes a normalized StylingGarment projection.
+/// Ephemeral read-only view of the existing Item collection. This is not a second wardrobe store.
+/// It keeps owned pieces, wish-list entries and unavailable pieces distinguishable at the engine boundary.
+struct LegacyWardrobeSnapshot: Sendable {
+    let garments: [StylingGarment]
+
+    var totalCount: Int { garments.count }
+    var ownedCount: Int { garments.filter(\.isOwned).count }
+    var wishlistCount: Int { garments.filter { !$0.isOwned }.count }
+    var unavailableOwnedCount: Int {
+        garments.filter { $0.isOwned && $0.availability != .available }.count
+    }
+    var mutedOwnedCount: Int {
+        garments.filter { $0.isOwned && $0.isMutedByUser }.count
+    }
+    /// Exact pool the candidate generator is allowed to consider before request-level exclusions.
+    var candidatePool: [StylingGarment] {
+        garments.filter { $0.isOwned && $0.availability == .available && !$0.isMutedByUser }
+    }
+}
+
 enum LegacyItemAdapter {
     static func project(_ item: Item) -> StylingGarment {
         let role: StylingGarmentRole
@@ -40,8 +60,8 @@ enum LegacyItemAdapter {
 
         let length: String?
         switch role {
-        case .bottom: length = item.legLength
-        case .outerwear: length = item.coatLength
+        case .bottom: length = nonEmpty(item.legLength) ?? nonEmpty(item.length)
+        case .outerwear: length = nonEmpty(item.coatLength) ?? nonEmpty(item.length)
         case .top, .onePiece: length = item.length
         case .shoes, .bag, .accessory: length = item.length
         }
@@ -62,10 +82,10 @@ enum LegacyItemAdapter {
             isAccent: item.isAccent,
             styleCues: Array(Set(cues)).sorted(),
             silhouette: item.silhouette,
-            fit: item.fit ?? item.fitExtreme,
+            fit: nonEmpty(item.fit),
             fitObservation: fitObservation,
             length: length,
-            fabric: item.materialText,
+            fabric: nonEmpty(item.material) ?? nonEmpty(item.fabric),
             materialFeel: item.materialFeel,
             garmentKind: item.kind,
             styleName: item.styleName,
@@ -105,6 +125,16 @@ enum LegacyItemAdapter {
 
     static func project(_ items: [Item]) -> [StylingGarment] {
         items.map(project)
+    }
+
+    static func snapshot(_ items: [Item]) -> LegacyWardrobeSnapshot {
+        LegacyWardrobeSnapshot(garments: project(items))
+    }
+
+    private static func nonEmpty(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     private static func splitTags(_ value: String?) -> [String] {
