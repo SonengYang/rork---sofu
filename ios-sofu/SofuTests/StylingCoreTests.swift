@@ -401,6 +401,18 @@ struct StylingCoreTests {
         #expect(projected.length == "short")
     }
 
+    @Test func legacyItemAdapterMapsClothingStatusToAvailability() {
+        var item = Item(id: "status-item", name: "状态测试上衣", slot: .top, color: "#FFFFFF", colorName: "白", tone: .neutral, isAccent: false, style: [], tags: [], formality: 2, minTemp: 0, maxTemp: 0, owned: true, img: "status")
+        item.status = .dirty
+        #expect(LegacyItemAdapter.project(item).availability == .dirty)
+        item.status = .washing
+        #expect(LegacyItemAdapter.project(item).availability == .washing)
+        item.status = .stored
+        #expect(LegacyItemAdapter.project(item).availability == .stored)
+        item.status = .clean
+        #expect(LegacyItemAdapter.project(item).availability == .available)
+    }
+
     @Test func legacyAdapterMapsStyleDNANeverAndPositiveIdentitySignals() {
         let dna = StyleDNA(
             summary: ["常穿自然宽松的日常衣物"],
