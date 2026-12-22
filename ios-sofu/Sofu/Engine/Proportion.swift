@@ -33,10 +33,15 @@ struct BodyFieldEvidence: Codable, Hashable, Sendable {
 
 /// Unified read-only view of Profile measurements and PortraitInfo's AI text observation.
 /// Measurements remain the source of truth for numeric proportions; AI text never fabricates measurements.
+struct BodyMeasurementEvidence: Sendable, Hashable {
+    var value: Int
+    var evidence: BodyFieldEvidence
+}
+
 struct BodyProfileEvidence: Sendable, Hashable {
     var description: String?
     var descriptionEvidence: BodyFieldEvidence?
-    var measurements: [String: (value: Int, evidence: BodyFieldEvidence)]
+    var measurements: [String: BodyMeasurementEvidence]
     var proportions: BodyProportion
 
     static func resolve(_ profile: Profile) -> BodyProfileEvidence {
@@ -54,7 +59,7 @@ struct BodyProfileEvidence: Sendable, Hashable {
                     ? BodyFieldEvidence(source: .selfMeasured, confidence: 1, userConfirmed: true, updatedAt: profile.measurementsUpdatedAt ?? "")
                     : BodyFieldEvidence(source: .defaultEstimate, confidence: 0.25, userConfirmed: false, updatedAt: "")
             )
-            resolved[field] = (value, evidence)
+            resolved[field] = BodyMeasurementEvidence(value: value, evidence: evidence)
         }
         let portrait = profile.portraitInfo
         let description = portrait?.body.trimmingCharacters(in: .whitespacesAndNewlines)
