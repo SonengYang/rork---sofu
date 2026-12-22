@@ -135,6 +135,22 @@ struct StylingCoreTests {
         #expect(candidates.contains { $0.transformations.contains { $0.id == "reinterpret-oversized-shirt" } })
     }
 
+    @Test func personalTasteScorePrefersTheUsersExistingItemTasteCoordinates() async throws {
+        let likedTaste = ItemTaste(silhouette: 0.8, formality: 0, ornament: 0, energy: 0, color: "earth", texture: "natural", culture: "", era: "")
+        let dislikedTaste = ItemTaste(silhouette: -0.8, formality: 0, ornament: 0, energy: 0, color: "bright", texture: "tech", culture: "", era: "")
+        let preferences = StylingPreferenceProfile(tasteScalars: ["silhouette": 0.8], tasteCategories: [:], tasteSignals: 10)
+        let evaluator = StylingRuleEvaluator()
+        let liked = try await evaluator.evaluate(StylingCandidate(garmentIDs: ["liked"], styleDirection: "日常"),
+            garments: [StylingGarment(id: "liked", name: "用户常选的宽松上衣", role: .top, taste: likedTaste)],
+            preferences: preferences, body: nil, request: StylingRequest())
+        let disliked = try await evaluator.evaluate(StylingCandidate(garmentIDs: ["disliked"], styleDirection: "日常"),
+            garments: [StylingGarment(id: "disliked", name: "用户少选的修身上衣", role: .top, taste: dislikedTaste)],
+            preferences: preferences, body: nil, request: StylingRequest())
+        let likedScore = liked.dimensionScores.first(where: { $0.dimension == StylingScoreDimension.personalStyle })?.score ?? 0
+        let dislikedScore = disliked.dimensionScores.first(where: { $0.dimension == StylingScoreDimension.personalStyle })?.score ?? 0
+        #expect(likedScore > dislikedScore)
+    }
+
     @Test func evaluationReasonNamesSpecificGarmentsAndTheirRelationships() async throws {
         let garments = [
             StylingGarment(id: "top", name: "短款棉质白衬衫", role: .top, colorHex: "#FFFFFF", colorFamily: "白", silhouette: "straight", fit: "slim", length: "short", fabric: "棉"),
