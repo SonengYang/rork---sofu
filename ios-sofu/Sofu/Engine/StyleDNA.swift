@@ -22,7 +22,7 @@ nonisolated struct StyleDNA: Codable, Sendable, Hashable {
     /// Current habits from the user's own photos; never hard constraints.
     var keep: [String]
     /// Soft preferred directions inferred only from liked reference images.
-    var likedDirections: [String] = []
+    var likedDirections: [String]? = nil
     /// Only explicit user-confirmed boundaries are stored here.
     var never: [String]
     var palette: [String]
@@ -37,7 +37,7 @@ nonisolated struct StyleDNA: Codable, Sendable, Hashable {
     var sourceBreakdown: [StyleEvidenceSource]? = nil
 
     var habits: [String] { summary + signatures + keep }
-    var preferences: [String] { likedDirections }
+    var preferences: [String] { likedDirections ?? [] }
     var hardBoundaries: [String] { never }
     var exploration: [String] { growth }
 }
@@ -61,7 +61,7 @@ extension StyleDNA {
         }
         if likedReferenceCount > 0 {
             // Reference images contribute to soft preferences and exploration only.
-            merged.likedDirections = Array((current.likedDirections + incoming.likedDirections).reduce(into: [String]()) { result, value in
+            merged.likedDirections = Array(((current.likedDirections ?? []) + (incoming.likedDirections ?? [])).reduce(into: [String]()) { result, value in
                 if !result.contains(value) { result.append(value) }
             }.prefix(5))
             merged.growth = Array((current.growth + incoming.growth).reduce(into: [String]()) { result, value in
@@ -280,7 +280,7 @@ nonisolated enum StyleDNAReader {
         var lines = ["他平时的样子：\(dna.summary.joined(separator: "；"))"]
         if !dna.signatures.isEmpty { lines.append("反复出现的穿法：\(dna.signatures.joined(separator: "；"))") }
         if !dna.keep.isEmpty { lines.append("本人反复出现的习惯（软参考）：\(dna.keep.joined(separator: "；"))") }
-        if !dna.likedDirections.isEmpty { lines.append("本人喜欢、但不代表已经形成习惯的方向（软偏好）：\(dna.likedDirections.joined(separator: "；"))") }
+        if let liked = dna.likedDirections, !liked.isEmpty { lines.append("本人喜欢、但不代表已经形成习惯的方向（软偏好）：\(liked.joined(separator: "；"))") }
         if !dna.never.isEmpty { lines.append("他不碰的（硬边界）：\(dna.never.joined(separator: "；"))") }
         if !dna.palette.isEmpty { lines.append("常穿颜色：\(dna.palette.joined(separator: "、"))") }
         if !dna.growth.isEmpty { lines.append("顺着他的提升方向：\(dna.growth.joined(separator: "；"))") }
