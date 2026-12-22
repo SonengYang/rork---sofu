@@ -148,9 +148,13 @@ enum LegacyStylingInputAdapter {
     static func principles(from anchors: [InspirationAnchor]) -> [StylePrinciple] {
         anchors.map { anchor in
             let params = anchor.designParams
-            let silhouette = values(for: ["silhouette", "proportion", "shape", "formality"], in: params)
+            let silhouette = values(for: ["silhouette", "proportion", "shape", "fit", "length", "volume"], in: params)
             let colors = values(for: ["colorStrategy", "palette", "color", "contrast"], in: params)
-            let materials = values(for: ["material", "texture", "fabric", "finish"], in: params)
+            let materials = values(for: ["material", "materialTendency", "texture", "fabric", "finish"], in: params)
+            let tip = anchor.tips.lowercased()
+            let silhouetteTips = ["腰线", "比例", "廓形", "版型", "上松下紧", "上紧下松", "短上衣", "高腰", "裤脚", "衣长", "显高", "显瘦"].contains(where: tip.contains) ? [anchor.tips] : []
+            let colorTips = ["配色", "颜色", "色系", "底色", "同色", "撞色", "呼应", "冷暖", "明度", "饱和"].contains(where: tip.contains) ? [anchor.tips] : []
+            let materialTips = ["面料", "材质", "肌理", "质感", "针织", "羊毛", "真丝", "麂皮", "挺括", "垂坠"].contains(where: tip.contains) ? [anchor.tips] : []
             let general = params.keys.sorted().compactMap { key -> String? in
                 guard let value = params[key], !value.isEmpty else { return nil }
                 return "\(key):\(value)"
@@ -160,9 +164,9 @@ enum LegacyStylingInputAdapter {
                 id: anchor.id,
                 family: anchor.category,
                 visualPrinciples: uniquePreservingOrder(general + [anchor.tips].filter { !$0.isEmpty }),
-                silhouetteRelationships: silhouette,
-                colorRelationships: colors,
-                materialRelationships: materials,
+                silhouetteRelationships: uniquePreservingOrder(silhouette + silhouetteTips),
+                colorRelationships: uniquePreservingOrder(colors + colorTips),
+                materialRelationships: uniquePreservingOrder(materials + materialTips),
                 everydayTranslation: anchor.tips,
                 expression: .understated
             )
