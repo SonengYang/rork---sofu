@@ -1554,7 +1554,13 @@ final class SofuStore {
         defer { analyzingDNA = false }
         do {
             let reading = try await StyleDNAReader.analyze(own: Array(own), likes: Array(likes))
-            var dna = reading.dna.applyingUserRemovals(Set(state.removedStyleDNALines))
+            let merged = StyleDNA.mergingStable(
+                current: state.styleDNA,
+                incoming: reading.dna,
+                ownPhotoCount: own.count,
+                likedReferenceCount: likes.count
+            )
+            var dna = merged.applyingUserRemovals(Set(state.removedStyleDNALines))
             dna.never = state.userStyleBoundaries
             state.styleDNA = dna
             // 任务五：新读出的照片标签替换旧的照片证据（日期即本次读取日，之后随时间衰减）
@@ -1614,6 +1620,8 @@ final class SofuStore {
         dna.keep.removeAll { $0 == line }
         dna.never.removeAll { $0 == line }
         dna.growth.removeAll { $0 == line }
+        dna.palette.removeAll { $0 == line }
+        state.userStyleBoundaries.removeAll { $0 == line }
         dna.summary.removeAll { $0 == line }
         if !state.removedStyleDNALines.contains(line) {
             state.removedStyleDNALines.append(line)
