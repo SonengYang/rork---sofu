@@ -74,7 +74,8 @@ enum LegacyStylingInputAdapter {
         track: StyleTrack? = nil,
         dna: StyleDNA? = nil,
         taste: TasteProfile? = nil,
-        explicitlyAvoidedGarmentIDs: Set<String> = []
+        explicitlyAvoidedGarmentIDs: Set<String> = [],
+        explicitStyleBoundaries: [String] = []
     ) -> StylingPreferenceProfile {
         let trackStyles = track.map { StyleTrack.top($0.styles, 5) } ?? []
         let evidenceStyles = (profile.preferredStyleTags ?? []).flatMap { $0.tags.styles }
@@ -111,7 +112,7 @@ enum LegacyStylingInputAdapter {
                 }
             },
             explicitlyAvoidedGarmentIDs: explicitlyAvoidedGarmentIDs,
-            styleDNANever: dna?.never,
+            styleDNANever: uniquePreservingOrder(explicitStyleBoundaries + (dna?.never ?? [])),
             styleDNAKeep: dna?.keep,
             styleDNASignatures: dna?.signatures,
             styleDNAGrowth: dna?.growth,
@@ -146,13 +147,18 @@ enum LegacyStylingInputAdapter {
         let torsoToLegs: Double? = measured.legRatio.map { (1 - $0) / $0 }
         let evidenceCount = [measured.legMeasured, measured.armMeasured, measured.shape != nil, shoulderToHip != nil]
             .filter { $0 }.count
-        guard evidenceCount > 0 else { return nil }
+        let unified = BodyProfileEvidence.resolve(profile)
+        let descriptionConfidence = unified.descriptionEvidence?.confidence ?? 0
+        guard evidenceCount > 0 || (unified.description != nil && descriptionConfidence >= 0.3) else { return nil }
         return BodyProportionProfile(
             torsoToLegs: torsoToLegs,
             shoulderToHip: shoulderToHip,
             preferredEmphasis: emphasis,
             avoidEmphasis: [],
-            confidence: min(0.9, 0.35 + Double(evidenceCount) * 0.14)
+            confidence: evidenceCount > 0 ? min(0.9, 0.35 + Double(evidenceCount) * 0.14) : min(0.55, descriptionConfidence),
+            bodyDescription: unified.description,
+            bodyDescriptionSource: unified.descriptionEvidence?.source.rawValue,
+            bodyDescriptionConfidence: unified.descriptionEvidence?.confidence
         )
     }
 
