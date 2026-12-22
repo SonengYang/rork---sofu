@@ -531,8 +531,15 @@ struct Profile: Codable, Hashable {
         neck = try c.decodeIfPresent(Int.self, forKey: .neck)
         arm = try c.decodeIfPresent(Int.self, forKey: .arm)
         inseam = try c.decodeIfPresent(Int.self, forKey: .inseam)
-        // 1.0 users typed bust/waist/hips in the profile, so treat them as measured.
-        measured = try c.decodeIfPresent(Set<String>.self, forKey: .measured) ?? ["bust", "waist", "hips"]
+        // Legacy records without explicit provenance are only considered measured when
+        // all three numeric fields were actually present in the stored payload.
+        if let stored = try c.decodeIfPresent(Set<String>.self, forKey: .measured) {
+            measured = stored
+        } else if c.contains(.bust), c.contains(.waist), c.contains(.hips) {
+            measured = ["bust", "waist", "hips"]
+        } else {
+            measured = []
+        }
         topSize = try c.decodeIfPresent(String.self, forKey: .topSize) ?? d.topSize
         bottomSize = try c.decodeIfPresent(String.self, forKey: .bottomSize) ?? d.bottomSize
         shoeSize = try c.decodeIfPresent(String.self, forKey: .shoeSize) ?? d.shoeSize
