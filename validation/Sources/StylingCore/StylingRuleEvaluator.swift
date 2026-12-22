@@ -60,7 +60,8 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             dimensionScores: scores,
             weightedScore: findings.contains(where: { $0.severity == .hard }) ? 0 : weighted,
             confidence: confidence,
-            revisionSuggestions: suggestions
+            revisionSuggestions: suggestions,
+            reason: outfitReason(candidate, garments: selected)
         )
     }
 
@@ -333,6 +334,45 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         let accents = garments.filter(\.isAccent).count
         if accents > 1 { result -= Double(accents - 1) * 3 }
         return (clamp(result), notes.joined(separator: "；"), 0.55)
+    }
+
+    /// Builds a short reason from actual garment pairs; unknown facts are omitted.
+    private func outfitReason(_ candidate: StylingCandidate, garments: [StylingGarment]) -> String? {
+        let top = garments.first { $0.role == .top }
+        let bottom = garments.first { $0.role == .bottom }
+        let outer = garments.first { $0.role == .outerwear }
+        var clauses: [String] = []
+        if let top, let bottom {
+            let topShape = top.fit == "loose" ? "宽松" : (top.fit == "slim" ? "合身" : (top.silhouette ?? ""))
+            let bottomShape = bottom.silhouette ?? bottom.fit ?? ""
+            if !topShape.isEmpty && !bottomShape.isEmpty {
+                clauses.append("\(top.name)的\(topShape)上身与\(bottom.name)的\(bottomShape)下装形成廓形对比")
+            }
+            if bottom.waistRise == "high" && (top.length == "short" || top.fit == "slim") {
+                clauses.append("\(bottom.name)的高腰线与\(top.name)的上身长度共同拉出腰线")
+            }
+            if let a = top.colorFamily, let b = bottom.colorFamily, !a.isEmpty, !b.isEmpty {
+                if let ca = colorComponents(top.colorHex), let cb = colorComponents(bottom.colorHex) {
+                    let raw = abs(ca.hue - cb.hue), distance = min(raw, 360 - raw)
+                    let relation = distance <= 35 ? "同色/近同色" : (distance <= 80 ? "邻近色" : (distance >= 140 ? "对比色" : "有区分的色彩关系"))
+                    clauses.append("\(top.name)的\(a)与\(bottom.name)的\(b)构成\(relation)")
+                } else {
+                    clauses.append("\(top.name)的\(a)与\(bottom.name)的\(b)形成主辅色关系")
+                }
+            }
+            let topMaterial = top.fabric ?? top.materialFeel
+            let bottomMaterial = bottom.fabric ?? bottom.materialFeel
+            if let a = topMaterial, let b = bottomMaterial, !a.isEmpty, !b.isEmpty, normalized(a) != normalized(b) {
+                clauses.append("\(top.name)的\(a)与\(bottom.name)的\(b)形成材质层次")
+            }
+        }
+        if let outer, let inner = top {
+            clauses.append("\(outer.name)作为外层，\(inner.name)承担内搭")
+        }
+        if clauses.isEmpty, !candidate.styleDirection.isEmpty {
+            clauses.append("整套以\(candidate.styleDirection)方向组织现有衣物")
+        }
+        return clauses.isEmpty ? nil : clauses.prefix(4).joined(separator: "；")
     }
 
     private func proportion(
