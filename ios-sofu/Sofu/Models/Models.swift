@@ -536,14 +536,14 @@ struct Profile: Codable, Hashable {
         // all three numeric fields were actually present in the stored payload.
         if let stored = try c.decodeIfPresent(Set<String>.self, forKey: .measured) {
             measured = stored
-        } else if c.contains(.bust), c.contains(.waist), c.contains(.hips),
-                  (try c.decodeIfPresent(Int.self, forKey: .bust) ?? 84) != 84,
-                  (try c.decodeIfPresent(Int.self, forKey: .waist) ?? 66) != 66,
-                  (try c.decodeIfPresent(Int.self, forKey: .hips) ?? 90) != 90 {
-            // Legacy default values (84/66/90) were serialized too; do not mistake them for measurements.
-            measured = ["bust", "waist", "hips"]
         } else {
-            measured = []
+            // Legacy default values (84/66/90) were serialized too. Recover only fields whose
+            // stored values differ from the historical defaults; never infer all three from one edit.
+            var recovered = Set<String>()
+            if c.contains(.bust), (try c.decodeIfPresent(Int.self, forKey: .bust) ?? 84) != 84 { recovered.insert("bust") }
+            if c.contains(.waist), (try c.decodeIfPresent(Int.self, forKey: .waist) ?? 66) != 66 { recovered.insert("waist") }
+            if c.contains(.hips), (try c.decodeIfPresent(Int.self, forKey: .hips) ?? 90) != 90 { recovered.insert("hips") }
+            measured = recovered
         }
         topSize = try c.decodeIfPresent(String.self, forKey: .topSize) ?? d.topSize
         bottomSize = try c.decodeIfPresent(String.self, forKey: .bottomSize) ?? d.bottomSize
