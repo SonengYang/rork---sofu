@@ -21,9 +21,9 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
 
         let scores: [StylingDimensionScore] = [
             score(.personalStyle, personalStyle(candidate, garments: selected, preferences: preferences, request: request)),
-            score(.visualHarmony, visualHarmony(selected)),
-            score(.materialHarmony, materialHarmony(selected)),
-            score(.proportion, proportion(candidate, garments: selected, body: body)),
+            score(.visualHarmony, visualHarmony(selected, candidate: candidate, request: request)),
+            score(.materialHarmony, materialHarmony(selected, candidate: candidate, request: request)),
+            score(.proportion, proportion(candidate, garments: selected, body: body, request: request)),
             score(.lifestyleFit, lifestyleFit(selected, context: request.lifestyle)),
             score(.occasionFit, occasionFit(selected, occasion: request.lifestyle.occasion)),
             score(.practicality, practicality(selected, context: request.lifestyle)),
@@ -154,7 +154,117 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         return (values.reduce(0, +) / Double(values.count), min(0.9, 0.35 + (preferences.tasteSignals ?? 0) / 20))
     }
 
-    private func visualHarmony(_ garments: [StylingGarment]) -> (Double, String, Double) {
+    private enum AnchorRelationshipKind { case color, silhouette, material }
+
+    /// Candidate-linked anchor principles are scored in the dimensions they describe.
+    private func blendAnchor(_ base: (Double, String, Double), kind: AnchorRelationshipKind,
+        candidate: StylingCandidate, garments: [StylingGarment], request: StylingRequest) -> (Double, String, Double) {
+        let selected = request.stylePrinciples.filter {
+            candidate.principleIDs.contains($0.id) ||
+            (candidate.principleIDs.isEmpty && normalized($0.family) == normalized(candidate.styleDirection))
+        }
+        guard !selected.isEmpty else { return base }
+        let relationships: [(String, Double)] = selected.flatMap { principle in
+            let values: [String]
+            switch kind {
+            case .color: values = principle.colorRelationships
+            case .silhouette: values = principle.silhouetteRelationships
+            case .material: values = principle.materialRelationships
+            }
+            return values.compactMap { relation in
+                guard let value = relationshipScore(relation, kind: kind, garments: garments) else { return nil }
+                return ("\(principle.family)：\(relation)", value)
+            }
+        }
+        guard !relationships.isEmpty else { return base }
+        let anchorScore = relationships.map(\.1).reduce(0, +) / Double(relationships.count)
+        let detail = relationships.prefix(2).map(\.0).joined(separator: "；")
+        return (clamp(base.0 * 0.7 + anchorScore * 0.3), base.1 + "；锚点关系参与评价（\(detail)）", max(base.2, 0.6))
+    }
+
+    private func relationshipScore(_ relation: String, kind: AnchorRelationshipKind, garments: [StylingGarment]) -> Double? {
+        let parts = relation.split(separator: ":", maxSplits: 1).map(String.init)
+        let value = (parts.last ?? relation).lowercased()
+        let facts = garments.map { garment in
+            ([garment.name, garment.colorFamily, garment.silhouette, garment.fit, garment.length,
+              garment.fabric, garment.materialFeel, garment.structure, garment.sheen, garment.knit,
+              garment.waistRise, garment.legLength, garment.coatLength, garment.styleName, garment.garmentKind]
+                + garment.styleCues + (garment.legacyTags ?? [])).compactMap { $0 }.joined(separator: " ").lowercased()
+        }.joined(separator: " ")
+        switch kind {
+        case .color:
+            let colors = garments.compactMap { colorComponents($0.colorHex) }.filter { $0.saturation >= 0.12 }
+            guard colors.count >= 2 else { return nil }
+            var distances: [Double] = []
+            for i in colors.indices { for j in colors.indices where j > i {
+                let raw = abs(colors[i].hue - colors[j].hue); distances.append(min(raw, 360 - raw))
+            }}
+            guard !distances.isEmpty else { return nil }
+            let mean = distances.reduce(0, +) / Double(distances.count)
+            if value.contains("analogous") || value.contains("邻近") || value.contains("相近") { return mean <= 65 ? 94 : (mean <= 95 ? 72 : 42) }
+            if value.contains("monochrome") || value.contains("同色") || value.contains("单色") { return mean <= 32 ? 96 : (mean <= 55 ? 70 : 38) }
+            if value.contains("complement") || value.contains("互补") || value.contains("撞色") { return mean >= 135 && mean <= 225 ? 94 : 55 }
+            if value.contains("low_saturation") || value.contains("低饱和") {
+                let sat = colors.map(\.saturation).reduce(0, +) / Double(colors.count)
+                return sat <= 0.48 ? 94 : (sat <= 0.65 ? 70 : 40)
+            }
+            if value.contains("neutral") || value.contains("中性") { return colors.allSatisfy { $0.saturation <= 0.35 } ? 90 : 58 }
+            let tokens = ["暖", "冷", "白", "黑", "灰", "蓝", "棕", "驼", "绿", "红", "黄", "紫", "米"]
+            return tokens.contains(where: { value.contains($0) && facts.contains($0) }) ? 82 : nil
+        case .material:
+            let materialFacts = garments.map { [$0.fabric, $0.materialFeel, $0.structure, $0.sheen, $0.knit, $0.thickness].compactMap { $0 }.joined(separator: " ").lowercased() }.joined(separator: " ")
+            guard !materialFacts.isEmpty else { return nil }
+            let mappings: [(keys: [String], evidence: [String])] = [
+                (["structured", "挺括", "硬挺", "结构感", "crisp"], ["structured", "挺括", "硬挺", "crisp"]),
+                (["drapey", "drape", "垂坠", "柔软", "fluid"], ["drapey", "drape", "垂坠", "柔软", "fluid"]),
+                (["matte", "哑光"], ["matte", "哑光"]),
+                (["textured", "肌理", "纹理", "粗针织"], ["textured", "肌理", "纹理", "粗针织"]),
+                (["natural", "天然", "羊毛", "棉", "真丝", "麻"], ["羊毛", "棉", "真丝", "麻", "natural"])
+            ]
+            if let mapping = mappings.first(where: { $0.keys.contains(where: value.contains) }) {
+                return materialFacts.contains(where: mapping.evidence.contains) ? 94 : 48
+            }
+            let terms = ["羊毛", "棉", "真丝", "麻", "麂皮", "皮革", "针织", "牛仔", "灯芯绒", "羊绒"]
+            return terms.contains(where: { value.contains($0) && materialFacts.contains($0) }) ? 88 : nil
+        case .silhouette:
+            if value.contains("上松下紧") {
+                let topLoose = garments.contains { $0.role == .top && ($0.fit == "loose" || $0.fit == "oversized") }
+                let bottomFitted = garments.contains { $0.role == .bottom && ($0.fit == "slim" || $0.silhouette == "straight") }
+                return topLoose && bottomFitted ? 94 : (topLoose || bottomFitted ? 68 : 45)
+            }
+            if value.contains("上紧下松") {
+                let topFitted = garments.contains { $0.role == .top && ($0.fit == "slim" || $0.fit == "regular") }
+                let bottomLoose = garments.contains { $0.role == .bottom && ($0.fit == "loose" || $0.silhouette == "wide") }
+                return topFitted && bottomLoose ? 94 : (topFitted || bottomLoose ? 68 : 45)
+            }
+            if value.contains("高腰") || value.contains("腰线") {
+                return garments.contains(where: { $0.role == .bottom && $0.waistRise == "high" }) ? 92 : (facts.contains("高腰") ? 82 : 58)
+            }
+            if value.contains("裤脚") || value.contains("堆积") { return garments.contains(where: { $0.role == .bottom && $0.legLength == "stacked" }) ? 42 : 82 }
+            let terms = ["oversized", "宽松", "直筒", "阔腿", "修身", "a字", "短款", "长款", "高腰", "收腰", "廓形", "比例"]
+            return terms.contains(where: { value.contains($0) && facts.contains($0) }) ? 88 : nil
+        }
+    }
+
+    private func colorComponents(_ hex: String?) -> (hue: Double, saturation: Double)? {
+        guard let hex else { return nil }
+        let raw = hex.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "#", with: "")
+        guard raw.count == 6, let rgb = UInt32(raw, radix: 16) else { return nil }
+        let red = Double((rgb >> 16) & 255) / 255, green = Double((rgb >> 8) & 255) / 255, blue = Double(rgb & 255) / 255
+        let high = max(red, max(green, blue)), low = min(red, min(green, blue)), delta = high - low
+        guard delta > 0, high > 0 else { return (0, 0) }
+        let hue: Double
+        if high == red { hue = (green - blue) / delta }
+        else if high == green { hue = (blue - red) / delta + 2 }
+        else { hue = (red - green) / delta + 4 }
+        return ((hue * 60 + 360).truncatingRemainder(dividingBy: 360), delta / high)
+    }
+
+    private func visualHarmony(_ garments: [StylingGarment], candidate: StylingCandidate, request: StylingRequest) -> (Double, String, Double) {
+        blendAnchor(baseVisualHarmony(garments), kind: .color, candidate: candidate, garments: garments, request: request)
+    }
+
+    private func baseVisualHarmony(_ garments: [StylingGarment]) -> (Double, String, Double) {
         let colors = garments.compactMap { garment -> (hue: Double, saturation: Double)? in
             guard let hex = garment.colorHex else { return nil }
             let raw = hex.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "#", with: "")
@@ -203,10 +313,11 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
     private func proportion(
         _ candidate: StylingCandidate,
         garments: [StylingGarment],
-        body: BodyProportionProfile?
+        body: BodyProportionProfile?,
+        request: StylingRequest
     ) -> (Double, String, Double) {
         guard let body, body.confidence >= 0.35 else {
-            return (72, "身体比例信息不足，采用中性评价，不推断用户身材短板。", 0.25)
+            return blendAnchor((72, "身体比例信息不足，采用中性评价，不推断用户身材短板。", 0.25), kind: .silhouette, candidate: candidate, garments: garments, request: request)
         }
         var result = 78.0
         var notes: [String] = ["身体比例数据只作为轻度参考；在缺少统一比例策略标签时，不擅自推断身材问题。"]
@@ -218,7 +329,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
                 notes.append("偏大单品仍需结合真实上身效果检查整体轮廓")
             }
         }
-        return (clamp(result), notes.joined(separator: "；"), body.confidence)
+        return blendAnchor((clamp(result), notes.joined(separator: "；"), body.confidence), kind: .silhouette, candidate: candidate, garments: garments, request: request)
     }
 
     private func lifestyleFit(_ garments: [StylingGarment], context: StylingLifestyleContext) -> (Double, String, Double) {
@@ -247,7 +358,11 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
 
     /// Material is a supporting styling signal, never a mandatory matching rule.
     /// Unknown or ambiguous fabric labels are ignored rather than guessed.
-    private func materialHarmony(_ garments: [StylingGarment]) -> (Double, String, Double) {
+    private func materialHarmony(_ garments: [StylingGarment], candidate: StylingCandidate, request: StylingRequest) -> (Double, String, Double) {
+        blendAnchor(baseMaterialHarmony(garments), kind: .material, candidate: candidate, garments: garments, request: request)
+    }
+
+    private func baseMaterialHarmony(_ garments: [StylingGarment]) -> (Double, String, Double) {
         let profiles = garments.compactMap { garment -> String? in
             let raw = [garment.materialFeel, garment.fabric, garment.thickness, garment.structure,
                        garment.sheen, garment.knit].compactMap { $0 }.joined(separator: " ")
