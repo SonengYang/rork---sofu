@@ -88,6 +88,18 @@ struct StylingCoreTests {
         #expect(request.lifestyle.weather.isRaining == true)
     }
 
+    @Test func existingTasteCoordinatesReachStylingPreferences() {
+        let taste = TasteProfile(
+            scalars: ["silhouette": 0.65, "formality": -0.2],
+            cats: ["color": ["earth": 4.0, "achromatic": 2.0], "texture": ["natural": 3.0]],
+            signals: 8
+        )
+        let preferences = LegacyStylingInputAdapter.preferences(profile: Profile(), taste: taste)
+        #expect(preferences.tasteScalars?["silhouette"] == 0.65)
+        #expect(preferences.tasteCategories?["color"]?["earth"] == 4.0)
+        #expect(preferences.tasteSignals == 8)
+    }
+
     @Test func oversizedGarmentIsAnOpportunityNotAnAutomaticRejection() {
         let shirt = garment("shirt", fit: .tooLarge)
         let candidate = StylingCandidate(garmentIDs: ["shirt"], styleDirection: "日常宽松")

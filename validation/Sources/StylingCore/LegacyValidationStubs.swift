@@ -46,6 +46,11 @@ struct StyleTrack {
     var materials: [String: Double] = [:]
     static func top(_ values: [String: Double], _ count: Int) -> [String] { values.sorted { $0.value > $1.value }.prefix(count).map(\.key) }
 }
+struct TasteProfile: Codable, Sendable, Hashable {
+    var scalars: [String: Double] = [:]
+    var cats: [String: [String: Double]] = [:]
+    var signals: Double = 0
+}
 struct FamilyWeight: Codable, Sendable, Hashable { var id: String; var weight: Double }
 struct StyleDNA: Codable, Sendable, Hashable {
     var summary: [String]; var signatures: [String]; var keep: [String]; var never: [String]
