@@ -1617,30 +1617,40 @@ final class SofuStore {
         analyzingDNA = true
         defer { analyzingDNA = false }
         do {
-            let reading = try await StyleDNAReader.analyze(own: Array(own), likes: Array(likes))
-            let sourceSafeDNA = reading.dna.normalizedForSources(
-                ownPhotoCount: own.count,
-                likedReferenceCount: likes.count
+            // Separate model reads make source attribution enforceable rather than relying on
+            // one mixed prompt to correctly distinguish the user's photos from reference images.
+            let ownReading = own.isEmpty ? nil : try await StyleDNAReader.analyze(own: Array(own), likes: [])
+            let likeReading = likes.isEmpty ? nil : try await StyleDNAReader.analyze(own: [], likes: Array(likes))
+            var incoming = ownReading?.dna.normalizedForSources(
+                ownPhotoCount: own.count, likedReferenceCount: 0
+            ) ?? likeReading!.dna.normalizedForSources(
+                ownPhotoCount: 0, likedReferenceCount: likes.count
             )
+            if let likeDNA = likeReading?.dna.normalizedForSources(ownPhotoCount: 0, likedReferenceCount: likes.count) {
+                incoming = StyleDNA.mergingStable(
+                    current: incoming,
+                    incoming: likeDNA,
+                    ownPhotoCount: 0,
+                    likedReferenceCount: likes.count
+                )
+            }
             let merged = StyleDNA.mergingStable(
                 current: state.styleDNA,
-                incoming: sourceSafeDNA,
+                incoming: incoming,
                 ownPhotoCount: own.count,
                 likedReferenceCount: likes.count
             )
             var dna = merged.applyingUserRemovals(Set(state.removedStyleDNALines))
             dna.never = state.userStyleBoundaries
             state.styleDNA = dna
-            // 任务五：新读出的照片标签替换旧的照片证据（日期即本次读取日，之后随时间衰减）
-            if !own.isEmpty {
-                // Keep confirmed historical evidence; merge only new own-photo observations.
+            if let photoTags = ownReading?.photoTags, !photoTags.isEmpty {
                 var tags = state.profile.preferredStyleTags ?? []
-                for item in reading.photoTags where !tags.contains(item) { tags.append(item) }
+                for item in photoTags where !tags.contains(item) { tags.append(item) }
                 state.profile.preferredStyleTags = Array(tags.suffix(180))
             }
             if state.stretch == nil { state.stretch = StyleDNAReader.defaultStretch }
             #if DEBUG
-            print("style_dna_analyzed own=\(own.count) likes=\(likes.count) photoTags=\(reading.photoTags.count) families=\(reading.dna.families.map(\.id))")
+            print("style_dna_analyzed own=\(own.count) likes=\(likes.count) ownTags=\(ownReading?.photoTags.count ?? 0) families=\(dna.families.map(\.id))")
             #endif
             Task { await refreshInspirationsIfNeeded() }
         } catch {
