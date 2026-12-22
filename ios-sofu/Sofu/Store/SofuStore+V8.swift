@@ -142,6 +142,7 @@ extension SofuStore {
             let result = try await StyleCritic.review(candidates, occasion: plan.occasionText ?? plan.occasion.rawValue,
                                                       weather: c.isUnknown ? "未知" : c.weatherLine + "，体感 \(c.coldest)–\(c.warmest)℃",
                                                       persona: personaPrompt, ownStyle: own, actionId: UUID().uuidString)
+            guard state.curatorConsent == true else { return nil }
             let valid = result.verdicts.filter { looks.indices.contains($0.index) }
             return valid.isEmpty ? nil : valid
         } catch {
@@ -281,6 +282,7 @@ extension SofuStore {
             persona: personaPrompt, finishing: Array(p.finishing).sorted())
         do {
             let raw = try await DirectionAdvisor.advise(input)
+            guard state.curatorConsent == true else { return }
             let directions = raw.directions.prefix(3).compactMap { d -> StyleDirection? in
                 var ids: [String] = []
                 for c in d.items {
@@ -476,7 +478,7 @@ extension SofuStore {
             ownStyle: personalDNA.map(StyleDNAReader.block) ?? "以衣橱为准")
         do {
             let picks = try await GapPlanner.plan(input)
-            guard !picks.isEmpty else { throw RecognizeError.unreadable }
+            guard state.curatorConsent == true, !picks.isEmpty else { throw RecognizeError.unreadable }
             v8.gapPlan = GapPlan(date: todayKey, tier: tier, picks: picks)
         } catch {
             tryOnFailed.insert("gaps#")
@@ -515,7 +517,8 @@ extension SofuStore {
         """
         do {
             let data = try await AIClient.generateImage(prompt: prompt, images: [], actionId: UUID().uuidString)
-            guard let img = ImageCache.downsampled(data), let ref = Self.saveImage(img, prefix: "gap") else { throw RecognizeError.unreadable }
+            guard state.curatorConsent == true,
+                  let img = ImageCache.downsampled(data), let ref = Self.saveImage(img, prefix: "gap") else { throw RecognizeError.unreadable }
             guard var plan = v8.gapPlan, let i = plan.picks.firstIndex(where: { $0.id == pick.id }),
                   let j = plan.picks[i].styles.firstIndex(where: { $0.id == style.id }) else { return }
             plan.picks[i].styles[j].image = ref
