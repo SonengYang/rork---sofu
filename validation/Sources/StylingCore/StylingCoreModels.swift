@@ -63,6 +63,7 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
     var id: String
     var name: String
     var role: StylingGarmentRole
+    var isCategoryKnown: Bool
     var colorHex: String?
     var secondaryColorHex: String?
     var colorFamily: String?
@@ -114,6 +115,7 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
         id: String,
         name: String,
         role: StylingGarmentRole,
+        isCategoryKnown: Bool = true,
         colorHex: String? = nil,
         secondaryColorHex: String? = nil,
         colorFamily: String? = nil,
@@ -162,6 +164,7 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
         self.id = id
         self.name = name
         self.role = role
+        self.isCategoryKnown = isCategoryKnown
         self.colorHex = colorHex
         self.secondaryColorHex = secondaryColorHex
         self.colorFamily = colorFamily
