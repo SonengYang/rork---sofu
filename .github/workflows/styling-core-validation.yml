@@ -8,16 +8,36 @@ on:
     paths:
       - "validation/**"
       - "ios-sofu/Sofu/Engine/StylingCore/**"
+      - "ios-sofu/Sofu/Models/**"
+      - "ios-sofu/Sofu/Store/**"
+      - "ios-sofu/Sofu/Views/Wardrobe/**"
+      - "ios-sofu/SofuTests/**"
       - ".github/workflows/styling-core-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: styling-core-validation-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   swift-validation:
+    name: Swift tests, iOS build, and Release build
     runs-on: macos-15
+    timeout-minutes: 60
     steps:
+      - name: Runner diagnostics
+        run: |
+          echo "event=${{ github.event_name }}"
+          echo "ref=${{ github.ref }}"
+          echo "sha=${{ github.sha }}"
+          echo "runner=${{ runner.os }} / ${{ runner.arch }}"
+          swift --version
+          xcodebuild -version
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Select Swift
-        run: swift --version
       - name: Run StylingCore tests
         working-directory: validation
         run: swift test
