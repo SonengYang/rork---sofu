@@ -1,9 +1,0 @@
-{
-  "name": "web-sofu-api",
-  "private": true,
-  "type": "module",
-  "devDependencies": {
-    "@cloudflare/workers-types": "^4.20260505.1",
-    "wrangler": "^4.154.0"
-  }
-}

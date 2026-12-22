@@ -297,6 +297,40 @@ struct StylingCoreTests {
         #expect(result.candidates.isEmpty)
     }
 
+    @Test func legacyItemAdapterPreservesDetailedWardrobeAttributesWithoutCreatingANewWardrobeModel() {
+        let item = Item(
+            id: "detailed-item", name: "短款羊毛针织开衫", slot: .top,
+            color: "#C8B69A", colorName: "燕麦", tone: .warm, isAccent: false,
+            style: ["复古", "日常"], tags: ["long-sleeve", "knit", "onepiece"], formality: 2,
+            minTemp: 8, maxTemp: 22, owned: true, img: "cardigan",
+            fit: "regular", styleName: "短款开衫", fabric: "羊毛",
+            collar: "V领", sleeve: "长袖", thickness: "中厚",
+            warmth: 4, kind: "开衫", waistRise: nil, structure: "soft",
+            sheen: "matte", knit: "fine", neckline: "v",
+            sleeveType: "set", length: "short", materialFeel: "soft",
+            fitFeedback: "fit"
+        )
+
+        let projected = LegacyItemAdapter.project(item)
+
+        #expect(projected.id == item.id)
+        #expect(projected.garmentKind == "开衫")
+        #expect(projected.styleName == "短款开衫")
+        #expect(projected.legacyTags == ["long-sleeve", "knit", "onepiece"])
+        #expect(projected.collar == "V领")
+        #expect(projected.sleeve == "长袖")
+        #expect(projected.sleeveType == "set")
+        #expect(projected.neckline == "v")
+        #expect(projected.thickness == "中厚")
+        #expect(projected.structure == "soft")
+        #expect(projected.sheen == "matte")
+        #expect(projected.knit == "fine")
+        #expect(projected.materialFeel == "soft")
+        #expect(projected.fitFeedback == "fit")
+        #expect(projected.fabric == "羊毛")
+        #expect(projected.length == "short")
+    }
+
     @Test func legacyAdapterRecognizesExplicitOversizeAttributeWithoutGuessingFromLooseFit() {
         let oversize = Item(
             id: "oversize", name: "宽松衬衫", slot: .top, color: "#FFFFFF", colorName: "白",
