@@ -1659,6 +1659,9 @@ final class SofuStore {
             // Separate model reads make source attribution enforceable rather than relying on
             // one mixed prompt to correctly distinguish the user's photos from reference images.
             let ownReading = own.isEmpty ? nil : try await StyleDNAReader.analyze(own: Array(own), likes: [])
+            // Do not start a second network request with reference photos after that permission was withdrawn.
+            guard likeRefs.isEmpty || (state.photoConsent == true
+                    && Array(likePhotos.prefix(4)) == likeRefs) else { return }
             let likeReading = likes.isEmpty ? nil : try await StyleDNAReader.analyze(own: [], likes: Array(likes))
             var incoming = ownReading?.dna.normalizedForSources(
                 ownPhotoCount: own.count, likedReferenceCount: 0
@@ -1716,10 +1719,13 @@ final class SofuStore {
             await analyzeStyleDNA()
             return
         }
+        let portraitVersion = state.profile.portraitVersion
         analyzingDNA = true
         defer { analyzingDNA = false }
         if let next = try? await StyleDNAReader.refine(current, photo: data),
            state.journalConsent == true, state.portraitConsent == true,
+           state.profile.portraitVersion == portraitVersion,
+           state.styleDNA == current,
            state.journal.contains(where: { $0.id == entryId }) {
             var dna = next.applyingUserRemovals(Set(state.removedStyleDNALines))
             dna.never = state.userStyleBoundaries
@@ -1783,8 +1789,10 @@ final class SofuStore {
               state.journal.contains(where: { $0.id == entryId }),
               let data = image.jpeg(maxEdge: 768),
               let current = state.profile.portraitInfo else { return false }
+        let portraitVersion = state.profile.portraitVersion
         guard let check = try? await PortraitAnalyzer.check(data, against: current), check.samePerson,
               state.journalConsent == true, state.portraitConsent == true,
+              state.profile.portraitVersion == portraitVersion,
               state.journal.contains(where: { $0.id == entryId }) else { return false }
         #if DEBUG
         print("portrait_check changed=\(check.changed)")
