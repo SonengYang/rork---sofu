@@ -1623,9 +1623,11 @@ final class SofuStore {
     /// Reads how the user dresses from their own photos and the outfits they like.
     func analyzeStyleDNA() async {
         guard state.personalization, !analyzingDNA else { return }
-        let own = state.portraitConsent == true
-            ? state.profile.bodyPhotos.prefix(5).compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) } : []
-        let likes = canReadLikes ? likePhotos.prefix(4).compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) } : []
+        let ownRefs = state.portraitConsent == true ? Array(state.profile.bodyPhotos.prefix(5)) : []
+        let likeRefs = canReadLikes ? Array(likePhotos.prefix(4)) : []
+        let portraitVersion = state.profile.portraitVersion
+        let own = ownRefs.compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
+        let likes = likeRefs.compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
         guard !own.isEmpty || !likes.isEmpty else { return }
         analyzingDNA = true
         defer { analyzingDNA = false }
@@ -1647,6 +1649,13 @@ final class SofuStore {
                     likedReferenceCount: likes.count
                 )
             }
+            // An AI response may arrive after a user withdraws permission or replaces a source photo.
+            // Never persist results from a stale, no-longer-authorized snapshot.
+            guard (ownRefs.isEmpty || (state.portraitConsent == true
+                    && state.profile.portraitVersion == portraitVersion
+                    && Array(state.profile.bodyPhotos.prefix(5)) == ownRefs)),
+                  (likeRefs.isEmpty || (state.photoConsent == true
+                    && Array(likePhotos.prefix(4)) == likeRefs)) else { return }
             let merged = StyleDNA.mergingStable(
                 current: state.styleDNA,
                 incoming: incoming,
@@ -1984,11 +1993,19 @@ final class SofuStore {
         let key = DateKey.string(date)
         guard let real = Self.saveImage(image, prefix: "journal") else { return }
         let toon = Cartoonizer.render(image).flatMap { Self.saveImage($0, prefix: "toon") }
-        let replacedIds = Set(state.journal.filter { $0.date == key }.map(\.id))
+        let replaced = state.journal.filter { $0.date == key }
+        let replacedIds = Set(replaced.map(\.id))
+        for old in replaced {
+            Self.deleteImage(old.img)
+            if let toon = old.toonImg { Self.deleteImage(toon) }
+        }
         state.journal.removeAll { $0.date == key }
         if let pendingId = state.pendingPortraitJournalEntryId, replacedIds.contains(pendingId) {
             declinePendingPortrait()
         }
+        var journalState = v8
+        for id in replacedIds { journalState.journalNotes[id] = nil }
+        v8 = journalState
         let entryId = UUID().uuidString
         state.journal.append(JournalEntry(id: entryId, date: key, img: real, toonImg: toon))
         if let log = state.logs.first(where: { $0.date == key }) {
