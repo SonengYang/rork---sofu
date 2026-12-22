@@ -99,7 +99,17 @@ enum LegacyStylingInputAdapter {
             likedColors: uniquePreservingOrder(likedColors + (dna?.palette ?? [])),
             dislikedColors: [],
             preferredSilhouettes: silhouettes,
-            comfortNotes: [],
+            comfortNotes: (profile.bodyPains ?? []).compactMap { concern in
+                switch concern {
+                case "legs": return "avoid_lower_body_focus"
+                case "shoulders": return "avoid_shoulder_focus"
+                case "belly": return "avoid_midsection_focus"
+                case "pear": return "avoid_lower_body_volume"
+                case "apple": return "avoid_midsection_volume"
+                case "petite": return "avoid_overwhelming_volume"
+                default: return nil
+                }
+            },
             explicitlyAvoidedGarmentIDs: explicitlyAvoidedGarmentIDs,
             styleDNANever: dna?.never,
             styleDNAKeep: dna?.keep,
@@ -148,7 +158,7 @@ enum LegacyStylingInputAdapter {
         }
         let evidenceCount = [measured.legMeasured, measured.armMeasured, measured.shape != nil, shoulderToHip != nil]
             .filter { $0 }.count
-        guard evidenceCount > 0 || !avoid.isEmpty else { return nil }
+        guard evidenceCount > 0 else { return nil }
         return BodyProportionProfile(
             torsoToLegs: torsoToLegs,
             shoulderToHip: shoulderToHip,
