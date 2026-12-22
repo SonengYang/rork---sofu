@@ -264,11 +264,21 @@ final class SofuStore {
         memo("stylist|\(todayKey)|\(displayKey)") { makeStylist() }
     }
 
+    /// User-confirmed hard boundaries also filter the live legacy recommendation pool.
+    /// This does not switch the StylingCore shadow runner into the production entry point.
+    var styleBoundaryExcludedItemIDs: Set<String> {
+        let rules = state.userStyleBoundaries
+        guard !rules.isEmpty else { return [] }
+        return Set(state.items.filter { item in
+            StylingHardConstraintChecker.matchesStyleDNANever(rules, garment: LegacyItemAdapter.project(item))
+        }.map(\\.id))
+    }
+
     private func makeStylist() -> Stylist {
         // 排今天的搭配时不算今天已穿的记录；晚上排明天（displayKey 是明天）时要看到今天穿了什么，
         // 否则“不和最近两天穿过的上下装重复”就瞎了一天。
         let logs = displayKey == todayKey ? state.logs.filter { $0.date != todayKey } : state.logs
-        let skip = Set(state.v11?.skipped[displayKey] ?? [])
+        let skip = Set(state.v11?.skipped[displayKey] ?? []).union(styleBoundaryExcludedItemIDs)
         return Stylist(items: skip.isEmpty ? state.items : state.items.filter { !skip.contains($0.id) }, logs: logs, city: displayCity, date: displayDate,
                 taste: effectiveTaste, profile: state.profile, rejectedOutfits: rejectedOutfits,
                 design: effectiveDesign)
@@ -700,6 +710,7 @@ final class SofuStore {
                          isMale: state.profile.gender == "male", styleGroup: plan.date == displayKey && eveningMode ? state.tomorrowStyle : nil,
                          lockedItemId: plan.date == displayKey && eveningMode ? nil : nil)
         applyV11(&input, plan: plan)
+        input.avoid.formUnion(styleBoundaryExcludedItemIDs)
         let (recent, pen) = wearInputs(key: plan.date)
         input.recentOutfits = recent
         input.wornPenalty = pen
@@ -767,7 +778,9 @@ final class SofuStore {
         if run.looks.isEmpty {
             // 没有一个锚点映射得上：旧排序器出候选，仍按新六维挑。
             let map = itemsById
-            let outfits = stylist.rank(plan.occasion, limit: 20, excluding: plan.rejected ?? []).map { $0.itemIds.compactMap { map[$0] } }
+            let outfits = stylist.rank(plan.occasion, limit: 20, excluding: plan.rejected ?? [])
+                .map { $0.itemIds.compactMap { map[$0] } }
+                .map { $0.filter { !styleBoundaryExcludedItemIDs.contains($0.id) } }
             let ctx = input.ctx
             let fallback = await Task.detached(priority: .userInitiated) { FivePipeline.scoreFallback(outfits, ctx: ctx, input: input) }.value
             run.looks = fallback.looks
@@ -1431,7 +1444,18 @@ final class SofuStore {
         state.curatorConsent = on
         if !on { curateFailed.removeAll() }
     }
-    func setPhotoConsent(_ on: Bool) { state.photoConsent = on }
+    func setPhotoConsent(_ on: Bool) {
+        state.photoConsent = on
+        guard !on else { return }
+        state.likePhotos?.forEach(Self.deleteImage)
+        state.likePhotos = []
+        if var dna = state.styleDNA {
+            dna.likedDirections = []
+            dna.growth = []
+            dna.sourceBreakdown = (dna.sourceBreakdown ?? []).filter { $0.kind != "liked_reference" }
+            state.styleDNA = dna
+        }
+    }
 
     /// Portrait consent is scoped to the user's own body photos, portrait analysis and try-on images.
     /// It must not silently grant or revoke the separate garment-photo, liked-reference or curator consents.
@@ -1543,6 +1567,13 @@ final class SofuStore {
     func removeLikePhoto(_ ref: String) {
         state.likePhotos = likePhotos.filter { $0 != ref }
         Self.deleteImage(ref)
+        if var dna = state.styleDNA {
+            dna.likedDirections = []
+            dna.growth = []
+            dna.sourceBreakdown = (dna.sourceBreakdown ?? []).filter { $0.kind != "liked_reference" }
+            state.styleDNA = dna
+        }
+        Task { await analyzeStyleDNA() }
     }
 
     /// Reads how the user dresses from their own photos and the outfits they like.
