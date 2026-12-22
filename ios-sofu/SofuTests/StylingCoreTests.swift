@@ -366,7 +366,7 @@ struct StylingCoreTests {
     }
 
     @Test func legacyItemAdapterPreservesDetailedWardrobeAttributesWithoutCreatingANewWardrobeModel() {
-        let item = Item(
+        var item = Item(
             id: "detailed-item", name: "短款羊毛针织开衫", slot: .top,
             color: "#C8B69A", colorName: "燕麦", tone: .warm, isAccent: false,
             style: ["复古", "日常"], tags: ["long-sleeve", "knit", "onepiece"], formality: 2,
@@ -378,10 +378,12 @@ struct StylingCoreTests {
             sleeveType: "set", length: "short", materialFeel: "soft"
         )
 
+        item.taste = ItemTaste(silhouette: 0.45, formality: 0.2, ornament: -0.1, energy: 0.3, color: "earth", texture: "natural", culture: "japanese", era: "contemporary")
         let projected = LegacyItemAdapter.project(item)
 
         #expect(projected.id == item.id)
         #expect(projected.colorTone == "warm")
+        #expect(projected.taste == item.taste)
         #expect(projected.garmentKind == "开衫")
         #expect(projected.styleName == "短款开衫")
         #expect(projected.legacyTags == ["long-sleeve", "knit", "onepiece"])
