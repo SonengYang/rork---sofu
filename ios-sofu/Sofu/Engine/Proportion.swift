@@ -53,6 +53,11 @@ struct BodyProfileEvidence: Sendable, Hashable {
         ]
         var resolved: [String: BodyMeasurementEvidence] = [:]
         for (field, optionalValue) in values {
+            // Profile's historical 84/66/90 defaults are placeholders for size fallback,
+            // not measurements or a body-shape signal for a new user.
+            if ["bust", "waist", "hips"].contains(field),
+               !profile.measured.contains(field),
+               profile.bodyEvidence[field] == nil { continue }
             guard let value = optionalValue, value > 0 else { continue }
             let evidence = profile.bodyEvidence[field] ?? (
                 profile.measured.contains(field)
