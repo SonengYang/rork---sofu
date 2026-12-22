@@ -19,9 +19,11 @@ nonisolated struct StyleDNA: Codable, Sendable, Hashable {
     var summary: [String]
     /// Habits that keep coming back: colours, cuts, layering, shoes, details.
     var signatures: [String]
-    /// What makes them look like themselves; always kept.
+    /// Current habits from the user's own photos; never hard constraints.
     var keep: [String]
-    /// Comfort lines never crossed.
+    /// Soft preferred directions inferred only from liked reference images.
+    var likedDirections: [String] = []
+    /// Only explicit user-confirmed boundaries are stored here.
     var never: [String]
     var palette: [String]
     /// Internal only, never shown.
@@ -33,6 +35,11 @@ nonisolated struct StyleDNA: Codable, Sendable, Hashable {
     var sources: Int?
     /// Explicit attribution; unlike the legacy aggregate this preserves what each source represents.
     var sourceBreakdown: [StyleEvidenceSource]? = nil
+
+    var habits: [String] { summary + signatures + keep }
+    var preferences: [String] { likedDirections }
+    var hardBoundaries: [String] { never }
+    var exploration: [String] { growth }
 }
 
 extension StyleDNA {
@@ -53,7 +60,10 @@ extension StyleDNA {
             if current.families.isEmpty { merged.families = incoming.families }
         }
         if likedReferenceCount > 0 {
-            // Reference images contribute to exploration only, never to present-day habits.
+            // Reference images contribute to soft preferences and exploration only.
+            merged.likedDirections = Array((current.likedDirections + incoming.likedDirections).reduce(into: [String]()) { result, value in
+                if !result.contains(value) { result.append(value) }
+            }.prefix(5))
             merged.growth = Array((current.growth + incoming.growth).reduce(into: [String]()) { result, value in
                 if !result.contains(value) { result.append(value) }
             }.prefix(5))
@@ -93,6 +103,7 @@ nonisolated enum StyleDNAReader {
         var summary: [String]
         var signatures: [String]
         var keep: [String]
+        var likedDirections: [String]?
         var never: [String]
         var palette: [String]
         var families: [FamilyWeight]
@@ -120,10 +131,10 @@ nonisolated enum StyleDNAReader {
     private static func schema(photos: Bool) -> [String: Any] {
         let list: [String: Any] = ["type": "array", "items": ["type": "string"]]
         func vocab(_ v: [String]) -> [String: Any] { ["type": "array", "items": ["type": "string", "enum": v] as [String: Any]] }
-        var required = ["usable", "summary", "signatures", "keep", "never", "palette", "families", "growth"]
+        var required = ["usable", "summary", "signatures", "keep", "likedDirections", "never", "palette", "families", "growth"]
         var props: [String: Any] = [
                 "usable": ["type": "boolean"],
-                "summary": list, "signatures": list, "keep": list, "never": list, "palette": list, "growth": list,
+                "summary": list, "signatures": list, "keep": list, "likedDirections": list, "never": list, "palette": list, "growth": list,
                 "families": [
                     "type": "array",
                     "items": [
@@ -162,10 +173,11 @@ nonisolated enum StyleDNAReader {
     - summary：2–3 句白话，每句不超过 22 字，像朋友描述他平时怎么穿（如“常穿宽松的深色上衣配直筒裤，看着松弛但不邋遢”）。
     - signatures：最多 6 条，每条不超过 16 字，他反复出现的穿法：常用颜色、版型、叠穿习惯、塞不塞衣角、卷不卷裤脚、鞋、配饰、小细节。
     - keep：最多 4 条，每条不超过 16 字，从本人生活照中反复出现且能代表其习惯的正向元素；它是保留建议，不是禁止探索的硬约束。
-    - never：只允许用户明确表达并确认的拒绝/不接受；不得仅凭照片中“没出现某件衣服”推断。没有用户明确反馈时必须留空。
+    - likedDirections：只从后面的喜欢参考照片中提炼 1–4 条软喜好方向；本人照片不能生成此字段。喜欢不等于已经形成习惯，更不能成为硬约束。
+    - never：模型必须始终返回空数组。明确拒绝由用户在产品中亲自确认后单独保存，不从任何照片推断。
     - palette：最多 5 个他常穿的颜色名。
     - families：从下面的方向里选最接近的 1–3 个，weight 0–1，加起来约等于 1。只用于后台，不会给他看。
-    - growth：2–3 条，每条不超过 24 字，顺着他自己的风格、大多数人都会觉得更好看的小步提升，具体到动作或单品。优先从“他喜欢但还没穿过”的地方找。不能改造成另一种风格，不能越过 never。
+    - growth：2–3 条，每条不超过 24 字，是“喜欢但尚未尝试”的探索方向；只从 likedDirections 中选择相邻的小步，不得把软喜好升级成硬约束。
 
     可选方向：
     \(StyleFamilies.catalogue)
@@ -181,7 +193,7 @@ nonisolated enum StyleDNAReader {
         只看衣服、颜色、版型、搭配和配饰，不看也不描述脸和身材。
         本人生活照只用于识别“习惯/当前状态”；喜欢的参考照片只用于识别“喜好/想靠近方向”，绝不能把参考照片当成本人已形成的习惯。
         summary 和 signatures 只依据本人生活照；growth 只可从参考照片中提炼相邻、可尝试的软方向。
-        keep 仅表达本人反复出现的正向习惯，不是硬约束；never 必须留空，除非另有用户明确反馈来源。
+        keep 仅表达本人反复出现的正向习惯，不是硬约束；likedDirections 只来自参考照片，never 必须始终留空。
         \(own.isEmpty ? "没有本人生活照时，只描述参考图显示的喜好方向，不得伪造本人现状或习惯；never 留空。" : "")
         返回 JSON。
         \(guide)
@@ -254,7 +266,8 @@ nonisolated enum StyleDNAReader {
         return StyleDNA(summary: tidy(raw.summary, 3, 26),
                         signatures: tidy(raw.signatures, 6, 18),
                         keep: tidy(raw.keep, 4, 18),
-                        never: tidy(raw.never, 4, 16),
+                        likedDirections: tidy(raw.likedDirections ?? [], 4, 20),
+                        never: [],
                         palette: tidy(raw.palette, 5, 8),
                         families: fams.sorted { $0.weight > $1.weight },
                         growth: tidy(raw.growth, 3, 28),
@@ -266,7 +279,8 @@ nonisolated enum StyleDNAReader {
     static func block(_ dna: StyleDNA) -> String {
         var lines = ["他平时的样子：\(dna.summary.joined(separator: "；"))"]
         if !dna.signatures.isEmpty { lines.append("反复出现的穿法：\(dna.signatures.joined(separator: "；"))") }
-        if !dna.keep.isEmpty { lines.append("让他像他自己的（要保留）：\(dna.keep.joined(separator: "；"))") }
+        if !dna.keep.isEmpty { lines.append("本人反复出现的习惯（软参考）：\(dna.keep.joined(separator: "；"))") }
+        if !dna.likedDirections.isEmpty { lines.append("本人喜欢、但不代表已经形成习惯的方向（软偏好）：\(dna.likedDirections.joined(separator: "；"))") }
         if !dna.never.isEmpty { lines.append("他不碰的（硬边界）：\(dna.never.joined(separator: "；"))") }
         if !dna.palette.isEmpty { lines.append("常穿颜色：\(dna.palette.joined(separator: "、"))") }
         if !dna.growth.isEmpty { lines.append("顺着他的提升方向：\(dna.growth.joined(separator: "；"))") }
