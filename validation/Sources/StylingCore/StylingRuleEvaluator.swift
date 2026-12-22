@@ -111,6 +111,23 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             reasons.append(taste.score >= 0.65 ? "单品组合符合用户长期穿着与选择形成的审美偏好" : "个人审美坐标参与了本套评价")
             confidence = max(confidence, taste.confidence)
         }
+        let comfort = Set(preferences.comfortNotes)
+        if comfort.contains("avoid_lower_body_focus"), let bottom = garments.first(where: { $0.role == .bottom }), bottom.isAccent {
+            score -= 4
+            reasons.append("尊重用户对下身视觉重点的自述偏好")
+        }
+        if comfort.contains("avoid_shoulder_focus"), let top = garments.first(where: { $0.role == .top }), top.structure == "crisp" {
+            score -= 3
+            reasons.append("尊重用户对肩部视觉重点的自述偏好")
+        }
+        if comfort.contains("avoid_midsection_focus"), let top = garments.first(where: { $0.role == .top }), top.fit == "slim" {
+            score -= 3
+            reasons.append("尊重用户对腰腹贴身程度的自述偏好")
+        }
+        if comfort.contains("avoid_overwhelming_volume"), garments.filter({ $0.fit == "loose" || $0.fit == "oversized" }).count >= 2 {
+            score -= 4
+            reasons.append("尊重用户对整体宽松量感的自述偏好")
+        }
         if reasons.isEmpty { reasons.append("没有足够的明确偏好，先采用自然、克制的日常表达") }
         return (clamp(score), reasons.joined(separator: "；"), confidence)
     }
@@ -372,7 +389,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         if clauses.isEmpty, !candidate.styleDirection.isEmpty {
             clauses.append("整套以\(candidate.styleDirection)方向组织现有衣物")
         }
-        return clauses.isEmpty ? nil : clauses.prefix(4).joined(separator: "；")
+        return clauses.isEmpty ? nil : clauses.prefix(5).joined(separator: "；")
     }
 
     private func proportion(
