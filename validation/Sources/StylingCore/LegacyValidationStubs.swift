@@ -66,13 +66,13 @@ struct StyleDNA: Codable, Sendable, Hashable {
     var summary: [String]; var signatures: [String]; var keep: [String]; var never: [String]
     var palette: [String]; var families: [FamilyWeight]; var growth: [String]; var updated: String; var sources: Int?
 }
-struct BodyProportion { var legMeasured = false; var legStatus = "standard"; var armMeasured = false; var armStatus = "standard"; var shape: String? = nil }
+struct BodyProportion { var legMeasured = false; var legStatus = "standard"; var legRatio: Double? = nil; var armMeasured = false; var armStatus = "standard"; var shape: String? = nil }
 enum ProportionCalculator {
     static func from(_ p: Profile) -> BodyProportion {
         var result = BodyProportion()
         if let h = p.height, h > 0, let leg = p.legLengthCm, leg > 0 {
             let ratio = Double(leg) / Double(h)
-            if (0.45...0.72).contains(ratio) { result.legMeasured = true; result.legStatus = ratio < 0.58 ? "short" : (ratio > 0.62 ? "long" : "standard") }
+            if (0.45...0.72).contains(ratio) { result.legMeasured = true; result.legRatio = ratio; result.legStatus = ratio < 0.58 ? "short" : (ratio > 0.62 ? "long" : "standard") }
         }
         if let h = p.height, h > 0, let arm = p.armLengthCm, arm > 0 {
             let ratio = Double(arm) / Double(h)
