@@ -723,6 +723,30 @@ final class SofuStore {
         defer { curatingKey = nil }
         await AnchorLibrary.refreshIfNeeded()
         let input = fiveInput(plan)
+        #if DEBUG
+        // Real wardrobe integration stays in shadow mode: it reads the same Item records as the
+        // live legacy flow, but cannot change the outfit shown to the user.
+        let wardrobeSnapshot = LegacyItemAdapter.snapshot(input.items)
+        let shadowRunner = LegacyStylingShadowRunner(
+            engine: StylingEngine(generator: StylingCandidateGenerator(maximumCandidates: 120))
+        )
+        let shadowProfile = state.profile
+        let shadowTaste = effectiveTaste
+        Task.detached(priority: .utility) {
+            do {
+                let shadow = try await shadowRunner.run(
+                    wardrobe: wardrobeSnapshot,
+                    input: input,
+                    profile: shadowProfile,
+                    taste: shadowTaste,
+                    requestedLookCount: 3
+                )
+                print("styling_core_shadow total=\(wardrobeSnapshot.totalCount) owned=\(wardrobeSnapshot.ownedCount) wishlist=\(wardrobeSnapshot.wishlistCount) unavailable=\(wardrobeSnapshot.unavailableOwnedCount) muted=\(wardrobeSnapshot.mutedOwnedCount) eligible=\(wardrobeSnapshot.candidatePool.count) candidates=\(shadow.candidates.count)")
+            } catch {
+                print("styling_core_shadow_failed \(error.localizedDescription)")
+            }
+        }
+        #endif
         var run = await Task.detached(priority: .userInitiated) { FivePipeline.run(input) }.value
         if run.looks.isEmpty {
             // 没有一个锚点映射得上：旧排序器出候选，仍按新六维挑。
