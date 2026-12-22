@@ -297,6 +297,14 @@ struct BodyView: View {
             .card(padding: 0)
 
             BodyMeasureSection(profile: $store.state.profile, height: store.state.profile.height)
+                .onChange(of: store.state.profile.height) { _, value in
+                    if value != nil { store.confirmBodyMeasurement("height") }
+                    else { store.state.profile.bodyEvidence.removeValue(forKey: "height"); store.state.profile.measured.remove("height") }
+                }
+                .onChange(of: store.state.profile.weight) { _, value in
+                    if value != nil { store.confirmBodyMeasurement("weight") }
+                    else { store.state.profile.bodyEvidence.removeValue(forKey: "weight"); store.state.profile.measured.remove("weight") }
+                }
 
             BodyTraitsSection(profile: $store.state.profile)
                 .padding(.top, 6)
