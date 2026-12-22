@@ -1498,7 +1498,8 @@ final class SofuStore {
         analyzingPortrait = true
         defer { analyzingPortrait = false }
         do {
-            state.profile.portraitInfo = try await PortraitAnalyzer.analyze(Array(photos))
+            let info = try await PortraitAnalyzer.analyze(Array(photos))
+            BodyProfileEvidence.applyAIObservation(info, to: &state.profile)
             #if DEBUG
             print("portrait_analyzed photos=\(photos.count)")
             #endif
@@ -1632,7 +1633,7 @@ final class SofuStore {
 
     func acceptPendingPortrait() {
         guard let info = state.pendingPortrait else { return }
-        state.profile.portraitInfo = info
+        BodyProfileEvidence.applyAIObservation(info, to: &state.profile)
         if let photo = state.pendingPortraitPhoto {
             var photos = state.profile.bodyPhotos
             photos.insert(photo, at: min(1, photos.count))
@@ -1651,6 +1652,15 @@ final class SofuStore {
         state.pendingPortraitPhoto = nil
     }
     func setNoGuidance(_ on: Bool) { state.noGuidance = on }
+
+    func confirmBodyMeasurement(_ field: String) {
+        guard ["height", "weight", "bust", "waist", "hips", "shoulder", "neck", "arm", "inseam", "legLengthCm", "armLengthCm"].contains(field) else { return }
+        BodyProfileEvidence.markUserMeasurement(field, in: &state.profile)
+    }
+
+    func confirmBodyDescription(_ text: String) {
+        BodyProfileEvidence.confirmBodyDescription(text, in: &state.profile)
+    }
 
     func setPersonalization(_ on: Bool) {
         state.personalization = on
