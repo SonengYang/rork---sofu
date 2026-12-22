@@ -36,7 +36,12 @@ nonisolated enum PortraitAnalyzer {
         let json = try await AIClient.json(name: "portrait", schema: schema,
                                            content: [AIClient.text(prompt)] + photos.map(AIClient.image),
                                            actionId: UUID().uuidString, maxTokens: 400)
-        return try JSONDecoder().decode(PortraitInfo.self, from: json)
+        var info = try JSONDecoder().decode(PortraitInfo.self, from: json)
+        info.bodySource = "ai"
+        info.bodyConfidence = (json["bodyConfidence"] as? Double).map { min(1, max(0, $0)) }
+        info.bodyUserConfirmed = false
+        info.bodyUpdatedAt = DateKey.string(.now)
+        return info
     }
 
     nonisolated struct Check: Codable, Sendable {
