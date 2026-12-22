@@ -1546,7 +1546,9 @@ final class SofuStore {
         defer { analyzingDNA = false }
         do {
             let reading = try await StyleDNAReader.analyze(own: Array(own), likes: Array(likes))
-            state.styleDNA = reading.dna.applyingUserRemovals(Set(state.removedStyleDNALines))
+            var dna = reading.dna.applyingUserRemovals(Set(state.removedStyleDNALines))
+            dna.never = state.userStyleBoundaries
+            state.styleDNA = dna
             // 任务五：新读出的照片标签替换旧的照片证据（日期即本次读取日，之后随时间衰减）
             if !own.isEmpty {
                 state.profile.preferredStyleTags = reading.photoTags
@@ -1574,7 +1576,9 @@ final class SofuStore {
         analyzingDNA = true
         defer { analyzingDNA = false }
         if let next = try? await StyleDNAReader.refine(current, photo: data) {
-            state.styleDNA = next.applyingUserRemovals(Set(state.removedStyleDNALines))
+            var dna = next.applyingUserRemovals(Set(state.removedStyleDNALines))
+            dna.never = state.userStyleBoundaries
+            state.styleDNA = dna
             #if DEBUG
             print("style_dna_refined sources=\(next.sources ?? 0)")
             #endif
