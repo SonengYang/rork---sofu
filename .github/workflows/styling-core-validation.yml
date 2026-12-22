@@ -21,6 +21,8 @@ jobs:
       - name: Run StylingCore tests
         working-directory: validation
         run: swift test
+      - name: Build iOS app and test targets
+        run: xcodebuild build-for-testing -project ios-sofu/Sofu.xcodeproj -scheme Sofu -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
       - name: Release build
         working-directory: validation
         run: swift build -c release

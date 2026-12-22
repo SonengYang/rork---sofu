@@ -152,7 +152,6 @@ extension SofuStore {
             #if DEBUG
             print(report)
             #endif
-            self.logWrite(report)
         }
         // 12-13：搭配一律走锚点。一套锚点搭配都没有时，才用无锚点自由拼接当最后手段（卡片如实写）。
         let bestMatch = run.looks.filter { $0.anchor != nil }.map(\.match).max() ?? 0
