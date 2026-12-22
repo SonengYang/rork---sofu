@@ -1745,8 +1745,8 @@ final class SofuStore {
     func setNoGuidance(_ on: Bool) { state.noGuidance = on }
 
     func confirmBodyMeasurement(_ field: String) {
-        guard ["height", "weight", "bust", "waist", "hips", "shoulder", "neck", "arm", "inseam", "legLengthCm", "armLengthCm"].contains(field) else { return }
-        BodyProfileEvidence.markUserMeasurement(field, in: &state.profile)
+        guard ["height", "weight"].contains(field) else { return }
+        BodyProfileEvidence.markManualConfirmation(field, in: &state.profile)
     }
 
     func confirmBodyDescription(_ text: String) {
