@@ -297,6 +297,25 @@ struct BodyView: View {
             .card(padding: 0)
 
             BodyMeasureSection(profile: $store.state.profile, height: store.state.profile.height)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("身体比例描述（选填）")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Palette.secondary)
+                HStack(spacing: 10) {
+                    TextField("可填写你希望造型师了解的身体特点", text: Binding(
+                        get: { store.state.profile.bodyDescription ?? "" },
+                        set: { store.state.profile.bodyDescription = $0 }
+                    ))
+                    .font(.system(size: 14))
+                    Button("确认") {
+                        store.confirmBodyDescription(store.state.profile.bodyDescription ?? "")
+                    }
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Palette.green)
+                }
+            }
+            .padding(12)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 12))
                 .onChange(of: store.state.profile.height) { _, value in
                     if value != nil { store.confirmBodyMeasurement("height") }
                     else { store.state.profile.bodyEvidence.removeValue(forKey: "height"); store.state.profile.measured.remove("height") }
