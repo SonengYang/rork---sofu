@@ -170,27 +170,36 @@ nonisolated enum StyleDNAReader {
         return Reading(dna: dna, photoTags: Array(tags))
     }
 
-    /// A new outfit photo from the journal nudges the record; one photo never rewrites it.
+    /// Journal photos are event evidence, not permission to rewrite stable identity.
+    /// One new day can add one attributed journal observation but cannot replace habits,
+    /// liked directions, user boundaries, palette or long-term family weights.
     static func refine(_ current: StyleDNA, photo: Data) async throws -> StyleDNA? {
         let prompt = """
-        你是一位尊重个人风格的造型师。这是你对一个人穿衣风格的记录：
-        \(block(current))
-        这是他新穿的一身。只看衣服和搭配，不看脸和身材。
-        用这张照片微调记录：大部分内容保持原样；只有这张照片和记录明显不同、而且看起来是他自己的选择时，才补进 signatures 或调整 families 权重；
-        never 里的东西如果他自己穿了，就从 never 里去掉。照片里没人或看不清穿着时 usable 为 false。
-        返回完整的 JSON。
-        \(guide)
+        判断这张日历穿搭照片是否清楚可见本人穿着。不要重写任何长期风格档案，也不要推断拒绝边界。
+        只返回 usable 布尔值；看不清、不是本人或无法判断时为 false。
         """
-        let json = try await AIClient.json(name: "style_dna_refine", schema: schema,
+        let schema: [String: Any] = [
+            "type": "object", "additionalProperties": false,
+            "required": ["usable"],
+            "properties": ["usable": ["type": "boolean"]]
+        ]
+        let json = try await AIClient.json(name: "style_dna_journal_evidence", schema: schema,
                                            content: [AIClient.text(prompt), AIClient.image(photo)],
-                                           actionId: UUID().uuidString, maxTokens: 900,
+                                           actionId: UUID().uuidString, maxTokens: 80,
                                            model: AIConfig.fastModel, fallbacks: AIConfig.fastFallbacks)
-        let raw = try JSONDecoder().decode(Raw.self, from: json)
-        guard raw.usable != false else { return nil }
-        var next = clean(raw, sources: (current.sources ?? 0) + 1)
-        next.sourceBreakdown = (current.sourceBreakdown ?? [])
-            .filter { $0.kind != "journal" }
-            + [StyleEvidenceSource(kind: "journal", count: 1, updated: DateKey.string(.now))]
+        guard (json["usable"] as? Bool) == true else { return nil }
+        var next = current
+        let today = DateKey.string(.now)
+        var breakdown = current.sourceBreakdown ?? []
+        if let index = breakdown.firstIndex(where: { $0.kind == "journal" }) {
+            breakdown[index].count += 1
+            breakdown[index].updated = today
+        } else {
+            breakdown.append(StyleEvidenceSource(kind: "journal", count: 1, updated: today))
+        }
+        next.sourceBreakdown = breakdown
+        next.sources = (current.sources ?? 0) + 1
+        // Keep the stable-profile timestamp unchanged: this is only a journal evidence event.
         return next
     }
 
