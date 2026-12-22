@@ -1024,4 +1024,53 @@ struct StylingCoreTests {
         #expect(restored.curatorConsent == true)
     }
 
+
+    @Test func journalConsentWithdrawalDoesNotRevokeOtherAIConsents() {
+        let store = SofuStore()
+        store.state.journalConsent = true
+        store.state.portraitConsent = true
+        store.state.photoConsent = true
+        store.state.curatorConsent = true
+        store.state.aiConsent = true
+        store.state.v8 = V8State()
+        store.state.v8?.journalNotes["entry"] = JournalNote(praise: "不错", better: nil)
+        store.setJournalConsent(false)
+        #expect(store.state.journalConsent == false)
+        #expect(store.state.portraitConsent == true)
+        #expect(store.state.photoConsent == true)
+        #expect(store.state.curatorConsent == true)
+        #expect(store.state.aiConsent == true)
+        #expect(store.state.v8?.journalNotes.isEmpty == true)
+    }
+
+    @Test func portraitConsentWithdrawalPreservesJournalAndReferencePermissions() {
+        let store = SofuStore()
+        store.state.portraitConsent = true
+        store.state.journalConsent = true
+        store.state.photoConsent = true
+        store.state.curatorConsent = true
+        store.state.aiConsent = true
+        store.setPortraitConsent(false)
+        #expect(store.state.portraitConsent == false)
+        #expect(store.state.journalConsent == true)
+        #expect(store.state.photoConsent == true)
+        #expect(store.state.curatorConsent == true)
+        #expect(store.state.aiConsent == true)
+    }
+
+    @Test func referencePhotoConsentWithdrawalPreservesPortraitAndJournalPermissions() {
+        let store = SofuStore()
+        store.state.photoConsent = true
+        store.state.portraitConsent = true
+        store.state.journalConsent = true
+        store.state.curatorConsent = true
+        store.state.aiConsent = true
+        store.setPhotoConsent(false)
+        #expect(store.state.photoConsent == false)
+        #expect(store.state.portraitConsent == true)
+        #expect(store.state.journalConsent == true)
+        #expect(store.state.curatorConsent == true)
+        #expect(store.state.aiConsent == true)
+    }
+
 }
