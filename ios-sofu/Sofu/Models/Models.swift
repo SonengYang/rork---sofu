@@ -676,6 +676,8 @@ struct AppState: Codable {
     /// A portrait change the AI noticed in a journal photo, waiting for the user's yes.
     var pendingPortrait: PortraitInfo?
     var pendingPortraitPhoto: String?
+    /// Journal entry that produced the pending portrait-change suggestion; prevents stale acceptance after photo replacement.
+    var pendingPortraitJournalEntryId: String?
 
     // 4.0
     var forecast: [City] = []
@@ -736,6 +738,7 @@ struct AppState: Codable {
         personalization = try c.decodeIfPresent(Bool.self, forKey: .personalization) ?? true
         curatorConsent = try c.decodeIfPresent(Bool.self, forKey: .curatorConsent)
         photoConsent = try c.decodeIfPresent(Bool.self, forKey: .photoConsent)
+        journalConsent = try c.decodeIfPresent(Bool.self, forKey: .journalConsent)
         noGuidance = try c.decodeIfPresent(Bool.self, forKey: .noGuidance) ?? false
         rejections = try c.decodeIfPresent([Rejection].self, forKey: .rejections) ?? []
         guidanceLog = try c.decodeIfPresent([GuidanceEvent].self, forKey: .guidanceLog) ?? []
@@ -754,6 +757,7 @@ struct AppState: Codable {
         dailyStyles = try c.decodeIfPresent([String: DailyStyle].self, forKey: .dailyStyles) ?? [:]
         pendingPortrait = try c.decodeIfPresent(PortraitInfo.self, forKey: .pendingPortrait)
         pendingPortraitPhoto = try c.decodeIfPresent(String.self, forKey: .pendingPortraitPhoto)
+        pendingPortraitJournalEntryId = try c.decodeIfPresent(String.self, forKey: .pendingPortraitJournalEntryId)
         forecast = try c.decodeIfPresent([City].self, forKey: .forecast) ?? []
         futurePlans = try c.decodeIfPresent([FuturePlan].self, forKey: .futurePlans) ?? []
         dayNotes = try c.decodeIfPresent([String: DayNote].self, forKey: .dayNotes) ?? [:]
