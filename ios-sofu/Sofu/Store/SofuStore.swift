@@ -1517,7 +1517,7 @@ final class SofuStore {
     var likePhotos: [String] { state.likePhotos ?? [] }
 
     /// May the like screenshots go to the AI.
-    var canReadLikes: Bool { state.photoConsent == true || state.portraitConsent == true }
+    var canReadLikes: Bool { state.photoConsent == true }
 
     func allowStylePhotos() { state.photoConsent = true }
 
