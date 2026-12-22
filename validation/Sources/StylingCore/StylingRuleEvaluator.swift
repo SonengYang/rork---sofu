@@ -121,11 +121,12 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         var values: [Double] = []
         for garment in garments where garment.role != .accessory {
             let fit = (garment.fit ?? "").lowercased()
+            let itemTaste = garment.taste
             let observed: [String: Double?] = [
-                "silhouette": fit == "loose" ? 0.6 : (fit == "slim" ? -0.6 : nil),
-                "formality": garment.formality.map { Double($0 - 3) / 2 },
-                "ornament": garment.isAccent ? 0 : nil,
-                "energy": {
+                "silhouette": itemTaste?.silhouette ?? (fit == "loose" ? 0.6 : (fit == "slim" ? -0.6 : nil)),
+                "formality": itemTaste?.formality ?? garment.formality.map { Double($0 - 3) / 2 },
+                "ornament": itemTaste?.ornament ?? (garment.isAccent ? 0 : nil),
+                "energy": itemTaste?.energy ?? {
                     let cues = (garment.styleCues + (garment.legacyTags ?? [])).joined(separator: " ").lowercased()
                     if ["工装", "机能", "靴", "皮夹克", "boots", "street"].contains(where: cues.contains) { return 0.5 }
                     if ["蕾丝", "碎花", "裙", "lace", "floral"].contains(where: cues.contains) { return -0.5 }
@@ -137,10 +138,10 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
                 values.append(1 - min(1, abs(target - actual) / 2))
             }
             let catValues: [String: String?] = [
-                "color": garment.colorFamily,
-                "texture": [garment.materialFeel, garment.fabric].compactMap { $0 }.first,
-                "culture": (garment.styleCues + (garment.legacyTags ?? [])).first,
-                "era": garment.styleName
+                "color": itemTaste?.color.isEmpty == false ? itemTaste?.color : garment.colorFamily,
+                "texture": itemTaste?.texture.isEmpty == false ? itemTaste?.texture : [garment.materialFeel, garment.fabric].compactMap { $0 }.first,
+                "culture": itemTaste?.culture.isEmpty == false ? itemTaste?.culture : (garment.styleCues + (garment.legacyTags ?? [])).first,
+                "era": itemTaste?.era.isEmpty == false ? itemTaste?.era : garment.styleName
             ]
             for (key, actual) in catValues {
                 guard let actual, let weights = categories[key] else { continue }
