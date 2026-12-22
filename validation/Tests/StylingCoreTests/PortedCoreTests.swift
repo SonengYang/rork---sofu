@@ -299,6 +299,9 @@ struct StylingCoreTests {
         let body = LegacyStylingInputAdapter.bodyProfile(from: profile)
 
         #expect(body == nil)
+        let preferences = LegacyStylingInputAdapter.preferences(profile: profile)
+        #expect(preferences.comfortNotes.contains("avoid_lower_body_focus"))
+        #expect(preferences.comfortNotes.contains("avoid_overwhelming_volume"))
     }
 
     @Test func legacyAnchorAdapterTransfersPrinciplesButNotFixedGarmentRecipes() {
