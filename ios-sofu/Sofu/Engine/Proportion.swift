@@ -51,7 +51,7 @@ struct BodyProfileEvidence: Sendable, Hashable {
             "shoulder": profile.shoulder, "neck": profile.neck, "arm": profile.arm,
             "inseam": profile.inseam, "legLengthCm": profile.legLengthCm, "armLengthCm": profile.armLengthCm
         ]
-        var resolved: [String: (value: Int, evidence: BodyFieldEvidence)] = [:]
+        var resolved: [String: BodyMeasurementEvidence] = [:]
         for (field, optionalValue) in values {
             guard let value = optionalValue, value > 0 else { continue }
             let evidence = profile.bodyEvidence[field] ?? (
