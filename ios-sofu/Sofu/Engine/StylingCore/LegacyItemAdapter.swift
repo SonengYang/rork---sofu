@@ -121,8 +121,8 @@ enum LegacyItemAdapter {
             availability: availability,
             isOwned: item.owned,
             isMutedByUser: item.userDisliked == true,
-            // The legacy schema does not reliably record field provenance. Do not invent
-            // confidence values; the new model keeps this empty until provenance is added.
+            // Only explicitly unresolved recognition fields receive zero confidence.
+            // Unmarked legacy values remain unscored for confidence rather than being called certain.
             fieldConfidence: Dictionary(uniqueKeysWithValues: unresolved.map { ($0, 0.0) })
         )
     }
