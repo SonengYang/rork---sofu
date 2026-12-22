@@ -356,7 +356,10 @@ nonisolated enum ColorCalibrator {
     static func kmeans(_ samples: [LabColor]) -> [Cluster] {
         guard samples.count >= 30 else { return [] }
         let k = 4
-        var centres = (0..<k).map { samples[($0 * samples.count) / k + samples.count / (2 * k)] }
+        let seedIndices: [Int] = (0..<k).map { clusterIndex in
+            (clusterIndex * samples.count) / k + samples.count / (2 * k)
+        }
+        var centres: [LabColor] = seedIndices.map { sampleIndex in samples[sampleIndex] }
         var assign = [Int](repeating: 0, count: samples.count)
         for _ in 0..<8 {
             for (i, s) in samples.enumerated() {
