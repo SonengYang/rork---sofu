@@ -57,6 +57,41 @@ struct StylingCoreTests {
         #expect(LegacyItemAdapter.project(item).availability == .available)
     }
 
+    @Test func candidateGeneratorRejectsUnconfirmedCategory() async throws {
+        let unknownTop = StylingGarment(id: "unknown-top", name: "未确认品类", role: .top, isCategoryKnown: false)
+        let bottom = StylingGarment(id: "bottom", name: "下装", role: .bottom)
+        let candidates = try await StylingCandidateGenerator(maximumCandidates: 50).generate(
+            garments: [unknownTop, bottom],
+            preferences: StylingPreferenceProfile(),
+            body: nil,
+            request: StylingRequest(),
+            principles: []
+        )
+        #expect(candidates.isEmpty)
+    }
+
+    @Test func unconfirmedRecognitionFieldsDoNotBecomeStylingFacts() {
+        var item = legacyWardrobeItem("uncertain")
+        item.color = "#FF0000"
+        item.colorName = "红色"
+        item.fit = "slim"
+        item.fabric = "羊毛"
+        item.silhouette = "x"
+        item.length = "short"
+        item.unconfirmedAttributes = ["colorName", "fit", "fabric", "silhouette", "length", "slot"]
+        let projected = LegacyItemAdapter.project(item)
+        #expect(!projected.isCategoryKnown)
+        #expect(projected.colorHex == nil)
+        #expect(projected.colorFamily == nil)
+        #expect(projected.colorTone == nil)
+        #expect(projected.fit == nil)
+        #expect(projected.fabric == nil)
+        #expect(projected.silhouette == nil)
+        #expect(projected.length == nil)
+        #expect(projected.fieldConfidence["fabric"] == 0)
+        #expect(projected.fieldConfidence["slot"] == 0)
+    }
+
     @Test func legacyWardrobeSnapshotSeparatesOwnedWishlistAndUnavailableItems() {
         var clean = Item(id: "clean", name: "clean", slot: .top, color: "#8B7355", colorName: "棕", tone: .warm, isAccent: false, style: [], tags: [], formality: 3, minTemp: 5, maxTemp: 25, owned: true, img: "clean")
         var wish = Item(id: "wish", name: "wish", slot: .top, color: "#8B7355", colorName: "棕", tone: .warm, isAccent: false, style: [], tags: [], formality: 3, minTemp: 5, maxTemp: 25, owned: false, img: "wish")
