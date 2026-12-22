@@ -420,9 +420,17 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             result -= 4
             notes.append("按用户自述的下身关注点，避免让\(bottom.name)成为过强视觉焦点")
         }
-        if body.avoidEmphasis.contains("midsection_focus"), let top, top.fit == "slim" {
+        if body.avoidEmphasis.contains("midsection_focus") || body.avoidEmphasis.contains("midsection_volume"), let top, top.fit == "slim" {
             result -= 3
             notes.append("按用户自述的腰腹关注点，\(top.name)的贴身程度需要本人确认")
+        }
+        if body.avoidEmphasis.contains("shoulder_focus"), let top, top.structure == "crisp" {
+            result -= 3
+            notes.append("按用户自述的肩部关注点，\(top.name)的肩部结构需要本人确认")
+        }
+        if body.avoidEmphasis.contains("lower_body_volume"), let bottom, bottom.fit == "loose" {
+            result -= 3
+            notes.append("按用户自述的下身关注点，\(bottom.name)的量感需要本人确认")
         }
         if body.avoidEmphasis.contains("overwhelming_volume"), garments.filter({ $0.fit == "loose" || $0.fit == "oversized" }).count >= 2 {
             result -= 4
