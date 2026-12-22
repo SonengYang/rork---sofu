@@ -980,4 +980,48 @@ struct StylingCoreTests {
         #expect(merged.likedDirections?.contains("错误的穿搭判断") != true)
     }
 
+
+    @Test func legacyAppStateWithoutNewOptionalConsentFieldsStillDecodes() throws {
+        let legacy = Data(#"{"onboarded":true,"items":[],"logs":[],"plans":{},"profile":{}}"#.utf8)
+        let restored = try JSONDecoder().decode(AppState.self, from: legacy)
+        #expect(restored.onboarded)
+        #expect(restored.journalConsent == nil)
+        #expect(restored.portraitConsent == nil)
+        #expect(restored.photoConsent == nil)
+        #expect(restored.pendingPortraitJournalEntryId == nil)
+    }
+
+    @Test func cloudSyncWholeSnapshotPreservesIndependentConsentAndPendingJournalState() throws {
+        var state = AppState()
+        state.aiConsent = true
+        state.curatorConsent = false
+        state.photoConsent = true
+        state.portraitConsent = false
+        state.journalConsent = true
+        state.pendingPortraitJournalEntryId = "journal-entry-42"
+        state.pendingPortraitPhoto = "file:body-test.jpg"
+        let snapshot = CloudSync.encode(state)
+        let restored = try JSONDecoder().decode(AppState.self, from: snapshot)
+        #expect(restored.aiConsent == true)
+        #expect(restored.curatorConsent == false)
+        #expect(restored.photoConsent == true)
+        #expect(restored.portraitConsent == false)
+        #expect(restored.journalConsent == true)
+        #expect(restored.pendingPortraitJournalEntryId == "journal-entry-42")
+        #expect(restored.pendingPortraitPhoto == "file:body-test.jpg")
+    }
+
+    @Test func portraitAndJournalConsentRemainIndependentWhenOneIsWithdrawn() throws {
+        var state = AppState()
+        state.portraitConsent = false
+        state.journalConsent = true
+        state.photoConsent = true
+        state.curatorConsent = true
+        let restored = try JSONDecoder().decode(AppState.self, from: CloudSync.encode(state))
+        #expect(restored.portraitConsent == false)
+        #expect(restored.journalConsent == true)
+        #expect(restored.photoConsent == true)
+        #expect(restored.curatorConsent == true)
+    }
+
 }
