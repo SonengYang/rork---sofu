@@ -135,6 +135,20 @@ struct StylingCoreTests {
         #expect(candidates.contains { $0.transformations.contains { $0.id == "reinterpret-oversized-shirt" } })
     }
 
+    @Test func evaluationReasonNamesSpecificGarmentsAndTheirRelationships() async throws {
+        let garments = [
+            StylingGarment(id: "top", name: "短款棉质白衬衫", role: .top, colorHex: "#FFFFFF", colorFamily: "白", silhouette: "straight", fit: "slim", fabric: "棉", length: "short"),
+            StylingGarment(id: "bottom", name: "高腰羊毛直筒裤", role: .bottom, colorHex: "#333333", colorFamily: "深灰", silhouette: "straight", fit: "regular", fabric: "羊毛", waistRise: "high"),
+            StylingGarment(id: "outer", name: "深灰羊毛大衣", role: .outerwear, colorHex: "#555555", colorFamily: "灰", fabric: "羊毛")
+        ]
+        let candidate = StylingCandidate(garmentIDs: ["top", "bottom", "outer"], styleDirection: "干练日常")
+        let result = try await StylingRuleEvaluator().evaluate(candidate, garments: garments, preferences: StylingPreferenceProfile(), body: nil, request: StylingRequest())
+        #expect(result.reason?.contains("短款棉质白衬衫") == true)
+        #expect(result.reason?.contains("高腰羊毛直筒裤") == true)
+        #expect(result.reason?.contains("高腰线") == true)
+        #expect(result.reason?.contains("深灰羊毛大衣") == true)
+    }
+
     @Test func evaluatorKeepsWeatherAndFitIssuesAsSoftFeedback() async throws {
         let shirt = StylingGarment(
             id: "shirt", name: "宽松白衬衫", role: .top,
