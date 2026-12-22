@@ -433,26 +433,6 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
                 notes.append("\(top.name)的清晰肩部线条与\(bottom.name)的直线廓形形成稳定比例")
             }
         }
-        if body.avoidEmphasis.contains("lower_body_focus"), let bottom, bottom.isAccent {
-            result -= 4
-            notes.append("按用户自述的下身关注点，避免让\(bottom.name)成为过强视觉焦点")
-        }
-        if body.avoidEmphasis.contains("midsection_focus") || body.avoidEmphasis.contains("midsection_volume"), let top, top.fit == "slim" {
-            result -= 3
-            notes.append("按用户自述的腰腹关注点，\(top.name)的贴身程度需要本人确认")
-        }
-        if body.avoidEmphasis.contains("shoulder_focus"), let top, top.structure == "crisp" {
-            result -= 3
-            notes.append("按用户自述的肩部关注点，\(top.name)的肩部结构需要本人确认")
-        }
-        if body.avoidEmphasis.contains("lower_body_volume"), let bottom, bottom.fit == "loose" {
-            result -= 3
-            notes.append("按用户自述的下身关注点，\(bottom.name)的量感需要本人确认")
-        }
-        if body.avoidEmphasis.contains("overwhelming_volume"), garments.filter({ $0.fit == "loose" || $0.fit == "oversized" }).count >= 2 {
-            result -= 4
-            notes.append("按用户自述的 petite 关注点，避免上下同时堆叠过多宽松量感")
-        }
         if notes.isEmpty { notes.append("身体比例信息只作轻度参考，不把身形分类变成固定穿搭模板。") }
         if garments.contains(where: { $0.fitObservation == .tooLarge }) {
             if candidate.transformations.contains(where: { $0.id.hasPrefix("reinterpret-oversized") }) {
