@@ -1694,6 +1694,7 @@ final class SofuStore {
         dna.keep.removeAll { $0 == line }
         dna.never.removeAll { $0 == line }
         dna.growth.removeAll { $0 == line }
+        dna.likedDirections?.removeAll { $0 == line }
         dna.palette.removeAll { $0 == line }
         state.userStyleBoundaries.removeAll { $0 == line }
         dna.summary.removeAll { $0 == line }
