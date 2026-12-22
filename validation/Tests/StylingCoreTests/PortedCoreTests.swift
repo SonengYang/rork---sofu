@@ -86,6 +86,7 @@ struct StylingCoreTests {
 
     @Test func confirmingAnUncertainAttributeMakesTheExistingItemEligibleAgain() async throws {
         var top = legacyWardrobeItem("confirmed-top")
+        top.style = ["Cleanfit"]
         top.fit = "loose"
         top.unconfirmedAttributes = ["fit"]
         #expect(LegacyItemAdapter.project(top).fit == nil)
@@ -93,7 +94,9 @@ struct StylingCoreTests {
         // This models the persisted Item after the user changes/confirms that exact field.
         top.unconfirmedAttributes = nil
         let projectedTop = LegacyItemAdapter.project(top)
-        let bottom = LegacyItemAdapter.project(legacyWardrobeItem("confirmed-bottom", slot: .bottom))
+        var bottomItem = legacyWardrobeItem("confirmed-bottom", slot: .bottom)
+        bottomItem.style = ["Cleanfit"]
+        let bottom = LegacyItemAdapter.project(bottomItem)
         #expect(projectedTop.fit == "loose")
         #expect(projectedTop.isCategoryKnown)
 
