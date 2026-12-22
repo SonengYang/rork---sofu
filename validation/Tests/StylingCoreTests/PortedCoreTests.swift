@@ -75,11 +75,11 @@ struct StylingCoreTests {
         let entries = [singlePhoto, batchFirst, batchSecond, manual, wishlist]
         let snapshot = LegacyItemAdapter.snapshot(entries)
 
-        #expect(Set(entries.map(\\.id)).count == entries.count)
+        #expect(Set(entries.map(\.id)).count == entries.count)
         #expect(snapshot.totalCount == 5)
         #expect(snapshot.ownedCount == 4)
         #expect(snapshot.wishlistCount == 1)
-        #expect(snapshot.candidatePool.map(\\.id).sorted() == ["batch-first", "batch-second", "manual-entry", "single-photo"])
+        #expect(snapshot.candidatePool.map(\.id).sorted() == ["batch-first", "batch-second", "manual-entry", "single-photo"])
         #expect(entries.first(where: { $0.id == "manual-entry" })?.source == "手动")
         #expect(entries.first(where: { $0.id == "wishlist-entry" })?.owned == false)
     }
