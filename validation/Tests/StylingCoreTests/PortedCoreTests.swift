@@ -57,6 +57,57 @@ struct StylingCoreTests {
         #expect(LegacyItemAdapter.project(item).availability == .available)
     }
 
+    @Test func singleBatchManualAndWishlistEntriesShareTheLegacyItemContract() {
+        var singlePhoto = legacyWardrobeItem("single-photo")
+        singlePhoto.source = "拍照识别"
+
+        var batchFirst = legacyWardrobeItem("batch-first")
+        batchFirst.source = "拍照识别"
+        var batchSecond = legacyWardrobeItem("batch-second")
+        batchSecond.source = "拍照识别"
+
+        var manual = legacyWardrobeItem("manual-entry")
+        manual.source = "手动"
+
+        var wishlist = legacyWardrobeItem("wishlist-entry", owned: false)
+        wishlist.source = "商品链接"
+
+        let entries = [singlePhoto, batchFirst, batchSecond, manual, wishlist]
+        let snapshot = LegacyItemAdapter.snapshot(entries)
+
+        #expect(Set(entries.map(\\.id)).count == entries.count)
+        #expect(snapshot.totalCount == 5)
+        #expect(snapshot.ownedCount == 4)
+        #expect(snapshot.wishlistCount == 1)
+        #expect(snapshot.candidatePool.map(\\.id).sorted() == ["batch-first", "batch-second", "manual-entry", "single-photo"])
+        #expect(entries.first(where: { $0.id == "manual-entry" })?.source == "手动")
+        #expect(entries.first(where: { $0.id == "wishlist-entry" })?.owned == false)
+    }
+
+    @Test func confirmingAnUncertainAttributeMakesTheExistingItemEligibleAgain() async throws {
+        var top = legacyWardrobeItem("confirmed-top")
+        top.fit = "loose"
+        top.unconfirmedAttributes = ["fit"]
+        #expect(LegacyItemAdapter.project(top).fit == nil)
+
+        // This models the persisted Item after the user changes/confirms that exact field.
+        top.unconfirmedAttributes = nil
+        let projectedTop = LegacyItemAdapter.project(top)
+        let bottom = LegacyItemAdapter.project(legacyWardrobeItem("confirmed-bottom", slot: .bottom))
+        #expect(projectedTop.fit == "loose")
+        #expect(projectedTop.isCategoryKnown)
+
+        let candidates = try await StylingCandidateGenerator(maximumCandidates: 40).generate(
+            garments: [projectedTop, bottom],
+            preferences: StylingPreferenceProfile(preferredStyleFamilies: ["Cleanfit"]),
+            body: nil,
+            request: request(),
+            principles: []
+        )
+        #expect(!candidates.isEmpty)
+        #expect(candidates.contains { $0.garmentIDs.contains("confirmed-top") && $0.garmentIDs.contains("confirmed-bottom") })
+    }
+
     @Test func candidateGarmentIDsResolveOnlyToOriginalOwnedItems() {
         let owned = legacyWardrobeItem("owned-original")
         let wishlist = legacyWardrobeItem("wishlist-original", owned: false)
