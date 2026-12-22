@@ -847,4 +847,120 @@ struct StylingCoreTests {
         #expect(Set(ranked.map(\.id)) == ["look-a", "look-b"])
     }
 
+
+    @Test func newUserWithoutBodyEvidenceDegradesWithoutInventedShape() {
+        let profile = Profile()
+        #expect(BodyProfileEvidence.resolve(profile).measurements.isEmpty)
+        #expect(LegacyStylingInputAdapter.bodyProfile(from: profile) == nil)
+    }
+
+    @Test func heightAloneDoesNotInferBodyShape() {
+        var profile = Profile()
+        profile.height = 172
+        BodyProfileEvidence.markManualConfirmation("height", in: &profile)
+        #expect(LegacyStylingInputAdapter.bodyProfile(from: profile) == nil)
+        #expect(BodyProfileEvidence.resolve(profile).measurements["height"]?.evidence.source == .manualConfirmed)
+    }
+
+    @Test func confirmedBodyDescriptionWinsOverHigherConfidenceAI() {
+        var profile = Profile()
+        BodyProfileEvidence.confirmBodyDescription("肩胯比例接近", in: &profile)
+        let ai = PortraitInfo(faceShape: "圆脸", hair: "短发", hairLength: "short", body: "肩部明显更宽", undertone: "neutral",
+                              bodySource: "ai", bodyConfidence: 0.99, bodyUserConfirmed: false, bodyUpdatedAt: "2026-12-23")
+        BodyProfileEvidence.applyAIObservation(ai, to: &profile)
+        #expect(profile.bodyDescription == "肩胯比例接近")
+        #expect(profile.bodyDescriptionSource == BodyEvidenceSource.manualConfirmed.rawValue)
+        #expect(LegacyStylingInputAdapter.bodyProfile(from: profile)?.bodyDescription == "肩胯比例接近")
+    }
+
+    @Test func ownAndReferencePhotoEvidenceStayInSeparateCategories() {
+        let mixed = StyleDNA(summary: ["本人常穿直筒裤"], signatures: ["本人偏爱深色"], keep: ["自然廓形"],
+                             likedDirections: ["宽肩西装"], never: ["AI猜测禁忌"], palette: ["黑"],
+                             families: [], growth: ["尝试宽肩西装"], updated: "2026-12-23", sources: 2)
+        let ownOnly = mixed.normalizedForSources(ownPhotoCount: 1, likedReferenceCount: 0)
+        let referenceOnly = mixed.normalizedForSources(ownPhotoCount: 0, likedReferenceCount: 1)
+        #expect(ownOnly.summary == ["本人常穿直筒裤"])
+        #expect(ownOnly.likedDirections?.isEmpty == true)
+        #expect(referenceOnly.summary.isEmpty)
+        #expect(referenceOnly.signatures.isEmpty)
+        #expect(referenceOnly.likedDirections == ["宽肩西装"])
+        #expect(referenceOnly.never.isEmpty)
+    }
+
+    @Test func explicitNoSkirtBoundaryIsARealHardConstraint() {
+        let skirt = StylingGarment(id: "skirt", name: "黑色半身裙", role: .bottom, garmentKind: "半身裙")
+        let candidate = StylingCandidate(garmentIDs: ["skirt"], styleDirection: "日常")
+        let findings = StylingHardConstraintChecker.inspect(
+            candidate, garments: [skirt],
+            preferences: StylingPreferenceProfile(styleDNANever: ["不接受裙子"]),
+            request: StylingRequest()
+        )
+        #expect(findings.contains { $0.code == "style_dna_never" && $0.severity == .hard })
+    }
+
+    @Test func softLikedDirectionNeverCreatesHardConstraint() {
+        let garment = StylingGarment(id: "skirt", name: "半身裙", role: .bottom)
+        let candidate = StylingCandidate(garmentIDs: ["skirt"], styleDirection: "日常")
+        let findings = StylingHardConstraintChecker.inspect(
+            candidate, garments: [garment],
+            preferences: StylingPreferenceProfile(styleDNAPreferences: ["喜欢裙装"]),
+            request: StylingRequest()
+        )
+        #expect(!findings.contains { $0.severity == .hard && $0.code == "style_dna_never" })
+    }
+
+    @Test func deletedIncorrectStyleEvidenceCannotReturnOnReanalysis() {
+        let original = StyleDNA(summary: ["常穿白衬衫"], signatures: ["错误：喜欢紧身衣"], keep: [],
+                                likedDirections: ["紧身衣"], never: [], palette: ["白"],
+                                families: [], growth: [], updated: "2026-12-01", sources: 1)
+        let removed = original.applyingUserRemovals(["错误：喜欢紧身衣", "紧身衣"])
+        let later = StyleDNA.mergingStable(current: removed, incoming: original, ownPhotoCount: 1, likedReferenceCount: 1)
+            .applyingUserRemovals(["错误：喜欢紧身衣", "紧身衣"])
+        #expect(!later.signatures.contains("错误：喜欢紧身衣"))
+        #expect(later.likedDirections?.contains("紧身衣") != true)
+    }
+
+    @Test func workdayAndWeekendTracksChangeActualStylingCoreScore() async throws {
+        let garment = StylingGarment(id: "retro-top", name: "复古衬衫", role: .top, styleCues: ["复古"])
+        let candidate = StylingCandidate(garmentIDs: ["retro-top"], styleDirection: "日常")
+        let track = StyleTrack(kind: "weekend", styles: ["复古": 1])
+        let basePreferences = LegacyStylingInputAdapter.preferences(profile: Profile())
+        let weekendPreferences = LegacyStylingInputAdapter.preferences(profile: Profile(), track: track)
+        let evaluator = StylingRuleEvaluator()
+        let base = try await evaluator.evaluate(candidate, garments: [garment], preferences: basePreferences, body: nil, request: StylingRequest())
+        let weekend = try await evaluator.evaluate(candidate, garments: [garment], preferences: weekendPreferences, body: nil, request: StylingRequest())
+        let baseScore = base.dimensionScores.first(where: { $0.dimension == .personalStyle })?.score ?? 0
+        let weekendScore = weekend.dimensionScores.first(where: { $0.dimension == .personalStyle })?.score ?? 0
+        #expect(weekendScore > baseScore)
+    }
+
+    @Test func journalEvidenceCannotOverwriteLongTermStyleProfile() {
+        let original = StyleDNA(summary: ["本人日常穿搭"], signatures: ["偏爱直筒裤"], keep: ["自然廓形"],
+                                likedDirections: ["复古西装"], never: [], palette: ["黑"], families: [],
+                                growth: ["尝试轻薄叠穿"], updated: "2026-12-01", sources: 2)
+        let next = original.addingJournalEvidence(updated: "2026-12-23")
+        #expect(next.summary == original.summary)
+        #expect(next.signatures == original.signatures)
+        #expect(next.likedDirections == original.likedDirections)
+        #expect(next.palette == original.palette)
+        #expect(next.updated == original.updated)
+        #expect(next.sourceBreakdown?.first(where: { $0.kind == "journal" })?.count == 1)
+    }
+
+    @Test func manualProfileSurvivesNextAIReadRecommendationAndAccountRestore() throws {
+        var state = AppState()
+        BodyProfileEvidence.confirmBodyDescription("肩胯比例接近", in: &state.profile)
+        BodyProfileEvidence.markUserMeasurement("height", in: &state.profile)
+        let ai = PortraitInfo(faceShape: "圆脸", hair: "短发", hairLength: "short", body: "肩宽明显", undertone: "neutral",
+                              bodySource: "ai", bodyConfidence: 0.98, bodyUserConfirmed: false, bodyUpdatedAt: "2026-12-23")
+        BodyProfileEvidence.applyAIObservation(ai, to: &state.profile)
+        let recommendationProfile = LegacyStylingInputAdapter.bodyProfile(from: state.profile)
+        #expect(recommendationProfile?.bodyDescription == "肩胯比例接近")
+        #expect(recommendationProfile?.bodyDescriptionSource == BodyEvidenceSource.manualConfirmed.rawValue)
+        let restored = try JSONDecoder().decode(AppState.self, from: JSONEncoder().encode(state))
+        #expect(restored.profile.bodyDescription == "肩胯比例接近")
+        #expect(restored.profile.bodyEvidence["height"]?.source == .manualConfirmed)
+        #expect(LegacyStylingInputAdapter.bodyProfile(from: restored.profile)?.bodyDescription == "肩胯比例接近")
+    }
+
 }
