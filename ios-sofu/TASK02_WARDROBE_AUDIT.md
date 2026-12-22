@@ -56,4 +56,4 @@ The legacy recognition flow has an `uncertain` field list and the review UI disp
 
 ## Acceptance status
 
-Task 02 is in progress, not complete. The first adapter/snapshot regression suite passes in CI; the iOS build and Release build are still being checked. Real-device wardrobe verification and unresolved-field provenance are still outstanding.
+Task 02 is in progress, not complete. The first adapter/snapshot slice passed all three CI stages (Swift tests, iOS build-for-testing, Release build) at commit \`5311ce6020e9c991233deeb609847d44997d8a46\`. The later provenance changes have new regression tests; the most recent Actions job ended before any runner step started (empty step list), so the post-change CI result is not yet verified. Real-device wardrobe verification also remains outstanding.
