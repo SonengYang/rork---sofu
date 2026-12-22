@@ -39,6 +39,18 @@ struct StylingCoreTests {
         )
     }
 
+    @Test func legacyItemAdapterMapsClothingStatusToAvailability() {
+        var item = Item(id: "status-item", name: "状态测试上衣", slot: .top, color: "#FFFFFF", colorName: "白", tone: .warm, isAccent: false, style: [], tags: [], formality: 2, minTemp: 0, maxTemp: 0, owned: true, img: "status")
+        item.status = .dirty
+        #expect(LegacyItemAdapter.project(item).availability == .dirty)
+        item.status = .washing
+        #expect(LegacyItemAdapter.project(item).availability == .washing)
+        item.status = .stored
+        #expect(LegacyItemAdapter.project(item).availability == .stored)
+        item.status = .clean
+        #expect(LegacyItemAdapter.project(item).availability == .available)
+    }
+
     @Test func legacyItemAdapterPreservesPerItemTaste() {
         var item = Item(id: "taste-item", name: "棕色针织上衣", slot: .top, color: "#8B4513", colorName: "棕", tone: .warm, isAccent: false, style: [], tags: [], formality: 2, minTemp: 0, maxTemp: 0, owned: true, img: "taste-item")
         let taste = ItemTaste(silhouette: 0.45, formality: 0.2, ornament: -0.1, energy: 0.3,
