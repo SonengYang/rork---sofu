@@ -993,12 +993,16 @@ struct StylingCoreTests {
             profile: Profile(), track: StyleTrack(kind: "weekend", styles: ["复古": 1])
         )
 
-        let workdayEvaluations = try await evaluator.evaluate(
-            candidates, garments: garments, preferences: workdayPreferences, body: nil, request: request
-        )
-        let weekendEvaluations = try await evaluator.evaluate(
-            candidates, garments: garments, preferences: weekendPreferences, body: nil, request: request
-        )
+        var workdayEvaluations: [StylingEvaluation] = []
+        var weekendEvaluations: [StylingEvaluation] = []
+        for candidate in candidates {
+            workdayEvaluations.append(try await evaluator.evaluate(
+                candidate, garments: garments, preferences: workdayPreferences, body: nil, request: request
+            ))
+            weekendEvaluations.append(try await evaluator.evaluate(
+                candidate, garments: garments, preferences: weekendPreferences, body: nil, request: request
+            ))
+        }
         let weights = StylingWeights()
         let workdayRanked = ranker.rank(candidates, evaluations: workdayEvaluations, request: request, weights: weights)
         let weekendRanked = ranker.rank(candidates, evaluations: weekendEvaluations, request: request, weights: weights)
