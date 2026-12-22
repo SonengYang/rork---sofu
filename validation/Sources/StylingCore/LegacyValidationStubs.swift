@@ -18,7 +18,14 @@ struct Item: Sendable {
     var silhouette: String? = nil; var fitExtreme: String? = nil; var userDisliked: Bool? = nil
     var laundry: Bool? = nil; var inHamper: Bool? = nil; var stowed: Bool? = nil
     var isOnePiece: Bool { tags.contains("onepiece") }
-    var status: ClothingStatus { stowed == true ? .stored : (laundry == true ? .washing : (inHamper == true ? .dirty : .clean)) }
+    var status: ClothingStatus {
+        get { stowed == true ? .stored : (laundry == true ? .washing : (inHamper == true ? .dirty : .clean)) }
+        set {
+            stowed = newValue == .stored ? true : nil
+            laundry = newValue == .washing ? true : nil
+            inHamper = newValue == .dirty ? true : nil
+        }
+    }
     var materialText: String? { material ?? fabric }
 }
 enum Occasion: String { case commute = "通勤", casual = "休闲", interview = "面试", client = "见客户", business = "商务正装", date = "约会", party = "聚会", wedding = "婚礼" }
