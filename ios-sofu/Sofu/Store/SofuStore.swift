@@ -1443,10 +1443,23 @@ final class SofuStore {
     func setAIConsent(_ on: Bool) { state.aiConsent = on }
     func setJournalConsent(_ on: Bool) {
         state.journalConsent = on
-        guard !on, var dna = state.styleDNA else { return }
-        dna.sourceBreakdown = (dna.sourceBreakdown ?? []).filter { $0.kind != "journal" }
-        dna.sources = dna.sourceBreakdown?.reduce(0) { $0 + $1.count }
-        state.styleDNA = dna
+        guard !on else { return }
+        // Remove only AI outputs derived from journal photos; retain the journal itself,
+        // portrait data, reference-photo data and unrelated AI permissions.
+        var profileDNA = state.styleDNA
+        if var dna = profileDNA {
+            dna.sourceBreakdown = (dna.sourceBreakdown ?? []).filter { $0.kind != "journal" }
+            dna.sources = dna.sourceBreakdown?.reduce(0) { $0 + $1.count }
+            profileDNA = dna
+            state.styleDNA = dna
+        }
+        var learned = v8
+        learned.journalNotes = [:]
+        v8 = learned
+        state.pendingPortrait = nil
+        if let pending = state.pendingPortraitPhoto { Self.deleteImage(pending) }
+        state.pendingPortraitPhoto = nil
+        state.pendingPortraitJournalEntryId = nil
     }
     func setCuratorConsent(_ on: Bool) {
         state.curatorConsent = on
@@ -1727,10 +1740,12 @@ final class SofuStore {
     }
 
     /// Each outfit photo in the journal tunes the portrait; a clear change asks first.
-    func checkJournalPortrait(_ image: UIImage) async -> Bool {
-        guard state.journalConsent == true, let data = image.jpeg(maxEdge: 768) else { return false }
-        guard state.portraitConsent == true else { return true }
-        guard let current = state.profile.portraitInfo else { return true }
+    func checkJournalPortrait(_ image: UIImage, entryId: String) async -> Bool {
+        // Journal AI permission alone never authorizes portrait/profile learning.
+        guard state.journalConsent == true, state.portraitConsent == true,
+              state.journal.contains(where: { $0.id == entryId }),
+              let data = image.jpeg(maxEdge: 768),
+              let current = state.profile.portraitInfo else { return false }
         guard let check = try? await PortraitAnalyzer.check(data, against: current), check.samePerson else { return false }
         #if DEBUG
         print("portrait_check changed=\(check.changed)")
@@ -1739,14 +1754,23 @@ final class SofuStore {
             if let old = state.pendingPortraitPhoto { Self.deleteImage(old) }
             state.pendingPortraitPhoto = Self.saveImage(image, prefix: "body")
             state.pendingPortrait = check.info
-        } else if state.profile.bodyPhotos.count < 6, let ref = Self.saveImage(image, prefix: "body") {
+            state.pendingPortraitJournalEntryId = entryId
+            return false
+        }
+        if state.profile.bodyPhotos.count < 6, let ref = Self.saveImage(image, prefix: "body") {
             state.profile.bodyPhotos.append(ref)
         }
         return true
     }
 
     func acceptPendingPortrait() {
-        guard let info = state.pendingPortrait else { return }
+        guard let info = state.pendingPortrait,
+              let entryId = state.pendingPortraitJournalEntryId,
+              state.journal.contains(where: { $0.id == entryId }),
+              state.portraitConsent == true else {
+            declinePendingPortrait()
+            return
+        }
         BodyProfileEvidence.applyAIObservation(info, to: &state.profile)
         if let photo = state.pendingPortraitPhoto {
             var photos = state.profile.bodyPhotos
@@ -1756,6 +1780,7 @@ final class SofuStore {
         }
         state.pendingPortrait = nil
         state.pendingPortraitPhoto = nil
+        state.pendingPortraitJournalEntryId = nil
         state.profile.portraitVersion += 1
         Task { await analyzePortrait() }
     }
@@ -1764,6 +1789,7 @@ final class SofuStore {
         if let p = state.pendingPortraitPhoto { Self.deleteImage(p) }
         state.pendingPortrait = nil
         state.pendingPortraitPhoto = nil
+        state.pendingPortraitJournalEntryId = nil
     }
     func setNoGuidance(_ on: Bool) { state.noGuidance = on }
 
@@ -1952,7 +1978,11 @@ final class SofuStore {
         let key = DateKey.string(date)
         guard let real = Self.saveImage(image, prefix: "journal") else { return }
         let toon = Cartoonizer.render(image).flatMap { Self.saveImage($0, prefix: "toon") }
+        let replacedIds = Set(state.journal.filter { $0.date == key }.map(\.id))
         state.journal.removeAll { $0.date == key }
+        if let pendingId = state.pendingPortraitJournalEntryId, replacedIds.contains(pendingId) {
+            declinePendingPortrait()
+        }
         let entryId = UUID().uuidString
         state.journal.append(JournalEntry(id: entryId, date: key, img: real, toonImg: toon))
         if let log = state.logs.first(where: { $0.date == key }) {
@@ -1962,7 +1992,7 @@ final class SofuStore {
         // 日记照只在用户同意“AI 点评日记照”后才发给 AI。
         guard state.journalConsent == true else { return }
         Task {
-            let isOwnPhoto = await checkJournalPortrait(image)
+            let isOwnPhoto = await checkJournalPortrait(image, entryId: entryId)
             if isOwnPhoto { await refineStyleDNA(image) }
             await readJournalPhoto(image, entryId: entryId, date: key)
         }
