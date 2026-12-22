@@ -248,7 +248,7 @@ struct StylingCoreTests {
             category: "日系松弛",
             scene: ["日常"],
             bodyType: nil,
-            designParams: ["colorStrategy": "lowContrast", "silhouette": "relaxed"],
+            designParams: ["colorStrategy": "lowContrast", "fitType": "上宽松+下直筒,松弛不垮", "palette": "浅灰、浅蓝、白", "materialTendency": "structured"],
             slots: [AnchorSlot(slot: "top", type: "白衬衫", color: "白", fit: "oversize")],
             tips: "保持自然层次"
         )
@@ -257,6 +257,9 @@ struct StylingCoreTests {
         #expect(principles.count == 1)
         #expect(principles[0].family == "日系松弛")
         #expect(principles[0].colorRelationships.contains("colorStrategy:lowContrast"))
+        #expect(principles[0].silhouetteRelationships.contains("fitType:上宽松+下直筒,松弛不垮"))
+        #expect(principles[0].colorRelationships.contains("palette:浅灰、浅蓝、白"))
+        #expect(principles[0].materialRelationships.contains("materialTendency:structured"))
         #expect(!principles[0].visualPrinciples.contains("白衬衫"))
     }
 
