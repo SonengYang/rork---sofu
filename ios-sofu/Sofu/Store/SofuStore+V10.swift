@@ -120,8 +120,40 @@ extension SofuStore {
                                    text: input.occasionText ?? "", dateKey: key, city: input.city)
         }
         let runInput = input
+
+        // Shadow-only migration: the legacy pipeline remains the source of the visible result.
+        // Run StylingCore against the exact same daily input and user profile in the background.
+        let shadowProfile = state.profile
+        let shadowDNA = personalDNA
+        let shadowCommuteMode = state.commuteMode
+        let shadowCommuteLength = state.commuteLength
+        let shadowOutdoorTime = state.outdoorTime
+        let shadowTask = Task(priority: .utility) {
+            try? await LegacyStylingShadowRunner().run(
+                input: runInput,
+                profile: shadowProfile,
+                styleTrack: runInput.styleTrack,
+                dna: shadowDNA,
+                commuteMode: shadowCommuteMode,
+                commuteLength: shadowCommuteLength,
+                outdoorTime: shadowOutdoorTime,
+                requestedLookCount: max(1, count)
+            )
+        }
+
         // 凑不够两套时，run 内部先走“保目的 + 加风格元素”的兜底。
         var run = await Task.detached(priority: .userInitiated) { FivePipeline.run(runInput) }.value
+        let legacyShadowSignatures = Set(run.looks.map { Set($0.itemIds).sorted().joined(separator: "|") })
+        Task(priority: .utility) {
+            guard let shadow = await shadowTask.value else { return }
+            let newSignatures = Set(shadow.candidates.map(\.signature))
+            let overlap = legacyShadowSignatures.intersection(newSignatures).count
+            let report = "styling_core_shadow legacy=\(legacyShadowSignatures.count) new=\(newSignatures.count) overlap=\(overlap) eligible=\(shadow.evaluations.filter(\.isEligible).count) directions=\(Set(shadow.candidates.map(\.styleDirection)).count) diagnostics=\(shadow.diagnostics.count)"
+            #if DEBUG
+            print(report)
+            #endif
+            self.logWrite(report)
+        }
         // 12-13：搭配一律走锚点。一套锚点搭配都没有时，才用无锚点自由拼接当最后手段（卡片如实写）。
         let bestMatch = run.looks.filter { $0.anchor != nil }.map(\.match).max() ?? 0
         let hasAnchorLook = run.looks.contains { $0.anchor != nil }
