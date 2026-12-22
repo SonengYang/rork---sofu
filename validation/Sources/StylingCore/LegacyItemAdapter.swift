@@ -57,7 +57,7 @@ enum LegacyItemAdapter {
         default:
             // fitExtreme is an AI/user-confirmed garment attribute in the legacy schema.
             // Do not infer "too large" from the generic fit="loose" value.
-            let extreme = item.fitExtreme?.lowercased()
+            let extreme = known(nonEmpty(item.fitExtreme), "fit")?.lowercased()
             fitObservation = (extreme == "oversize" || extreme == "oversized") ? .tooLarge : .unknown
         }
 
@@ -110,7 +110,7 @@ enum LegacyItemAdapter {
             metal: known(nonEmpty(item.metal), "metal"),
             hatStyle: item.hatStyle,
             glassesStyle: item.glassesStyle,
-            fitExtreme: item.fitExtreme,
+            fitExtreme: known(nonEmpty(item.fitExtreme), "fit"),
             fitFeedback: item.fitFeedback,
             formality: item.formality,
             warmthLevel: item.warmth,
