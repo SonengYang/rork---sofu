@@ -9,6 +9,7 @@ struct StyleDNAView: View {
     @State private var showPicker = false
     @State private var picks: [PhotosPickerItem] = []
     @State private var adding = false
+    @State private var boundaryDraft = ""
 
     private let cols = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10),
                         GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
@@ -20,6 +21,7 @@ struct StyleDNAView: View {
                 section("常这样穿", dna.signatures)
                 section("一直保留", dna.keep)
                 section("不碰", dna.never)
+                boundaryCard
                 if store.state.personalization && !store.state.noGuidance {
                     section("可以试试", dna.growth)
                 }
@@ -176,6 +178,37 @@ struct StyleDNAView: View {
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Palette.hairline))
             }
         }
+    }
+
+    /// Only an explicit user action creates a hard boundary; inferred photos never populate this list.
+    private var boundaryCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("明确不接受的穿法")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Palette.secondary)
+            HStack(spacing: 10) {
+                TextField("例如：不穿裙子 / 不穿高跟鞋", text: $boundaryDraft)
+                    .font(.system(size: 14))
+                    .textInputAutocapitalization(.never)
+                    .padding(.horizontal, 12)
+                    .frame(height: 44)
+                    .background(Palette.canvas, in: RoundedRectangle(cornerRadius: 10))
+                Button("添加") {
+                    let value = boundaryDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !value.isEmpty else { return }
+                    store.setStyleHardBoundary(value, enabled: true)
+                    boundaryDraft = ""
+                }
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Palette.green)
+                .disabled(boundaryDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            Text("只有你亲自添加的内容才会作为推荐硬约束。喜欢的风格和日常习惯只影响排序。")
+                .font(.system(size: 12))
+                .foregroundStyle(Palette.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .card(padding: 14)
     }
 
     private var likesGrid: some View {
