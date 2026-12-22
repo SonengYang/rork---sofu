@@ -1719,6 +1719,8 @@ final class SofuStore {
     @discardableResult
     func addWish(_ draft: Item, image: UIImage?, advice: SizeAdvice?) -> String {
         var item = draft
+        // Draft IDs (especially the shared photo-review "draft" ID) must never be persisted.
+        item.id = UUID().uuidString
         item.owned = false
         if let image, let ref = Self.saveImage(image, prefix: "wish") {
             item.img = ref
