@@ -54,7 +54,7 @@ enum LegacyStylingInputAdapter {
             lifestyle: StylingLifestyleContext(
                 occasion: input.occasionText ?? input.occasion.rawValue,
                 venue: nil,
-                commuteMode: commuteMode(from: commuteMode),
+                commuteMode: mapCommuteMode(from: commuteMode),
                 activityLevel: activityLevel(from: outdoorTime),
                 expectedOutdoorExposureMinutes: outdoorMinutes(from: outdoorTime, commuteLength: commuteLength),
                 weather: weather,
@@ -165,7 +165,7 @@ enum LegacyStylingInputAdapter {
         }
     }
 
-    private static func commuteMode(from raw: String?) -> CommuteMode {
+    private static func mapCommuteMode(from raw: String?) -> CommuteMode {
         guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !value.isEmpty else { return .unknown }
         switch value {
         case "walking", "walk", "步行", "走路": return .walking
