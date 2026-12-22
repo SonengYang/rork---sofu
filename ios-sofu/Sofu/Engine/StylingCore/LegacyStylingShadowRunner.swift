@@ -20,7 +20,33 @@ struct LegacyStylingShadowRunner: Sendable {
         outdoorTime: String? = nil,
         requestedLookCount: Int = 3
     ) async throws -> StylingEngineResult {
-        let garments = LegacyItemAdapter.project(input.items)
+        try await run(
+            wardrobe: LegacyItemAdapter.snapshot(input.items),
+            input: input,
+            profile: profile,
+            styleTrack: styleTrack,
+            dna: dna,
+            taste: taste,
+            commuteMode: commuteMode,
+            commuteLength: commuteLength,
+            outdoorTime: outdoorTime,
+            requestedLookCount: requestedLookCount
+        )
+    }
+
+    func run(
+        wardrobe: LegacyWardrobeSnapshot,
+        input: FiveInput,
+        profile: Profile,
+        styleTrack: StyleTrack? = nil,
+        dna: StyleDNA? = nil,
+        taste: TasteProfile? = nil,
+        commuteMode: String? = nil,
+        commuteLength: String? = nil,
+        outdoorTime: String? = nil,
+        requestedLookCount: Int = 3
+    ) async throws -> StylingEngineResult {
+        let garments = wardrobe.garments
         let preferences = LegacyStylingInputAdapter.preferences(
             profile: profile,
             track: styleTrack ?? input.styleTrack,
