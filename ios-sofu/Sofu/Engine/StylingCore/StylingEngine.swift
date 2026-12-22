@@ -36,6 +36,8 @@ struct StylingEngine: Sendable {
             principles: principles
         )
 
+        var evaluationRequest = request
+        evaluationRequest.stylePrinciples = principles
         var evaluations: [StylingEvaluation] = []
         evaluations.reserveCapacity(generated.count)
         for candidate in generated {
@@ -44,7 +46,7 @@ struct StylingEngine: Sendable {
                 garments: garments,
                 preferences: preferences,
                 body: body,
-                request: request
+                request: evaluationRequest
             )
             let totalWeight = weights.values.values.reduce(0, +)
             if totalWeight > 0 {
