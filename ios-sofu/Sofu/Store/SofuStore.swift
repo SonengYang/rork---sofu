@@ -1572,12 +1572,18 @@ final class SofuStore {
 
     func analyzePortrait() async {
         guard state.portraitConsent == true, !analyzingPortrait else { return }
-        let photos = state.profile.bodyPhotos.prefix(4).compactMap { Self.loadImage($0)?.jpeg(maxEdge: 1024) }
+        let refs = Array(state.profile.bodyPhotos.prefix(4))
+        let version = state.profile.portraitVersion
+        let photos = refs.compactMap { Self.loadImage($0)?.jpeg(maxEdge: 1024) }
         guard !photos.isEmpty else { return }
         analyzingPortrait = true
         defer { analyzingPortrait = false }
         do {
             let info = try await PortraitAnalyzer.analyze(Array(photos))
+            // Consent may be withdrawn or the portrait replaced while the AI request is in flight.
+            guard state.portraitConsent == true,
+                  state.profile.portraitVersion == version,
+                  Array(state.profile.bodyPhotos.prefix(4)) == refs else { return }
             BodyProfileEvidence.applyAIObservation(info, to: &state.profile)
             #if DEBUG
             print("portrait_analyzed photos=\(photos.count)")
