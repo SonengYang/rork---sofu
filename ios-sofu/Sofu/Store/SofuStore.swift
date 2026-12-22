@@ -1441,8 +1441,11 @@ final class SofuStore {
         state.pendingPortrait = nil
         state.pendingPortraitPhoto = nil
         state.profile.portraitVersion += 1
-        // Keep independently consented liked-reference photos and their style evidence.
-        // The portrait itself and generated try-ons are removed below.
+        // StyleDNA currently combines own-photo and liked-reference evidence. Invalidate the
+        // mixed result on portrait withdrawal; retain independently consented liked-reference
+        // files and rebuild from them only when photoConsent remains enabled.
+        state.styleDNA = nil
+        state.profile.preferredStyleTags = nil
         state.profile.portraitFace.map(Self.deleteImage)
         state.profile.portraitBody.map(Self.deleteImage)
         state.profile.portraitFace = nil
@@ -1453,6 +1456,9 @@ final class SofuStore {
         state.spins.values.flatMap { $0 }.forEach(Self.deleteImage)
         state.spins = [:]
         clearV8Portrait()
+        if state.photoConsent == true {
+            Task { await analyzeStyleDNA() }
+        }
     }
 
     // MARK: Portrait (the user's own photos)
