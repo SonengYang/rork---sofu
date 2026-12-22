@@ -152,7 +152,7 @@ enum LegacyStylingInputAdapter {
             shoulderToHip: shoulderToHip,
             preferredEmphasis: emphasis,
             avoidEmphasis: [],
-            confidence: min(0.9, 0.35 + Double(evidenceCount) * 0.14 + (avoid.isEmpty ? 0 : 0.08))
+            confidence: min(0.9, 0.35 + Double(evidenceCount) * 0.14)
         )
     }
 
