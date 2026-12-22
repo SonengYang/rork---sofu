@@ -383,6 +383,7 @@ struct StylingCoreTests {
 
         #expect(body != nil)
         #expect(body?.shoulderToHip != nil)
+        #expect(body?.torsoToLegs != nil)
         #expect(body?.preferredEmphasis.contains("measured_leg_proportion:short") == true)
         #expect(body?.preferredEmphasis.contains("measured_arm_proportion:short") == true)
         #expect(body?.confidence ?? 0 > 0.5)
