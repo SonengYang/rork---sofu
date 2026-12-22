@@ -149,6 +149,27 @@ struct StylingCoreTests {
         #expect(result.reason?.contains("深灰羊毛大衣") == true)
     }
 
+    @Test func measuredLegRatioChangesProportionScoreAndNamesTheGarments() async throws {
+        let body = BodyProportionProfile(torsoToLegs: 0.74, confidence: 0.85)
+        let balanced = [
+            StylingGarment(id: "short-top", name: "短款白上衣", role: .top, length: "short", fit: "slim"),
+            StylingGarment(id: "high-bottom", name: "高腰直筒裤", role: .bottom, silhouette: "straight", waistRise: "high")
+        ]
+        let unbalanced = [
+            StylingGarment(id: "long-top", name: "長款上衣", role: .top, length: "long", fit: "regular"),
+            StylingGarment(id: "low-bottom", name: "低腰长裤", role: .bottom, silhouette: "straight", waistRise: "low")
+        ]
+        let evaluator = StylingRuleEvaluator()
+        let good = try await evaluator.evaluate(StylingCandidate(garmentIDs: ["short-top", "high-bottom"], styleDirection: "日常"),
+            garments: balanced, preferences: StylingPreferenceProfile(), body: body, request: StylingRequest())
+        let weak = try await evaluator.evaluate(StylingCandidate(garmentIDs: ["long-top", "low-bottom"], styleDirection: "日常"),
+            garments: unbalanced, preferences: StylingPreferenceProfile(), body: body, request: StylingRequest())
+        let goodScore = good.dimensionScores.first(where: { $0.dimension == StylingScoreDimension.proportion })?.score ?? 0
+        let weakScore = weak.dimensionScores.first(where: { $0.dimension == StylingScoreDimension.proportion })?.score ?? 0
+        #expect(goodScore > weakScore)
+        #expect(good.dimensionScores.first(where: { $0.dimension == StylingScoreDimension.proportion })?.explanation.contains("高腰直筒裤") == true)
+    }
+
     @Test func evaluatorKeepsWeatherAndFitIssuesAsSoftFeedback() async throws {
         let shirt = StylingGarment(
             id: "shirt", name: "宽松白衬衫", role: .top,
