@@ -271,7 +271,7 @@ final class SofuStore {
         guard !rules.isEmpty else { return [] }
         return Set(state.items.filter { item in
             StylingHardConstraintChecker.matchesStyleDNANever(rules, garment: LegacyItemAdapter.project(item))
-        }.map(\\.id))
+        }.map { $0.id })
     }
 
     private func makeStylist() -> Stylist {
@@ -710,6 +710,9 @@ final class SofuStore {
                          isMale: state.profile.gender == "male", styleGroup: plan.date == displayKey && eveningMode ? state.tomorrowStyle : nil,
                          lockedItemId: plan.date == displayKey && eveningMode ? nil : nil)
         applyV11(&input, plan: plan)
+        // The existing live FivePipeline already consumes this optional track for anchor ranking.
+        // StylingCore remains shadow-only; no production entry-point switch is made here.
+        input.styleTrack = state.personalization ? styleTracks?.track(for: plan.date) : nil
         input.avoid.formUnion(styleBoundaryExcludedItemIDs)
         let (recent, pen) = wearInputs(key: plan.date)
         input.recentOutfits = recent
@@ -1438,7 +1441,13 @@ final class SofuStore {
     // MARK: Settings
 
     func setAIConsent(_ on: Bool) { state.aiConsent = on }
-    func setJournalConsent(_ on: Bool) { state.journalConsent = on }
+    func setJournalConsent(_ on: Bool) {
+        state.journalConsent = on
+        guard !on, var dna = state.styleDNA else { return }
+        dna.sourceBreakdown = (dna.sourceBreakdown ?? []).filter { $0.kind != "journal" }
+        dna.sources = dna.sourceBreakdown?.reduce(0) { $0 + $1.count }
+        state.styleDNA = dna
+    }
     func setCuratorConsent(_ on: Bool) {
         state.curatorConsent = on
         if !on { curateFailed.removeAll() }
@@ -1528,14 +1537,17 @@ final class SofuStore {
         state.profile.bodyPhotos.removeAll { $0 == ref }
         Self.deleteImage(ref)
         state.profile.portraitVersion += 1
-        if state.profile.bodyPhotos.isEmpty,
-           state.profile.bodyDescriptionSource == BodyEvidenceSource.aiRecognized.rawValue {
-            state.profile.bodyDescription = nil
-            state.profile.bodyDescriptionSource = nil
-            state.profile.bodyDescriptionConfidence = nil
-            state.profile.bodyDescriptionConfirmed = nil
-            state.profile.bodyDescriptionUpdatedAt = nil
+        if state.profile.bodyPhotos.isEmpty {
+            if state.profile.bodyDescriptionSource == BodyEvidenceSource.aiRecognized.rawValue {
+                state.profile.bodyDescription = nil
+                state.profile.bodyDescriptionSource = nil
+                state.profile.bodyDescriptionConfidence = nil
+                state.profile.bodyDescriptionConfirmed = nil
+                state.profile.bodyDescriptionUpdatedAt = nil
+            }
             state.profile.portraitInfo = nil
+            state.profile.preferredStyleTags = nil
+            state.styleDNA = nil
         }
         Task {
             await analyzePortrait()
