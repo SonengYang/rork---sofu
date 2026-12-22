@@ -102,6 +102,7 @@ Regression tests cover clean / dirty / washing / stored, wishlist, muted items, 
 - Candidate `garmentIDs` retain the stable legacy `Item.id`.
 - `LegacyStylingShadowRunner.resolveItems(for:from:)` resolves only to original owned Item records; missing IDs and wishlist-only IDs return nil.
 - A regression test covers a valid owned ID, a wishlist ID, and a missing ID.
+- The shadow runner now checks every generated candidate against the original `input.items` and throws a diagnostic error if any ID cannot resolve to an owned source Item.
 - This is an explicit resolution boundary, not a copied or persisted wardrobe representation.
 
 ## Confirmation interaction correction
@@ -111,7 +112,7 @@ The first pass cleared a field's unresolved marker when its edit sheet was opene
 ## Verification status as of this commit
 
 - Implementation and mirrored validation tests are committed on `refactor/styling-core-phase5`.
-- The last known successful validation run predates the latest provenance/ID changes. It ran 44 StylingCore tests and reported test build success; it is not evidence that the newest tests pass.
-- Recent Actions attempts for the latest commits fail before assigning a runner (`runner_id = 0`, empty step list). No Swift test, iOS build, or Release build ran in those attempts.
+- The last successful full validation was run `51026416678` at commit `8eb3463054ca5da68854b1e07661d198d0c00ff8`: 44 StylingCore tests passed, `xcodebuild build-for-testing` succeeded, and the Release build succeeded. This predates the latest confirmation-timing, fit-leakage, manual-edit, and candidate-ID runtime checks, so it does not validate those newest changes.
+- The latest attempts after those changes, including the latest rerun, terminate before runner assignment (`runner_id = 0`, empty step list). No Swift test, iOS build, or Release build ran on the latest code.
 - The current environment has no Xcode/iOS Simulator or attached iPhone. Real-device validation therefore remains outstanding.
 - Do not mark Task 02 complete until the latest code passes CI (including iOS and Release build steps) and the user verifies the real iPhone wardrobe flow.
