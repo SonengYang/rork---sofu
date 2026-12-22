@@ -535,7 +535,11 @@ struct Profile: Codable, Hashable {
         // all three numeric fields were actually present in the stored payload.
         if let stored = try c.decodeIfPresent(Set<String>.self, forKey: .measured) {
             measured = stored
-        } else if c.contains(.bust), c.contains(.waist), c.contains(.hips) {
+        } else if c.contains(.bust), c.contains(.waist), c.contains(.hips),
+                  (try c.decodeIfPresent(Int.self, forKey: .bust) ?? 84) != 84,
+                  (try c.decodeIfPresent(Int.self, forKey: .waist) ?? 66) != 66,
+                  (try c.decodeIfPresent(Int.self, forKey: .hips) ?? 90) != 90 {
+            // Legacy default values (84/66/90) were serialized too; do not mistake them for measurements.
             measured = ["bust", "waist", "hips"]
         } else {
             measured = []
