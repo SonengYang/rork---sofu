@@ -14,7 +14,7 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
     ) async throws -> [StylingCandidate] {
         guard maximumCandidates > 0 else { return [] }
         let usable = garments.filter {
-            $0.isOwned && $0.availability == .available && !$0.isMutedByUser &&
+            $0.isOwned && $0.isCategoryKnown && $0.availability == .available && !$0.isMutedByUser &&
             !request.excludedGarmentIDs.contains($0.id) &&
             !preferences.explicitlyAvoidedGarmentIDs.contains($0.id)
         }
