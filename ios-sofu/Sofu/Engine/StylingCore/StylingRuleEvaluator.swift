@@ -171,7 +171,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             case .silhouette: values = principle.silhouetteRelationships
             case .material: values = principle.materialRelationships
             }
-            return values.compactMap { relation in
+            return values.compactMap { relation -> (String, Double)? in
                 guard let value = relationshipScore(relation, kind: kind, garments: garments) else { return nil }
                 return ("\(principle.family)：\(relation)", value)
             }
@@ -222,7 +222,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
                 (["natural", "天然", "羊毛", "棉", "真丝", "麻"], ["羊毛", "棉", "真丝", "麻", "natural"])
             ]
             if let mapping = mappings.first(where: { $0.keys.contains(where: value.contains) }) {
-                return materialFacts.contains(where: mapping.evidence.contains) ? 94 : 48
+                return mapping.evidence.contains(where: { materialFacts.contains($0) }) ? 94 : 48
             }
             let terms = ["羊毛", "棉", "真丝", "麻", "麂皮", "皮革", "针织", "牛仔", "灯芯绒", "羊绒"]
             return terms.contains(where: { value.contains($0) && materialFacts.contains($0) }) ? 88 : nil
