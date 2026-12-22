@@ -116,3 +116,42 @@ The first pass cleared a field's unresolved marker when its edit sheet was opene
 - The latest attempts after those changes, including the latest rerun, terminate before runner assignment (`runner_id = 0`, empty step list). No Swift test, iOS build, or Release build ran on the latest code.
 - The current environment has no Xcode/iOS Simulator or attached iPhone. Real-device validation therefore remains outstanding.
 - Do not mark Task 02 complete until the latest code passes CI (including iOS and Release build steps) and the user verifies the real iPhone wardrobe flow.
+
+## Updated automated coverage and CI diagnosis (2026-12-22)
+
+### Automated test coverage added (code committed; execution blocked)
+
+The latest source adds app-target and portable validation tests for the requested flows:
+
+| Required area | Automated coverage now present | Execution status |
+|---|---|---|
+| Single photo entry | App test decodes a real `GarmentGuess`, maps through `AddItemSheet.item(from:)`, saves through `SofuStore.addItemReturningId`, and checks source/ownership/uncertain fields. | Not executed on latest code |
+| Batch photo entry | App test creates multiple drafts through the same mapper used by `BatchAddView`, saves both through the existing store, and checks unique persisted IDs. | Not executed on latest code |
+| Manual entry | App test saves through `addItemReturningId(... recognized: false)` and checks `owned=true` and source `手动`. | Not executed on latest code |
+| Wishlist isolation | App test saves two wishlist entries from the same draft ID, checks new unique IDs, `owned=false`, and separation in `store.owned` / `store.wishlist`. Validation test also checks snapshot candidate-pool exclusion. | Not executed on latest code |
+| Clothing states | App test exercises the actual `Item.status` setter/getter for clean, dirty, washing, stored. Adapter/snapshot tests verify the corresponding candidate-pool filtering. | Not executed on latest code |
+| Uncertain AI attribute | Adapter test verifies an unresolved field is withheld; a second test removes that field from unresolved provenance and confirms the existing item can enter generated candidates again. | Not executed on latest code |
+| Candidate ID traceability | Tests verify owned IDs resolve to original `Item`, while wishlist and missing IDs fail; shadow runner also enforces this at runtime for every candidate. | Not executed on latest code |
+
+These are committed test cases, not passing test results. No test is described as executed until a runner actually starts it and reports the result.
+
+### GitHub Actions investigation
+
+- Workflow ID `454757546` is reported by GitHub as **active**.
+- The branch ref `refactor/styling-core-phase5` was confirmed to point at the latest code.
+- Push events were confirmed: run `51032034515` is associated with latest test commit `5d6223c0dfeb9110d123d24695b678a164d8f019`.
+- The workflow was updated with a `workflow_dispatch` trigger, explicit read-only permissions, expanded pull-request path filters, runner diagnostics, and a split between portable Swift validation and the macOS iOS simulator test.
+- The latest workflow requests both `ubuntu-latest` and `macos-15` runners. Both jobs terminate before runner allocation with `runner_id = 0`, blank runner names, empty step arrays, and no downloadable job logs.
+- The same pre-allocation failure occurs on both OS labels. This rules out a typo unique to the `macos-15` label and demonstrates that the branch push and workflow trigger are working. It does **not** prove the exact account-side cause.
+- The available GitHub connection cannot read repository Actions billing/hosted-runner usage settings or the internal runner-provisioning failure message. The most likely remaining causes are an account/repository hosted-runner billing or usage restriction, an Actions policy/runner-group restriction, or a GitHub-side runner provisioning incident. The evidence does not distinguish these.
+- A manual rerun of the latest split workflow was also attempted; both jobs again failed before receiving a runner.
+
+**Required external unblock:** in GitHub, check account **Settings → Billing & licensing → Usage** for Actions minutes/spending limits/payment holds, then repository **Settings → Actions → General** for Actions permissions and runner access. Because both Ubuntu and macOS fail before assignment, resolve the account/repository-level runner entitlement or provisioning issue before treating another code change as a CI fix.
+
+### Real iPhone validation moved to Task 14
+
+Per the latest instruction, no real iPhone validation is part of Task 02. It is explicitly deferred to **Task 14**. No device result is claimed.
+
+### Task 02 gate
+
+Task 02 remains **open**. The test coverage has been authored, and the CI trigger has been diagnosed, but the latest test suite, iOS simulator tests/build, and Release build have not executed. Do not start Task 03 until those latest-code checks genuinely run and pass. Real iPhone validation is a separate Task 14 gate.
