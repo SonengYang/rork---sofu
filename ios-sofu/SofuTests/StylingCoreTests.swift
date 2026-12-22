@@ -887,6 +887,16 @@ struct StylingCoreTests {
         #expect(referenceOnly.never.isEmpty)
     }
 
+    @Test func explicitSkirtBoundarySynonymsMatchTheSameGarment() {
+        let skirt = StylingGarment(id: "skirt", name: "黑色半身裙", role: .bottom, garmentKind: "半身裙")
+        let aliases = ["不穿裙子", "不喜欢裙子", "不想穿裙装", "避免裙装", "排除裙子", "裙装不考虑"]
+        for boundary in aliases {
+            #expect(StylingHardConstraintChecker.matchesStyleDNANever([boundary], garment: skirt))
+        }
+        let trousers = StylingGarment(id: "trousers", name: "直筒长裤", role: .bottom, garmentKind: "长裤")
+        #expect(!aliases.contains { StylingHardConstraintChecker.matchesStyleDNANever([$0], garment: trousers) })
+    }
+
     @Test func explicitNoSkirtBoundaryIsARealHardConstraint() {
         let skirt = StylingGarment(id: "skirt", name: "黑色半身裙", role: .bottom, garmentKind: "半身裙")
         let candidate = StylingCandidate(garmentIDs: ["skirt"], styleDirection: "日常")
@@ -1072,6 +1082,20 @@ struct StylingCoreTests {
         #expect(store.state.profile.preferredStyleTags?.contains(journal) == true)
     }
 
+    @Test func replacingJournalEntryReplacesOnlyItsOwnShortTermEvidence() {
+        let old = StyleTagEvidence(date: "2026-12-20", source: "journal", scene: "work",
+            tags: StyleTagSet(styles: ["干练"]), journalEntryID: "day-a")
+        let other = StyleTagEvidence(date: "2026-12-21", source: "journal", scene: "weekend",
+            tags: StyleTagSet(styles: ["复古"]), journalEntryID: "day-b")
+        let revised = StyleTagEvidence(date: "2026-12-20", source: "journal", scene: "work",
+            tags: StyleTagSet(styles: ["极简"]), journalEntryID: "day-a")
+        let result = StyleProfileEngine.replacingJournalEvidence(in: [old, other], with: revised)
+        #expect(result.count == 2)
+        #expect(result.contains(revised))
+        #expect(!result.contains(old))
+        #expect(result.contains(other))
+    }
+
     @Test func dataUsePermissionsAreSeparatedByTheDataActuallySentToAI() {
         #expect(StyleDataUseAuthorization.mayAnalyzeOwnPortrait(portraitConsent: true))
         #expect(!StyleDataUseAuthorization.mayAnalyzeOwnPortrait(portraitConsent: false))
@@ -1110,6 +1134,32 @@ struct StylingCoreTests {
         #expect(rebuilt?.growth == ["尝试轻薄叠穿"])
         #expect(rebuilt?.never == ["不接受裙子"])
         #expect(rebuilt?.sourceBreakdown?.map(\\.kind) == ["liked_reference"])
+    }
+
+    @Test func photoAndJournalEvidenceAttributionSurvivesCodableAndCanBeIndependentlyRemoved() throws {
+        let photoA = StyleTagEvidence(date: "2026-12-20", source: "photo", scene: "work",
+            tags: StyleTagSet(styles: ["干练"]), photoRef: "file:body-a.jpg")
+        let photoB = StyleTagEvidence(date: "2026-12-21", source: "photo", scene: "weekend",
+            tags: StyleTagSet(styles: ["复古"]), photoRef: "file:body-b.jpg")
+        let journalA = StyleTagEvidence(date: "2026-12-22", source: "journal", scene: "weekend",
+            tags: StyleTagSet(styles: ["运动"]), journalEntryID: "journal-a")
+        let decoded = try JSONDecoder().decode([StyleTagEvidence].self,
+                                               from: JSONEncoder().encode([photoA, photoB, journalA]))
+        #expect(decoded == [photoA, photoB, journalA])
+        let afterPhotoDelete = StyleProfileEngine.removingPhotoEvidence(decoded, photoRef: "file:body-a.jpg")
+        #expect(!afterPhotoDelete.contains(photoA))
+        #expect(afterPhotoDelete.contains(photoB))
+        #expect(afterPhotoDelete.contains(journalA))
+        let afterJournalDelete = StyleProfileEngine.removingJournalEvidence(afterPhotoDelete, entryIDs: ["journal-a"])
+        #expect(afterJournalDelete == [photoB])
+    }
+
+    @Test func legacyStyleEvidenceWithoutAttributionStillDecodes() throws {
+        let legacy = Data(#"[{"date":"2026-12-20","source":"photo","scene":"work","tags":{"styles":["干练"],"colors":[],"materials":[],"fits":[]}}]"#.utf8)
+        let decoded = try JSONDecoder().decode([StyleTagEvidence].self, from: legacy)
+        #expect(decoded.count == 1)
+        #expect(decoded[0].photoRef == nil)
+        #expect(decoded[0].journalEntryID == nil)
     }
 
     @Test func deletingOnePortraitPhotoRemovesOnlyItsAttributedStyleEvidence() {
@@ -1275,6 +1325,13 @@ struct StylingCoreTests {
         state.profile.bodyEvidence["height"] = BodyFieldEvidence(
             source: .manualConfirmed, confidence: 1, userConfirmed: true, updatedAt: "2026-12-23"
         )
+        state.profile.bodyDescription = "肩胯比例接近"
+        state.profile.bodyDescriptionSource = BodyEvidenceSource.manualConfirmed.rawValue
+        state.profile.bodyDescriptionConfidence = 1
+        state.profile.bodyDescriptionConfirmed = true
+        state.profile.bodyDescriptionUpdatedAt = "2026-12-23"
+        state.removedStyleDNALines = ["错误的穿搭判断"]
+        state.userStyleBoundaries = ["不接受裙子"]
         state.profile.preferredStyleTags = [
             StyleTagEvidence(date: "2026-12-20", source: "photo", scene: "work",
                              tags: StyleTagSet(styles: ["干练"]), photoRef: "file:body-a.jpg"),
@@ -1292,6 +1349,11 @@ struct StylingCoreTests {
         #expect(restored.pendingPortraitPhoto == "file:body-test.jpg")
         #expect(restored.profile.measured.contains("height"))
         #expect(restored.profile.bodyEvidence["height"]?.source == .manualConfirmed)
+        #expect(restored.profile.bodyDescription == "肩胯比例接近")
+        #expect(restored.profile.bodyDescriptionSource == BodyEvidenceSource.manualConfirmed.rawValue)
+        #expect(restored.profile.bodyDescriptionConfirmed == true)
+        #expect(restored.removedStyleDNALines == ["错误的穿搭判断"])
+        #expect(restored.userStyleBoundaries == ["不接受裙子"])
         #expect(restored.profile.bodyPhotos == ["file:body-a.jpg", "file:body-b.jpg"])
         #expect(restored.profile.preferredStyleTags?.count == 2)
         #expect(restored.profile.preferredStyleTags?.contains(where: { $0.journalEntryID == "journal-entry-42" }) == true)

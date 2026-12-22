@@ -18,6 +18,10 @@ nonisolated struct StyleTagEvidence: Codable, Sendable, Hashable {
     /// work / weekend
     var scene: String
     var tags: StyleTagSet
+    /// Stable local photo reference for own-photo evidence; nil on legacy records.
+    var photoRef: String? = nil
+    /// Journal entry identity makes short-term evidence independently replaceable/removable.
+    var journalEntryID: String? = nil
 }
 
 /// 一条画像轨道：各词 0–1 的偏好强度（最高的为 1）。
@@ -62,6 +66,27 @@ nonisolated enum StyleProfileEngine {
     static let materials = ["挺括", "垂坠", "软糯", "厚重", "轻薄", "光泽感", "哑光感"]
     static let fits = ["紧身", "修身", "合身", "微宽松", "Oversize"]
     static let scenes = ["work", "weekend"]
+
+    /// Remove only evidence attributable to the deleted own photo. Legacy un-attributed
+    /// photo evidence is retained until a successful complete re-analysis replaces it.
+    static func removingPhotoEvidence(_ evidence: [StyleTagEvidence], photoRef: String) -> [StyleTagEvidence] {
+        evidence.filter { $0.source != "photo" || $0.photoRef != photoRef }
+    }
+
+    /// A successful read of the current own-photo set replaces the old photo evidence set.
+    /// Journal evidence is independent and remains untouched.
+    static func replacingPhotoEvidence(in existing: [StyleTagEvidence], with incoming: [StyleTagEvidence]) -> [StyleTagEvidence] {
+        existing.filter { $0.source != "photo" } + incoming.filter { $0.source == "photo" }
+    }
+
+    /// A journal entry can be revised without deleting evidence from any other day.
+    static func replacingJournalEvidence(in existing: [StyleTagEvidence], with incoming: StyleTagEvidence) -> [StyleTagEvidence] {
+        existing.filter { $0.source != "journal" || $0.journalEntryID != incoming.journalEntryID } + [incoming]
+    }
+
+    static func removingJournalEvidence(_ evidence: [StyleTagEvidence], entryIDs: Set<String>) -> [StyleTagEvidence] {
+        evidence.filter { $0.source != "journal" || !entryIDs.contains($0.journalEntryID ?? "") }
+    }
 
     /// 只保留词表里的词，去重，保序。
     static func clean(_ t: StyleTagSet) -> StyleTagSet {

@@ -1571,6 +1571,9 @@ final class SofuStore {
         state.profile.preferredStyleTags = StyleProfileEngine.removingPhotoEvidence(
             state.profile.preferredStyleTags ?? [], photoRef: ref
         )
+        if state.profile.bodyPhotos.isEmpty {
+            state.profile.preferredStyleTags = (state.profile.preferredStyleTags ?? []).filter { $0.source != "photo" }
+        }
         Self.deleteImage(ref)
         state.profile.portraitVersion += 1
         state.styleDNA = state.styleDNA?.removingOwnPhotoEvidence()
@@ -2048,6 +2051,9 @@ final class SofuStore {
             if let toon = old.toonImg { Self.deleteImage(toon) }
         }
         state.journal.removeAll { $0.date == key }
+        state.profile.preferredStyleTags = StyleProfileEngine.removingJournalEvidence(
+            state.profile.preferredStyleTags ?? [], entryIDs: replacedIds
+        )
         if let pendingId = state.pendingPortraitJournalEntryId, replacedIds.contains(pendingId) {
             declinePendingPortrait()
         }
@@ -2063,8 +2069,10 @@ final class SofuStore {
         // 日记照只在用户同意“AI 点评日记照”后才发给 AI。
         guard state.journalConsent == true else { return }
         Task {
-            let isOwnPhoto = await checkJournalPortrait(image, entryId: entryId)
-            if isOwnPhoto { await refineStyleDNA(image, entryId: entryId) }
+            // Portrait-change analysis requires both journal and portrait consent.
+            // Journal outfit evidence requires journal consent only.
+            _ = await checkJournalPortrait(image, entryId: entryId)
+            await refineStyleDNA(image, entryId: entryId)
             await readJournalPhoto(image, entryId: entryId, date: key)
         }
     }
