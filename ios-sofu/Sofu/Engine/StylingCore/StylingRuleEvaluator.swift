@@ -91,7 +91,21 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         }
         if preferred.contains(direction) { return (94, "造型方向符合用户偏好的风格。", 0.9) }
         let cueMatches = garments.flatMap(\.styleCues).filter { cue in preferred.contains(normalized(cue)) }.count
-        if cueMatches > 0 { return (80, "单品中包含用户偏好的风格线索。", 0.65) }
+        let identityTerms = (preferences.styleDNAKeep ?? []) + (preferences.styleDNASignatures ?? [])
+        let identityMatches = garments.filter { garment in
+            let facts = ([garment.name, garment.garmentKind, garment.styleName, garment.silhouette,
+                          garment.fit, garment.fabric, garment.materialFeel, garment.colorFamily]
+                .compactMap { $0 } + garment.styleCues + (garment.legacyTags ?? []))
+                .map(normalized).joined(separator: " ")
+            return identityTerms.contains { term in
+                let key = normalized(term)
+                return !key.isEmpty && facts.contains(key)
+            }
+        }.count
+        if cueMatches > 0 || identityMatches > 0 {
+            let score = identityMatches > 0 ? 88.0 : 80.0
+            return (score, identityMatches > 0 ? "保留了个人风格档案中的标志性穿法或元素。" : "单品中包含用户偏好的风格线索。", 0.7)
+        }
         return (68, "保留个人风格基础，同时尝试轻度变化。", 0.55)
     }
 
@@ -190,7 +204,8 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
     /// Unknown or ambiguous fabric labels are ignored rather than guessed.
     private func materialHarmony(_ garments: [StylingGarment]) -> (Double, String, Double) {
         let profiles = garments.compactMap { garment -> String? in
-            let raw = [garment.materialFeel, garment.fabric].compactMap { $0 }.joined(separator: " ")
+            let raw = [garment.materialFeel, garment.fabric, garment.thickness, garment.structure,
+                       garment.sheen, garment.knit].compactMap { $0 }.joined(separator: " ")
                 .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             guard !raw.isEmpty else { return nil }
             if ["挺括", "硬挺", "结构感", "crisp", "structured"].contains(where: raw.contains) { return "structured" }

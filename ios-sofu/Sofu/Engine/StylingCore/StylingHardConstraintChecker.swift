@@ -84,6 +84,16 @@ enum StylingHardConstraintChecker {
                 ))
             }
 
+            if matchesStyleDNANever(preferences.styleDNANever ?? [], garment: garment) {
+                findings.append(finding(
+                    severity: .hard,
+                    code: "style_dna_never",
+                    message: "这件单品触及用户个人风格档案中的明确禁忌。",
+                    garmentIDs: [id],
+                    resolvable: false
+                ))
+            }
+
             if request.excludedGarmentIDs.contains(id) || preferences.explicitlyAvoidedGarmentIDs.contains(id) {
                 findings.append(finding(
                     severity: .hard,
@@ -163,6 +173,38 @@ enum StylingHardConstraintChecker {
             garmentIDs: [garment.id],
             resolvable: true
         ))
+    }
+
+    /// Only enforce clear, item-level boundaries. Ambiguous prose stays preserved in StyleDNA
+    /// and is not guessed into a hard rule.
+    private static func matchesStyleDNANever(_ rules: [String], garment: StylingGarment) -> Bool {
+        let text = ([garment.name, garment.garmentKind, garment.styleName, garment.fit,
+                     garment.fitExtreme, garment.collar, garment.sleeve, garment.neckline,
+                     garment.legacyTags?.joined(separator: " ")].compactMap { $0 })
+            .joined(separator: " ").lowercased()
+        return rules.contains { raw in
+            let rule = raw.lowercased()
+            if rule.contains("不穿裙") || rule.contains("不穿半裙") {
+                return (garment.role == .bottom || garment.role == .onePiece) &&
+                    (text.contains("裙") || text.contains("skirt") || text.contains("dress"))
+            }
+            if rule.contains("不穿高跟") {
+                return garment.role == .shoes && ["高跟", "细跟", "stiletto", "heel"].contains(where: text.contains)
+            }
+            if rule.contains("不穿短裤") {
+                return garment.role == .bottom && (text.contains("短裤") || text.contains("shorts"))
+            }
+            if rule.contains("不穿紧身") {
+                return ["slim", "tight", "紧身", "修身"].contains(where: text.contains)
+            }
+            if rule.contains("不穿露肩") || rule.contains("不穿一字肩") {
+                return ["露肩", "一字肩", "off-shoulder"].contains(where: text.contains)
+            }
+            if rule.contains("不穿无袖") {
+                return garment.role == .top && ["无袖", "sleeveless"].contains(where: text.contains)
+            }
+            return false
+        }
     }
 
     private static func availabilityMessage(_ availability: GarmentAvailability) -> String {

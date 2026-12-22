@@ -242,6 +242,14 @@ struct StylingPreferenceProfile: Codable, Hashable, Sendable {
     var preferredSilhouettes: [String]
     var comfortNotes: [String]
     var explicitlyAvoidedGarmentIDs: Set<String>
+    /// Personal boundaries and positive identity cues from the existing StyleDNA record.
+    var styleDNANever: [String]?
+    var styleDNAKeep: [String]?
+    var styleDNASignatures: [String]?
+    var styleDNAGrowth: [String]?
+    var styleDNASummary: [String]?
+    var styleFamilyWeights: [FamilyWeight]?
+    var preferredMaterials: [String]?
     var defaultExpression: StyleExpression
 
     init(
@@ -252,6 +260,13 @@ struct StylingPreferenceProfile: Codable, Hashable, Sendable {
         preferredSilhouettes: [String] = [],
         comfortNotes: [String] = [],
         explicitlyAvoidedGarmentIDs: Set<String> = [],
+        styleDNANever: [String]? = nil,
+        styleDNAKeep: [String]? = nil,
+        styleDNASignatures: [String]? = nil,
+        styleDNAGrowth: [String]? = nil,
+        styleDNASummary: [String]? = nil,
+        styleFamilyWeights: [FamilyWeight]? = nil,
+        preferredMaterials: [String]? = nil,
         defaultExpression: StyleExpression = .understated
     ) {
         self.preferredStyleFamilies = preferredStyleFamilies
@@ -261,6 +276,13 @@ struct StylingPreferenceProfile: Codable, Hashable, Sendable {
         self.preferredSilhouettes = preferredSilhouettes
         self.comfortNotes = comfortNotes
         self.explicitlyAvoidedGarmentIDs = explicitlyAvoidedGarmentIDs
+        self.styleDNANever = styleDNANever
+        self.styleDNAKeep = styleDNAKeep
+        self.styleDNASignatures = styleDNASignatures
+        self.styleDNAGrowth = styleDNAGrowth
+        self.styleDNASummary = styleDNASummary
+        self.styleFamilyWeights = styleFamilyWeights
+        self.preferredMaterials = preferredMaterials
         self.defaultExpression = defaultExpression
     }
 }
@@ -272,6 +294,8 @@ struct StylingWeather: Codable, Hashable, Sendable {
     var humidityPercent: Double?
     var precipitationProbability: Double?
     var windSpeedKPH: Double?
+    /// Preserve the legacy Beaufort value without pretending it is km/h.
+    var windForceBeaufort: Int?
     var isRaining: Bool?
 
     init(
@@ -279,12 +303,14 @@ struct StylingWeather: Codable, Hashable, Sendable {
         humidityPercent: Double? = nil,
         precipitationProbability: Double? = nil,
         windSpeedKPH: Double? = nil,
+        windForceBeaufort: Int? = nil,
         isRaining: Bool? = nil
     ) {
         self.feelsLikeCelsius = feelsLikeCelsius
         self.humidityPercent = humidityPercent.map { min(100, max(0, $0)) }
         self.precipitationProbability = precipitationProbability.map { min(100, max(0, $0)) }
         self.windSpeedKPH = windSpeedKPH
+        self.windForceBeaufort = windForceBeaufort
         self.isRaining = isRaining
     }
 }
