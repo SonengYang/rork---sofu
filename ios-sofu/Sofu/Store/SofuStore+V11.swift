@@ -489,9 +489,11 @@ extension SofuStore {
         let key = displayKey
         guard let before = state.plans[key], !before.worn else { return nil }
         var parsed = TodayParser.local(text)
-        if state.curatorConsent == true {
+        let curatorAuthorizedAtStart = state.curatorConsent == true
+        if curatorAuthorizedAtStart {
             do {
-                parsed = try await TodayParser.parseAI(text, actionId: UUID().uuidString)
+                let aiParsed = try await TodayParser.parseAI(text, actionId: UUID().uuidString)
+                if state.curatorConsent == true { parsed = aiParsed }
             } catch {
                 #if DEBUG
                 print("today_input_ai_failed \(error.localizedDescription)")
