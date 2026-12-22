@@ -66,6 +66,7 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
     var colorHex: String?
     var secondaryColorHex: String?
     var colorFamily: String?
+    var colorTone: String?
     var taste: ItemTaste?
     var isAccent: Bool
     var styleCues: [String]
@@ -116,6 +117,7 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
         colorHex: String? = nil,
         secondaryColorHex: String? = nil,
         colorFamily: String? = nil,
+        colorTone: String? = nil,
         taste: ItemTaste? = nil,
         isAccent: Bool = false,
         styleCues: [String] = [],
@@ -163,6 +165,7 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
         self.colorHex = colorHex
         self.secondaryColorHex = secondaryColorHex
         self.colorFamily = colorFamily
+        self.colorTone = colorTone
         self.taste = taste
         self.isAccent = isAccent
         self.styleCues = styleCues
