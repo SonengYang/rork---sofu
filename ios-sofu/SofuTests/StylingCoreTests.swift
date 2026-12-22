@@ -327,6 +327,7 @@ struct StylingCoreTests {
         let projected = LegacyItemAdapter.project(item)
 
         #expect(projected.id == item.id)
+        #expect(projected.colorTone == "warm")
         #expect(projected.garmentKind == "开衫")
         #expect(projected.styleName == "短款开衫")
         #expect(projected.legacyTags == ["long-sleeve", "knit", "onepiece"])
