@@ -43,9 +43,28 @@ nonisolated struct StyleDNA: Codable, Sendable, Hashable {
 }
 
 extension StyleDNA {
+    /// Split mixed model output by its actual source before merging into a durable profile.
+    /// Own photos may update habits; liked references may update soft preferences only.
+    func normalizedForSources(ownPhotoCount: Int, likedReferenceCount: Int) -> StyleDNA {
+        var copy = self
+        if ownPhotoCount == 0 {
+            copy.summary = []
+            copy.signatures = []
+            copy.keep = []
+            copy.palette = []
+            copy.families = []
+        }
+        if likedReferenceCount == 0 {
+            copy.likedDirections = []
+            copy.growth = []
+        }
+        // AI output is never allowed to create a user-confirmed hard boundary.
+        copy.never = []
+        return copy
+    }
     /// Re-analysis adds source evidence but never replaces an established identity with one batch.
     static func mergingStable(current: StyleDNA?, incoming: StyleDNA, ownPhotoCount: Int, likedReferenceCount: Int) -> StyleDNA {
-        guard let current else { return incoming }
+        guard let current else { return incoming.normalizedForSources(ownPhotoCount: ownPhotoCount, likedReferenceCount: likedReferenceCount) }
         var merged = current
         if ownPhotoCount > 0 {
             // Current habits remain stable. New analysis may add genuinely new signatures, not erase prior ones.
@@ -83,6 +102,7 @@ extension StyleDNA {
             }
         }
         merged.sourceBreakdown = counts.values.sorted { $0.kind < $1.kind }
+        merged.sources = counts.values.reduce(0) { $0 + $1.count }
         return merged
     }
     /// Applies explicit user corrections after every model read; inferred output cannot silently restore a deleted line.
@@ -92,6 +112,8 @@ extension StyleDNA {
         copy.keep.removeAll { removed.contains($0) }
         copy.never.removeAll { removed.contains($0) }
         copy.growth.removeAll { removed.contains($0) }
+        copy.likedDirections?.removeAll { removed.contains($0) }
+        copy.palette.removeAll { removed.contains($0) }
         copy.summary.removeAll { removed.contains($0) }
         return copy
     }
