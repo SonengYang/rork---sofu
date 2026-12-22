@@ -51,6 +51,26 @@ struct StylingCoreTests {
         #expect(LegacyItemAdapter.project(item).availability == .available)
     }
 
+    @Test func legacyWardrobeSnapshotSeparatesOwnedWishlistAndUnavailableItems() {
+        var clean = Item(id: "clean", name: "clean", slot: .top, color: "#8B7355", colorName: "棕", tone: .warm, isAccent: false, style: [], tags: [], formality: 3, minTemp: 5, maxTemp: 25, owned: true, img: "clean")
+        var wish = Item(id: "wish", name: "wish", slot: .top, color: "#8B7355", colorName: "棕", tone: .warm, isAccent: false, style: [], tags: [], formality: 3, minTemp: 5, maxTemp: 25, owned: false, img: "wish")
+        var dirty = Item(id: "dirty", name: "dirty", slot: .top, color: "#8B7355", colorName: "棕", tone: .warm, isAccent: false, style: [], tags: [], formality: 3, minTemp: 5, maxTemp: 25, owned: true, img: "dirty")
+        var washing = Item(id: "washing", name: "washing", slot: .top, color: "#8B7355", colorName: "棕", tone: .warm, isAccent: false, style: [], tags: [], formality: 3, minTemp: 5, maxTemp: 25, owned: true, img: "washing")
+        var stored = Item(id: "stored", name: "stored", slot: .top, color: "#8B7355", colorName: "棕", tone: .warm, isAccent: false, style: [], tags: [], formality: 3, minTemp: 5, maxTemp: 25, owned: true, img: "stored")
+        var muted = Item(id: "muted", name: "muted", slot: .top, color: "#8B7355", colorName: "棕", tone: .warm, isAccent: false, style: [], tags: [], formality: 3, minTemp: 5, maxTemp: 25, owned: true, img: "muted")
+        dirty.status = .dirty
+        washing.status = .washing
+        stored.status = .stored
+        muted.userDisliked = true
+        let snapshot = LegacyItemAdapter.snapshot([clean, wish, dirty, washing, stored, muted])
+        #expect(snapshot.totalCount == 6)
+        #expect(snapshot.ownedCount == 5)
+        #expect(snapshot.wishlistCount == 1)
+        #expect(snapshot.unavailableOwnedCount == 3)
+        #expect(snapshot.mutedOwnedCount == 1)
+        #expect(snapshot.candidatePool.map(\.id) == ["clean"])
+    }
+
     @Test func legacyItemAdapterPreservesPerItemTaste() {
         var item = Item(id: "taste-item", name: "棕色针织上衣", slot: .top, color: "#8B4513", colorName: "棕", tone: .warm, isAccent: false, style: [], tags: [], formality: 2, minTemp: 0, maxTemp: 0, owned: true, img: "taste-item")
         let taste = ItemTaste(silhouette: 0.45, formality: 0.2, ornament: -0.1, energy: 0.3,
