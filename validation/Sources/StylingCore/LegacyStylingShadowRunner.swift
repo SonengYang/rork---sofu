@@ -1,5 +1,16 @@
 import Foundation
 
+enum LegacyStylingShadowError: LocalizedError, Sendable {
+    case candidateCannotResolveToOwnedItems(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .candidateCannotResolveToOwnedItems(let candidateID):
+            return "StylingCore candidate \(candidateID) contains an item ID that cannot be resolved to an original owned Item."
+        }
+    }
+}
+
 /// Runs the rebuilt engine against the current app's daily-input models without changing
 /// the user-facing recommendation flow. This is the safe shadow-mode integration boundary.
 struct LegacyStylingShadowRunner: Sendable {
@@ -75,12 +86,18 @@ struct LegacyStylingShadowRunner: Sendable {
         )
         let principles = LegacyStylingInputAdapter.principles(from: input.anchors)
 
-        return try await engine.recommend(
+        let result = try await engine.recommend(
             garments: garments,
             preferences: preferences,
             body: body,
             request: request,
             principles: principles
         )
+        for candidate in result.candidates {
+            guard Self.resolveItems(for: candidate, from: input.items) != nil else {
+                throw LegacyStylingShadowError.candidateCannotResolveToOwnedItems(candidate.id)
+            }
+        }
+        return result
     }
 }
