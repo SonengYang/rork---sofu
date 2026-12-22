@@ -188,7 +188,7 @@ nonisolated enum GarmentRecognizer {
     - colorHex2：第二种颜色（条纹、拼色、印花、滚边）占这件单品明显面积时填 #RRGGBB；纯色返回空字符串。
     \(attrGuide)
     \(detailGuide)
-    - uncertain：真正拿不准的字段（只能是 slot、colorName、styleName、fit、priceTier、neckline、silhouette、sleeveType、length、materialFeel、jewelrySub、metal 之一），每个给 2–4 个中文短选项（slot 的选项用 kind 清单里的名字，比如 开衫、毛衫）；都有把握时返回空数组。
+    - uncertain：真正拿不准的字段（只能是 slot、colorName、styleName、fit、fabric、priceTier、neckline、silhouette、sleeveType、length、materialFeel、jewelrySub、metal 之一），每个给 2–4 个中文短选项（slot 的选项用 kind 清单里的名字，比如 开衫、毛衫）；都有把握时返回空数组。
     \(TasteSchema.guide)
     """
 
