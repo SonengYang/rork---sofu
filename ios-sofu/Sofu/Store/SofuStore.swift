@@ -780,7 +780,6 @@ final class SofuStore {
             let map = itemsById
             let outfits = stylist.rank(plan.occasion, limit: 20, excluding: plan.rejected ?? [])
                 .map { $0.itemIds.compactMap { map[$0] } }
-                .map { $0.filter { !styleBoundaryExcludedItemIDs.contains($0.id) } }
             let ctx = input.ctx
             let fallback = await Task.detached(priority: .userInitiated) { FivePipeline.scoreFallback(outfits, ctx: ctx, input: input) }.value
             run.looks = fallback.looks
