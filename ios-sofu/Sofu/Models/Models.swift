@@ -661,6 +661,8 @@ struct AppState: Codable {
     var pendingMilestone: String?
 
     // 7.9
+    /// User-deleted inferred DNA lines. Persisted so later photo reads cannot silently restore them.
+    var removedStyleDNALines: [String] = []
     /// The user's own way of dressing, read from their photos. Only on this phone.
     var styleDNA: StyleDNA?
     /// Outfits the user likes (screenshots welcome): refs.
@@ -728,6 +730,7 @@ struct AppState: Codable {
         closeups = try c.decodeIfPresent([String: String].self, forKey: .closeups) ?? [:]
         pendingMilestone = try c.decodeIfPresent(String.self, forKey: .pendingMilestone)
         styleDNA = try? c.decodeIfPresent(StyleDNA.self, forKey: .styleDNA)
+        removedStyleDNALines = try c.decodeIfPresent([String].self, forKey: .removedStyleDNALines) ?? []
         likePhotos = try c.decodeIfPresent([String].self, forKey: .likePhotos)
         stretch = try c.decodeIfPresent(Double.self, forKey: .stretch)
         inspirationsFocus = try c.decodeIfPresent(String.self, forKey: .inspirationsFocus)
