@@ -921,17 +921,44 @@ struct StylingCoreTests {
     }
 
     @Test func workdayAndWeekendTracksChangeActualStylingCoreScore() async throws {
-        let garment = StylingGarment(id: "retro-top", name: "复古衬衫", role: .top, styleCues: ["复古"])
-        let candidate = StylingCandidate(garmentIDs: ["retro-top"], styleDirection: "日常")
-        let track = StyleTrack(kind: "weekend", styles: ["复古": 1])
-        let basePreferences = LegacyStylingInputAdapter.preferences(profile: Profile())
-        let weekendPreferences = LegacyStylingInputAdapter.preferences(profile: Profile(), track: track)
+        let workdayGarment = StylingGarment(id: "minimal-top", name: "极简衬衫", role: .top, styleCues: ["极简"])
+        let weekendGarment = StylingGarment(id: "retro-top", name: "复古衬衫", role: .top, styleCues: ["复古"])
+        let workdayCandidate = StylingCandidate(garmentIDs: ["minimal-top"], styleDirection: "日常")
+        let weekendCandidate = StylingCandidate(garmentIDs: ["retro-top"], styleDirection: "日常")
+        let tracks = StyleTracks(
+            workday: StyleTrack(kind: "workday", styles: ["极简": 1]),
+            weekend: StyleTrack(kind: "weekend", styles: ["复古": 1])
+        )
+        // 2026-12-21 is Monday; 2026-12-26 is Saturday.
+        let workdayTrack = tracks.track(for: "2026-12-21")
+        let weekendTrack = tracks.track(for: "2026-12-26")
+        #expect(workdayTrack.kind == "workday")
+        #expect(weekendTrack.kind == "weekend")
+
+        let workdayPreferences = LegacyStylingInputAdapter.preferences(profile: Profile(), track: workdayTrack)
+        let weekendPreferences = LegacyStylingInputAdapter.preferences(profile: Profile(), track: weekendTrack)
         let evaluator = StylingRuleEvaluator()
-        let base = try await evaluator.evaluate(candidate, garments: [garment], preferences: basePreferences, body: nil, request: StylingRequest())
-        let weekend = try await evaluator.evaluate(candidate, garments: [garment], preferences: weekendPreferences, body: nil, request: StylingRequest())
-        let baseScore = base.dimensionScores.first(where: { $0.dimension == .personalStyle })?.score ?? 0
-        let weekendScore = weekend.dimensionScores.first(where: { $0.dimension == .personalStyle })?.score ?? 0
-        #expect(weekendScore > baseScore)
+        let workdayFavored = try await evaluator.evaluate(
+            workdayCandidate, garments: [workdayGarment], preferences: workdayPreferences,
+            body: nil, request: StylingRequest()
+        )
+        let workdayUnfavored = try await evaluator.evaluate(
+            workdayCandidate, garments: [workdayGarment], preferences: weekendPreferences,
+            body: nil, request: StylingRequest()
+        )
+        let weekendFavored = try await evaluator.evaluate(
+            weekendCandidate, garments: [weekendGarment], preferences: weekendPreferences,
+            body: nil, request: StylingRequest()
+        )
+        let weekendUnfavored = try await evaluator.evaluate(
+            weekendCandidate, garments: [weekendGarment], preferences: workdayPreferences,
+            body: nil, request: StylingRequest()
+        )
+        let score: (StylingEvaluation) -> Double = {
+            $0.dimensionScores.first(where: { $0.dimension == .personalStyle })?.score ?? 0
+        }
+        #expect(score(workdayFavored) > score(workdayUnfavored))
+        #expect(score(weekendFavored) > score(weekendUnfavored))
     }
 
     @Test func journalEvidenceCannotOverwriteLongTermStyleProfile() {
