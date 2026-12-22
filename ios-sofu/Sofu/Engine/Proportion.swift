@@ -81,6 +81,63 @@ struct BodyProfileEvidence: Sendable, Hashable {
         )
     }
 
+    static func markUserMeasurement(_ field: String, in profile: inout Profile) {
+        profile.bodyEvidence[field] = BodyFieldEvidence(
+            source: .selfMeasured, confidence: 1, userConfirmed: true, updatedAt: DateKey.string(.now)
+        )
+        profile.measurementsUpdatedAt = DateKey.string(.now)
+        profile.measured.insert(field)
+    }
+
+    /// Apply an AI description only if no user-confirmed description has higher priority.
+    static func applyAIObservation(_ info: PortraitInfo, to profile: inout Profile) {
+        let existingSource = BodyEvidenceSource(rawValue: profile.bodyDescriptionSource ?? profile.portraitInfo?.bodySource ?? "ai") ?? .aiRecognized
+        let existing = BodyFieldEvidence(
+            source: existingSource,
+            confidence: profile.bodyDescriptionConfidence ?? profile.portraitInfo?.bodyConfidence ?? 0.4,
+            userConfirmed: profile.bodyDescriptionConfirmed ?? profile.portraitInfo?.bodyUserConfirmed ?? false,
+            updatedAt: profile.bodyDescriptionUpdatedAt ?? profile.portraitInfo?.bodyUpdatedAt ?? ""
+        )
+        let incoming = BodyFieldEvidence(
+            source: .aiRecognized,
+            confidence: info.bodyConfidence ?? 0.4,
+            userConfirmed: false,
+            updatedAt: info.bodyUpdatedAt ?? DateKey.string(.now)
+        )
+        if existing.userConfirmed || existing.source.priority > incoming.source.priority {
+            var portrait = info
+            portrait.body = profile.portraitInfo?.body ?? info.body
+            portrait.bodySource = existing.source.rawValue
+            portrait.bodyConfidence = existing.confidence
+            portrait.bodyUserConfirmed = existing.userConfirmed
+            portrait.bodyUpdatedAt = existing.updatedAt
+            profile.portraitInfo = portrait
+            return
+        }
+        profile.portraitInfo = info
+        profile.bodyDescriptionSource = incoming.source.rawValue
+        profile.bodyDescriptionConfidence = incoming.confidence
+        profile.bodyDescriptionConfirmed = false
+        profile.bodyDescriptionUpdatedAt = incoming.updatedAt
+    }
+
+    static func confirmBodyDescription(_ text: String, in profile: inout Profile) {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else { return }
+        profile.bodyDescriptionSource = BodyEvidenceSource.manualConfirmed.rawValue
+        profile.bodyDescriptionConfidence = 1
+        profile.bodyDescriptionConfirmed = true
+        profile.bodyDescriptionUpdatedAt = DateKey.string(.now)
+        if var info = profile.portraitInfo {
+            info.body = value
+            info.bodySource = BodyEvidenceSource.manualConfirmed.rawValue
+            info.bodyConfidence = 1
+            info.bodyUserConfirmed = true
+            info.bodyUpdatedAt = profile.bodyDescriptionUpdatedAt
+            profile.portraitInfo = info
+        }
+    }
+
     /// Higher-priority confirmed facts win; lower-priority AI observations can only fill missing fields.
     static func preferred(_ lhs: BodyFieldEvidence, over rhs: BodyFieldEvidence) -> Bool {
         if lhs.source.priority != rhs.source.priority { return lhs.source.priority > rhs.source.priority }
