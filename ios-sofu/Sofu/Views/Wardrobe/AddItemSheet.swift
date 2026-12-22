@@ -360,7 +360,8 @@ struct AddItemSheet: View {
             do {
                 guard let jpeg = image.jpeg(maxEdge: 768, quality: 0.72) ?? image.jpegForUpload() else { throw RecognizeError.tooLarge }
                 let guess = try await GarmentRecognizer.recognize(jpeg: jpeg, actionId: actionId)
-                guard !Task.isCancelled else { return }
+                // Recognition consent can be withdrawn while the network request is in flight.
+                guard !Task.isCancelled, store.state.aiConsent == true else { return }
                 draft = Self.item(from: guess)
                 uncertain = guess.uncertain
                 if let startedAt { seconds = max(1, Int(Date.now.timeIntervalSince(startedAt).rounded())) }
