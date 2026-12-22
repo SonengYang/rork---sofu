@@ -116,6 +116,7 @@ enum LegacyStylingInputAdapter {
             styleDNAKeep: dna?.keep,
             styleDNASignatures: dna?.signatures,
             styleDNAGrowth: dna?.growth,
+            styleDNAPreferences: dna?.preferences,
             styleDNASummary: dna?.summary,
             styleFamilyWeights: dna?.families,
             preferredMaterials: materials,
