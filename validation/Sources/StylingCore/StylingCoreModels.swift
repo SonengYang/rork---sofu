@@ -559,6 +559,8 @@ struct StylingEvaluation: Codable, Hashable, Sendable {
     var weightedScore: Double
     var confidence: Double
     var revisionSuggestions: [String]
+    /// Garment-specific explanation grounded in the selected wardrobe facts.
+    var reason: String? = nil
 
     var hasHardViolation: Bool {
         findings.contains { $0.severity == .hard }
