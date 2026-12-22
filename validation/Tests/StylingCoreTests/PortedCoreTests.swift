@@ -70,6 +70,17 @@ struct StylingCoreTests {
         #expect(candidates.isEmpty)
     }
 
+    @Test func unresolvedFitDoesNotLeakThroughFitExtreme() {
+        var item = legacyWardrobeItem("unconfirmed-fit")
+        item.fit = "loose"
+        item.fitExtreme = "oversize"
+        item.unconfirmedAttributes = ["fit"]
+        let projected = LegacyItemAdapter.project(item)
+        #expect(projected.fit == nil)
+        #expect(projected.fitExtreme == nil)
+        #expect(projected.fitObservation == .unknown)
+    }
+
     @Test func unconfirmedRecognitionFieldsDoNotBecomeStylingFacts() {
         var item = legacyWardrobeItem("uncertain")
         item.color = "#FF0000"
