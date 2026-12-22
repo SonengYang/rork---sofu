@@ -57,6 +57,7 @@ enum LegacyItemAdapter {
             colorHex: item.color,
             secondaryColorHex: item.color2,
             colorFamily: item.colorName,
+            colorTone: item.tone.rawValue,
             taste: item.taste,
             isAccent: item.isAccent,
             styleCues: Array(Set(cues)).sorted(),
