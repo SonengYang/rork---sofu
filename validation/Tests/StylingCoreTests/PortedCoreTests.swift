@@ -24,6 +24,12 @@ struct StylingCoreTests {
         )
     }
 
+    private func legacyWardrobeItem(_ id: String, slot: Slot = .top, owned: Bool = true) -> Item {
+        Item(id: id, name: id, slot: slot, color: "#8B7355", colorName: "棕色",
+            tone: .warm, isAccent: false, style: [], tags: [], formality: 3,
+            minTemp: 5, maxTemp: 25, owned: owned, img: "symbol:tshirt")
+    }
+
     private func request(
         excluded: Set<String> = [],
         commute: CommuteMode = .unknown,
