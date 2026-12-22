@@ -527,6 +527,35 @@ struct StylingCoreTests {
     }
 
 
+    @Test func sameSceneProducesSubstantivelyDifferentOutfits() async throws {
+        let garments = [
+            StylingGarment(id: "top-a", name: "白色宽松衬衫", role: .top, colorFamily: "白", fit: "loose", fabric: "棉"),
+            StylingGarment(id: "top-b", name: "深蓝修身针织", role: .top, colorFamily: "深蓝", fit: "slim", fabric: "羊毛"),
+            StylingGarment(id: "bottom-a", name: "卡其直筒裤", role: .bottom, colorFamily: "卡其", silhouette: "straight", fit: "regular", fabric: "棉"),
+            StylingGarment(id: "bottom-b", name: "黑色阔腿裤", role: .bottom, colorFamily: "黑", silhouette: "wide", fit: "loose", fabric: "羊毛"),
+            StylingGarment(id: "shoe-a", name: "白色运动鞋", role: .shoes, colorFamily: "白"),
+            StylingGarment(id: "shoe-b", name: "黑色皮鞋", role: .shoes, colorFamily: "黑")
+        ]
+        let request = StylingRequest(requestedLookCount: 3)
+        let candidates = try await StylingCandidateGenerator(maximumCandidates: 100).generate(
+            garments: garments, preferences: StylingPreferenceProfile(), body: nil, request: request, principles: [])
+        let evaluations = candidates.map {
+            StylingEvaluation(candidateID: $0.id, findings: [], dimensionScores: [], weightedScore: 80, confidence: 0.8, revisionSuggestions: [])
+        }
+        let ranked = StylingCandidateRanker(reusableGarmentIDs: ["shoe-a", "shoe-b"]).rank(
+            candidates, evaluations: evaluations, request: request, weights: StylingWeights())
+        #expect(ranked.count >= 2)
+        for i in ranked.indices {
+            for j in ranked.indices where j > i {
+                let a = ranked[i].diversityProfile!
+                let b = ranked[j].diversityProfile!
+                let changedCore = max(a.coreGarmentIDs.count, b.coreGarmentIDs.count) - a.coreGarmentIDs.intersection(b.coreGarmentIDs).count
+                let changedDimensions = [a.silhouette != b.silhouette, a.palette != b.palette, a.materials != b.materials, a.layering != b.layering].filter { $0 }.count
+                #expect(changedCore >= 2 || changedDimensions >= 2)
+            }
+        }
+    }
+
     @Test func rankerRejectsSingleCoreGarmentSwap() {
         let first = StylingCandidate(id: "first", garmentIDs: ["top-a", "bottom-a", "shoes-a"], styleDirection: "日常")
         let shoeOnly = StylingCandidate(id: "shoe-only", garmentIDs: ["top-a", "bottom-a", "shoes-b"], styleDirection: "日常")
