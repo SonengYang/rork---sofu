@@ -5,6 +5,7 @@ enum ClothingStatus { case clean, dirty, washing, stored }
 enum ColorTone: String { case warm, cool, neutral }
 struct Item: Sendable {
     var id: String; var name: String; var slot: Slot; var color: String; var colorName: String
+    var source: String? = nil
     var tone: ColorTone; var isAccent: Bool; var style: [String]; var tags: [String]
     var formality: Int; var minTemp: Int; var maxTemp: Int; var owned: Bool; var img: String
     var fit: String? = nil; var fitFeedback: String? = nil; var styleName: String? = nil; var kind: String? = nil
