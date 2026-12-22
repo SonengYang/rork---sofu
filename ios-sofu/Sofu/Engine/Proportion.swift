@@ -1,5 +1,89 @@
 import Foundation
 
+/// Body evidence source priority is explicit and stable across portrait re-analysis and cloud restore.
+enum BodyEvidenceSource: String, Codable, Sendable, CaseIterable {
+    case selfMeasured
+    case manualConfirmed
+    case aiRecognized
+    case defaultEstimate
+
+    var priority: Int {
+        switch self {
+        case .selfMeasured: 4
+        case .manualConfirmed: 3
+        case .aiRecognized: 2
+        case .defaultEstimate: 1
+        }
+    }
+}
+
+struct BodyFieldEvidence: Codable, Hashable, Sendable {
+    var source: BodyEvidenceSource
+    var confidence: Double
+    var userConfirmed: Bool
+    var updatedAt: String
+
+    init(source: BodyEvidenceSource, confidence: Double, userConfirmed: Bool, updatedAt: String) {
+        self.source = source
+        self.confidence = min(1, max(0, confidence))
+        self.userConfirmed = userConfirmed
+        self.updatedAt = updatedAt
+    }
+}
+
+/// Unified read-only view of Profile measurements and PortraitInfo's AI text observation.
+/// Measurements remain the source of truth for numeric proportions; AI text never fabricates measurements.
+struct BodyProfileEvidence: Sendable, Hashable {
+    var description: String?
+    var descriptionEvidence: BodyFieldEvidence?
+    var measurements: [String: (value: Int, evidence: BodyFieldEvidence)]
+    var proportions: BodyProportion
+
+    static func resolve(_ profile: Profile) -> BodyProfileEvidence {
+        let values: [String: Int?] = [
+            "height": profile.height, "weight": profile.weight,
+            "bust": profile.bust, "waist": profile.waist, "hips": profile.hips,
+            "shoulder": profile.shoulder, "neck": profile.neck, "arm": profile.arm,
+            "inseam": profile.inseam, "legLengthCm": profile.legLengthCm, "armLengthCm": profile.armLengthCm
+        ]
+        var resolved: [String: (value: Int, evidence: BodyFieldEvidence)] = [:]
+        for (field, optionalValue) in values {
+            guard let value = optionalValue, value > 0 else { continue }
+            let evidence = profile.bodyEvidence[field] ?? (
+                profile.measured.contains(field)
+                    ? BodyFieldEvidence(source: .selfMeasured, confidence: 1, userConfirmed: true, updatedAt: profile.measurementsUpdatedAt ?? "")
+                    : BodyFieldEvidence(source: .defaultEstimate, confidence: 0.25, userConfirmed: false, updatedAt: "")
+            )
+            resolved[field] = (value, evidence)
+        }
+        let portrait = profile.portraitInfo
+        let description = portrait?.body.trimmingCharacters(in: .whitespacesAndNewlines)
+        let bodyText = (description?.isEmpty == false) ? description : nil
+        let bodySource = BodyEvidenceSource(rawValue: profile.bodyDescriptionSource ?? portrait?.bodySource ?? "ai") ?? .aiRecognized
+        let descriptionEvidence = bodyText.map {
+            BodyFieldEvidence(
+                source: bodySource,
+                confidence: profile.bodyDescriptionConfidence ?? portrait?.bodyConfidence ?? 0.4,
+                userConfirmed: profile.bodyDescriptionConfirmed ?? portrait?.bodyUserConfirmed ?? false,
+                updatedAt: profile.bodyDescriptionUpdatedAt ?? portrait?.bodyUpdatedAt ?? ""
+            )
+        }
+        return BodyProfileEvidence(
+            description: bodyText,
+            descriptionEvidence: descriptionEvidence,
+            measurements: resolved,
+            proportions: ProportionCalculator.from(profile)
+        )
+    }
+
+    /// Higher-priority confirmed facts win; lower-priority AI observations can only fill missing fields.
+    static func preferred(_ lhs: BodyFieldEvidence, over rhs: BodyFieldEvidence) -> Bool {
+        if lhs.source.priority != rhs.source.priority { return lhs.source.priority > rhs.source.priority }
+        if lhs.userConfirmed != rhs.userConfirmed { return lhs.userConfirmed }
+        return lhs.confidence >= rhs.confidence
+    }
+}
+
 /// 任务七：用户只填客观数字（cm），比例标签由这里在后台推算。
 /// 这些标签（legStatus / armStatus / shape）只给推荐引擎和试穿提示词用，界面上一律不显示。
 nonisolated struct BodyProportion: Sendable, Hashable {
