@@ -413,6 +413,17 @@ struct StylingCoreTests {
         #expect(projected.length == "short")
     }
 
+    @Test func candidateGarmentIDsResolveOnlyToOriginalOwnedItems() {
+        let owned = legacyWardrobeItem("owned-original")
+        let wishlist = legacyWardrobeItem("wishlist-original", owned: false)
+        let valid = StylingCandidate(garmentIDs: ["owned-original"], styleDirection: "日常简约")
+        let wishOnly = StylingCandidate(garmentIDs: ["wishlist-original"], styleDirection: "日常简约")
+        let missing = StylingCandidate(garmentIDs: ["deleted-item"], styleDirection: "日常简约")
+        #expect(LegacyStylingShadowRunner.resolveItems(for: valid, from: [owned, wishlist])?.map(\.id) == ["owned-original"])
+        #expect(LegacyStylingShadowRunner.resolveItems(for: wishOnly, from: [owned, wishlist]) == nil)
+        #expect(LegacyStylingShadowRunner.resolveItems(for: missing, from: [owned, wishlist]) == nil)
+    }
+
     @Test func candidateGeneratorRejectsUnconfirmedCategory() async throws {
         let unknownTop = StylingGarment(id: "unknown-top", name: "未确认品类", role: .top, isCategoryKnown: false)
         let bottom = StylingGarment(id: "bottom", name: "下装", role: .bottom)
