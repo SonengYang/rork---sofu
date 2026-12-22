@@ -57,3 +57,61 @@ The legacy recognition flow has an `uncertain` field list and the review UI disp
 ## Acceptance status
 
 Task 02 is in progress, not complete. The first adapter/snapshot slice passed all three CI stages (Swift tests, iOS build-for-testing, Release build) at commit \`5311ce6020e9c991233deeb609847d44997d8a46\`. The later provenance changes have new regression tests; the most recent Actions job ended before any runner step started (empty step list), so the post-change CI result is not yet verified. Real-device wardrobe verification also remains outstanding.
+
+## Detailed historical provenance audit (Task 02, item 1)
+
+### What the existing records can prove
+
+| Existing field | What it proves | What it does not prove |
+|---|---|---|
+| `source` | Coarse record origin. `addItem` writes `拍照识别` or `手动`; product-link wish records use the platform label. | It does not record which individual fields the user reviewed. |
+| `attrsChecked` | A legacy, item-level marker described in the model as having supplemented fields from a photo. | It is not a per-field confirmation map and cannot prove that every attribute was checked. |
+| `unconfirmedAttributes` | New optional field-level provenance, written from `GarmentGuess.uncertain`. | It is absent on historical records created before this change. |
+| `fitFeedback` | User fit observation (small / fits / large). | It is not the garment's designed fit or silhouette. |
+| `fit` / `fitExtreme` | Garment fit descriptor and special tight/oversize descriptor. | An unconfirmed AI fit must not be promoted to a body-fit observation. |
+| `material` / `fabric` | Two existing material fields; `materialText` prefers `material`, then `fabric`. | Empty strings are not meaningful fabric evidence. |
+| `length` / `legLength` / `coatLength` | General and role-specific length values. | A value from another garment role must not overwrite a role-specific value. |
+| `slot` / `kind` / `tags.onepiece` | Existing category and subtype classification. | A pending category guess cannot be treated as confirmed. |
+
+**Historical conclusion:** old records do not contain reliable per-field confirmation history. Neither `source` nor `attrsChecked` can reconstruct it. The implementation does not invent positive confidence or silently rewrite old records. Their existing values remain intact; where explicit unresolved provenance exists, the adapter suppresses that field from StylingCore. New recognition records now retain the unresolved field list.
+
+## Entry-path audit (Task 02, item 2)
+
+| Entry path | Existing route | Ownership/data handling |
+|---|---|---|
+| Single photo recognition | `AddItemSheet` → `GarmentRecognizer` → `Item(from:)` → `ItemReviewForm` → `SofuStore.addItemReturningId` | Writes into existing `state.items`; store sets `owned = true`; unresolved AI fields are persisted. |
+| Manual single-item entry | Same add sheet with AI consent off / blank draft → review form → `addItem` | Writes into existing `state.items`; store sets `owned = true`; source is `手动`. No AI uncertainty is fabricated. |
+| Batch photo entry | `BatchAddView` → same `GarmentRecognizer` and `AddItemSheet.item(from:)` → `BatchReviewSheet` using the shared `ItemReviewForm` → `addItemReturningId` | Same Item schema and ownership path as single photo entry; no batch-only wardrobe model. |
+| Add-to-wishlist sheet | `AddItemSheet` wish mode → `SofuStore.addWish` | Same `state.items` collection; store sets `owned = false`. |
+| Product-link wishlist | `PasteProductSheet` → `SofuStore.draft(from:)` → `addWish` | Same Item schema; wish remains excluded from owned candidate generation. |
+
+No second wardrobe database or duplicate persistence model was introduced.
+
+## Availability and ownership verification (Task 02, item 3)
+
+- Legacy `Item.status` derives from existing flags with priority: stored → washing → dirty → clean.
+- The adapter maps those four states to `GarmentAvailability`.
+- The new candidate generator requires `isOwned`, confirmed category, available status, and no user mute; request-level and explicit taste exclusions remain hard filters.
+- Wishlist items remain in the snapshot for auditing but are excluded from the candidate pool.
+- Snapshot counts separately expose total, owned, wishlist, unavailable, muted, and eligible items.
+
+Regression tests cover clean / dirty / washing / stored, wishlist, muted items, unresolved category, and candidate-ID resolution.
+
+## Candidate ID round-trip (Task 02, item 4)
+
+- Candidate `garmentIDs` retain the stable legacy `Item.id`.
+- `LegacyStylingShadowRunner.resolveItems(for:from:)` resolves only to original owned Item records; missing IDs and wishlist-only IDs return nil.
+- A regression test covers a valid owned ID, a wishlist ID, and a missing ID.
+- This is an explicit resolution boundary, not a copied or persisted wardrobe representation.
+
+## Confirmation interaction correction
+
+The first pass cleared a field's unresolved marker when its edit sheet was opened, even if the user cancelled. This was corrected: the marker is now cleared only after an actual value selection or explicit commit. The existing-item editor also exposes unresolved fields and clears them only when the user explicitly confirms or edits the relevant attribute. Unresolved fit no longer leaks through `fitExtreme` into the normalized fit observation.
+
+## Verification status as of this commit
+
+- Implementation and mirrored validation tests are committed on `refactor/styling-core-phase5`.
+- The last known successful validation run predates the latest provenance/ID changes. It ran 44 StylingCore tests and reported test build success; it is not evidence that the newest tests pass.
+- Recent Actions attempts for the latest commits fail before assigning a runner (`runner_id = 0`, empty step list). No Swift test, iOS build, or Release build ran in those attempts.
+- The current environment has no Xcode/iOS Simulator or attached iPhone. Real-device validation therefore remains outstanding.
+- Do not mark Task 02 complete until the latest code passes CI (including iOS and Release build steps) and the user verifies the real iPhone wardrobe flow.
