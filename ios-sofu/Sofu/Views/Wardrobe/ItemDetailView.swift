@@ -246,6 +246,11 @@ struct ItemDetailView: View {
         let resolved = ItemAttrs.resolve(item)
         let keys = ItemAttrs.keys(for: item)
         return VStack(alignment: .leading, spacing: 8) {
+            if let pending = item.unconfirmedAttributes, !pending.isEmpty {
+                Text("仍待核对：\(pending.joined(separator: "、"))。修改对应属性后会解除限制。")
+                    .font(.system(size: 12))
+                    .foregroundStyle(ItemReviewForm.amber)
+            }
             SectionTitle(text: "评分用的细节").padding(.top, 4)
             VStack(spacing: 0) {
                 ItemStatusRow(item: item)
@@ -367,13 +372,13 @@ struct ItemDetailView: View {
         return Menu {
             ForEach(option?.values ?? [], id: \.0) { value in
                 Button {
-                    store.setAttr(item.id, key: key, value: value.0)
+                    updateAttribute(item, key: key, value: value.0)
                 } label: {
                     if stored == value.0 { Label(value.1, systemImage: "checkmark") } else { Text(value.1) }
                 }
             }
             Divider()
-            Button("不确定（自动推断）") { store.setAttr(item.id, key: key, value: nil) }
+            Button("不确定（自动推断）") { updateAttribute(item, key: key, value: nil) }
         } label: {
             HStack {
                 Text(option?.label ?? key).foregroundStyle(Palette.secondary)
@@ -389,6 +394,28 @@ struct ItemDetailView: View {
             .frame(minHeight: 46)
             .contentShape(Rectangle())
         }
+    }
+
+    private func updateAttribute(_ source: Item, key: String, value: String?) {
+        var copy = store.itemsById[source.id] ?? source
+        ItemAttrs.set(&copy, key, value)
+        let field: String?
+        switch key {
+        case "silhouette": field = "silhouette"
+        case "length", "legLength", "coatLength": field = "length"
+        case "materialFeel": field = "materialFeel"
+        case "neckline": field = "neckline"
+        case "sleeveType": field = "sleeveType"
+        case "jewelrySub": field = "jewelrySub"
+        case "metal": field = "metal"
+        default: field = nil
+        }
+        if let field {
+            var unresolved = Set(copy.unconfirmedAttributes ?? [])
+            unresolved.remove(field)
+            copy.unconfirmedAttributes = unresolved.isEmpty ? nil : unresolved.sorted()
+        }
+        store.updateItem(copy)
     }
 
     private func stat(_ value: String, _ label: String) -> some View {
@@ -447,13 +474,13 @@ struct ItemEditSheet: View {
                 Section {
                     TextField("名称", text: $item.name)
                     Picker("品类", selection: Binding(get: { ItemReviewForm.category(item) },
-                                                     set: { ItemReviewForm.setCategory($0, on: &item) })) {
+                                                     set: { ItemReviewForm.setCategory($0, on: &item); confirm("slot") })) {
                         ForEach(ItemReviewForm.categories, id: \.self) { Text($0).tag($0) }
                     }
                     if item.group != .acc {
                         Picker("细分", selection: Binding<GarmentKind?>(
                             get: { item.garmentKind },
-                            set: { item.setKind($0) })) {
+                            set: { item.setKind($0); confirm("slot") })) {
                             if item.garmentKind == nil { Text("—").tag(GarmentKind?.none) }
                             ForEach(item.group.kinds) { Text($0.label).tag(GarmentKind?.some($0)) }
                         }
@@ -463,6 +490,7 @@ struct ItemEditSheet: View {
                             set: { kind in
                                 item.tags.removeAll { t in AccKind.allCases.contains { $0.rawValue == t } }
                                 if let kind { item.tags.append(kind.rawValue) }
+                                confirm("slot")
                             })) {
                             Text("—").tag(AccKind?.none)
                             ForEach(AccKind.allCases) { Text($0.label).tag(AccKind?.some($0)) }
@@ -471,8 +499,10 @@ struct ItemEditSheet: View {
                     Picker("主颜色", selection: Binding(get: { item.colorName }, set: { name in
                         if let c = ItemReviewForm.colorTiers.first(where: { $0.name == name }) {
                             ItemReviewForm.setColor(c, bright: false, on: &item)
+                            confirm("colorName")
                         } else if let c = ItemReviewForm.brights.first(where: { $0.name == name }) {
                             ItemReviewForm.setColor(c, bright: true, on: &item)
+                            confirm("colorName")
                         }
                     })) {
                         ForEach(ItemReviewForm.colorTiers.map(\.name) + ItemReviewForm.brights.map(\.name), id: \.self) { Text($0).tag($0) }
@@ -482,9 +512,9 @@ struct ItemEditSheet: View {
                     }
                 }
                 Section {
-                    field("面料", $item.fabric)
+                    field("面料", $item.fabric, confirms: "fabric")
                     Picker("版型", selection: Binding(get: { ItemReviewForm.fitLabel(item) ?? "" },
-                                                     set: { ItemReviewForm.setFit($0, on: &item) })) {
+                                                     set: { ItemReviewForm.setFit($0, on: &item); confirm("fit") })) {
                         Text("—").tag("")
                         ForEach(ItemReviewForm.fits.map(\.label), id: \.self) { Text($0).tag($0) }
                     }
@@ -548,11 +578,21 @@ struct ItemEditSheet: View {
         .tint(Palette.green)
     }
 
-    private func field(_ label: String, _ value: Binding<String?>) -> some View {
+    private func confirm(_ field: String) {
+        var unresolved = Set(item.unconfirmedAttributes ?? [])
+        unresolved.remove(field)
+        if field == "slot" { unresolved.remove("kind") }
+        item.unconfirmedAttributes = unresolved.isEmpty ? nil : unresolved.sorted()
+    }
+
+    private func field(_ label: String, _ value: Binding<String?>, confirms field: String? = nil) -> some View {
         HStack {
             Text(label).foregroundStyle(Palette.secondary)
             TextField(label, text: Binding(get: { value.wrappedValue ?? "" },
-                                           set: { value.wrappedValue = $0.isEmpty ? nil : $0 }))
+                                           set: {
+                                               value.wrappedValue = $0.isEmpty ? nil : $0
+                                               if let field { confirm(field) }
+                                           }))
                 .multilineTextAlignment(.trailing)
         }
     }
