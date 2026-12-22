@@ -389,7 +389,9 @@ extension SofuStore {
               let data = image.jpeg(maxEdge: 768) else { return }
         let map = itemsById
         let outfit = state.logs.first { $0.date == date }?.itemIds.compactMap { map[$0] }.map(StyleCurator.describe) ?? []
-        guard let note = try? await JournalPraiser.read(photo: data, outfit: outfit, persona: personaPrompt, used: recentPraises) else { return }
+        guard let note = try? await JournalPraiser.read(photo: data, outfit: outfit, persona: personaPrompt, used: recentPraises),
+              state.journalConsent == true,
+              state.journal.contains(where: { $0.id == entryId }) else { return }
         var s = v8
         s.journalNotes[entryId] = note
         if !note.praise.isEmpty { s.praises.append(SaidLine(date: todayKey, text: note.praise)) }
