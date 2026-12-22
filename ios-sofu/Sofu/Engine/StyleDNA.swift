@@ -261,19 +261,7 @@ nonisolated enum StyleDNAReader {
                                            actionId: UUID().uuidString, maxTokens: 80,
                                            model: AIConfig.fastModel, fallbacks: AIConfig.fastFallbacks)
         guard (json["usable"] as? Bool) == true else { return nil }
-        var next = current
-        let today = DateKey.string(.now)
-        var breakdown = current.sourceBreakdown ?? []
-        if let index = breakdown.firstIndex(where: { $0.kind == "journal" }) {
-            breakdown[index].count += 1
-            breakdown[index].updated = today
-        } else {
-            breakdown.append(StyleEvidenceSource(kind: "journal", count: 1, updated: today))
-        }
-        next.sourceBreakdown = breakdown
-        next.sources = (current.sources ?? 0) + 1
-        // Keep the stable-profile timestamp unchanged: this is only a journal evidence event.
-        return next
+        return current.addingJournalEvidence(updated: DateKey.string(.now))
     }
 
     private static func clean(_ raw: Raw, sources: Int) -> StyleDNA {
@@ -319,4 +307,21 @@ nonisolated enum StyleDNAReader {
     }
 
     static let defaultStretch = 0.25
+}
+
+extension StyleDNA {
+    /// Append a journal event without changing the stable identity or long-term preference fields.
+    func addingJournalEvidence(updated: String) -> StyleDNA {
+        var copy = self
+        var sources = copy.sourceBreakdown ?? []
+        if let index = sources.firstIndex(where: { $0.kind == "journal" }) {
+            sources[index].count += 1
+            sources[index].updated = updated
+        } else {
+            sources.append(StyleEvidenceSource(kind: "journal", count: 1, updated: updated))
+        }
+        copy.sourceBreakdown = sources
+        copy.sources = sources.reduce(0) { $0 + $1.count }
+        return copy
+    }
 }
