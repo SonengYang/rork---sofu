@@ -223,6 +223,10 @@ struct BodyProportionProfile: Codable, Hashable, Sendable {
     var preferredEmphasis: [String]
     var avoidEmphasis: [String]
     var confidence: Double
+    /// AI text observation is descriptive context only; it never creates numeric ratios or hard rules.
+    var bodyDescription: String?
+    var bodyDescriptionSource: String?
+    var bodyDescriptionConfidence: Double?
 
     init(
         torsoToLegs: Double? = nil,
@@ -231,7 +235,10 @@ struct BodyProportionProfile: Codable, Hashable, Sendable {
         visualLowerBodyVolume: Double? = nil,
         preferredEmphasis: [String] = [],
         avoidEmphasis: [String] = [],
-        confidence: Double = 0
+        confidence: Double = 0,
+        bodyDescription: String? = nil,
+        bodyDescriptionSource: String? = nil,
+        bodyDescriptionConfidence: Double? = nil
     ) {
         self.torsoToLegs = torsoToLegs
         self.shoulderToHip = shoulderToHip
@@ -240,6 +247,9 @@ struct BodyProportionProfile: Codable, Hashable, Sendable {
         self.preferredEmphasis = preferredEmphasis
         self.avoidEmphasis = avoidEmphasis
         self.confidence = min(1, max(0, confidence))
+        self.bodyDescription = bodyDescription
+        self.bodyDescriptionSource = bodyDescriptionSource
+        self.bodyDescriptionConfidence = bodyDescriptionConfidence.map { min(1, max(0, $0)) }
     }
 }
 
