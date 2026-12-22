@@ -730,10 +730,17 @@ final class SofuStore {
         let shadowRunner = LegacyStylingShadowRunner(
             engine: StylingEngine(generator: StylingCandidateGenerator(maximumCandidates: 120))
         )
-        let shadowProfile = state.profile
-        let shadowTaste = effectiveTaste
+        // Value snapshots cross the detached-task boundary; no live store reference is captured.
+        let shadowProfileData = try? JSONEncoder().encode(state.profile)
+        let shadowTasteData = effectiveTaste.flatMap { try? JSONEncoder().encode($0) }
         Task.detached(priority: .utility) {
             do {
+                guard let profileData = shadowProfileData,
+                      let shadowProfile = try? JSONDecoder().decode(Profile.self, from: profileData) else {
+                    print("styling_core_shadow_failed profile_snapshot_unavailable")
+                    return
+                }
+                let shadowTaste = shadowTasteData.flatMap { try? JSONDecoder().decode(TasteProfile.self, from: $0) }
                 let shadow = try await shadowRunner.run(
                     wardrobe: wardrobeSnapshot,
                     input: input,
