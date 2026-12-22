@@ -125,6 +125,7 @@ extension SofuStore {
         // Run StylingCore against the exact same daily input and user profile in the background.
         let shadowProfile = state.profile
         let shadowDNA = personalDNA
+        let shadowTrack = styleTracks?.track(for: key)
         let shadowCommuteMode = state.commuteMode
         let shadowCommuteLength = state.commuteLength
         let shadowOutdoorTime = state.outdoorTime
@@ -132,7 +133,7 @@ extension SofuStore {
             try? await LegacyStylingShadowRunner().run(
                 input: runInput,
                 profile: shadowProfile,
-                styleTrack: runInput.styleTrack,
+                styleTrack: shadowTrack,
                 dna: shadowDNA,
                 commuteMode: shadowCommuteMode,
                 commuteLength: shadowCommuteLength,
