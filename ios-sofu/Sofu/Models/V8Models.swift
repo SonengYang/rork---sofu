@@ -79,7 +79,7 @@ nonisolated struct ChosenDirection: Codable, Sendable, Hashable {
 }
 
 extension ChosenDirection {
-    init(from decoder: Decoder) throws {
+    nonisolated init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         direction = try c.decodeIfPresent(StyleDirection.self, forKey: .direction)
             ?? StyleDirection(id: "", line: "", itemIds: [], technique: "", hair: "", makeup: "", keywords: [])
