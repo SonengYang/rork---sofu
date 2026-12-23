@@ -1,0 +1,218 @@
+import Foundation
+import Testing
+@testable import StylingCore
+
+struct StylingRankingAuditTests {
+    @Test func rankingAuditExplainsEveryAppliedSelectionAdjustment() {
+        let first = StylingCandidate(
+            id: "first-look",
+            garmentIDs: ["top-a", "bottom-a"],
+            styleDirection: "极简",
+            diversityProfile: StylingDiversityProfile(
+                coreGarmentIDs: ["top-a", "bottom-a"],
+                silhouette: "slim|straight",
+                palette: "white|black",
+                materials: "cotton|denim",
+                layering: "one-layer"
+            )
+        )
+        let second = StylingCandidate(
+            id: "second-look",
+            garmentIDs: ["top-b", "bottom-b"],
+            styleDirection: "极简",
+            diversityProfile: StylingDiversityProfile(
+                coreGarmentIDs: ["top-b", "bottom-b"],
+                silhouette: "loose|wide",
+                palette: "blue|grey",
+                materials: "linen|wool",
+                layering: "two-layer"
+            )
+        )
+        let evaluations = [
+            StylingEvaluation(candidateID: first.id, findings: [], dimensionScores: [], weightedScore: 90, confidence: 0.9, revisionSuggestions: []),
+            StylingEvaluation(candidateID: second.id, findings: [], dimensionScores: [], weightedScore: 80, confidence: 0.9, revisionSuggestions: [])
+        ]
+        let request = StylingRequest(
+            recentOutfitSignatures: [second.signature],
+            requestedLookCount: 2
+        )
+
+        let result = StylingCandidateRanker().rankWithAudit(
+            [first, second],
+            evaluations: evaluations,
+            request: request,
+            weights: StylingWeights()
+        )
+
+        #expect(result.candidates.map(\.id) == ["first-look", "second-look"])
+        #expect(result.audit.orderedCandidateIDs == result.candidates.map(\.id))
+        #expect(result.audit.adjustments.contains { $0.candidateID == "second-look" && $0.kind == .recentRepeat && $0.amount == 12 })
+        #expect(result.audit.adjustments.contains { $0.candidateID == "second-look" && $0.kind == .repeatedStyleDirection && $0.amount == 4 })
+        #expect(result.audit.adjustments.allSatisfy { !$0.reason.isEmpty })
+        #expect(result.audit.adjustments.allSatisfy { result.candidates.contains(where: { $0.id == $0.id }) })
+    }
+
+    @Test func endToEndSceneRecommendationCarriesScoresReasonsAndRankingAudit() async throws {
+        let garments = [
+            StylingGarment(
+                id: "top-short", name: "短款白衬衫", role: .top,
+                colorFamily: "白", colorHex: "#FFFFFF", styleCues: ["极简"],
+                fit: "slim", length: "short", fabric: "棉", materialFeel: "挺括",
+                formality: 3
+            ),
+            StylingGarment(
+                id: "top-loose", name: "宽松蓝衬衫", role: .top,
+                colorFamily: "蓝", colorHex: "#6688AA", styleCues: ["极简"],
+                fit: "loose", length: "long", fabric: "棉", materialFeel: "挺括",
+                formality: 3
+            ),
+            StylingGarment(
+                id: "bottom-high", name: "高腰直筒裤", role: .bottom,
+                colorFamily: "黑", colorHex: "#222222", silhouette: "straight",
+                fit: "regular", waistRise: "high", fabric: "牛仔", materialFeel: "挺括",
+                formality: 3
+            ),
+            StylingGarment(
+                id: "bottom-wide", name: "宽腿长裤", role: .bottom,
+                colorFamily: "灰", colorHex: "#777777", silhouette: "wide",
+                fit: "loose", waistRise: "mid", fabric: "羊毛", materialFeel: "挺括",
+                formality: 3
+            ),
+            StylingGarment(
+                id: "daily-shoes", name: "日常皮鞋", role: .shoes,
+                colorFamily: "黑", formality: 3
+            )
+        ]
+        let preferences = StylingPreferenceProfile(preferredStyleFamilies: ["极简"])
+        let body = BodyProportionProfile(
+            torsoToLegs: 0.74,
+            shoulderToHip: 1.1,
+            confidence: 0.88
+        )
+        let evidence = StylingSceneFieldEvidence(source: .weatherAPI, confidence: 0.92)
+        let environment = StylingSceneEnvironment(
+            occasion: StylingOccasionContext(
+                name: "工作日通勤",
+                category: .commute,
+                formalityTarget: 3,
+                evidence: StylingSceneFieldEvidence(source: .userSelected, confidence: 1)
+            ),
+            venue: StylingVenueContext(
+                venueType: "办公室",
+                category: .office,
+                indoorOutdoor: .indoor,
+                evidence: StylingSceneFieldEvidence(source: .userSelected, confidence: 1)
+            ),
+            weather: StylingSceneWeather(
+                feelsLikeRange: StylingTemperatureRange(minimumCelsius: 15, maximumCelsius: 21),
+                humidityPercent: 70,
+                precipitation: StylingPrecipitation(probabilityPercent: 20, isRaining: false),
+                fieldEvidence: [
+                    "feelsLikeRange": evidence,
+                    "humidityPercent": evidence,
+                    "precipitation": evidence
+                ]
+            ),
+            season: StylingSeasonContext(season: .autumn),
+            travel: StylingTravelContext(
+                commuteMode: .publicTransit,
+                activityLevel: .lightMovement,
+                expectedOutdoorExposureMinutes: 20,
+                evidence: ["expectedOutdoorExposureMinutes": StylingSceneFieldEvidence(source: .userSelected, confidence: 1)]
+            )
+        )
+        let baseRequest = StylingRequest(requestID: "scene-ranking-e2e", requestedLookCount: 3)
+        let generated = try await StylingCandidateGenerator().generate(
+            garments: garments,
+            preferences: preferences,
+            body: body,
+            request: baseRequest,
+            principles: []
+        )
+        #expect(generated.count >= 2)
+
+        let request = StylingSceneEnvironmentAdapter.applying(
+            environment,
+            to: StylingRequest(
+                requestID: "scene-ranking-e2e",
+                recentOutfitSignatures: [generated[0].signature],
+                requestedLookCount: 3
+            )
+        )
+        let result = try await StylingEngine().recommend(
+            garments: garments,
+            preferences: preferences,
+            body: body,
+            request: request
+        )
+
+        #expect(!result.candidates.isEmpty)
+        #expect(result.candidates.count == result.evaluations.count)
+        #expect(result.rankingAudit?.orderedCandidateIDs == result.candidates.map(\.id))
+        #expect(result.rankingAudit?.adjustments.allSatisfy { adjustment in
+            result.candidates.contains(where: { $0.id == adjustment.candidateID }) && !adjustment.reason.isEmpty
+        } == true)
+
+        guard let candidate = result.candidates.first,
+              let evaluation = result.evaluations.first(where: { $0.candidateID == candidate.id }),
+              let reasons = result.recommendationReasons?[candidate.id] else {
+            Issue.record("Expected the selected candidate to carry an evaluation and evidence-backed reasons.")
+            return
+        }
+        let dimensions = Set(reasons.map(\.dimension))
+        #expect(dimensions.contains(.personalStyle))
+        #expect(dimensions.contains(.proportion))
+        #expect(dimensions.contains(.lifestyleFit))
+        #expect(dimensions.contains(.occasionFit))
+        #expect(dimensions.contains(.materialHarmony))
+        #expect(reasons.allSatisfy { reason in
+            guard let score = evaluation.dimensionScores.first(where: { $0.dimension == reason.dimension }) else { return false }
+            return reason.score == score.score
+                && reason.confidence == score.confidence
+                && reason.explanation == score.explanation
+                && reason.confidence >= 0.5
+                && reason.supportingGarmentIDs == candidate.garmentIDs
+        })
+    }
+
+    @Test func missingBodyAndSceneEvidenceStayNeutralAndDoNotProduceUnsupportedReasons() async throws {
+        let garments = [
+            StylingGarment(id: "plain-top", name: "基础上衣", role: .top, styleCues: ["日常"]),
+            StylingGarment(id: "plain-bottom", name: "基础裤装", role: .bottom),
+            StylingGarment(id: "plain-shoes", name: "日常鞋", role: .shoes)
+        ]
+        let environment = StylingSceneEnvironment(
+            occasion: StylingOccasionContext(name: "未知场合"),
+            weather: StylingSceneWeather(humidityPercent: 99)
+        )
+        let request = StylingSceneEnvironmentAdapter.applying(environment, to: StylingRequest(requestedLookCount: 1))
+        let result = try await StylingEngine().recommend(
+            garments: garments,
+            preferences: StylingPreferenceProfile(),
+            body: nil,
+            request: request
+        )
+
+        guard let candidate = result.candidates.first,
+              let evaluation = result.evaluations.first(where: { $0.candidateID == candidate.id }) else {
+            Issue.record("Expected a neutral fallback candidate from the available wardrobe.")
+            return
+        }
+        let proportion = evaluation.dimensionScores.first { $0.dimension == .proportion }
+        let lifestyle = evaluation.dimensionScores.first { $0.dimension == .lifestyleFit }
+        let occasion = evaluation.dimensionScores.first { $0.dimension == .occasionFit }
+        #expect(proportion?.confidence == 0.25)
+        #expect(lifestyle?.confidence == 0.25)
+        #expect(occasion?.confidence == 0.25)
+
+        let reasons = result.recommendationReasons?[candidate.id] ?? []
+        #expect(!reasons.contains { $0.dimension == .proportion })
+        #expect(!reasons.contains { $0.dimension == .lifestyleFit })
+        #expect(!reasons.contains { $0.dimension == .occasionFit })
+        #expect(reasons.allSatisfy { reason in
+            evaluation.dimensionScores.contains(where: {
+                $0.dimension == reason.dimension && $0.score == reason.score && $0.confidence == reason.confidence
+            })
+        })
+    }
+}
