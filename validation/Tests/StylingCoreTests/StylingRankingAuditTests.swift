@@ -49,7 +49,7 @@ struct StylingRankingAuditTests {
         #expect(result.audit.adjustments.contains { $0.candidateID == "second-look" && $0.kind == .recentRepeat && $0.amount == 12 })
         #expect(result.audit.adjustments.contains { $0.candidateID == "second-look" && $0.kind == .repeatedStyleDirection && $0.amount == 4 })
         #expect(result.audit.adjustments.allSatisfy { !$0.reason.isEmpty })
-        #expect(result.audit.adjustments.allSatisfy { result.candidates.contains(where: { $0.id == $0.id }) })
+        #expect(result.audit.adjustments.allSatisfy { adjustment in result.candidates.contains(where: { $0.id == adjustment.candidateID }) })
     }
 
     @Test func endToEndSceneRecommendationCarriesScoresReasonsAndRankingAudit() async throws {
