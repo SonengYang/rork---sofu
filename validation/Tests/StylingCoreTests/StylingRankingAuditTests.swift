@@ -56,25 +56,25 @@ struct StylingRankingAuditTests {
         let garments = [
             StylingGarment(
                 id: "top-short", name: "短款白衬衫", role: .top,
-                colorFamily: "白", colorHex: "#FFFFFF", styleCues: ["极简"],
+                colorHex: "#FFFFFF", colorFamily: "白", styleCues: ["极简"],
                 fit: "slim", length: "short", fabric: "棉", materialFeel: "挺括",
                 formality: 3
             ),
             StylingGarment(
                 id: "top-loose", name: "宽松蓝衬衫", role: .top,
-                colorFamily: "蓝", colorHex: "#6688AA", styleCues: ["极简"],
+                colorHex: "#6688AA", colorFamily: "蓝", styleCues: ["极简"],
                 fit: "loose", length: "long", fabric: "棉", materialFeel: "挺括",
                 formality: 3
             ),
             StylingGarment(
                 id: "bottom-high", name: "高腰直筒裤", role: .bottom,
-                colorFamily: "黑", colorHex: "#222222", silhouette: "straight",
+                colorHex: "#222222", colorFamily: "黑", silhouette: "straight",
                 fit: "regular", waistRise: "high", fabric: "牛仔", materialFeel: "挺括",
                 formality: 3
             ),
             StylingGarment(
                 id: "bottom-wide", name: "宽腿长裤", role: .bottom,
-                colorFamily: "灰", colorHex: "#777777", silhouette: "wide",
+                colorHex: "#777777", colorFamily: "灰", silhouette: "wide",
                 fit: "loose", waistRise: "mid", fabric: "羊毛", materialFeel: "挺括",
                 formality: 3
             ),
@@ -148,10 +148,13 @@ struct StylingRankingAuditTests {
 
         #expect(!result.candidates.isEmpty)
         #expect(result.candidates.count == result.evaluations.count)
-        #expect(result.rankingAudit?.orderedCandidateIDs == result.candidates.map(\.id))
-        #expect(result.rankingAudit?.adjustments.allSatisfy { adjustment in
-            result.candidates.contains(where: { $0.id == adjustment.candidateID }) && !adjustment.reason.isEmpty
-        } == true)
+        let selectedIDs = result.candidates.map { candidate in candidate.id }
+        #expect(result.rankingAudit?.orderedCandidateIDs == selectedIDs)
+        let auditAdjustmentsAreTraceable = result.rankingAudit?.adjustments.allSatisfy { adjustment in
+            result.candidates.contains(where: { candidate in candidate.id == adjustment.candidateID })
+                && !adjustment.reason.isEmpty
+        } ?? false
+        #expect(auditAdjustmentsAreTraceable)
 
         guard let candidate = result.candidates.first,
               let evaluation = result.evaluations.first(where: { $0.candidateID == candidate.id }),
@@ -159,12 +162,12 @@ struct StylingRankingAuditTests {
             Issue.record("Expected the selected candidate to carry an evaluation and evidence-backed reasons.")
             return
         }
-        let dimensions = Set(reasons.map(\.dimension))
-        #expect(dimensions.contains(.personalStyle))
-        #expect(dimensions.contains(.proportion))
-        #expect(dimensions.contains(.lifestyleFit))
-        #expect(dimensions.contains(.occasionFit))
-        #expect(dimensions.contains(.materialHarmony))
+        let dimensions = Set<StylingScoreDimension>(reasons.map { reason in reason.dimension })
+        #expect(dimensions.contains(StylingScoreDimension.personalStyle))
+        #expect(dimensions.contains(StylingScoreDimension.proportion))
+        #expect(dimensions.contains(StylingScoreDimension.lifestyleFit))
+        #expect(dimensions.contains(StylingScoreDimension.occasionFit))
+        #expect(dimensions.contains(StylingScoreDimension.materialHarmony))
         #expect(reasons.allSatisfy { reason in
             guard let score = evaluation.dimensionScores.first(where: { $0.dimension == reason.dimension }) else { return false }
             return reason.score == score.score
