@@ -1818,7 +1818,7 @@ struct StylingCoreTests {
             tags: StyleTagSet(styles: ["干练"]), journalEntryID: entryID)
         store.state.profile.preferredStyleTags = [oldEvidence]
         let gate = ControlledAsyncResult<StyleTagEvidence? >()
-        store.journalEvidenceAnalyzer = { _, _, _ in await gate.wait() }
+        store.journalEvidenceAnalyzer = { _, _, _ in try await gate.wait() }
         let task = Task { await store.refineStyleDNA(image, entryId: entryID) }
         try await gate.waitUntilStarted(cancelling: task)
 
@@ -1874,7 +1874,7 @@ struct StylingCoreTests {
         let oldNote = JournalNote(praise: "旧照片点评", better: nil)
         store.v8.journalNotes[entryID] = oldNote
         let gate = ControlledAsyncResult<JournalNote?>()
-        store.journalPraiseAnalyzer = { _, _, _, _ in await gate.wait() }
+        store.journalPraiseAnalyzer = { _, _, _, _ in try await gate.wait() }
         let task = Task { await store.readJournalPhoto(image, entryId: entryID, date: "2026-12-20") }
         try await gate.waitUntilStarted(cancelling: task)
 
