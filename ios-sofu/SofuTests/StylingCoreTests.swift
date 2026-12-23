@@ -1993,7 +1993,8 @@ struct StylingCoreTests {
         #expect(store.state.profile.preferredStyleTags?.contains(where: { $0.photoRef == "file:retained-photo.jpg" }) == true)
         #expect(store.state.plans[today]?.baseItemIds == ["today-original"])
         #expect(store.state.plans[display]?.baseItemIds == ["display-original"])
-        #expect(store.state.profile.reminderOn == true)
+        // Notification permission is device-local; CloudSync.apply intentionally disables it on a new device.
+        #expect(store.state.profile.reminderOn == false)
     }
 
     @MainActor @Test func legacySnapshotDefaultsDoNotEraseManualProfileOrCreateOverwritingPlans() throws {
@@ -2012,12 +2013,12 @@ struct StylingCoreTests {
         let key = store.todayKey
         original.plans[key] = DayPlan(date: key, occasion: .casual, baseItemIds: ["legacy-plan"])
 
-        let object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(original)) as? NSMutableDictionary)
-        object.removeObject(forKey: "journalConsent")
-        object.removeObject(forKey: "portraitConsent")
-        object.removeObject(forKey: "photoConsent")
-        object.removeObject(forKey: "removedStyleDNALines")
-        object.removeObject(forKey: "userStyleBoundaries")
+        var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(original)) as? [String: Any])
+        object.removeValue(forKey: "journalConsent")
+        object.removeValue(forKey: "portraitConsent")
+        object.removeValue(forKey: "photoConsent")
+        object.removeValue(forKey: "removedStyleDNALines")
+        object.removeValue(forKey: "userStyleBoundaries")
         let legacyData = try JSONSerialization.data(withJSONObject: object)
         let decoded = try JSONDecoder().decode(AppState.self, from: legacyData)
 
