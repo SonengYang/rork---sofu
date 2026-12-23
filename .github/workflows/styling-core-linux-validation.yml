@@ -1,0 +1,43 @@
+name: Styling Core Linux Validation
+
+on:
+  push:
+    branches:
+      - "refactor/styling-core-phase*"
+  pull_request:
+    paths:
+      - "validation/**"
+      - ".github/workflows/styling-core-linux-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: styling-core-linux-validation-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  swift-validation:
+    name: Linux Swift tests and StylingCore Release build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Runner diagnostics
+        run: |
+          echo "event=${{ github.event_name }}"
+          echo "ref=${{ github.ref }}"
+          echo "sha=${{ github.sha }}"
+          echo "runner=${{ runner.os }} / ${{ runner.arch }}"
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install Swift
+        uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: "6.2"
+      - name: Run StylingCore tests
+        working-directory: validation
+        run: swift test
+      - name: StylingCore Package Release build
+        working-directory: validation
+        run: swift build -c release
