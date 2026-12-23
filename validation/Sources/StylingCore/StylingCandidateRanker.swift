@@ -78,7 +78,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         request: StylingRequest,
         weights: StylingWeights
     ) -> Double {
-        guard let evaluation = evaluationByID[candidate.id] else { return -.infinity }
+        guard evaluationByID[candidate.id] != nil else { return -.infinity }
         // The evaluator/engine owns score aggregation. The ranker only adjusts
         // that canonical score for recency and diversity, avoiding duplicate formulas.
         let base = evaluation.weightedScore
