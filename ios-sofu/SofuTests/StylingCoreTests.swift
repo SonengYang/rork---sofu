@@ -4,23 +4,47 @@ import UIKit
 @testable import Sofu
 
 private actor ControlledAsyncResult<Value: Sendable> {
-    private var continuation: CheckedContinuation<Value, Never>?
-    private var startedContinuation: CheckedContinuation<Void, Never>?
+    private struct StartTimeout: Error, CustomStringConvertible {
+        let valueType: String
+        var description: String { "AI test analyzer for \(valueType) did not start within 20 seconds" }
+    }
+
+    private var continuation: CheckedContinuation<Value, Error>?
     private var started = false
 
-    func wait() async -> Value {
-        await withCheckedContinuation { continuation in
-            self.continuation = continuation
-            started = true
-            startedContinuation?.resume()
-            startedContinuation = nil
+    func wait() async throws -> Value {
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                guard !Task.isCancelled else {
+                    continuation.resume(throwing: CancellationError())
+                    return
+                }
+                self.continuation = continuation
+                started = true
+            }
+        } onCancel: {
+            Task { await self.cancelPendingWait() }
         }
     }
 
-    func waitUntilStarted() async {
-        guard !started else { return }
-        await withCheckedContinuation { continuation in
-            startedContinuation = continuation
+    func waitUntilStarted(
+        timeout: Duration = .seconds(20),
+        cancelling task: Task<Void, Never>
+    ) async throws {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: timeout)
+        do {
+            while !started {
+                try Task.checkCancellation()
+                guard clock.now < deadline else {
+                    throw StartTimeout(valueType: String(reflecting: Value.self))
+                }
+                try await Task.sleep(for: .milliseconds(25))
+            }
+        } catch {
+            task.cancel()
+            await task.value
+            throw error
         }
     }
 
@@ -28,6 +52,12 @@ private actor ControlledAsyncResult<Value: Sendable> {
         guard let continuation else { return }
         self.continuation = nil
         continuation.resume(returning: value)
+    }
+
+    private func cancelPendingWait() {
+        guard let continuation else { return }
+        self.continuation = nil
+        continuation.resume(throwing: CancellationError())
     }
 }
 
@@ -1756,14 +1786,15 @@ struct StylingCoreTests {
         let entryID = "journal-delete-race"
         let image = testPhoto()
         store.state.journalConsent = true
+        store.state.personalization = true
         store.state.journal = [JournalEntry(id: entryID, date: "2026-12-20", img: "symbol:journal")]
         let existingEvidence = StyleTagEvidence(date: "2026-12-20", source: "journal", scene: "work",
             tags: StyleTagSet(styles: ["干练"]), journalEntryID: entryID)
         store.state.profile.preferredStyleTags = [existingEvidence]
         let gate = ControlledAsyncResult<StyleTagEvidence?>()
-        store.journalEvidenceAnalyzer = { _, _, _ in await gate.wait() }
+        store.journalEvidenceAnalyzer = { _, _, _ in try await gate.wait() }
         let task = Task { await store.refineStyleDNA(image, entryId: entryID) }
-        await gate.waitUntilStarted()
+        try await gate.waitUntilStarted(cancelling: task)
 
         store.removeJournalPhoto(entryID)
         let late = StyleTagEvidence(date: "2026-12-20", source: "journal", scene: "work",
@@ -1781,6 +1812,7 @@ struct StylingCoreTests {
         let entryID = "journal-replaced-race"
         let image = testPhoto()
         store.state.journalConsent = true
+        store.state.personalization = true
         store.state.journal = [JournalEntry(id: entryID, date: "2026-12-20", img: "symbol:old")]
         let oldEvidence = StyleTagEvidence(date: "2026-12-20", source: "journal", scene: "work",
             tags: StyleTagSet(styles: ["干练"]), journalEntryID: entryID)
@@ -1788,7 +1820,7 @@ struct StylingCoreTests {
         let gate = ControlledAsyncResult<StyleTagEvidence? >()
         store.journalEvidenceAnalyzer = { _, _, _ in await gate.wait() }
         let task = Task { await store.refineStyleDNA(image, entryId: entryID) }
-        await gate.waitUntilStarted()
+        try await gate.waitUntilStarted(cancelling: task)
 
         // Suppress addJournalPhoto's independent background AI work, then re-enable consent
         // before releasing the stale request: only entry/photo identity can reject its result.
@@ -1818,9 +1850,9 @@ struct StylingCoreTests {
         let oldNote = JournalNote(praise: "旧点评", better: nil)
         store.v8.journalNotes[entryID] = oldNote
         let gate = ControlledAsyncResult<JournalNote?>()
-        store.journalPraiseAnalyzer = { _, _, _, _ in await gate.wait() }
+        store.journalPraiseAnalyzer = { _, _, _, _ in try await gate.wait() }
         let task = Task { await store.readJournalPhoto(image, entryId: entryID, date: "2026-12-20") }
-        await gate.waitUntilStarted()
+        try await gate.waitUntilStarted(cancelling: task)
 
         store.removeJournalPhoto(entryID)
         store.state.journalConsent = true
@@ -1844,7 +1876,7 @@ struct StylingCoreTests {
         let gate = ControlledAsyncResult<JournalNote?>()
         store.journalPraiseAnalyzer = { _, _, _, _ in await gate.wait() }
         let task = Task { await store.readJournalPhoto(image, entryId: entryID, date: "2026-12-20") }
-        await gate.waitUntilStarted()
+        try await gate.waitUntilStarted(cancelling: task)
 
         // Suppress only the replacement's independently scheduled AI work, then restore consent
         // before releasing the old request so identity, not permission, rejects its late result.
@@ -1872,10 +1904,10 @@ struct StylingCoreTests {
         store.state.portraitConsent = true
         store.state.profile.bodyPhotos = [ref]
         let gate = ControlledAsyncResult<PortraitInfo>()
-        store.portraitAnalyzer = { _ in await gate.wait() }
+        store.portraitAnalyzer = { _ in try await gate.wait() }
 
         let task = Task { await store.analyzePortrait() }
-        await gate.waitUntilStarted()
+        try await gate.waitUntilStarted(cancelling: task)
         let versionAtRequest = store.state.profile.portraitVersion
 
         store.setPortraitConsent(false)
