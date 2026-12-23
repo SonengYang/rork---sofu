@@ -419,8 +419,12 @@ struct SceneEnvironmentTests {
             season: .winter,
             evidence: StylingSceneFieldEvidence(source: .userSelected, confidence: 1)
         )
-        let withoutTemperature = StylingSceneEnvironment(season: season)
+        let withoutTemperature = StylingSceneEnvironment(
+            occasion: StylingOccasionContext(name: "季节温度优先级测试"),
+            season: season
+        )
         let withTemperature = StylingSceneEnvironment(
+            occasion: StylingOccasionContext(name: "季节温度优先级测试"),
             weather: StylingSceneWeather(
                 temperatureRange: StylingTemperatureRange(minimumCelsius: 22, maximumCelsius: 28),
                 fieldEvidence: weatherEvidence(["temperatureRange"])
@@ -476,7 +480,10 @@ struct SceneEnvironmentTests {
                 preferences: StylingPreferenceProfile(),
                 body: nil,
                 request: StylingSceneEnvironmentAdapter.applying(
-                    StylingSceneEnvironment(season: season),
+                    StylingSceneEnvironment(
+                        occasion: StylingOccasionContext(name: "季节证据有效性测试"),
+                        season: season
+                    ),
                     to: StylingRequest()
                 )
             )
@@ -505,7 +512,9 @@ struct SceneEnvironmentTests {
             garmentIDs: [garment.id],
             styleDirection: "日常"
         )
-        let baseline = StylingSceneEnvironment()
+        let baseline = StylingSceneEnvironment(
+            occasion: StylingOccasionContext(name: "基线测试")
+        )
         let descriptiveOnly = StylingSceneEnvironment(
             occasion: StylingOccasionContext(
                 name: "冬季暴雪户外仪式",
