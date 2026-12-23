@@ -1835,7 +1835,6 @@ struct StylingCoreTests {
     @MainActor @Test func cloudApplyAcrossDevicesPreservesConfirmedProfileRevocationsAndExistingPlans() async throws {
         let store = SofuStore()
         let today = store.todayKey
-        let display = store.displayKey
         let account = AccountStore()
         var remote = AppState()
         remote.onboarded = true
