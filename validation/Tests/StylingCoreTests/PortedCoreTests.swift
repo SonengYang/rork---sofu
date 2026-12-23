@@ -973,3 +973,99 @@ extension StylingCoreTests {
         #expect(candidates.allSatisfy { Set($0.garmentIDs).count == $0.garmentIDs.count })
     }
 }
+
+
+extension StylingCoreTests {
+    @Test func sameWardrobeSceneChangesCandidateExplorationOrder() async throws {
+        let garments = [
+            StylingGarment(id: "scene-light-top", name: "透气亚麻衬衫", role: .top, fabric: "亚麻", warmthLevel: 1, formality: 2, seasonTags: ["夏"]),
+            StylingGarment(id: "scene-warm-top", name: "厚羊毛针织", role: .top, fabric: "羊毛", warmthLevel: 5, formality: 3, seasonTags: ["冬"]),
+            StylingGarment(id: "scene-bottom", name: "长裤", role: .bottom, formality: 2),
+            StylingGarment(id: "scene-shoe", name: "日常鞋", role: .shoes, formality: 2)
+        ]
+        let generator = StylingCandidateGenerator(maximumCandidates: 80)
+        let hot = try await generator.generate(
+            garments: garments, preferences: StylingPreferenceProfile(), body: nil,
+            request: StylingRequest(requestID: "same-scene-wardrobe", lifestyle: StylingLifestyleContext(
+                occasion: "日常", weather: StylingWeather(feelsLikeCelsius: 31, humidityPercent: 80)
+            )), principles: []
+        )
+        let cold = try await generator.generate(
+            garments: garments, preferences: StylingPreferenceProfile(), body: nil,
+            request: StylingRequest(requestID: "same-scene-wardrobe", lifestyle: StylingLifestyleContext(
+                occasion: "日常", weather: StylingWeather(feelsLikeCelsius: 4)
+            )), principles: []
+        )
+        #expect(!hot.isEmpty && !cold.isEmpty)
+        #expect(hot.first?.garmentIDs != cold.first?.garmentIDs)
+        #expect(Set(hot.flatMap(\.garmentIDs)) == Set(cold.flatMap(\.garmentIDs)))
+    }
+
+    @Test func sameSceneDifferentBodyProfilesChangeExplorationWithoutExcludingItems() async throws {
+        let shortTop = StylingGarment(id: "body-short-top", name: "短款上衣", role: .top, length: "短款")
+        let regularTop = StylingGarment(id: "body-regular-top", name: "常规上衣", role: .top, length: "常规")
+        let highRise = StylingGarment(id: "body-high-bottom", name: "高腰裤", role: .bottom, waistRise: "高腰")
+        let midRise = StylingGarment(id: "body-mid-bottom", name: "中腰裤", role: .bottom, waistRise: "中腰")
+        let shoe = garment("body-shoe", role: .shoes)
+        let generator = StylingCandidateGenerator(maximumCandidates: 100)
+        let longTorso = try await generator.generate(
+            garments: [shortTop, regularTop, highRise, midRise, shoe],
+            preferences: StylingPreferenceProfile(), body: BodyProportionProfile(torsoToLegs: 1.2, confidence: 0.9),
+            request: StylingRequest(requestID: "same-body-scene"), principles: []
+        )
+        let shortTorso = try await generator.generate(
+            garments: [shortTop, regularTop, highRise, midRise, shoe],
+            preferences: StylingPreferenceProfile(), body: BodyProportionProfile(torsoToLegs: 0.75, confidence: 0.9),
+            request: StylingRequest(requestID: "same-body-scene"), principles: []
+        )
+        #expect(!longTorso.isEmpty && !shortTorso.isEmpty)
+        #expect(longTorso.first?.garmentIDs != shortTorso.first?.garmentIDs)
+        #expect(Set(longTorso.flatMap(\.garmentIDs)) == Set(shortTorso.flatMap(\.garmentIDs)))
+    }
+
+    @Test func softStylePreferencesPrioritizeButNeverBecomeHardConstraints() async throws {
+        let preferred = StylingGarment(id: "soft-preferred", name: "简约衬衫", role: .top, styleCues: ["Cleanfit"])
+        let neutral = StylingGarment(id: "soft-neutral", name: "普通衬衫", role: .top)
+        let bottom = garment("soft-bottom", role: .bottom)
+        let shoe = garment("soft-shoe", role: .shoes)
+        let candidates = try await StylingCandidateGenerator(maximumCandidates: 80).generate(
+            garments: [neutral, preferred, bottom, shoe],
+            preferences: StylingPreferenceProfile(
+                preferredStyleFamilies: ["Cleanfit"],
+                styleDNALikedDirections: ["Cleanfit"],
+                styleDNAGrowth: ["尝试极繁风格"]
+            ),
+            body: nil, request: StylingRequest(requestID: "soft-preferences"), principles: []
+        )
+        #expect(candidates.contains { $0.garmentIDs.contains(neutral.id) })
+        #expect(candidates.contains { $0.garmentIDs.contains(preferred.id) })
+        #expect(candidates.first?.garmentIDs.contains(preferred.id) == true)
+        let neutralCandidate = try #require(candidates.first { $0.garmentIDs.contains(neutral.id) })
+        let evaluation = StylingHardConstraintChecker.inspect(
+            neutralCandidate, garments: [neutral, preferred, bottom, shoe],
+            preferences: StylingPreferenceProfile(preferredStyleFamilies: ["Cleanfit"]),
+            request: StylingRequest(requestID: "soft-preferences")
+        )
+        #expect(!evaluation.contains { $0.severity == .hard })
+    }
+
+    @Test func unknownWeatherAndLowConfidenceBodyRemainNeutral() async throws {
+        let shortTop = StylingGarment(id: "neutral-short", name: "短款", role: .top, length: "短款", warmthLevel: 1)
+        let longTop = StylingGarment(id: "neutral-long", name: "常规", role: .top, length: "常规", warmthLevel: 5)
+        let bottom = garment("neutral-bottom", role: .bottom)
+        let shoe = garment("neutral-shoe", role: .shoes)
+        let generator = StylingCandidateGenerator(maximumCandidates: 80)
+        let unknown = try await generator.generate(
+            garments: [shortTop, longTop, bottom, shoe],
+            preferences: StylingPreferenceProfile(), body: nil,
+            request: StylingRequest(requestID: "neutral-evidence"), principles: []
+        )
+        let lowConfidence = try await generator.generate(
+            garments: [shortTop, longTop, bottom, shoe],
+            preferences: StylingPreferenceProfile(),
+            body: BodyProportionProfile(torsoToLegs: 1.2, confidence: 0.2),
+            request: StylingRequest(requestID: "neutral-evidence"), principles: []
+        )
+        #expect(unknown.map(\.id) == lowConfidence.map(\.id))
+    }
+}

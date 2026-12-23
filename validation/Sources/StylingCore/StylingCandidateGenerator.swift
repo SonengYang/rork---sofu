@@ -38,13 +38,13 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
 
         let onePieces = ordered(requiredOnePieces.isEmpty
             ? usable.filter { $0.role == .onePiece }
-            : requiredOnePieces, requestID: request.requestID)
-        let tops = ordered(usable.filter { $0.role == .top }, requestID: request.requestID)
-        let bottoms = ordered(usable.filter { $0.role == .bottom }, requestID: request.requestID)
-        let outerwear = ordered(usable.filter { $0.role == .outerwear }, requestID: request.requestID)
-        let shoes = ordered(usable.filter { $0.role == .shoes }, requestID: request.requestID)
-        let bags = ordered(usable.filter { $0.role == .bag }, requestID: request.requestID)
-        let accessories = ordered(usable.filter { $0.role == .accessory }, requestID: request.requestID)
+            : requiredOnePieces, requestID: request.requestID, role: .onePiece, body: body, request: request, preferences: preferences)
+        let tops = ordered(usable.filter { $0.role == .top }, requestID: request.requestID, role: .top, body: body, request: request, preferences: preferences)
+        let bottoms = ordered(usable.filter { $0.role == .bottom }, requestID: request.requestID, role: .bottom, body: body, request: request, preferences: preferences)
+        let outerwear = ordered(usable.filter { $0.role == .outerwear }, requestID: request.requestID, role: .outerwear, body: body, request: request, preferences: preferences)
+        let shoes = ordered(usable.filter { $0.role == .shoes }, requestID: request.requestID, role: .shoes, body: body, request: request, preferences: preferences)
+        let bags = ordered(usable.filter { $0.role == .bag }, requestID: request.requestID, role: .bag, body: body, request: request, preferences: preferences)
+        let accessories = ordered(usable.filter { $0.role == .accessory }, requestID: request.requestID, role: .accessory, body: body, request: request, preferences: preferences)
 
         let directions = styleDirections(garments: usable, preferences: preferences, principles: principles, expression: request.expression)
         guard !directions.isEmpty else { return [] }
@@ -255,6 +255,16 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         values.append(contentsOf: preferences.preferredStyleFamilies.filter {
             !disliked.contains(normalized($0))
         })
+        values.append(contentsOf: (preferences.styleDNALikedDirections ?? []).filter {
+            !disliked.contains(normalized($0))
+        })
+        let weightedFamilies = (preferences.styleFamilyWeights ?? [])
+            .filter { $0.weight.isFinite && $0.weight >= 0.2 && !disliked.contains(normalized($0.id)) }
+            .sorted { $0.weight == $1.weight ? $0.id < $1.id : $0.weight > $1.weight }
+            .map(\.id)
+        values.append(contentsOf: weightedFamilies)
+        // styleDNAGrowth is deliberately excluded from candidate inference until each
+        // growth statement has independent, attributable evidence.
         let allowedPrinciples = principles.filter { principle in
             guard !disliked.contains(normalized(principle.family)) else { return false }
             switch expression {
@@ -280,9 +290,155 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
             .map { $0 }
     }
 
-    private func ordered(_ garments: [StylingGarment], requestID: String) -> [StylingGarment] {
+    /// Exploration priority is advisory: it changes search order, never eligibility.
+    /// Unknown or low-confidence evidence contributes exactly zero.
+    private func ordered(
+        _ garments: [StylingGarment],
+        requestID: String,
+        role: StylingGarmentRole,
+        body: BodyProportionProfile?,
+        request: StylingRequest,
+        preferences: StylingPreferenceProfile
+    ) -> [StylingGarment] {
         garments.sorted {
-            stableID("\(requestID)|\($0.id)") < stableID("\(requestID)|\($1.id)")
+            let left = explorationScore($0, role: role, body: body, request: request, preferences: preferences)
+            let right = explorationScore($1, role: role, body: body, request: request, preferences: preferences)
+            if left != right { return left > right }
+            return stableID("\(requestID)|\($0.id)") < stableID("\(requestID)|\($1.id)")
+        }
+    }
+
+    private func explorationScore(
+        _ garment: StylingGarment,
+        role: StylingGarmentRole,
+        body: BodyProportionProfile?,
+        request: StylingRequest,
+        preferences: StylingPreferenceProfile
+    ) -> Double {
+        var score = 0.0
+        let weather = request.lifestyle.weather
+        var temperature = weather.feelsLikeCelsius
+        var humidity = weather.humidityPercent
+        var raining = weather.isRaining
+        var precipitation = weather.precipitationProbability
+
+        if let sceneWeather = request.sceneEnvironment?.weather, sceneWeather.isFresh() {
+            if sceneWeather.isFieldFresh("feelsLikeRange"), let midpoint = sceneWeather.feelsLikeRange?.midpointCelsius {
+                temperature = midpoint
+            }
+            if sceneWeather.isFieldFresh("humidityPercent"), let value = sceneWeather.humidityPercent { humidity = value }
+            if sceneWeather.isFieldFresh("precipitation") {
+                if let value = sceneWeather.precipitation?.isRaining { raining = value }
+                if let value = sceneWeather.precipitation?.probabilityPercent { precipitation = value }
+            }
+        }
+
+        // Scene/weather signals only prioritize useful candidates. They never exclude garments.
+        if let temperature, temperature.isFinite {
+            if temperature <= 12, let warmth = garment.warmthLevel { score += Double(warmth) * 1.15 }
+            if temperature >= 25, let warmth = garment.warmthLevel { score -= Double(warmth) * 0.9 }
+            if temperature <= 12, containsAny(garment.seasonTags, ["冬", "winter", "秋冬"]) { score += 0.8 }
+            if temperature >= 25, containsAny(garment.seasonTags, ["夏", "summer"]) { score += 0.8 }
+        }
+        if (raining == true || (precipitation ?? 0) >= 60) {
+            let weatherText = searchableText(garment)
+            if containsAny([weatherText], ["防水", "防泼水", "速干", "waterproof", "water-resistant", "quick-dry", "technical"]) { score += 1.5 }
+            if role == .shoes && containsAny([weatherText], ["皮革", "麂皮", "suede"]) { score -= 0.25 }
+        }
+        if let humidity, humidity >= 70,
+           containsAny([searchableText(garment)], ["透气", "亚麻", "棉麻", "网眼", "breathable", "linen", "mesh"]) {
+            score += 0.8
+        }
+
+        // Structured occasion wins. The free-form legacy label is display-only.
+        let occasion = request.sceneEnvironment?.occasion
+        let occasionEvidence = occasion?.evidence
+        let occasionIsSupported = occasion != nil && (
+            occasionEvidence == nil ||
+            (occasionEvidence?.source == .userSelected) ||
+            ((occasionEvidence?.confidence ?? 0) >= 0.5 && (occasionEvidence?.isValid() ?? false))
+        )
+        if occasionIsSupported, let target = occasion?.resolvedFormalityTarget, let formality = garment.formality {
+            score -= Double(abs(formality - target)) * 0.65
+        }
+        if occasionIsSupported, let requirements = occasion?.requirements {
+            if requirements.contains(.outerwear), role == .outerwear { score += 0.9 }
+            if requirements.contains(.layering), role == .top && isExplicitMiddleLayer(garment) { score += 0.7 }
+            if requirements.contains(.polishedFootwear), role == .shoes, let formality = garment.formality {
+                score += Double(formality) * 0.25
+            }
+        }
+
+        // Body profile contributes only when the overall profile has adequate confidence
+        // and each ratio is finite/plausible. Missing values stay neutral.
+        if let body, body.confidence >= 0.55 {
+            if role == .top, let ratio = body.torsoToLegs, ratio.isFinite, (0.55...1.8).contains(ratio) {
+                let length = (garment.length ?? garment.coatLength ?? "").lowercased()
+                if ratio >= 1.05 && containsAny([length], ["短", "cropped", "short"]) { score += 1.1 }
+                if ratio <= 0.85 && containsAny([length], ["常规", "长", "regular", "long"]) { score += 0.8 }
+            }
+            if role == .bottom, let ratio = body.torsoToLegs, ratio.isFinite, (0.55...1.8).contains(ratio) {
+                let rise = (garment.waistRise ?? "").lowercased()
+                if ratio >= 1.05 && containsAny([rise], ["高", "high"]) { score += 1.1 }
+                if ratio <= 0.85 && containsAny([rise], ["中", "低", "mid", "low"]) { score += 0.7 }
+            }
+            if role == .top, let ratio = body.shoulderToHip, ratio.isFinite, (0.65...1.45).contains(ratio) {
+                let upper = searchableText(garment)
+                if ratio >= 1.08 && containsAny([upper], ["柔软", "落肩", "垂坠", "soft", "drape"]) { score += 0.75 }
+                if ratio <= 0.92 && containsAny([upper], ["挺括", "结构", "肩线", "structured", "crisp"]) { score += 0.55 }
+            }
+            if role == .bottom,
+               let upperVolume = body.visualUpperBodyVolume,
+               let lowerVolume = body.visualLowerBodyVolume,
+               upperVolume.isFinite, lowerVolume.isFinite {
+                let difference = upperVolume - lowerVolume
+                if difference > 0.15 && containsAny([searchableText(garment)], ["阔腿", "a字", "宽松", "wide", "volume"]) { score += 0.65 }
+                if difference < -0.15 && containsAny([searchableText(garment)], ["直筒", "修身", "straight", "slim"]) { score += 0.45 }
+            }
+            let emphasis = body.preferredEmphasis + body.avoidEmphasis
+            if !emphasis.isEmpty && containsAny([searchableText(garment)], emphasis) { score += 0.35 }
+        }
+
+        // Long-term signals are soft search preferences. Growth is intentionally not read:
+        // without independently grounded evidence it must not create a style/body inference.
+        let itemText = searchableText(garment)
+        let likedDirections = preferences.styleDNALikedDirections ?? []
+        let keepSignals = (preferences.styleDNAKeep ?? []) + (preferences.styleDNASignatures ?? [])
+        if containsAny([itemText], likedDirections) { score += 1.1 }
+        if containsAny([itemText], keepSignals) { score += 0.65 }
+        if containsAny(garment.styleCues, preferences.preferredStyleFamilies) { score += 0.7 }
+        if let weight = preferences.styleFamilyWeights?
+            .filter({ $0.id.caseInsensitiveCompare(garment.styleName ?? "") == .orderedSame && $0.weight.isFinite })
+            .map(\.weight).max() {
+            score += min(1, max(0, weight))
+        }
+        if let weight = preferences.styleTrackFitWeights?.filter({ key, value in
+            value.isFinite && containsAny([itemText], [key])
+        }).map(\.value).max() {
+            score += min(0.8, max(0, weight))
+        }
+        if let weight = preferences.styleTrackColorWeights?.filter({ key, value in
+            value.isFinite && containsAny([garment.colorFamily ?? "", garment.colorTone ?? ""], [key])
+        }).map(\.value).max() {
+            score += min(0.5, max(0, weight))
+        }
+        return score
+    }
+
+    private func searchableText(_ garment: StylingGarment) -> String {
+        ([garment.name, garment.garmentKind, garment.styleName, garment.fit, garment.fitExtreme,
+          garment.silhouette, garment.length, garment.coatLength, garment.waistRise,
+          garment.fabric, garment.materialFeel, garment.structure, garment.thickness,
+          garment.seasonTags.joined(separator: " "), garment.occasionTags.joined(separator: " "),
+          garment.legacyTags?.joined(separator: " ")].compactMap { $0 })
+            .joined(separator: " ").lowercased()
+    }
+
+    private func containsAny(_ haystacks: [String], _ needles: [String]) -> Bool {
+        let values = haystacks.map { $0.lowercased() }
+        return needles.contains { needle in
+            let term = needle.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return !term.isEmpty && values.contains { $0.contains(term) }
         }
     }
 
