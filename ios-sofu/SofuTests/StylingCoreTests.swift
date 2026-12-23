@@ -963,6 +963,20 @@ struct StylingCoreTests {
     }
 
 
+    @Test func bodyEvidenceSourcePriorityIsSelfMeasuredThenManualConfirmedThenAIThenDefault() {
+        let selfMeasured = BodyFieldEvidence(source: .selfMeasured, confidence: 1, userConfirmed: true, updatedAt: "2026-12-23")
+        let manualConfirmed = BodyFieldEvidence(source: .manualConfirmed, confidence: 1, userConfirmed: true, updatedAt: "2026-12-23")
+        let aiRecognized = BodyFieldEvidence(source: .aiRecognized, confidence: 1, userConfirmed: false, updatedAt: "2026-12-23")
+        let defaultEstimate = BodyFieldEvidence(source: .defaultEstimate, confidence: 0.25, userConfirmed: false, updatedAt: "")
+
+        #expect(BodyEvidenceSource.selfMeasured.priority > BodyEvidenceSource.manualConfirmed.priority)
+        #expect(BodyEvidenceSource.manualConfirmed.priority > BodyEvidenceSource.aiRecognized.priority)
+        #expect(BodyEvidenceSource.aiRecognized.priority > BodyEvidenceSource.defaultEstimate.priority)
+        #expect(BodyProfileEvidence.preferred(selfMeasured, over: manualConfirmed))
+        #expect(BodyProfileEvidence.preferred(manualConfirmed, over: aiRecognized))
+        #expect(BodyProfileEvidence.preferred(aiRecognized, over: defaultEstimate))
+    }
+
     @Test func newUserWithoutBodyEvidenceDegradesWithoutInventedShape() {
         let profile = Profile()
         #expect(BodyProfileEvidence.resolve(profile).measurements.isEmpty)
@@ -1143,6 +1157,40 @@ struct StylingCoreTests {
 
         #expect(workdayRanked.first?.id == "workday-look")
         #expect(weekendRanked.first?.id == "weekend-look")
+    }
+
+    @MainActor @Test func explicitItemSwapFavoriteAndWearRecordPositiveFeedback() {
+        let store = SofuStore()
+        var originalTop = legacyWardrobeItem("original-top", slot: .top)
+        var replacementTop = legacyWardrobeItem("replacement-top", slot: .top)
+        var trousers = legacyWardrobeItem("trousers", slot: .bottom)
+        var favoriteShoes = legacyWardrobeItem("favorite-shoes", slot: .shoes)
+        let itemTaste = ItemTaste(silhouette: 0.6, formality: 0.4, ornament: 0.1, energy: 0.2,
+                                  color: "earth", texture: "natural", culture: "western", era: "classic")
+        originalTop.taste = itemTaste
+        replacementTop.taste = itemTaste
+        trousers.taste = itemTaste
+        favoriteShoes.taste = itemTaste
+        store.state.items = [originalTop, replacementTop, trousers, favoriteShoes]
+        store.state.styleDNA = StyleDNA(
+            summary: ["本人日常习惯"], signatures: [], keep: [], likedDirections: [],
+            never: [], palette: [], families: [], growth: [],
+            updated: "2026-12-23", sources: 1,
+            sourceBreakdown: [StyleEvidenceSource(kind: "own_photo", count: 1, updated: "2026-12-23")]
+        )
+        let key = store.todayKey
+        store.state.plans[key] = DayPlan(date: key, occasion: .casual, baseItemIds: ["original-top", "trousers"])
+
+        store.swap(.top, to: "replacement-top")
+        #expect(store.state.styleDNA?.sourceBreakdown?.first(where: { $0.kind == "user_feedback" })?.count == 1)
+
+        store.setFavoriteItem("favorite-shoes")
+        #expect(store.state.styleDNA?.sourceBreakdown?.first(where: { $0.kind == "user_feedback" })?.count == 2)
+
+        store.toggleWear(key)
+        #expect(store.state.styleDNA?.sourceBreakdown?.first(where: { $0.kind == "user_feedback" })?.count == 3)
+        #expect(store.state.taste.signals > 0)
+        #expect(store.state.logs.contains(where: { $0.date == key && $0.itemIds.contains("replacement-top") }))
     }
 
     @MainActor @Test func rejectingAnOutfitDoesNotLowerTheTasteOfItsIndividualGarments() {
