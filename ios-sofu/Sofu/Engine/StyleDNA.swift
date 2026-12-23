@@ -375,7 +375,7 @@ nonisolated enum StyleDNAReader {
 
 extension StyleDNA {
     /// Append a journal event without changing the stable identity or long-term preference fields.
-    func addingJournalEvidence(updated: String) -> StyleDNA {
+    nonisolated func addingJournalEvidence(updated: String) -> StyleDNA {
         var copy = self
         var sources = copy.sourceBreakdown ?? []
         if let index = sources.firstIndex(where: { $0.kind == "journal" }) {
