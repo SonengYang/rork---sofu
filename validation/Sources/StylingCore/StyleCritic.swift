@@ -263,7 +263,6 @@ struct StyleCritic: Sendable {
         assessments: [StyleCriticModelAssessment]
     ) -> StyleCriticReport {
         let evidenceByID = Dictionary(evidence.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let visualIDs = Set(evidence.filter { $0.source == .visualReference }.map(\.id))
         let dimensions = StyleCriticDimension.allCases.map { dimension -> StyleCriticDimensionReport in
             let ruleScore = ruleScore(for: dimension, evaluation: evaluation)
             guard let assessment = assessments.first(where: { $0.dimension == dimension }) else {
