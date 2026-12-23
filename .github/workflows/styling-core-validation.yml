@@ -47,9 +47,9 @@ jobs:
 
   ios-build:
     name: iOS app and test-target tests
-    # macos-26 (arm64) is the fallback if the Intel macOS 26 pool is unavailable.
-    runs-on: macos-26-intel
-    timeout-minutes: 60
+    # macos-26 is GitHub's native arm64 macOS 26 hosted-runner label.
+    runs-on: macos-26
+    timeout-minutes: 45
     steps:
       - name: Runner diagnostics
         run: |
@@ -61,15 +61,80 @@ jobs:
           xcodebuild -version
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Run iOS simulator tests
+      - name: Select and boot iPhone Simulator
+        timeout-minutes: 8
         run: |
-          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; data=json.load(sys.stdin); print(next((d["udid"] for devices in data["devices"].values() for d in devices if d["isAvailable"] and "iPhone" in d["name"]), ""))')"
+          set -euo pipefail
+
+          DEVICE_INFO="$(python3 - <<'PY'
+          import json
+          import re
+          import subprocess
+          import sys
+
+          data = json.loads(subprocess.check_output(
+              ["xcrun", "simctl", "list", "devices", "available", "-j"],
+              text=True
+          ))
+          candidates = []
+          for runtime, devices in data.get("devices", {}).items():
+              match = re.search(r"iOS-(\\d+)-(\\d+)", runtime)
+              if not match:
+                  continue
+              version = (int(match.group(1)), int(match.group(2)))
+              for device in devices:
+                  if device.get("name") == "iPhone 17 Pro" and device.get("isAvailable"):
+                      candidates.append((version, runtime, device))
+
+          if not candidates:
+              print("No available iPhone 17 Pro on an installed iOS Simulator runtime.", file=sys.stderr)
+              subprocess.run(["xcrun", "simctl", "list", "devices", "available"])
+              sys.exit(1)
+
+          _, runtime, device = max(candidates, key=lambda item: item[0])
+          print("|".join([
+              device["udid"],
+              device["name"],
+              runtime,
+              device.get("state", "Unknown")
+          ]))
+          PY
+          )"
+
+          IFS='|' read -r DEVICE_ID DEVICE_NAME DEVICE_RUNTIME DEVICE_STATE <<< "$DEVICE_INFO"
           if [ -z "$DEVICE_ID" ]; then
-            echo "No available iPhone Simulator device was found on this macOS runner."
-            xcrun simctl list devices available
+            echo "Simulator selection returned an empty device ID."
             exit 1
           fi
-          xcodebuild test -project ios-sofu/Sofu.xcodeproj -scheme Sofu -destination "platform=iOS Simulator,id=$DEVICE_ID" CODE_SIGNING_ALLOWED=NO
+
+          echo "Selected simulator: $DEVICE_NAME"
+          echo "Runtime: $DEVICE_RUNTIME"
+          echo "UDID: $DEVICE_ID"
+          echo "Initial state: $DEVICE_STATE"
+          echo "SIMULATOR_DEVICE_ID=$DEVICE_ID" >> "$GITHUB_ENV"
+
+          if [ "$DEVICE_STATE" != "Booted" ]; then
+            echo "Booting selected simulator..."
+            xcrun simctl boot "$DEVICE_ID"
+          else
+            echo "Selected simulator is already booted; skipping boot."
+          fi
+
+          echo "Waiting for simulator boot completion..."
+          xcrun simctl bootstatus "$DEVICE_ID" -b
+          echo "Simulator boot completed."
+          xcrun simctl list devices available
+      - name: Run iOS simulator tests
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          echo "Running tests on simulator $SIMULATOR_DEVICE_ID"
+          xcodebuild test \\
+            -project ios-sofu/Sofu.xcodeproj \\
+            -scheme Sofu \\
+            -destination "platform=iOS Simulator,id=$SIMULATOR_DEVICE_ID" \\
+            -destination-timeout 180 \\
+            CODE_SIGNING_ALLOWED=NO
 
   ios-release-archive:
     name: Sofu iOS App Release Archive
