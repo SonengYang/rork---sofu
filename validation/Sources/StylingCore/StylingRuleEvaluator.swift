@@ -452,7 +452,11 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
     ) -> (Double, String, Double) {
         var result = 88.0
         var notes: [String] = []
+        let hasStructuredWeather = sceneEnvironment?.weather != nil
         let sceneWeather = sceneEnvironment?.weather.flatMap { $0.isFresh(at: Date()) ? $0 : nil }
+        // Once structured weather is supplied, unproven or expired fields must not fall
+        // through to copied legacy values in the same request.
+        let legacyWeather = hasStructuredWeather ? StylingWeather() : context.weather
         let temperatureRange = sceneWeather.flatMap {
             $0.isFieldFresh("temperatureRange") ? $0.temperatureRange : nil
         }
@@ -480,7 +484,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
                     notes.append("\(garment.name)在预计高温时段可能偏暖")
                 }
             }
-        } else if let temperature = feelsLikeRange?.midpointCelsius ?? context.weather.feelsLikeCelsius {
+        } else if let temperature = feelsLikeRange?.midpointCelsius ?? legacyWeather.feelsLikeCelsius {
             for garment in garments {
                 if let min = garment.minimumComfortTemperature, temperature < Double(min) {
                     result -= 9
@@ -494,9 +498,9 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         }
 
         let precipitationProbability = precipitation?.probabilityPercent
-            ?? context.weather.precipitationProbability
+            ?? legacyWeather.precipitationProbability
         let precipitationAmount = precipitation?.amountMillimeters
-        let isRaining = precipitation?.isRaining ?? context.weather.isRaining
+        let isRaining = precipitation?.isRaining ?? legacyWeather.isRaining
         let hasOutdoorExposure = sceneEnvironment?.venue?.indoorOutdoor != .indoor
             || (context.expectedOutdoorExposureMinutes ?? 0) > 0
             || context.commuteMode == .cycling
@@ -548,10 +552,27 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             notes.append("地点环境提示：\(climateNotes.joined(separator: "、"))")
         }
 
-        let evidenceConfidence = sceneWeather?.freshFieldEvidence().values.map(\.confidence)
-        let confidence = evidenceConfidence?.isEmpty == false
-            ? min(0.9, max(0.35, evidenceConfidence!.reduce(0, +) / Double(evidenceConfidence!.count)))
-            : (context.weather.feelsLikeCelsius == nil ? 0.4 : 0.75)
+        let relevantEvidence: [Double] = {
+            guard let sceneWeather else { return [] }
+            let keys = [
+                temperatureRange != nil ? "temperatureRange" : (feelsLikeRange != nil ? "feelsLikeRange" : nil),
+                humidityPercent != nil ? "humidityPercent" : nil,
+                precipitation != nil ? "precipitation" : nil,
+                wind != nil ? "wind" : nil
+            ].compactMap { $0 }
+            return keys.compactMap { key in
+                guard let evidence = sceneWeather.fieldEvidence[key], evidence.isValid() else { return nil }
+                return evidence.confidence
+            }
+        }()
+        let confidence: Double
+        if !relevantEvidence.isEmpty {
+            confidence = relevantEvidence.reduce(0, +) / Double(relevantEvidence.count)
+        } else if hasStructuredWeather {
+            confidence = 0.25
+        } else {
+            confidence = legacyWeather.feelsLikeCelsius == nil ? 0.4 : 0.75
+        }
         return (clamp(result), notes.isEmpty ? "没有发现明显的天气适配问题；未知环境信息保持中性。" : notes.joined(separator: "；"), confidence)
     }
 

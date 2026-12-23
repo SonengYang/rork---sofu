@@ -3,6 +3,16 @@ import Testing
 @testable import StylingCore
 
 struct SceneEnvironmentTests {
+    private func weatherEvidence(
+        _ fields: [String],
+        confidence: Double = 0.8,
+        source: StylingSceneEvidenceSource = .weatherAPI
+    ) -> [String: StylingSceneFieldEvidence] {
+        Dictionary(uniqueKeysWithValues: fields.map {
+            ($0, StylingSceneFieldEvidence(source: source, confidence: confidence))
+        })
+    }
+
     @Test func structuredSceneMapsIntoStylingRequestAndLegacyCompatibleFields() {
         let weatherEvidence = StylingSceneFieldEvidence(
             source: .weatherAPI,
@@ -33,6 +43,8 @@ struct SceneEnvironmentTests {
                 wind: StylingWind(speedKPH: 18, gustKPH: 26, beaufortForce: 3),
                 fieldEvidence: [
                     "temperatureRange": weatherEvidence,
+                    "feelsLikeRange": weatherEvidence,
+                    "humidityPercent": weatherEvidence,
                     "precipitation": weatherEvidence,
                     "wind": weatherEvidence
                 ]
@@ -192,7 +204,8 @@ struct SceneEnvironmentTests {
             weather: StylingSceneWeather(
                 temperatureRange: StylingTemperatureRange(minimumCelsius: 16, maximumCelsius: 21),
                 precipitation: StylingPrecipitation(probabilityPercent: 85, amountMillimeters: 4, isRaining: true),
-                wind: StylingWind(speedKPH: 20, gustKPH: 30, beaufortForce: 4)
+                wind: StylingWind(speedKPH: 20, gustKPH: 30, beaufortForce: 4),
+                fieldEvidence: weatherEvidence(["temperatureRange", "precipitation", "wind"])
             )
         )
         let request = StylingSceneEnvironmentAdapter.applying(environment, to: StylingRequest())
@@ -275,7 +288,8 @@ struct SceneEnvironmentTests {
         )
         let candidate = StylingCandidate(id: "rain-context", garmentIDs: ["white-trousers"], styleDirection: "日常")
         let weather = StylingSceneWeather(
-            precipitation: StylingPrecipitation(probabilityPercent: 90, isRaining: true)
+            precipitation: StylingPrecipitation(probabilityPercent: 90, isRaining: true),
+            fieldEvidence: weatherEvidence(["precipitation"])
         )
         let indoor = StylingSceneEnvironment(
             occasion: StylingOccasionContext(name: "日常"),
@@ -341,7 +355,10 @@ struct SceneEnvironmentTests {
         let environment = StylingSceneEnvironment(
             occasion: StylingOccasionContext(name: "户外活动"),
             venue: StylingVenueContext(venueType: "室内集合点", indoorOutdoor: .indoor),
-            weather: StylingSceneWeather(wind: StylingWind(speedKPH: 42, gustKPH: 55)),
+            weather: StylingSceneWeather(
+                wind: StylingWind(speedKPH: 42, gustKPH: 55),
+                fieldEvidence: weatherEvidence(["wind"])
+            ),
             travel: StylingTravelContext(activityLevel: .outdoorActivity)
         )
         let request = StylingSceneEnvironmentAdapter.applying(environment, to: StylingRequest())
@@ -376,7 +393,8 @@ struct SceneEnvironmentTests {
                         precipitation: StylingPrecipitation(
                             probabilityPercent: 70,
                             amountMillimeters: amount
-                        )
+                        ),
+                        fieldEvidence: weatherEvidence(["precipitation"])
                     )
                 ),
                 to: StylingRequest()
@@ -416,7 +434,10 @@ struct SceneEnvironmentTests {
             StylingSceneEnvironmentAdapter.applying(
                 StylingSceneEnvironment(
                     occasion: StylingOccasionContext(name: "日常"),
-                    weather: StylingSceneWeather(humidityPercent: humidity)
+                    weather: StylingSceneWeather(
+                        humidityPercent: humidity,
+                        fieldEvidence: weatherEvidence(["humidityPercent"])
+                    )
                 ),
                 to: StylingRequest()
             )
@@ -719,5 +740,113 @@ struct SceneEnvironmentTests {
         let decoded = try JSONDecoder().decode(StylingRequest.self, from: data)
         #expect(decoded.sceneEnvironment == nil)
         #expect(decoded.lifestyle.occasion == "日常")
+    }
+
+    @Test func fieldConfidenceChangesCredibilityButNotSoftEvaluationScore() async throws {
+        let coat = StylingGarment(
+            id: "coat", name: "厚实外套", role: .outerwear, warmthLevel: 5, thickness: "厚实"
+        )
+        let candidate = StylingCandidate(id: "confidence-look", garmentIDs: ["coat"], styleDirection: "日常")
+        func request(confidence: Double) -> StylingRequest {
+            StylingSceneEnvironmentAdapter.applying(
+                StylingSceneEnvironment(
+                    occasion: StylingOccasionContext(name: "日常"),
+                    weather: StylingSceneWeather(
+                        humidityPercent: 92,
+                        fieldEvidence: weatherEvidence(["humidityPercent"], confidence: confidence)
+                    )
+                ),
+                to: StylingRequest()
+            )
+        }
+        let evaluator = StylingRuleEvaluator()
+        let high = try await evaluator.evaluate(
+            candidate, garments: [coat], preferences: StylingPreferenceProfile(),
+            body: nil, request: request(confidence: 0.95)
+        )
+        let low = try await evaluator.evaluate(
+            candidate, garments: [coat], preferences: StylingPreferenceProfile(),
+            body: nil, request: request(confidence: 0.15)
+        )
+        let highScore = high.dimensionScores.first { $0.dimension == .lifestyleFit }
+        let lowScore = low.dimensionScores.first { $0.dimension == .lifestyleFit }
+
+        #expect(highScore?.score == lowScore?.score)
+        #expect(highScore?.score == 84)
+        #expect(highScore?.confidence == 0.95)
+        #expect(lowScore?.confidence == 0.15)
+        #expect(high.findings.allSatisfy { $0.severity != .hard })
+        #expect(low.findings.allSatisfy { $0.severity != .hard })
+    }
+
+    @Test func structuredWeatherWithoutFieldEvidenceDoesNotAffectEvaluation() async throws {
+        let coat = StylingGarment(
+            id: "coat", name: "厚实外套", role: .outerwear, warmthLevel: 5, thickness: "厚实"
+        )
+        let candidate = StylingCandidate(id: "missing-evidence", garmentIDs: ["coat"], styleDirection: "日常")
+        let environment = StylingSceneEnvironment(
+            occasion: StylingOccasionContext(name: "日常"),
+            weather: StylingSceneWeather(humidityPercent: 96)
+        )
+        let result = try await StylingRuleEvaluator().evaluate(
+            candidate, garments: [coat], preferences: StylingPreferenceProfile(),
+            body: nil,
+            request: StylingSceneEnvironmentAdapter.applying(environment, to: StylingRequest())
+        )
+        let lifestyle = result.dimensionScores.first { $0.dimension == .lifestyleFit }
+
+        #expect(lifestyle?.score == 88)
+        #expect(lifestyle?.confidence == 0.25)
+        #expect(lifestyle?.explanation.contains("高湿环境") == false)
+    }
+
+    @Test func userConfirmedWeatherFieldIsNotOverwrittenByLowConfidenceAI() {
+        let confirmed = StylingSceneWeather(
+            humidityPercent: 45,
+            fieldEvidence: weatherEvidence(["humidityPercent"], confidence: 1, source: .userSelected)
+        )
+        let original = StylingSceneEnvironment(
+            occasion: StylingOccasionContext(name: "用户确认", evidence: StylingSceneFieldEvidence(source: .userSelected, confidence: 1)),
+            weather: confirmed
+        )
+        let incoming = StylingSceneEnvironment(
+            occasion: StylingOccasionContext(name: "AI 估计", evidence: StylingSceneFieldEvidence(source: .aiEstimated, confidence: 0.2)),
+            weather: StylingSceneWeather(
+                humidityPercent: 98,
+                fieldEvidence: weatherEvidence(["humidityPercent"], confidence: 0.2, source: .aiEstimated)
+            )
+        )
+        let mapped = StylingSceneEnvironmentAdapter.applying(
+            incoming,
+            to: StylingRequest(sceneEnvironment: original)
+        )
+
+        #expect(mapped.sceneEnvironment?.occasion.name == "用户确认")
+        #expect(mapped.sceneEnvironment?.weather?.humidityPercent == 45)
+        #expect(mapped.sceneEnvironment?.weather?.fieldEvidence["humidityPercent"]?.source == .userSelected)
+        #expect(mapped.lifestyle.weather.humidityPercent == 45)
+    }
+
+    @Test func lowConfidenceWeatherCannotOverrideAnExplicitHardBoundary() async throws {
+        let garment = StylingGarment(id: "forbidden", name: "白色长裤", role: .bottom, colorFamily: "白")
+        let candidate = StylingCandidate(id: "hard-boundary", garmentIDs: ["forbidden"], styleDirection: "日常")
+        let environment = StylingSceneEnvironment(
+            occasion: StylingOccasionContext(name: "户外"),
+            weather: StylingSceneWeather(
+                precipitation: StylingPrecipitation(probabilityPercent: 95, amountMillimeters: 20),
+                fieldEvidence: weatherEvidence(["precipitation"], confidence: 0.05, source: .aiEstimated)
+            )
+        )
+        let result = try await StylingRuleEvaluator().evaluate(
+            candidate,
+            garments: [garment],
+            preferences: StylingPreferenceProfile(explicitlyAvoidedGarmentIDs: ["forbidden"]),
+            body: nil,
+            request: StylingSceneEnvironmentAdapter.applying(environment, to: StylingRequest())
+        )
+
+        #expect(result.findings.contains { $0.severity == .hard && $0.code == "explicitly_excluded" })
+        #expect(result.weightedScore == 0)
+        #expect(result.hasHardViolation)
     }
 }

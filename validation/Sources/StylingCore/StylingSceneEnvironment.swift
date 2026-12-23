@@ -117,11 +117,11 @@ struct StylingSceneWeather: Codable, Hashable, Sendable {
         validUntil.map { date <= $0 } ?? true
     }
 
-    /// A field is usable only while both the weather snapshot and its own evidence are valid.
-    /// Missing field evidence preserves the legacy snapshot-level validity behavior.
+    /// Structured weather facts are usable only when their own field evidence exists
+    /// and both the snapshot and field-level validity windows are current.
     func isFieldFresh(_ field: String, at date: Date = Date()) -> Bool {
-        guard isFresh(at: date) else { return false }
-        return fieldEvidence[field]?.isValid(at: date) ?? true
+        guard isFresh(at: date), let evidence = fieldEvidence[field] else { return false }
+        return evidence.isValid(at: date)
     }
 
     func freshFieldEvidence(at date: Date = Date()) -> [String: StylingSceneFieldEvidence] {
@@ -363,18 +363,19 @@ struct StylingSceneEnvironment: Codable, Hashable, Sendable {
 enum StylingSceneEnvironmentAdapter {
     static func applying(_ environment: StylingSceneEnvironment, to request: StylingRequest) -> StylingRequest {
         var mapped = request
-        mapped.sceneEnvironment = environment
-        mapped.lifestyle.occasion = environment.occasion.name
+        let effective = merging(existing: request.sceneEnvironment, incoming: environment)
+        mapped.sceneEnvironment = effective
+        mapped.lifestyle.occasion = effective.occasion.name
 
-        if let venue = environment.venue {
+        if let venue = effective.venue {
             mapped.lifestyle.venue = venue.venueType ?? venue.name
         }
-        if let travel = environment.travel {
+        if let travel = effective.travel {
             mapped.lifestyle.commuteMode = travel.commuteMode
             mapped.lifestyle.activityLevel = travel.activityLevel
             mapped.lifestyle.expectedOutdoorExposureMinutes = travel.expectedOutdoorExposureMinutes
         }
-        if let weather = environment.weather, weather.isFresh() {
+        if let weather = effective.weather, weather.isFresh() {
             var legacyWeather = mapped.lifestyle.weather
             if weather.isFieldFresh("feelsLikeRange"),
                let range = weather.feelsLikeRange, let midpoint = range.midpointCelsius {
@@ -399,5 +400,157 @@ enum StylingSceneEnvironmentAdapter {
             mapped.lifestyle.weather = legacyWeather
         }
         return mapped
+    }
+
+    private static func merging(
+        existing: StylingSceneEnvironment?,
+        incoming: StylingSceneEnvironment
+    ) -> StylingSceneEnvironment {
+        guard let existing else { return incoming }
+        return StylingSceneEnvironment(
+            occasion: preferExistingUserSelection(
+                existing.occasion, incoming.occasion,
+                existingEvidence: existing.occasion.evidence,
+                incomingEvidence: incoming.occasion.evidence
+            ),
+            destination: preferExistingUserSelection(
+                existing.destination, incoming.destination,
+                existingEvidence: existing.destination?.evidence,
+                incomingEvidence: incoming.destination?.evidence
+            ),
+            venue: preferExistingUserSelection(
+                existing.venue, incoming.venue,
+                existingEvidence: existing.venue?.evidence,
+                incomingEvidence: incoming.venue?.evidence
+            ),
+            weather: mergingWeather(existing: existing.weather, incoming: incoming.weather),
+            season: preferExistingUserSelection(
+                existing.season, incoming.season,
+                existingEvidence: existing.season?.evidence,
+                incomingEvidence: incoming.season?.evidence
+            ),
+            travel: mergingTravel(existing: existing.travel, incoming: incoming.travel)
+        )
+    }
+
+    private static func preferExistingUserSelection<Value>(
+        _ existing: Value?,
+        _ incoming: Value?,
+        existingEvidence: StylingSceneFieldEvidence?,
+        incomingEvidence: StylingSceneFieldEvidence?
+    ) -> Value? {
+        guard let existing else { return incoming }
+        guard let incoming else { return existing }
+        if existingEvidence?.source == .userSelected,
+           incomingEvidence?.source != .userSelected {
+            return existing
+        }
+        return incoming
+    }
+
+    private static func mergingTravel(
+        existing: StylingTravelContext?,
+        incoming: StylingTravelContext?
+    ) -> StylingTravelContext? {
+        guard let existing else { return incoming }
+        guard var incoming else { return existing }
+        for field in ["commuteMode", "activityLevel", "expectedOutdoorExposureMinutes"] {
+            let oldEvidence = existing.evidence[field]
+            let newEvidence = incoming.evidence[field]
+            if oldEvidence?.source == .userSelected, newEvidence?.source != .userSelected {
+                switch field {
+                case "commuteMode": incoming.commuteMode = existing.commuteMode
+                case "activityLevel": incoming.activityLevel = existing.activityLevel
+                case "expectedOutdoorExposureMinutes":
+                    incoming.expectedOutdoorExposureMinutes = existing.expectedOutdoorExposureMinutes
+                default: break
+                }
+                incoming.evidence[field] = oldEvidence
+            }
+        }
+        return incoming
+    }
+
+    private static func mergingWeather(
+        existing: StylingSceneWeather?,
+        incoming: StylingSceneWeather?
+    ) -> StylingSceneWeather? {
+        guard let existing else { return incoming }
+        guard let incoming else { return existing }
+
+        func select<Value>(
+            field: String,
+            existingValue: Value?,
+            incomingValue: Value?,
+            existingEvidence: StylingSceneFieldEvidence?,
+            incomingEvidence: StylingSceneFieldEvidence?
+        ) -> (Value?, StylingSceneFieldEvidence?) {
+            let oldIsFresh = existingEvidence?.isValid() == true && existing.isFieldFresh(field)
+            let newIsFresh = incomingEvidence?.isValid() == true && incoming.isFieldFresh(field)
+            if oldIsFresh, existingEvidence?.source == .userSelected,
+               incomingEvidence?.source != .userSelected {
+                return (existingValue, existingEvidence)
+            }
+            if newIsFresh { return (incomingValue, incomingEvidence) }
+            if oldIsFresh { return (existingValue, existingEvidence) }
+            return (nil, nil)
+        }
+
+        let temperature = select(
+            field: "temperatureRange",
+            existingValue: existing.temperatureRange,
+            incomingValue: incoming.temperatureRange,
+            existingEvidence: existing.fieldEvidence["temperatureRange"],
+            incomingEvidence: incoming.fieldEvidence["temperatureRange"]
+        )
+        let feelsLike = select(
+            field: "feelsLikeRange",
+            existingValue: existing.feelsLikeRange,
+            incomingValue: incoming.feelsLikeRange,
+            existingEvidence: existing.fieldEvidence["feelsLikeRange"],
+            incomingEvidence: incoming.fieldEvidence["feelsLikeRange"]
+        )
+        let humidity = select(
+            field: "humidityPercent",
+            existingValue: existing.humidityPercent,
+            incomingValue: incoming.humidityPercent,
+            existingEvidence: existing.fieldEvidence["humidityPercent"],
+            incomingEvidence: incoming.fieldEvidence["humidityPercent"]
+        )
+        let precipitation = select(
+            field: "precipitation",
+            existingValue: existing.precipitation,
+            incomingValue: incoming.precipitation,
+            existingEvidence: existing.fieldEvidence["precipitation"],
+            incomingEvidence: incoming.fieldEvidence["precipitation"]
+        )
+        let wind = select(
+            field: "wind",
+            existingValue: existing.wind,
+            incomingValue: incoming.wind,
+            existingEvidence: existing.fieldEvidence["wind"],
+            incomingEvidence: incoming.fieldEvidence["wind"]
+        )
+
+        var evidence: [String: StylingSceneFieldEvidence] = [:]
+        for (key, value) in [
+            ("temperatureRange", temperature.1),
+            ("feelsLikeRange", feelsLike.1),
+            ("humidityPercent", humidity.1),
+            ("precipitation", precipitation.1),
+            ("wind", wind.1)
+        ] {
+            if let value { evidence[key] = value }
+        }
+        return StylingSceneWeather(
+            temperatureRange: temperature.0,
+            feelsLikeRange: feelsLike.0,
+            humidityPercent: humidity.0,
+            precipitation: precipitation.0,
+            wind: wind.0,
+            observedAt: incoming.observedAt ?? existing.observedAt,
+            validUntil: nil,
+            fieldEvidence: evidence
+        )
     }
 }
