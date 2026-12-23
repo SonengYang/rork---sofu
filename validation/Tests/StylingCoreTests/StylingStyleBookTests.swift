@@ -225,4 +225,23 @@ struct StylingStyleBookTests {
         #expect(!result.hasHardViolation)
     }
 
+    @Test func wholeOutfitBodyEvaluationIgnoresUnconfirmedLengthAndWaistRise() async throws {
+        let garments = [
+            StylingGarment(id: "top", name: "短上衣", role: .top, length: "cropped",
+                fieldConfidence: ["length": 0]),
+            StylingGarment(id: "bottom", name: "高腰裤", role: .bottom, waistRise: "high",
+                fieldConfidence: ["waistRise": 0])
+        ]
+        let result = try await StylingRuleEvaluator().evaluate(
+            StylingCandidate(garmentIDs: ["top", "bottom"], styleDirection: "日常"),
+            garments: garments, preferences: StylingPreferenceProfile(),
+            body: BodyProportionProfile(torsoToLegs: 0.68, preferredEmphasis: ["腰线"], confidence: 0.9),
+            request: StylingRequest()
+        )
+        let evidence = result.outfitAestheticEvidence ?? []
+        #expect(!evidence.contains { $0.id == "outfit-profile-proportion-context" })
+        #expect(!evidence.contains { $0.id == "outfit-silhouette-rhythm" })
+        #expect(!result.hasHardViolation)
+    }
+
 }
