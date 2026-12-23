@@ -81,7 +81,7 @@ struct StylingStyleBookTests {
         let contrastEvidence = contrast.styleBookEvidence ?? []
         #expect(closeEvidence.contains { $0.id == "color-value-contrast" })
         #expect(contrastEvidence.first { $0.id == "color-value-contrast" }?.score != closeEvidence.first { $0.id == "color-value-contrast" }?.score)
-        #expect(contrast.dimensionScores.first { $0.dimension == .visualHarmony }?.explanation.contains("明度") == true)
+        #expect(contrast.dimensionScores.first { $0.dimension == StylingScoreDimension.visualHarmony }?.explanation.contains("明度") == true)
     }
 
     @Test func silhouetteMaterialAndLayeringChangesHaveDistinctTraceableEvidence() async throws {
@@ -131,9 +131,9 @@ struct StylingStyleBookTests {
                 isAccent: true, styleCues: ["极简"], fit: "regular", length: "cropped",
                 materialFeel: "soft drape", thickness: "light"),
             StylingGarment(id: "bottom", name: "直筒裤", role: .bottom, colorHex: "#333333",
-                styleCues: ["通勤"], fit: "regular", waistRise: "high", thickness: "medium"),
+                styleCues: ["通勤"], fit: "regular", thickness: "medium", waistRise: "high"),
             StylingGarment(id: "coat", name: "长外套", role: .outerwear, colorHex: "#777777",
-                styleCues: ["极简"], coatLength: "long", materialFeel: "structured", thickness: "heavy")
+                styleCues: ["极简"], materialFeel: "structured", thickness: "heavy", coatLength: "long")
         ]
         let result = try await StylingRuleEvaluator().evaluate(
             candidate, garments: garments, preferences: StylingPreferenceProfile(),
@@ -183,8 +183,8 @@ struct StylingStyleBookTests {
             StylingGarment(id: "bottom", name: "直筒裤", role: .bottom, styleCues: ["复古"])
         ]
         let preferences = StylingPreferenceProfile(
-            styleTrackStyleWeights: ["复古": 0.9],
-            styleDNAGrowth: ["尝试更轻松的混搭"]
+            styleDNAGrowth: ["尝试更轻松的混搭"],
+            styleTrackStyleWeights: ["复古": 0.9]
         )
         let result = try await StylingRuleEvaluator().evaluate(
             candidate, garments: garments, preferences: preferences,
