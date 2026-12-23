@@ -69,13 +69,13 @@ struct StylingRankingAuditTests {
             StylingGarment(
                 id: "bottom-high", name: "高腰直筒裤", role: .bottom,
                 colorHex: "#222222", colorFamily: "黑", silhouette: "straight",
-                fit: "regular", waistRise: "high", fabric: "牛仔", materialFeel: "挺括",
+                fit: "regular", fabric: "牛仔", materialFeel: "挺括", waistRise: "high",
                 formality: 3
             ),
             StylingGarment(
                 id: "bottom-wide", name: "宽腿长裤", role: .bottom,
                 colorHex: "#777777", colorFamily: "灰", silhouette: "wide",
-                fit: "loose", waistRise: "mid", fabric: "羊毛", materialFeel: "挺括",
+                fit: "loose", fabric: "羊毛", materialFeel: "挺括", waistRise: "mid",
                 formality: 3
             ),
             StylingGarment(
