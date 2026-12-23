@@ -30,7 +30,7 @@ enum StylingOutfitAestheticEvaluator {
         }
 
         let colorFacts = garments.compactMap { garment -> (StylingGarment, Double, Double)? in
-            guard let hex = garment.colorHex, let value = rgb(hex) else { return nil }
+            guard known(garment, "color"), let hex = garment.colorHex, let value = rgb(hex) else { return nil }
             return (garment, value.lightness, value.saturation)
         }
         if colorFacts.count >= 2 {
@@ -55,8 +55,8 @@ enum StylingOutfitAestheticEvaluator {
         let lower = garments.first { $0.role == .bottom || $0.role == .onePiece }
         let outer = garments.first { $0.role == .outerwear }
         if let upper, let lower {
-            let knownFit = [upper.fit, lower.fit].compactMap { $0 }
-            let knownLengths = [upper.length, lower.length, outer?.coatLength].compactMap { $0 }
+            let knownFit = [(known(upper, "fit") ? upper.fit : nil), (known(lower, "fit") ? lower.fit : nil)].compactMap { $0 }
+            let knownLengths = [(known(upper, "length") ? upper.length : nil), (known(lower, "length") ? lower.length : nil), (outer.flatMap { known($0, "coatLength") ? $0.coatLength : nil })].compactMap { $0 }
             if !knownFit.isEmpty || !knownLengths.isEmpty {
                 let fitContrast = Set(knownFit.map(normalized)).count > 1
                 let lengthContrast = Set(knownLengths.map(normalized)).count > 1
@@ -64,7 +64,7 @@ enum StylingOutfitAestheticEvaluator {
                              "\(lower.id):fit=\(lower.fit ?? "unknown"),waistRise=\(lower.waistRise ?? "unknown")"]
                 var ids = [upper.id, lower.id]
                 if let outer {
-                    facts.append("\(outer.id):coatLength=\(outer.coatLength ?? "unknown"),fit=\(outer.fit ?? "unknown")")
+                    facts.append("\(outer.id):coatLength=\((known(outer, "coatLength") ? outer.coatLength : nil) ?? "unknown"),fit=\((known(outer, "fit") ? outer.fit : nil) ?? "unknown")")
                     ids.append(outer.id)
                 }
                 result.append(make(
@@ -109,7 +109,7 @@ enum StylingOutfitAestheticEvaluator {
         }
 
         let thickness = garments.compactMap { garment -> (StylingGarment, Int)? in
-            guard let raw = garment.thickness else { return nil }
+            guard known(garment, "thickness"), [.top, .outerwear].contains(garment.role), let raw = garment.thickness else { return nil }
             switch normalized(raw) {
             case "light", "thin", "轻薄", "薄": return (garment, 1)
             case "medium", "中等", "适中": return (garment, 2)
@@ -118,8 +118,12 @@ enum StylingOutfitAestheticEvaluator {
             }
         }
         let feelFamilies = Set(garments.compactMap { garment -> String? in
-            let raw = normalized([garment.materialFeel, garment.structure, garment.sheen, garment.knit]
-                .compactMap { $0 }.joined(separator: " "))
+            let raw = normalized([
+                known(garment, "materialFeel") ? garment.materialFeel : nil,
+                known(garment, "structure") ? garment.structure : nil,
+                known(garment, "sheen") ? garment.sheen : nil,
+                known(garment, "knit") ? garment.knit : nil
+            ].compactMap { $0 }.joined(separator: " "))
             guard !raw.isEmpty else { return nil }
             if ["crisp", "structured", "挺括", "硬挺"].contains(where: raw.contains) { return "structured" }
             if ["soft", "drapey", "fluid", "柔软", "垂坠"].contains(where: raw.contains) { return "fluid" }
@@ -149,7 +153,10 @@ enum StylingOutfitAestheticEvaluator {
         }
 
         let cueFamilies = garments.map { garment in
-            (garment.id, Set((garment.styleCues + (garment.legacyTags ?? []) + [garment.styleName ?? ""].filter { !$0.isEmpty }).map(normalized)))
+            let cues = (known(garment, "style") ? garment.styleCues : [])
+                + (known(garment, "tags") ? (garment.legacyTags ?? []) : [])
+                + (known(garment, "styleName") ? [garment.styleName ?? ""].filter { !$0.isEmpty } : [])
+            return (garment.id, Set(cues.map(normalized)))
         }.filter { !$0.1.isEmpty }
         let allCues = Set(cueFamilies.flatMap { $0.1 })
         if cueFamilies.count >= 2 && !allCues.isEmpty {
@@ -206,6 +213,20 @@ enum StylingOutfitAestheticEvaluator {
         StylingOutfitAestheticEvidence(id: id, domain: domain, dimension: dimension,
             score: score, confidence: confidence, garmentIDs: garmentIDs,
             observedFacts: facts, explanation: explanation)
+    }
+
+
+    /// Explicit zero-confidence/AI-unconfirmed metadata always wins over a populated legacy value.
+    /// Older direct fixtures without provenance remain compatible; adapters with provenance
+    /// must provide a positive-confidence record for the relevant field.
+    private static func known(_ garment: StylingGarment, _ field: String) -> Bool {
+        if let evidence = garment.fieldEvidence?[field] {
+            return evidence.confidence > 0 && evidence.confirmationState != "ai_unconfirmed"
+        }
+        if let confidence = garment.fieldConfidence[field] {
+            return confidence > 0
+        }
+        return true
     }
 
     private static func rgb(_ raw: String) -> (lightness: Double, saturation: Double)? {
