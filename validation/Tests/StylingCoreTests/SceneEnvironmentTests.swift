@@ -756,7 +756,7 @@ struct SceneEnvironmentTests {
         let garments = [trousers, shoes, outerwear]
         let candidate = StylingCandidate(
             id: "exposure-duration-look",
-            garmentIDs: garments.map(\\.id),
+            garmentIDs: garments.map(\.id),
             styleDirection: "日常"
         )
 
