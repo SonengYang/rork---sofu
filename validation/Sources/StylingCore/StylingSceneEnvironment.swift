@@ -191,17 +191,76 @@ struct StylingVenueContext: Codable, Hashable, Sendable {
     }
 }
 
+enum StylingOccasionCategory: String, Codable, Hashable, Sendable {
+    case everyday
+    case commute
+    case businessMeeting
+    case businessFormal
+    case interview
+    case wedding
+    case date
+    case socialGathering
+    case sports
+    case outdoorActivity
+    case travel
+    case unknown
+
+    /// Default guidance only. It never creates a hard constraint.
+    var defaultFormalityLevel: StylingFormalityLevel? {
+        switch self {
+        case .everyday, .sports, .outdoorActivity: return .casual
+        case .commute, .date, .socialGathering, .travel: return .smartCasual
+        case .businessMeeting: return .businessCasual
+        case .businessFormal, .interview, .wedding: return .formal
+        case .unknown: return nil
+        }
+    }
+}
+
+enum StylingFormalityLevel: String, Codable, Hashable, Sendable {
+    case casual
+    case smartCasual
+    case businessCasual
+    case formal
+    case blackTie
+    case unknown
+
+    var score: Int? {
+        switch self {
+        case .casual: return 1
+        case .smartCasual: return 2
+        case .businessCasual: return 3
+        case .formal: return 4
+        case .blackTie: return 5
+        case .unknown: return nil
+        }
+    }
+}
+
 struct StylingOccasionContext: Codable, Hashable, Sendable {
+    /// Human-readable label for display only; never parsed for evaluator decisions.
     var name: String
+    var category: StylingOccasionCategory?
+    var formalityLevel: StylingFormalityLevel?
     var activityType: String?
+    /// Legacy numeric target remains supported for existing callers and stored payloads.
     var formalityTarget: Int?
     var dressCode: String?
     /// Descriptive requirements are guidance; only existing explicit user boundaries are hard constraints.
     var explicitRequirements: [String]
     var evidence: StylingSceneFieldEvidence?
 
+    var resolvedCategory: StylingOccasionCategory { category ?? .unknown }
+
+    var resolvedFormalityTarget: Int? {
+        if let formalityTarget { return min(5, max(1, formalityTarget)) }
+        return (formalityLevel ?? resolvedCategory.defaultFormalityLevel)?.score
+    }
+
     init(
         name: String,
+        category: StylingOccasionCategory? = nil,
+        formalityLevel: StylingFormalityLevel? = nil,
         activityType: String? = nil,
         formalityTarget: Int? = nil,
         dressCode: String? = nil,
@@ -209,6 +268,8 @@ struct StylingOccasionContext: Codable, Hashable, Sendable {
         evidence: StylingSceneFieldEvidence? = nil
     ) {
         self.name = name
+        self.category = category
+        self.formalityLevel = formalityLevel
         self.activityType = activityType
         self.formalityTarget = formalityTarget.map { min(5, max(1, $0)) }
         self.dressCode = dressCode
