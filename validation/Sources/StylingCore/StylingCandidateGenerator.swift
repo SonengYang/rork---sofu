@@ -101,7 +101,7 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         // Stable signature deduplication before expansion.
         var baseSeen = Set<String>()
         bases = bases.filter { base, missing in
-            let key = base.map(\\.id).sorted().joined(separator: "|") + "::" + missing.map(\\.rawValue).sorted().joined(separator: "|")
+            let key = base.map(\.id).sorted().joined(separator: "|") + "::" + missing.map(\.rawValue).sorted().joined(separator: "|")
             return baseSeen.insert(key).inserted
         }
 
@@ -117,7 +117,8 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
             )
             if results.count >= maximumCandidates { return results }
         }
-
+        return results
+    }
 
     private func isExplicitMiddleLayer(_ garment: StylingGarment) -> Bool {
         let markers = (garment.legacyTags ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
@@ -166,7 +167,7 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         let optionPools: [[StylingGarment?]] = [outerOptions, shoeOptions, bagOptions, accessoryOptions]
         let variantCount = max(1, (perBaseLimit + 2) / 3)
         let combinations = fairRotatingOptionIndices(
-            counts: optionPools.map(\\.count),
+            counts: optionPools.map(\.count),
             limit: variantCount,
             rotation: baseIndex % optionPools.count
         )
@@ -176,8 +177,8 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
             var selected = base
             for item in selectedOptions.compactMap({ $0 }) { selected.append(item) }
             guard selected.count <= 6 else { continue }
-            guard request.preferredGarmentIDs.isSubset(of: Set(selected.map(\\.id))) else { continue }
-            let ids = selected.map(\\.id).sorted()
+            guard request.preferredGarmentIDs.isSubset(of: Set(selected.map(\.id))) else { continue }
+            let ids = selected.map(\.id).sorted()
             guard Set(ids).count == ids.count else { continue }
             let signature = ids.joined(separator: "|")
             guard !request.excludedOutfitSignatures.contains(signature) else { continue }
@@ -192,7 +193,7 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
             let transformations = selected.compactMap { garment -> StylingTransformation? in
                 guard garment.fitObservation == .tooLarge else { return nil }
                 return StylingTransformation(
-                    id: "reinterpret-oversized-\\(garment.id)",
+                    id: "reinterpret-oversized-\(garment.id)",
                     targetGarmentIDs: [garment.id],
                     action: "尝试有意保留宽松轮廓，并通过袖口、衣摆或下装比例整理整体造型",
                     intendedVisualEffect: "让偏大的版型成为自然、协调的风格表达",
@@ -205,7 +206,7 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
             for styleDirection in directions.prefix(3) {
                 let principleIDs = principles
                     .filter { normalized($0.family) == normalized(styleDirection) }
-                    .map(\\.id)
+                    .map(\.id)
                 let candidateSignature = signature + "::" + normalized(styleDirection)
                 guard seen.insert(candidateSignature).inserted else { continue }
                 let candidate = StylingCandidate(
@@ -231,7 +232,7 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
                             case .accessory: "配饰"
                             }
                         }
-                        return "部分搭配：衣橱当前缺少\\(missingNames.joined(separator: "、"))。\\(baseReason)"
+                        return "部分搭配：衣橱当前缺少\(missingNames.joined(separator: "、"))。\(baseReason)"
                     }(),
                     generationSource: "wardrobe_search",
                     diversityProfile: diversityProfile(for: selected),
@@ -306,7 +307,7 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
     private func fairRoundRobin<Element>(_ buckets: [[Element]], limit: Int) -> [Element] {
         guard limit > 0 else { return [] }
         var result: [Element] = []
-        let maximumCount = buckets.map(\\.count).max() ?? 0
+        let maximumCount = buckets.map(\.count).max() ?? 0
         for index in 0..<maximumCount {
             for bucket in buckets where index < bucket.count {
                 result.append(bucket[index])
