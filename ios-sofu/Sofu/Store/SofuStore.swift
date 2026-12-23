@@ -421,7 +421,10 @@ final class SofuStore {
             plan.overrides[slot.rawValue] = nil
         } else {
             plan.overrides[slot.rawValue] = id
-            if let item = itemsById[id] { learn([item], weight: TasteEngine.swapIn) }
+            if let item = itemsById[id] {
+                learn([item], weight: TasteEngine.swapIn)
+                recordStyleFeedbackSource()
+            }
             noteSwap(slot)
         }
         state.plans[displayKey] = plan
@@ -451,6 +454,7 @@ final class SofuStore {
                 let worn = items(plan)
                 state.logs.append(WearLog(date: key, itemIds: worn.map(\.id), unchanged: plan.overrides.isEmpty))
                 learn(worn, weight: TasteEngine.wore)
+                recordStyleFeedbackSource()
             }
         }
         state.plans[key] = plan
@@ -474,6 +478,10 @@ final class SofuStore {
         plan.favoriteItemId = id
         let key = curationKey(plan)
         if let id, let fav = itemsById[id] {
+            if had != id {
+                learn([fav], weight: TasteEngine.swapIn)
+                recordStyleFeedbackSource()
+            }
             plan.baseItemIds = withFavorite(plan.baseItemIds, fav: fav)
             plan.overrides = [:]
             // Both outfits on offer wear the piece too.
