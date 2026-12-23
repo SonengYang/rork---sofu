@@ -565,7 +565,13 @@ struct StylingCoreTests {
         for candidate in candidates {
             let resolved = LegacyStylingShadowRunner.resolveItems(for: candidate, from: items)
             #expect(resolved != nil)
-            #expect(Set(resolved?.map(\.id) ?? []).isSubset(of: Set(items.filter(\.owned).map(\.id))))
+            let resolvedIDs: Set<String>
+            if let resolved {
+                resolvedIDs = Set(resolved.map(\.id))
+            } else {
+                resolvedIDs = []
+            }
+            #expect(resolvedIDs.isSubset(of: Set(items.filter(\.owned).map(\.id))))
             #expect(resolved?.allSatisfy { original in
                 items.first(where: { $0.id == original.id }) == original
             } == true)
