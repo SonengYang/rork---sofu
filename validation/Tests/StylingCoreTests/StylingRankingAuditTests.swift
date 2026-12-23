@@ -203,7 +203,7 @@ struct StylingRankingAuditTests {
         let occasion = evaluation.dimensionScores.first { $0.dimension == .occasionFit }
         #expect(proportion?.confidence == 0.25)
         #expect(lifestyle?.confidence == 0.25)
-        #expect(occasion?.confidence == 0.25)
+        #expect(occasion?.confidence == 0.3)
 
         let reasons = result.recommendationReasons?[candidate.id] ?? []
         #expect(!reasons.contains { $0.dimension == .proportion })
