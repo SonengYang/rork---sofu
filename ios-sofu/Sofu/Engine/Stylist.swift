@@ -97,7 +97,7 @@ struct Stylist {
 
     // MARK: Wear stats
 
-    static func wearCounts(logs: [WearLog], until date: Date = DateKey.tomorrow) -> [String: Int] {
+    nonisolated static func wearCounts(logs: [WearLog], until date: Date = DateKey.tomorrow) -> [String: Int] {
         let cal = Calendar.current
         let start = cal.date(byAdding: .day, value: -30, to: date) ?? date
         var counts: [String: Int] = [:]
