@@ -775,6 +775,15 @@ struct StylingCoreTests {
         #expect(preferences.preferredStyleFamilies.contains("Cityboy"))
     }
 
+    @Test func legacyAdapterPassesExplicitBoundariesWithoutExistingStyleDNA() {
+        let preferences = LegacyStylingInputAdapter.preferences(
+            profile: Profile(),
+            dna: nil,
+            explicitStyleBoundaries: ["不接受裙子"]
+        )
+        #expect(preferences.styleDNANever == ["不接受裙子"])
+    }
+
     @Test func bodyAdapterUsesOnlyConfirmedMeasurementsAndPreservesRatios() {
         var profile = Profile()
         profile.height = 170
