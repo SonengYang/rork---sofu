@@ -275,11 +275,44 @@ enum StylingFormalityLevel: String, Codable, Hashable, Sendable {
     }
 }
 
+/// Structured clothing intensity, separate from the display label and occasion name.
+enum StylingAttireIntensity: String, Codable, Hashable, Sendable {
+    case relaxed
+    case everyday
+    case polished
+    case professional
+    case ceremonial
+    case athletic
+    case unknown
+
+    var formalityLevel: StylingFormalityLevel? {
+        switch self {
+        case .relaxed: return .casual
+        case .everyday: return .smartCasual
+        case .polished: return .businessCasual
+        case .professional: return .formal
+        case .ceremonial: return .blackTie
+        case .athletic: return .casual
+        case .unknown: return nil
+        }
+    }
+}
+
+/// Occasion requirements are advisory signals. They never create hard exclusions.
+enum StylingOccasionRequirement: String, Codable, Hashable, Sendable {
+    case outerwear
+    case footwear
+    case polishedFootwear
+    case layering
+}
+
 struct StylingOccasionContext: Codable, Hashable, Sendable {
     /// Human-readable label for display only; never parsed for evaluator decisions.
     var name: String
     var category: StylingOccasionCategory?
     var formalityLevel: StylingFormalityLevel?
+    var attireIntensity: StylingAttireIntensity?
+    var requirements: [StylingOccasionRequirement]?
     var activityType: String?
     /// Legacy numeric target remains supported for existing callers and stored payloads.
     var formalityTarget: Int?
@@ -292,13 +325,15 @@ struct StylingOccasionContext: Codable, Hashable, Sendable {
 
     var resolvedFormalityTarget: Int? {
         if let formalityTarget { return min(5, max(1, formalityTarget)) }
-        return (formalityLevel ?? resolvedCategory.defaultFormalityLevel)?.score
+        return (formalityLevel ?? attireIntensity?.formalityLevel ?? resolvedCategory.defaultFormalityLevel)?.score
     }
 
     init(
         name: String,
         category: StylingOccasionCategory? = nil,
         formalityLevel: StylingFormalityLevel? = nil,
+        attireIntensity: StylingAttireIntensity? = nil,
+        requirements: [StylingOccasionRequirement]? = nil,
         activityType: String? = nil,
         formalityTarget: Int? = nil,
         dressCode: String? = nil,
@@ -308,6 +343,8 @@ struct StylingOccasionContext: Codable, Hashable, Sendable {
         self.name = name
         self.category = category
         self.formalityLevel = formalityLevel
+        self.attireIntensity = attireIntensity
+        self.requirements = requirements
         self.activityType = activityType
         self.formalityTarget = formalityTarget.map { min(5, max(1, $0)) }
         self.dressCode = dressCode
