@@ -1715,7 +1715,7 @@ struct StylingCoreTests {
     }
 
 
-    @Test func explicitHardBoundaryBlocksMatchingGarmentFromRecommendationPool() async throws {
+    @MainActor @Test func explicitHardBoundaryBlocksMatchingGarmentFromRecommendationPool() async throws {
         let garments = [
             garment("white-shirt", role: .top),
             StylingGarment(id: "black-skirt", name: "黑色半身裙", role: .bottom, garmentKind: "半身裙"),
@@ -1732,7 +1732,7 @@ struct StylingCoreTests {
         #expect(result.evaluations.allSatisfy { !$0.hasHardViolation })
     }
 
-    @Test func explicitExcludedGarmentIsRemovedBeforeCandidateGeneration() async throws {
+    @MainActor @Test func explicitExcludedGarmentIsRemovedBeforeCandidateGeneration() async throws {
         let garments = [
             garment("shirt", role: .top),
             StylingGarment(id: "blocked-skirt", name: "半身裙", role: .bottom, garmentKind: "半身裙"),
@@ -1748,7 +1748,7 @@ struct StylingCoreTests {
         #expect(result.candidates.allSatisfy { !$0.garmentIDs.contains("blocked-skirt") })
     }
 
-    @Test func softPreferenceDoesNotBlockMatchingGarmentFromRecommendationPool() async throws {
+    @MainActor @Test func softPreferenceDoesNotBlockMatchingGarmentFromRecommendationPool() async throws {
         let garments = [
             garment("shirt", role: .top),
             StylingGarment(id: "liked-skirt", name: "半身裙", role: .bottom, garmentKind: "半身裙")
@@ -1781,7 +1781,7 @@ struct StylingCoreTests {
 
 
 
-    @MainActor @Test func delayedJournalEvidenceCannotReturnAfterCalendarEntryDeletion() async {
+    @MainActor @Test func delayedJournalEvidenceCannotReturnAfterCalendarEntryDeletion() async throws {
         let store = SofuStore()
         let entryID = "journal-delete-race"
         let image = testPhoto()
@@ -1807,7 +1807,7 @@ struct StylingCoreTests {
         #expect(store.state.profile.preferredStyleTags?.contains(late) != true)
     }
 
-    @MainActor @Test func replacingSameDayJournalPhotoClearsOldEvidenceAndRejectsLateAnalysis() async {
+    @MainActor @Test func replacingSameDayJournalPhotoClearsOldEvidenceAndRejectsLateAnalysis() async throws {
         let store = SofuStore()
         let entryID = "journal-replaced-race"
         let image = testPhoto()
@@ -1841,7 +1841,7 @@ struct StylingCoreTests {
 
 
 
-    @MainActor @Test func delayedJournalPraiseCannotReturnAfterCalendarEntryDeletion() async {
+    @MainActor @Test func delayedJournalPraiseCannotReturnAfterCalendarEntryDeletion() async throws {
         let store = SofuStore()
         let entryID = "journal-praise-delete-race"
         let image = testPhoto()
@@ -1865,7 +1865,7 @@ struct StylingCoreTests {
         #expect(!store.v8.praises.contains(where: { $0.text == lateNote.praise }))
     }
 
-    @MainActor @Test func delayedJournalPraiseCannotAttachToSameDayReplacementPhoto() async {
+    @MainActor @Test func delayedJournalPraiseCannotAttachToSameDayReplacementPhoto() async throws {
         let store = SofuStore()
         let entryID = "journal-praise-replace-race"
         let image = testPhoto()
