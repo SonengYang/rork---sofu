@@ -372,6 +372,8 @@ struct StylingRequest: Codable, Hashable, Sendable {
     /// Same-day rejected combinations are excluded completely; recently worn looks are only penalized.
     var excludedOutfitSignatures: Set<String>
     var requestedLookCount: Int
+    /// Structured scene facts are transient request input; legacy lifestyle remains compatible.
+    var sceneEnvironment: StylingSceneEnvironment?
     /// Transient anchor principles used by evaluation; not persisted user data.
     var stylePrinciples: [StylePrinciple]
 
@@ -385,6 +387,7 @@ struct StylingRequest: Codable, Hashable, Sendable {
         recentOutfitSignatures: Set<String> = [],
         excludedOutfitSignatures: Set<String> = [],
         requestedLookCount: Int = 3,
+        sceneEnvironment: StylingSceneEnvironment? = nil,
         stylePrinciples: [StylePrinciple] = []
     ) {
         self.requestID = requestID
@@ -396,12 +399,13 @@ struct StylingRequest: Codable, Hashable, Sendable {
         self.recentOutfitSignatures = recentOutfitSignatures
         self.excludedOutfitSignatures = excludedOutfitSignatures
         self.requestedLookCount = min(5, max(1, requestedLookCount))
+        self.sceneEnvironment = sceneEnvironment
         self.stylePrinciples = stylePrinciples
     }
 
     private enum CodingKeys: String, CodingKey {
         case requestID, userIntent, lifestyle, expression, preferredGarmentIDs
-        case excludedGarmentIDs, recentOutfitSignatures, excludedOutfitSignatures, requestedLookCount, stylePrinciples
+        case excludedGarmentIDs, recentOutfitSignatures, excludedOutfitSignatures, requestedLookCount, sceneEnvironment, stylePrinciples
     }
 
     /// Requests are transient today, but tolerant decoding keeps future cached/API payloads
@@ -418,6 +422,7 @@ struct StylingRequest: Codable, Hashable, Sendable {
             recentOutfitSignatures: try container.decodeIfPresent(Set<String>.self, forKey: .recentOutfitSignatures) ?? [],
             excludedOutfitSignatures: try container.decodeIfPresent(Set<String>.self, forKey: .excludedOutfitSignatures) ?? [],
             requestedLookCount: try container.decodeIfPresent(Int.self, forKey: .requestedLookCount) ?? 3,
+            sceneEnvironment: try container.decodeIfPresent(StylingSceneEnvironment.self, forKey: .sceneEnvironment),
             stylePrinciples: try container.decodeIfPresent([StylePrinciple].self, forKey: .stylePrinciples) ?? []
         )
     }

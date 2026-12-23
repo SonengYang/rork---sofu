@@ -24,8 +24,8 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             score(.visualHarmony, visualHarmony(selected, candidate: candidate, request: request)),
             score(.materialHarmony, materialHarmony(selected, candidate: candidate, request: request)),
             score(.proportion, proportion(candidate, garments: selected, body: body, request: request)),
-            score(.lifestyleFit, lifestyleFit(selected, context: request.lifestyle)),
-            score(.occasionFit, occasionFit(selected, occasion: request.lifestyle.occasion)),
+            score(.lifestyleFit, lifestyleFit(selected, context: request.lifestyle, sceneEnvironment: request.sceneEnvironment)),
+            score(.occasionFit, occasionFit(selected, occasion: request.lifestyle.occasion, sceneEnvironment: request.sceneEnvironment)),
             score(.practicality, practicality(selected, context: request.lifestyle)),
             score(.wardrobeDiscovery, wardrobeDiscovery(candidate, garments: selected)),
             score(.simplicity, simplicity(selected)),
@@ -445,10 +445,27 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         return blendAnchor((clamp(result), notes.joined(separator: "；"), body.confidence), kind: .silhouette, candidate: candidate, garments: garments, request: request)
     }
 
-    private func lifestyleFit(_ garments: [StylingGarment], context: StylingLifestyleContext) -> (Double, String, Double) {
+    private func lifestyleFit(
+        _ garments: [StylingGarment],
+        context: StylingLifestyleContext,
+        sceneEnvironment: StylingSceneEnvironment?
+    ) -> (Double, String, Double) {
         var result = 88.0
         var notes: [String] = []
-        if let temperature = context.weather.feelsLikeCelsius {
+        let sceneWeather = sceneEnvironment?.weather.flatMap { $0.isFresh(at: Date()) ? $0 : nil }
+
+        if let range = sceneWeather?.temperatureRange, range.isValid {
+            for garment in garments {
+                if let minimum = garment.minimumComfortTemperature, range.minimumCelsius < Double(minimum) {
+                    result -= 5
+                    notes.append("\(garment.name)在预计低温时段可能偏薄")
+                }
+                if let maximum = garment.maximumComfortTemperature, range.maximumCelsius > Double(maximum) {
+                    result -= 5
+                    notes.append("\(garment.name)在预计高温时段可能偏暖")
+                }
+            }
+        } else if let temperature = context.weather.feelsLikeCelsius {
             for garment in garments {
                 if let min = garment.minimumComfortTemperature, temperature < Double(min) {
                     result -= 9
@@ -460,13 +477,29 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
                 }
             }
         }
-        if context.weather.isRaining == true || (context.weather.precipitationProbability ?? 0) >= 60 {
+
+        let precipitationProbability = sceneWeather?.precipitation?.probabilityPercent
+            ?? context.weather.precipitationProbability
+        let isRaining = sceneWeather?.precipitation?.isRaining ?? context.weather.isRaining
+        if isRaining == true || (precipitationProbability ?? 0) >= 60 {
             if garments.contains(where: { $0.role == .bottom && isLightColor($0.colorFamily) }) {
                 result -= 5
-                notes.append("雨天浅色下装需要考虑泥水清洁")
+                notes.append("降水环境下浅色下装需要考虑泥水清洁")
             }
         }
-        return (clamp(result), notes.isEmpty ? "没有发现明显的天气适配问题。" : notes.joined(separator: "；"), context.weather.feelsLikeCelsius == nil ? 0.4 : 0.75)
+
+        if let wind = sceneWeather?.wind,
+           max(wind.speedKPH ?? 0, wind.gustKPH ?? 0) >= 35,
+           (context.expectedOutdoorExposureMinutes ?? 0) > 0 || context.commuteMode == .cycling || context.commuteMode == .motorcycle {
+            result -= 3
+            notes.append("户外风力较强，建议检查外层固定与衣摆长度")
+        }
+
+        let evidenceConfidence = sceneWeather?.fieldEvidence.values.map(\.confidence)
+        let confidence = evidenceConfidence?.isEmpty == false
+            ? min(0.9, max(0.35, evidenceConfidence!.reduce(0, +) / Double(evidenceConfidence!.count)))
+            : (context.weather.feelsLikeCelsius == nil ? 0.4 : 0.75)
+        return (clamp(result), notes.isEmpty ? "没有发现明显的天气适配问题；未知环境信息保持中性。" : notes.joined(separator: "；"), confidence)
     }
 
     /// Material is a supporting styling signal, never a mandatory matching rule.
@@ -500,7 +533,11 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         return (78, "面料触感变化较多，建议检查视觉重点是否清晰。", 0.35)
     }
 
-    private func occasionFit(_ garments: [StylingGarment], occasion: String) -> (Double, String, Double) {
+    private func occasionFit(
+        _ garments: [StylingGarment],
+        occasion: String,
+        sceneEnvironment: StylingSceneEnvironment?
+    ) -> (Double, String, Double) {
         // Shoes and accessories complete the look but should not dominate the
         // formality estimate. The main clothing pieces carry most of the signal.
         let weighted = garments.compactMap { garment -> (Double, Double)? in
@@ -519,15 +556,21 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         let totalWeight = weighted.reduce(0.0) { $0 + $1.1 }
         let average = weighted.reduce(0.0) { $0 + $1.0 * $1.1 } / totalWeight
         let target: Double
-        switch occasion {
-        case "通勤", "见客户": target = 3.0
-        case "商务正装", "面试", "婚礼": target = 4.5
-        case "约会", "聚会": target = 2.8
-        case "运动", "户外": target = 1.8
-        default: target = 2.5
+        if let explicitTarget = sceneEnvironment?.occasion.formalityTarget {
+            target = Double(explicitTarget)
+        } else {
+            switch occasion {
+            case "通勤", "见客户": target = 3.0
+            case "商务正装", "面试", "婚礼": target = 4.5
+            case "约会", "聚会": target = 2.8
+            case "运动", "户外": target = 1.8
+            default: target = 2.5
+            }
         }
         let distance = abs(average - target)
-        return (clamp(96 - distance * 15), "以主要衣物为主评估正式程度，鞋包配饰作为辅助参考。", 0.6)
+        let venueNote = sceneEnvironment?.venue.map { "地点\($0.venueType.map { "（\($0)）" } ?? "")仅作环境参考" } ?? "未提供具体地点"
+        let dressCodeNote = sceneEnvironment?.occasion.dressCode.map { "；场合着装提示：\($0)" } ?? ""
+        return (clamp(96 - distance * 15), "以主要衣物为主评估正式程度，鞋包配饰作为辅助参考；\(venueNote)\(dressCodeNote)。场合目标参与评分，不自动形成硬性禁用。", 0.6)
     }
 
     private func practicality(_ garments: [StylingGarment], context: StylingLifestyleContext) -> (Double, String, Double) {
