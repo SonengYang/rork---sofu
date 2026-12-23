@@ -355,6 +355,121 @@ struct SceneEnvironmentTests {
         #expect(result.findings.allSatisfy { $0.severity != .hard })
     }
 
+    @Test func precipitationAmountChangesOutdoorRainComfortEvaluation() async throws {
+        let garment = StylingGarment(
+            id: "white-bottom",
+            name: "白色长裤",
+            role: .bottom,
+            colorFamily: "白"
+        )
+        let candidate = StylingCandidate(
+            id: "rain-amount",
+            garmentIDs: ["white-bottom"],
+            styleDirection: "日常"
+        )
+        func request(amount: Double) -> StylingRequest {
+            StylingSceneEnvironmentAdapter.applying(
+                StylingSceneEnvironment(
+                    occasion: StylingOccasionContext(name: "户外"),
+                    venue: StylingVenueContext(indoorOutdoor: .outdoor),
+                    weather: StylingSceneWeather(
+                        precipitation: StylingPrecipitation(
+                            probabilityPercent: 70,
+                            amountMillimeters: amount
+                        )
+                    )
+                ),
+                to: StylingRequest()
+            )
+        }
+        let evaluator = StylingRuleEvaluator()
+        let lightRain = try await evaluator.evaluate(
+            candidate, garments: [garment], preferences: StylingPreferenceProfile(),
+            body: nil, request: request(amount: 1)
+        )
+        let heavyRain = try await evaluator.evaluate(
+            candidate, garments: [garment], preferences: StylingPreferenceProfile(),
+            body: nil, request: request(amount: 20)
+        )
+        let lightScore = lightRain.dimensionScores.first { $0.dimension == StylingScoreDimension.lifestyleFit }?.score ?? 0
+        let heavyScore = heavyRain.dimensionScores.first { $0.dimension == StylingScoreDimension.lifestyleFit }?.score ?? 0
+
+        #expect(heavyScore < lightScore)
+        #expect(heavyRain.dimensionScores.first { $0.dimension == StylingScoreDimension.lifestyleFit }?.explanation.contains("强降水") == true)
+        #expect(heavyRain.findings.allSatisfy { $0.severity != StylingConstraintSeverity.hard })
+    }
+
+    @Test func humidityChangesComfortEvaluationForWarmHeavyLayers() async throws {
+        let garment = StylingGarment(
+            id: "heavy-coat",
+            name: "厚实外套",
+            role: .outerwear,
+            thickness: "厚实",
+            warmthLevel: 5
+        )
+        let candidate = StylingCandidate(
+            id: "humidity",
+            garmentIDs: ["heavy-coat"],
+            styleDirection: "日常"
+        )
+        func request(humidity: Double) -> StylingRequest {
+            StylingSceneEnvironmentAdapter.applying(
+                StylingSceneEnvironment(
+                    occasion: StylingOccasionContext(name: "日常"),
+                    weather: StylingSceneWeather(humidityPercent: humidity)
+                ),
+                to: StylingRequest()
+            )
+        }
+        let evaluator = StylingRuleEvaluator()
+        let dry = try await evaluator.evaluate(
+            candidate, garments: [garment], preferences: StylingPreferenceProfile(),
+            body: nil, request: request(humidity: 45)
+        )
+        let humid = try await evaluator.evaluate(
+            candidate, garments: [garment], preferences: StylingPreferenceProfile(),
+            body: nil, request: request(humidity: 90)
+        )
+        let dryScore = dry.dimensionScores.first { $0.dimension == StylingScoreDimension.lifestyleFit }?.score ?? 0
+        let humidScore = humid.dimensionScores.first { $0.dimension == StylingScoreDimension.lifestyleFit }?.score ?? 0
+
+        #expect(humidScore < dryScore)
+        #expect(humid.dimensionScores.first { $0.dimension == StylingScoreDimension.lifestyleFit }?.explanation.contains("高湿环境") == true)
+        #expect(humid.findings.allSatisfy { $0.severity != StylingConstraintSeverity.hard })
+    }
+
+    @Test func expiredFieldEvidenceIsIgnoredWithoutDiscardingOtherFreshWeatherFields() {
+        let now = Date()
+        let weather = StylingSceneWeather(
+            humidityPercent: 95,
+            precipitation: StylingPrecipitation(probabilityPercent: 80, amountMillimeters: 8),
+            fieldEvidence: [
+                "humidityPercent": StylingSceneFieldEvidence(
+                    source: .weatherAPI,
+                    confidence: 0.99,
+                    validUntil: now.addingTimeInterval(-60)
+                ),
+                "precipitation": StylingSceneFieldEvidence(
+                    source: .weatherAPI,
+                    confidence: 0.8,
+                    validUntil: now.addingTimeInterval(3600)
+                )
+            ]
+        )
+        let environment = StylingSceneEnvironment(
+            occasion: StylingOccasionContext(name: "户外"),
+            weather: weather
+        )
+        let mapped = StylingSceneEnvironmentAdapter.applying(environment, to: StylingRequest())
+
+        #expect(!weather.isFieldFresh("humidityPercent", at: now))
+        #expect(weather.isFieldFresh("precipitation", at: now))
+        #expect(mapped.lifestyle.weather.humidityPercent == nil)
+        #expect(mapped.lifestyle.weather.precipitationProbability == 80)
+        #expect(mapped.sceneEnvironment?.weather?.freshFieldEvidence(at: now).keys.contains("humidityPercent") == false)
+        #expect(mapped.sceneEnvironment?.weather?.freshFieldEvidence(at: now).keys.contains("precipitation") == true)
+    }
+
     @Test func legacyRequestPayloadDecodesWithoutSceneEnvironment() throws {
         let data = Data(#"{"requestID":"legacy-scene-request"}"#.utf8)
         let decoded = try JSONDecoder().decode(StylingRequest.self, from: data)
