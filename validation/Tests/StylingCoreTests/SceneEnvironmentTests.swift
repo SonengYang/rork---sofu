@@ -512,7 +512,8 @@ struct SceneEnvironmentTests {
         }
 
         #expect(scores[.cycling, default: 0] < scores[.walking, default: 0])
-        #expect(scores[.walking, default: 0] < scores[.driving, default: 0] == false)
+        #expect(scores[.walking, default: 0] < scores[.publicTransit, default: 0])
+        #expect(scores[.publicTransit, default: 0] < scores[.driving, default: 0])
         #expect(Set(scores.values).count == 4)
     }
 
