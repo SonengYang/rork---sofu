@@ -47,12 +47,10 @@ jobs:
 
   ios-build:
     name: iOS app and test-target tests
-    # macos-15 (arm64) remains the fallback if the M1 runner pool recovers.
-    runs-on: macos-15-intel
+    # macos-26 (arm64) is the fallback if the Intel macOS 26 pool is unavailable.
+    runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
-      - name: Select Xcode 26.3 for project format 77
-        run: sudo xcode-select --switch /Applications/Xcode_26.3.app
       - name: Runner diagnostics
         run: |
           echo "event=${{ github.event_name }}"
@@ -75,12 +73,10 @@ jobs:
 
   ios-release-archive:
     name: Sofu iOS App Release Archive
-    # macos-15 (arm64) remains the fallback if the M1 runner pool recovers.
-    runs-on: macos-15-intel
+    # macos-26 (arm64) is the fallback if the Intel macOS 26 pool is unavailable.
+    runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
-      - name: Select Xcode 26.3 for project format 77
-        run: sudo xcode-select --switch /Applications/Xcode_26.3.app
       - name: Runner diagnostics
         run: |
           echo "event=${{ github.event_name }}"
