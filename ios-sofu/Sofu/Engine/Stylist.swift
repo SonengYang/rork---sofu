@@ -68,7 +68,7 @@ enum LuckyColor {
     /// Index = day of year mod 7.
     static let names = ["驼色", "雾蓝", "奶白", "酒红", "橄榄绿", "炭灰", "松石绿"]
 
-    static func of(_ date: Date) -> String {
+    nonisolated static func of(_ date: Date) -> String {
         let day = Calendar.current.ordinality(of: .day, in: .year, for: date) ?? 1
         return names[day % names.count]
     }
