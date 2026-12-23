@@ -133,9 +133,9 @@ struct SceneEnvironmentTests {
             request: request
         )
 
-        #expect(result.findings.allSatisfy { $0.severity != .hard })
+        #expect(result.findings.allSatisfy { $0.severity != StylingConstraintSeverity.hard })
         #expect(result.dimensionScores.first(where: { $0.dimension == .personalStyle })?.score ?? 0 > 75)
-        #expect(result.dimensionScores.first(where: { $0.dimension == .occasionFit })?.score ?? 100 < 80)
+        #expect(result.dimensionScores.first(where: { $0.dimension == StylingScoreDimension.occasionFit })?.score ?? 100 < 80)
         #expect(result.findings.allSatisfy { $0.code != "style_dna_never" })
     }
 
@@ -206,7 +206,7 @@ struct SceneEnvironmentTests {
 
         #expect(result.findings.allSatisfy { $0.severity != .hard })
         #expect(result.weightedScore > 0)
-        #expect(result.dimensionScores.first(where: { $0.dimension == .lifestyleFit })?.score ?? 100 < 88)
+        #expect(result.dimensionScores.first(where: { $0.dimension == StylingScoreDimension.lifestyleFit })?.score ?? 100 < 88)
     }
 
     @Test func sceneEvidenceConfidenceIsClampedAndFieldSpecific() {
@@ -273,7 +273,7 @@ struct SceneEnvironmentTests {
             role: .bottom,
             colorFamily: "白"
         )
-        let candidate = StylingCandidate(id: "rain-context", garmentIDs: ["white-trousers"])
+        let candidate = StylingCandidate(id: "rain-context", garmentIDs: ["white-trousers"], styleDirection: "日常")
         let weather = StylingSceneWeather(
             precipitation: StylingPrecipitation(probabilityPercent: 90, isRaining: true)
         )
@@ -309,10 +309,10 @@ struct SceneEnvironmentTests {
             id: "summer-shirt",
             name: "夏季衬衫",
             role: .top,
-            seasonTags: ["夏季"],
-            formality: 3
+            formality: 3,
+            seasonTags: ["夏季"]
         )
-        let candidate = StylingCandidate(id: "winter-look", garmentIDs: ["summer-shirt"])
+        let candidate = StylingCandidate(id: "winter-look", garmentIDs: ["summer-shirt"], styleDirection: "日常")
         let environment = StylingSceneEnvironment(
             occasion: StylingOccasionContext(
                 name: "商务会面",
@@ -327,8 +327,8 @@ struct SceneEnvironmentTests {
             candidate, garments: [garment], preferences: StylingPreferenceProfile(),
             body: nil, request: request
         )
-        let lifestyle = result.dimensionScores.first { $0.dimension == .lifestyleFit }?.score ?? 100
-        let occasion = result.dimensionScores.first { $0.dimension == .occasionFit }?.explanation ?? ""
+        let lifestyle = result.dimensionScores.first { $0.dimension == StylingScoreDimension.lifestyleFit }?.score ?? 100
+        let occasion = result.dimensionScores.first { $0.dimension == StylingScoreDimension.occasionFit }?.explanation ?? ""
 
         #expect(lifestyle < 88)
         #expect(occasion.contains("适合长时间步行"))
@@ -337,7 +337,7 @@ struct SceneEnvironmentTests {
 
     @Test func outdoorActivityActivatesHighWindAdvisoryWithoutHardeningIt() async throws {
         let garment = StylingGarment(id: "light-coat", name: "轻薄外套", role: .outerwear)
-        let candidate = StylingCandidate(id: "wind-look", garmentIDs: ["light-coat"])
+        let candidate = StylingCandidate(id: "wind-look", garmentIDs: ["light-coat"], styleDirection: "户外")
         let environment = StylingSceneEnvironment(
             occasion: StylingOccasionContext(name: "户外活动"),
             venue: StylingVenueContext(venueType: "室内集合点", indoorOutdoor: .indoor),
@@ -349,7 +349,7 @@ struct SceneEnvironmentTests {
             candidate, garments: [garment], preferences: StylingPreferenceProfile(),
             body: nil, request: request
         )
-        let lifestyle = result.dimensionScores.first { $0.dimension == .lifestyleFit }?.explanation ?? ""
+        let lifestyle = result.dimensionScores.first { $0.dimension == StylingScoreDimension.lifestyleFit }?.explanation ?? ""
 
         #expect(lifestyle.contains("户外风力较强"))
         #expect(result.findings.allSatisfy { $0.severity != .hard })
