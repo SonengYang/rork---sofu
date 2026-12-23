@@ -332,8 +332,8 @@ extension StylingIntegrationTests {
         ).0
 
         #expect(!rainyBusiness.candidates.isEmpty && !warmCasual.candidates.isEmpty && !otherProfile.candidates.isEmpty)
-        #expect(rainyBusiness.candidates.map(\\.id) != warmCasual.candidates.map(\\.id))
-        #expect(rainyBusiness.candidates.map(\\.id) != otherProfile.candidates.map(\\.id))
+        #expect(rainyBusiness.candidates.map(\.id) != warmCasual.candidates.map(\.id))
+        #expect(rainyBusiness.candidates.map(\.id) != otherProfile.candidates.map(\.id))
         #expect(rainyBusiness.evaluations.contains { evaluation in
             evaluation.dimensionScores.contains { $0.dimension == .occasionFit && $0.confidence > 0.5 }
         })
