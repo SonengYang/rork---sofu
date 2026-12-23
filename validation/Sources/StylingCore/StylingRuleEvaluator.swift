@@ -453,8 +453,23 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         var result = 88.0
         var notes: [String] = []
         let sceneWeather = sceneEnvironment?.weather.flatMap { $0.isFresh(at: Date()) ? $0 : nil }
+        let temperatureRange = sceneWeather.flatMap {
+            $0.isFieldFresh("temperatureRange") ? $0.temperatureRange : nil
+        }
+        let feelsLikeRange = sceneWeather.flatMap {
+            $0.isFieldFresh("feelsLikeRange") ? $0.feelsLikeRange : nil
+        }
+        let humidityPercent = sceneWeather.flatMap {
+            $0.isFieldFresh("humidityPercent") ? $0.humidityPercent : nil
+        }
+        let precipitation = sceneWeather.flatMap {
+            $0.isFieldFresh("precipitation") ? $0.precipitation : nil
+        }
+        let wind = sceneWeather.flatMap {
+            $0.isFieldFresh("wind") ? $0.wind : nil
+        }
 
-        if let range = sceneWeather?.temperatureRange, range.isValid {
+        if let range = temperatureRange, range.isValid {
             for garment in garments {
                 if let minimum = garment.minimumComfortTemperature, range.minimumCelsius < Double(minimum) {
                     result -= 5
@@ -465,7 +480,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
                     notes.append("\(garment.name)在预计高温时段可能偏暖")
                 }
             }
-        } else if let temperature = context.weather.feelsLikeCelsius {
+        } else if let temperature = feelsLikeRange?.midpointCelsius ?? context.weather.feelsLikeCelsius {
             for garment in garments {
                 if let min = garment.minimumComfortTemperature, temperature < Double(min) {
                     result -= 9
@@ -478,22 +493,38 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             }
         }
 
-        let precipitationProbability = sceneWeather?.precipitation?.probabilityPercent
+        let precipitationProbability = precipitation?.probabilityPercent
             ?? context.weather.precipitationProbability
-        let isRaining = sceneWeather?.precipitation?.isRaining ?? context.weather.isRaining
+        let precipitationAmount = precipitation?.amountMillimeters
+        let isRaining = precipitation?.isRaining ?? context.weather.isRaining
         let hasOutdoorExposure = sceneEnvironment?.venue?.indoorOutdoor != .indoor
             || (context.expectedOutdoorExposureMinutes ?? 0) > 0
             || context.commuteMode == .cycling
             || context.commuteMode == .motorcycle
             || sceneEnvironment?.travel?.activityLevel == .outdoorActivity
-        if hasOutdoorExposure && (isRaining == true || (precipitationProbability ?? 0) >= 60) {
+        let meaningfulRain = isRaining == true
+            || (precipitationProbability ?? 0) >= 60
+            || (precipitationAmount ?? 0) >= 5
+        if hasOutdoorExposure && meaningfulRain {
             if garments.contains(where: { $0.role == .bottom && isLightColor($0.colorFamily) }) {
-                result -= 5
-                notes.append("户外降水环境下浅色下装需要考虑泥水清洁")
+                let amountPenalty = precipitationAmount.map { $0 >= 15 ? 3.0 : ($0 >= 5 ? 2.0 : 0.0) } ?? 0
+                result -= 3 + amountPenalty
+                notes.append((precipitationAmount ?? 0) >= 15
+                    ? "户外强降水环境下浅色下装更容易沾染泥水"
+                    : "户外降水环境下浅色下装需要考虑泥水清洁")
             }
         }
 
-        if let wind = sceneWeather?.wind,
+        if let humidityPercent, humidityPercent >= 80,
+           garments.contains(where: { garment in
+               (garment.warmthLevel ?? 0) >= 4
+                   || ["厚", "加厚", "heavy", "thick"].contains(where: { (garment.thickness ?? "").lowercased().contains($0) })
+           }) {
+            result -= 4
+            notes.append("高湿环境下厚重衣物可能降低体感舒适度，建议检查透气与叠穿层次")
+        }
+
+        if let wind,
            max(wind.speedKPH ?? 0, wind.gustKPH ?? 0) >= 35,
            hasOutdoorExposure
             || sceneEnvironment?.travel?.activityLevel == .extensiveWalking
@@ -517,7 +548,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             notes.append("地点环境提示：\(climateNotes.joined(separator: "、"))")
         }
 
-        let evidenceConfidence = sceneWeather?.fieldEvidence.values.map(\.confidence)
+        let evidenceConfidence = sceneWeather?.freshFieldEvidence().values.map(\.confidence)
         let confidence = evidenceConfidence?.isEmpty == false
             ? min(0.9, max(0.35, evidenceConfidence!.reduce(0, +) / Double(evidenceConfidence!.count)))
             : (context.weather.feelsLikeCelsius == nil ? 0.4 : 0.75)
