@@ -335,7 +335,15 @@ struct SceneEnvironmentTests {
                 dressCode: "商务休闲",
                 explicitRequirements: ["适合长时间步行"]
             ),
-            season: StylingSeasonContext(season: .winter, hemisphere: .northern)
+            season: StylingSeasonContext(
+                season: .winter,
+                hemisphere: .northern,
+                evidence: StylingSceneFieldEvidence(
+                    source: .userSelected,
+                    confidence: 1,
+                    sourceName: "user-season-selection"
+                )
+            )
         )
         let request = StylingSceneEnvironmentAdapter.applying(environment, to: StylingRequest())
         let result = try await StylingRuleEvaluator().evaluate(
@@ -348,6 +356,181 @@ struct SceneEnvironmentTests {
         #expect(lifestyle < 88)
         #expect(occasion.contains("适合长时间步行"))
         #expect(result.findings.allSatisfy { $0.severity != .hard })
+    }
+
+    @Test func freshSeasonEvidenceAddsConfidenceWeightedSoftSeasonGuidance() async throws {
+        let garment = StylingGarment(
+            id: "seasonal-summer-shirt",
+            name: "夏季上衣",
+            role: .top,
+            seasonTags: ["夏季"]
+        )
+        let candidate = StylingCandidate(
+            id: "season-evidence-look",
+            garmentIDs: [garment.id],
+            styleDirection: "日常"
+        )
+        let evaluator = StylingRuleEvaluator()
+
+        func score(confidence: Double) async throws -> Double {
+            let environment = StylingSceneEnvironment(
+                season: StylingSeasonContext(
+                    season: .winter,
+                    evidence: StylingSceneFieldEvidence(
+                        source: .weatherAPI,
+                        confidence: confidence,
+                        sourceName: "season-service"
+                    )
+                )
+            )
+            let result = try await evaluator.evaluate(
+                candidate,
+                garments: [garment],
+                preferences: StylingPreferenceProfile(),
+                body: nil,
+                request: StylingSceneEnvironmentAdapter.applying(environment, to: StylingRequest())
+            )
+            #expect(result.findings.allSatisfy { $0.severity != .hard })
+            return result.dimensionScores.first {
+                $0.dimension == StylingScoreDimension.lifestyleFit
+            }?.score ?? 0
+        }
+
+        let lowConfidenceScore = try await score(confidence: 0.25)
+        let highConfidenceScore = try await score(confidence: 1)
+        #expect(lowConfidenceScore > highConfidenceScore)
+        #expect(lowConfidenceScore - highConfidenceScore == 2.25)
+    }
+
+    @Test func measuredTemperatureOverridesConflictingSeasonLabel() async throws {
+        let garment = StylingGarment(
+            id: "warm-weather-shirt",
+            name: "夏季上衣",
+            role: .top,
+            seasonTags: ["夏季"]
+        )
+        let candidate = StylingCandidate(
+            id: "season-temperature-priority",
+            garmentIDs: [garment.id],
+            styleDirection: "日常"
+        )
+        let season = StylingSeasonContext(
+            season: .winter,
+            evidence: StylingSceneFieldEvidence(source: .userSelected, confidence: 1)
+        )
+        let withoutTemperature = StylingSceneEnvironment(season: season)
+        let withTemperature = StylingSceneEnvironment(
+            weather: StylingSceneWeather(
+                temperatureRange: StylingTemperatureRange(minimumCelsius: 22, maximumCelsius: 28),
+                fieldEvidence: weatherEvidence(["temperatureRange"])
+            ),
+            season: season
+        )
+        let evaluator = StylingRuleEvaluator()
+
+        func score(_ environment: StylingSceneEnvironment) async throws -> Double {
+            let result = try await evaluator.evaluate(
+                candidate,
+                garments: [garment],
+                preferences: StylingPreferenceProfile(),
+                body: nil,
+                request: StylingSceneEnvironmentAdapter.applying(environment, to: StylingRequest())
+            )
+            #expect(result.findings.allSatisfy { $0.severity != .hard })
+            return result.dimensionScores.first {
+                $0.dimension == StylingScoreDimension.lifestyleFit
+            }?.score ?? 0
+        }
+
+        let seasonalOnly = try await score(withoutTemperature)
+        let measuredTemperature = try await score(withTemperature)
+        #expect(measuredTemperature > seasonalOnly)
+        #expect(measuredTemperature - seasonalOnly == 3)
+    }
+
+    @Test func missingOrExpiredSeasonEvidenceDoesNotCreateCurrentSeasonRules() async throws {
+        let garment = StylingGarment(
+            id: "unknown-season-shirt",
+            name: "夏季上衣",
+            role: .top,
+            seasonTags: ["夏季"]
+        )
+        let candidate = StylingCandidate(
+            id: "unknown-season-evidence",
+            garmentIDs: [garment.id],
+            styleDirection: "日常"
+        )
+        let now = Date()
+        let expiredEvidence = StylingSceneFieldEvidence(
+            source: .weatherAPI,
+            confidence: 1,
+            validUntil: now.addingTimeInterval(-60)
+        )
+        let evaluator = StylingRuleEvaluator()
+
+        func score(_ season: StylingSeasonContext) async throws -> Double {
+            let result = try await evaluator.evaluate(
+                candidate,
+                garments: [garment],
+                preferences: StylingPreferenceProfile(),
+                body: nil,
+                request: StylingSceneEnvironmentAdapter.applying(
+                    StylingSceneEnvironment(season: season),
+                    to: StylingRequest()
+                )
+            )
+            #expect(result.findings.allSatisfy { $0.severity != .hard })
+            return result.dimensionScores.first {
+                $0.dimension == StylingScoreDimension.lifestyleFit
+            }?.score ?? 0
+        }
+
+        let noEvidence = try await score(StylingSeasonContext(season: .winter))
+        let expired = try await score(StylingSeasonContext(season: .winter, evidence: expiredEvidence))
+        let unknown = try await score(StylingSeasonContext())
+        #expect(noEvidence == expired)
+        #expect(expired == unknown)
+    }
+
+    @Test func freeTextSeasonAndWeatherDescriptionsDoNotInventRules() async throws {
+        let garment = StylingGarment(
+            id: "free-text-season-shirt",
+            name: "日常上衣",
+            role: .top,
+            seasonTags: ["夏季"]
+        )
+        let candidate = StylingCandidate(
+            id: "free-text-season",
+            garmentIDs: [garment.id],
+            styleDirection: "日常"
+        )
+        let baseline = StylingSceneEnvironment()
+        let descriptiveOnly = StylingSceneEnvironment(
+            occasion: StylingOccasionContext(
+                name: "冬季暴雪户外仪式",
+                dressCode: "必须穿羽绒服"
+            ),
+            venue: StylingVenueContext(
+                name: "极寒露天场地",
+                venueType: "暴雪严寒"
+            )
+        )
+        let evaluator = StylingRuleEvaluator()
+
+        func score(_ environment: StylingSceneEnvironment) async throws -> Double {
+            let result = try await evaluator.evaluate(
+                candidate,
+                garments: [garment],
+                preferences: StylingPreferenceProfile(),
+                body: nil,
+                request: StylingSceneEnvironmentAdapter.applying(environment, to: StylingRequest())
+            )
+            return result.dimensionScores.first {
+                $0.dimension == StylingScoreDimension.lifestyleFit
+            }?.score ?? 0
+        }
+
+        #expect(try await score(descriptiveOnly) == score(baseline))
     }
 
     @Test func outdoorActivityActivatesHighWindAdvisoryWithoutHardeningIt() async throws {
