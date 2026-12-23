@@ -33,7 +33,7 @@ nonisolated struct RefreshState: Codable, Sendable, Hashable {
 }
 
 extension RefreshState {
-    init(from decoder: Decoder) throws {
+    nonisolated init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         lastOffered = try c.decodeIfPresent(String.self, forKey: .lastOffered)
         lastDeclined = try c.decodeIfPresent(String.self, forKey: .lastDeclined)
