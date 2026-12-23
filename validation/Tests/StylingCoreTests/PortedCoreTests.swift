@@ -746,9 +746,13 @@ struct StylingCoreTests {
         let trousers = StylingGarment(id: "trousers", name: "长裤", role: .bottom, formality: 3)
         let bag = StylingGarment(id: "bag", name: "正式手提包", role: .bag, formality: 5)
         let candidate = StylingCandidate(garmentIDs: ["shirt", "trousers", "bag"], styleDirection: "通勤")
+        let structuredOccasion = StylingSceneEnvironment(
+            occasion: StylingOccasionContext(name: "通勤", category: .businessMeeting)
+        )
+        let sceneRequest = StylingSceneEnvironmentAdapter.applying(structuredOccasion, to: request())
         let result = try await StylingRuleEvaluator().evaluate(
             candidate, garments: [shirt, trousers, bag],
-            preferences: StylingPreferenceProfile(), body: nil, request: request()
+            preferences: StylingPreferenceProfile(), body: nil, request: sceneRequest
         )
         let score = result.dimensionScores.first { $0.dimension == .occasionFit }
         #expect(score != nil)
