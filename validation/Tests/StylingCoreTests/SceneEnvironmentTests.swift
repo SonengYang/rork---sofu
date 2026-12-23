@@ -744,7 +744,7 @@ struct SceneEnvironmentTests {
 
     @Test func fieldConfidenceChangesCredibilityButNotSoftEvaluationScore() async throws {
         let coat = StylingGarment(
-            id: "coat", name: "厚实外套", role: .outerwear, warmthLevel: 5, thickness: "厚实"
+            id: "coat", name: "厚实外套", role: .outerwear, thickness: "厚实", warmthLevel: 5
         )
         let candidate = StylingCandidate(id: "confidence-look", garmentIDs: ["coat"], styleDirection: "日常")
         func request(confidence: Double) -> StylingRequest {
@@ -768,8 +768,8 @@ struct SceneEnvironmentTests {
             candidate, garments: [coat], preferences: StylingPreferenceProfile(),
             body: nil, request: request(confidence: 0.15)
         )
-        let highScore = high.dimensionScores.first { $0.dimension == .lifestyleFit }
-        let lowScore = low.dimensionScores.first { $0.dimension == .lifestyleFit }
+        let highScore = high.dimensionScores.first { $0.dimension == StylingScoreDimension.lifestyleFit }
+        let lowScore = low.dimensionScores.first { $0.dimension == StylingScoreDimension.lifestyleFit }
 
         #expect(highScore?.score == lowScore?.score)
         #expect(highScore?.score == 84)
@@ -781,7 +781,7 @@ struct SceneEnvironmentTests {
 
     @Test func structuredWeatherWithoutFieldEvidenceDoesNotAffectEvaluation() async throws {
         let coat = StylingGarment(
-            id: "coat", name: "厚实外套", role: .outerwear, warmthLevel: 5, thickness: "厚实"
+            id: "coat", name: "厚实外套", role: .outerwear, thickness: "厚实", warmthLevel: 5
         )
         let candidate = StylingCandidate(id: "missing-evidence", garmentIDs: ["coat"], styleDirection: "日常")
         let environment = StylingSceneEnvironment(
@@ -793,7 +793,7 @@ struct SceneEnvironmentTests {
             body: nil,
             request: StylingSceneEnvironmentAdapter.applying(environment, to: StylingRequest())
         )
-        let lifestyle = result.dimensionScores.first { $0.dimension == .lifestyleFit }
+        let lifestyle = result.dimensionScores.first { $0.dimension == StylingScoreDimension.lifestyleFit }
 
         #expect(lifestyle?.score == 88)
         #expect(lifestyle?.confidence == 0.25)
