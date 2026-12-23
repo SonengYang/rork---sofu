@@ -714,6 +714,18 @@ struct StylingProfileEvidence: Codable, Hashable, Sendable, Identifiable {
     var explanation: String
 }
 
+struct StylingOutfitAestheticEvidence: Codable, Hashable, Sendable, Identifiable {
+    var id: String
+    var domain: String
+    var dimension: StylingScoreDimension?
+    /// Structural assessment only; nil means the available facts do not support a score.
+    var score: Double?
+    var confidence: Double
+    var garmentIDs: [String]
+    var observedFacts: [String]
+    var explanation: String
+}
+
 struct StylingEvaluation: Codable, Hashable, Sendable {
     var candidateID: String
     var findings: [StylingConstraintFinding]
@@ -727,6 +739,8 @@ struct StylingEvaluation: Codable, Hashable, Sendable {
     var anchorEvidence: [StylingAnchorEvidence]? = nil
     var styleBookEvidence: [StylingStyleBookEvidence]? = nil
     var styleProfileEvidence: [StylingProfileEvidence]? = nil
+    /// Whole-outfit relationships; optional to preserve decoding of prior evaluation snapshots.
+    var outfitAestheticEvidence: [StylingOutfitAestheticEvidence]? = nil
 
     var hasHardViolation: Bool {
         findings.contains { $0.severity == .hard }

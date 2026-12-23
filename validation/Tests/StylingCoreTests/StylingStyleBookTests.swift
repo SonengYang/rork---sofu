@@ -124,4 +124,77 @@ struct StylingStyleBookTests {
         #expect(matched.dimensionScores.first { $0.dimension == .visualHarmony }?.score != nil)
     }
 
+    @Test func wholeOutfitAestheticEvidenceExplainsVisualCenterColorRhythmAndMaterialLayers() async throws {
+        let candidate = StylingCandidate(garmentIDs: ["top", "bottom", "coat"], styleDirection: "极简")
+        let garments = [
+            StylingGarment(id: "top", name: "短款上衣", role: .top, colorHex: "#E8E0D4",
+                isAccent: true, styleCues: ["极简"], fit: "regular", length: "cropped",
+                materialFeel: "soft drape", thickness: "light"),
+            StylingGarment(id: "bottom", name: "直筒裤", role: .bottom, colorHex: "#333333",
+                styleCues: ["通勤"], fit: "regular", waistRise: "high", thickness: "medium"),
+            StylingGarment(id: "coat", name: "长外套", role: .outerwear, colorHex: "#777777",
+                styleCues: ["极简"], coatLength: "long", materialFeel: "structured", thickness: "heavy")
+        ]
+        let result = try await StylingRuleEvaluator().evaluate(
+            candidate, garments: garments, preferences: StylingPreferenceProfile(),
+            body: nil, request: StylingRequest()
+        )
+        let evidence = result.outfitAestheticEvidence ?? []
+        #expect(evidence.contains { $0.id == "outfit-visual-center" && $0.garmentIDs == ["top"] })
+        #expect(evidence.contains { $0.id == "outfit-color-hierarchy" && $0.observedFacts.count == 3 })
+        #expect(evidence.contains { $0.id == "outfit-silhouette-rhythm" })
+        #expect(evidence.contains { $0.id == "outfit-material-layering" })
+        #expect(evidence.contains { $0.id == "outfit-style-fusion" })
+        #expect(result.dimensionScores.first { $0.dimension == .visualHarmony }?.explanation.contains("整套造型关系") == true)
+    }
+
+    @Test func wholeOutfitProfileContextChangesWithExplicitEmphasisButUnknownBodyStaysNeutral() async throws {
+        let candidate = StylingCandidate(garmentIDs: ["top", "bottom"], styleDirection: "日常")
+        let garments = [
+            StylingGarment(id: "top", name: "短上衣", role: .top, fit: "regular", length: "cropped"),
+            StylingGarment(id: "bottom", name: "高腰裤", role: .bottom, waistRise: "high")
+        ]
+        func run(_ body: BodyProportionProfile?) async throws -> StylingEvaluation {
+            try await StylingRuleEvaluator().evaluate(
+                candidate, garments: garments, preferences: StylingPreferenceProfile(),
+                body: body, request: StylingRequest()
+            )
+        }
+        let unknown = try await run(nil)
+        let prefersWaist = try await run(BodyProportionProfile(
+            torsoToLegs: 0.68, preferredEmphasis: ["腰线"], confidence: 0.82
+        ))
+        let avoidsWaist = try await run(BodyProportionProfile(
+            torsoToLegs: 0.68, avoidEmphasis: ["腰线"], confidence: 0.82
+        ))
+        let unknownEvidence = unknown.outfitAestheticEvidence ?? []
+        let preferredEvidence = prefersWaist.outfitAestheticEvidence ?? []
+        let avoidedEvidence = avoidsWaist.outfitAestheticEvidence ?? []
+        #expect(!unknownEvidence.contains { $0.id == "outfit-profile-proportion-context" })
+        #expect(preferredEvidence.first { $0.id == "outfit-profile-proportion-context" }?.score == 84)
+        #expect(avoidedEvidence.first { $0.id == "outfit-profile-proportion-context" }?.score == 72)
+        #expect(!unknown.hasHardViolation && !prefersWaist.hasHardViolation && !avoidsWaist.hasHardViolation)
+    }
+
+    @Test func historicalContinuityAndGrowthAreExplainedWithoutDoubleScoring() async throws {
+        let candidate = StylingCandidate(garmentIDs: ["top", "bottom"], styleDirection: "复古")
+        let garments = [
+            StylingGarment(id: "top", name: "复古衬衫", role: .top, styleCues: ["复古"]),
+            StylingGarment(id: "bottom", name: "直筒裤", role: .bottom, styleCues: ["复古"])
+        ]
+        let preferences = StylingPreferenceProfile(
+            styleTrackStyleWeights: ["复古": 0.9],
+            styleDNAGrowth: ["尝试更轻松的混搭"]
+        )
+        let result = try await StylingRuleEvaluator().evaluate(
+            candidate, garments: garments, preferences: preferences,
+            body: nil, request: StylingRequest()
+        )
+        let continuity = result.outfitAestheticEvidence?.first { $0.id == "outfit-profile-continuity" }
+        #expect(continuity != nil)
+        #expect(continuity?.score == nil)
+        #expect(continuity?.explanation.contains("不重复增加") == true)
+        #expect(continuity?.observedFacts.contains("复古") == true)
+    }
+
 }

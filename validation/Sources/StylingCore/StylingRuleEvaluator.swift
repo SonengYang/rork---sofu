@@ -121,6 +121,31 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             )
         }
 
+        let outfitAestheticEvidence = StylingOutfitAestheticEvaluator.evaluate(
+            candidate: candidate,
+            garments: selected,
+            body: body,
+            preferences: preferences,
+            profileEvidence: styleProfileEvidence
+        )
+        // Whole-outfit evidence is a small, explainable supplement to existing dimension scores.
+        // It never changes eligibility, hard findings, or the independent profile soft-preference rules.
+        for dimension in [StylingScoreDimension.visualHarmony, .materialHarmony, .proportion] {
+            let evidence = outfitAestheticEvidence.filter { $0.dimension == dimension && $0.score != nil }
+            guard !evidence.isEmpty, let index = scores.firstIndex(where: { $0.dimension == dimension }) else { continue }
+            let values = evidence.compactMap(\.score)
+            let mean = values.reduce(0, +) / Double(values.count)
+            let confidence = evidence.map(\.confidence).max() ?? 0
+            let current = scores[index]
+            scores[index] = StylingDimensionScore(
+                dimension: dimension,
+                score: clamp(current.score * 0.92 + mean * 0.08),
+                confidence: max(current.confidence, confidence),
+                explanation: current.explanation + "；整套造型关系："
+                    + evidence.map(\.explanation).joined(separator: "；")
+            )
+        }
+
         let weights = StylingWeights().values
         let totalWeight = scores.reduce(0.0) { $0 + (weights[$1.dimension] ?? 0) }
         let weighted = totalWeight > 0
@@ -153,7 +178,8 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             reason: outfitReason(candidate, garments: selected),
             anchorEvidence: anchorEvidence,
             styleBookEvidence: styleBookEvidence,
-            styleProfileEvidence: styleProfileEvidence
+            styleProfileEvidence: styleProfileEvidence,
+            outfitAestheticEvidence: outfitAestheticEvidence
         )
     }
 
