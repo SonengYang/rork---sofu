@@ -32,7 +32,7 @@ private actor ControlledAsyncResult<Value: Sendable> {
 }
 
 struct StylingCoreTests {
-    private func testPhoto() -> UIImage {
+    @MainActor private func testPhoto() -> UIImage {
         UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { context in
             UIColor.white.setFill()
             context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
@@ -1751,7 +1751,7 @@ struct StylingCoreTests {
         let image = testPhoto()
         store.state.journalConsent = true
         store.state.journal = [JournalEntry(id: entryID, date: "2026-12-20", img: "symbol:journal")]
-        let gate = ControlledAsyncResult<StyleTagEvidence? >()
+        let gate = ControlledAsyncResult<StyleTagEvidence?>()
         store.journalEvidenceAnalyzer = { _, _, _ in await gate.wait() }
         let task = Task { await store.refineStyleDNA(image, entryId: entryID) }
         await gate.waitUntilStarted()
@@ -1844,6 +1844,7 @@ struct StylingCoreTests {
         remote.photoConsent = true
         remote.portraitConsent = false
         remote.journalConsent = true
+        remote.profile.reminderOn = true
         remote.profile.height = 178
         remote.profile.bust = 96
         remote.profile.measured = ["height", "bust"]
