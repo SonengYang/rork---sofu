@@ -1865,7 +1865,8 @@ struct StylingCoreTests {
                 tags: StyleTagSet(styles: ["复古"]), photoRef: "file:retained-photo.jpg")
         ]
         let todayPlan = DayPlan(date: today, occasion: .casual, baseItemIds: ["today-original"])
-        let displayPlan = DayPlan(date: display, occasion: .formal, baseItemIds: ["display-original"])
+        let display = DateKey.string(DateKey.tomorrow)
+        let displayPlan = DayPlan(date: display, occasion: .business, baseItemIds: ["display-original"])
         remote.plans[today] = todayPlan
         remote.plans[display] = displayPlan
         let data = CloudSync.encode(remote)
