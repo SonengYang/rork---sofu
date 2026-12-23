@@ -23,13 +23,24 @@ struct LegacyStylingShadowRunner: Sendable {
     /// Resolve candidate IDs back to the original persisted Item records.
     /// Wishlist entries and missing IDs are deliberately not resolvable as wardrobe pieces.
     static func resolveItems(for candidate: StylingCandidate, from items: [Item]) -> [Item]? {
-        let ownedByID = Dictionary(
-            items.filter(\.owned).map { ($0.id, $0) },
+        // Duplicate source IDs are ambiguous even when only one copy is owned.
+        // Never silently resolve to the first record.
+        guard !candidate.garmentIDs.isEmpty,
+              Set(candidate.garmentIDs).count == candidate.garmentIDs.count else { return nil }
+        let counts = Dictionary(grouping: items, by: \.id).mapValues(\.count)
+        let resolvableByID = Dictionary(
+            items.filter {
+                !$0.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+                counts[$0.id] == 1 &&
+                $0.owned &&
+                $0.status == .clean &&
+                $0.unconfirmedAttributes?.contains("slot") != true &&
+                $0.userDisliked != true
+            }.map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first }
         )
-        guard !candidate.garmentIDs.isEmpty,
-              candidate.garmentIDs.allSatisfy({ ownedByID[$0] != nil }) else { return nil }
-        return candidate.garmentIDs.compactMap { ownedByID[$0] }
+        guard candidate.garmentIDs.allSatisfy({ resolvableByID[$0] != nil }) else { return nil }
+        return candidate.garmentIDs.compactMap { resolvableByID[$0] }
     }
 
     func run(

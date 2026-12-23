@@ -6,8 +6,8 @@ import Foundation
 /// It keeps owned pieces, wish-list entries and unavailable pieces distinguishable at the engine boundary.
 struct LegacyWardrobeSnapshot: Sendable {
     let garments: [StylingGarment]
-
-    var totalCount: Int { garments.count }
+    let totalCount: Int
+    let rejectedIdentityCount: Int
     var ownedCount: Int { garments.filter(\.isOwned).count }
     var wishlistCount: Int { garments.filter { !$0.isOwned }.count }
     var unavailableOwnedCount: Int {
@@ -26,6 +26,9 @@ enum LegacyItemAdapter {
     static func project(_ item: Item) -> StylingGarment {
         let unresolved = Set(item.unconfirmedAttributes ?? [])
         func known<T>(_ value: T?, _ field: String) -> T? { unresolved.contains(field) ? nil : value }
+        // Recognition UI uses "color"; older data may use "colorName".
+        // Either unresolved marker protects the complete colour fact.
+        let colorIsConfirmed = !unresolved.contains("color") && !unresolved.contains("colorName")
 
         let role: StylingGarmentRole
         if item.isOnePiece {
@@ -78,10 +81,10 @@ enum LegacyItemAdapter {
             name: item.name,
             role: role,
             isCategoryKnown: !unresolved.contains("slot"),
-            colorHex: unresolved.contains("colorName") ? nil : nonEmpty(item.color),
-            secondaryColorHex: unresolved.contains("colorName") ? nil : nonEmpty(item.color2),
-            colorFamily: known(nonEmpty(item.colorName), "colorName"),
-            colorTone: known(item.tone.rawValue, "colorName"),
+            colorHex: colorIsConfirmed ? nonEmpty(item.color) : nil,
+            secondaryColorHex: colorIsConfirmed ? nonEmpty(item.color2) : nil,
+            colorFamily: colorIsConfirmed ? nonEmpty(item.colorName) : nil,
+            colorTone: colorIsConfirmed ? item.tone.rawValue : nil,
             garmentLine: known(nonEmpty(item.line), "line"),
             taste: item.taste,
             isAccent: item.isAccent,
@@ -95,30 +98,30 @@ enum LegacyItemAdapter {
             garmentKind: item.kind,
             styleName: known(nonEmpty(item.styleName), "styleName"),
             legacyTags: item.tags,
-            collar: item.collar,
-            sleeve: item.sleeve,
+            collar: known(nonEmpty(item.collar), "collar"),
+            sleeve: known(nonEmpty(item.sleeve), "sleeve"),
             sleeveType: known(nonEmpty(item.sleeveType), "sleeveType"),
             neckline: known(nonEmpty(item.neckline), "neckline"),
-            thickness: item.thickness,
-            waistRise: item.waistRise,
-            legLength: item.legLength,
-            coatLength: item.coatLength,
-            structure: item.structure,
-            sheen: item.sheen,
-            knit: item.knit,
-            ripped: item.ripped,
+            thickness: known(nonEmpty(item.thickness), "thickness"),
+            waistRise: known(nonEmpty(item.waistRise), "waistRise"),
+            legLength: known(nonEmpty(item.legLength), "legLength"),
+            coatLength: known(nonEmpty(item.coatLength), "coatLength"),
+            structure: known(nonEmpty(item.structure), "structure"),
+            sheen: known(nonEmpty(item.sheen), "sheen"),
+            knit: known(nonEmpty(item.knit), "knit"),
+            ripped: known(item.ripped, "ripped"),
             jewelrySubtype: known(nonEmpty(item.jewelrySub), "jewelrySub"),
             metal: known(nonEmpty(item.metal), "metal"),
             hatStyle: item.hatStyle,
             glassesStyle: item.glassesStyle,
             fitExtreme: known(nonEmpty(item.fitExtreme), "fit"),
             fitFeedback: item.fitFeedback,
-            formality: item.formality,
-            warmthLevel: item.warmth,
-            minimumComfortTemperature: item.minTemp,
-            maximumComfortTemperature: item.maxTemp,
-            seasonTags: splitTags(item.seasons),
-            occasionTags: splitTags(item.occasions),
+            formality: known(item.formality, "formality"),
+            warmthLevel: known(item.warmth, "warmth"),
+            minimumComfortTemperature: known(item.minTemp, "minTemp"),
+            maximumComfortTemperature: known(item.maxTemp, "maxTemp"),
+            seasonTags: known(item.seasons, "seasons").map { splitTags($0) } ?? [],
+            occasionTags: known(item.occasions, "occasions").map { splitTags($0) } ?? [],
             availability: availability,
             isOwned: item.owned,
             isMutedByUser: item.userDisliked == true,
@@ -129,11 +132,19 @@ enum LegacyItemAdapter {
     }
 
     static func project(_ items: [Item]) -> [StylingGarment] {
-        items.map(project)
+        let counts = Dictionary(grouping: items, by: \.id).mapValues(\.count)
+        return items
+            .filter { !$0.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && counts[$0.id] == 1 }
+            .map(project)
     }
 
     static func snapshot(_ items: [Item]) -> LegacyWardrobeSnapshot {
-        LegacyWardrobeSnapshot(garments: project(items))
+        let projected = project(items)
+        return LegacyWardrobeSnapshot(
+            garments: projected,
+            totalCount: items.count,
+            rejectedIdentityCount: items.count - projected.count
+        )
     }
 
     private static func nonEmpty(_ value: String?) -> String? {

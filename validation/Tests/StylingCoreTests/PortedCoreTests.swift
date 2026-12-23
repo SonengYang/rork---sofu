@@ -760,3 +760,121 @@ struct StylingCoreTests {
         #expect((score?.score ?? 0) > 80)
     }
 }
+
+
+extension StylingCoreTests {
+    @Test func snapshotQuarantinesDuplicateAndBlankItemIDsWithoutChangingSourceRecords() {
+        let first = legacyWardrobeItem("duplicate-id")
+        let second = legacyWardrobeItem("duplicate-id", slot: .bottom)
+        let blank = legacyWardrobeItem("   ")
+        let valid = legacyWardrobeItem("valid-id")
+
+        let snapshot = LegacyItemAdapter.snapshot([first, second, blank, valid])
+
+        #expect(snapshot.totalCount == 4)
+        #expect(snapshot.rejectedIdentityCount == 3)
+        #expect(snapshot.garments.map(\.id) == ["valid-id"])
+        #expect(snapshot.candidatePool.map(\.id) == ["valid-id"])
+        #expect(first.id == "duplicate-id")
+        #expect(second.id == "duplicate-id")
+        #expect(blank.id == "   ")
+    }
+
+    @Test func adapterHonorsRecognitionConfirmationMarkersAcrossEditableGarmentFields() {
+        var item = legacyWardrobeItem("recognition-fields")
+        item.color = "#FF0000"
+        item.color2 = "#00FF00"
+        item.colorName = "红色"
+        item.fabric = "羊毛"
+        item.fit = "slim"
+        item.collar = "翻领"
+        item.sleeve = "长袖"
+        item.thickness = "厚"
+        item.seasons = "冬季"
+        item.occasions = "通勤"
+        item.unconfirmedAttributes = ["color", "fabric", "fit", "collar", "sleeve", "thickness", "seasons", "occasions"]
+
+        let unresolved = LegacyItemAdapter.project(item)
+        #expect(unresolved.colorHex == nil)
+        #expect(unresolved.secondaryColorHex == nil)
+        #expect(unresolved.colorFamily == nil)
+        #expect(unresolved.colorTone == nil)
+        #expect(unresolved.fabric == nil)
+        #expect(unresolved.fit == nil)
+        #expect(unresolved.collar == nil)
+        #expect(unresolved.sleeve == nil)
+        #expect(unresolved.thickness == nil)
+        #expect(unresolved.seasonTags.isEmpty)
+        #expect(unresolved.occasionTags.isEmpty)
+        #expect(unresolved.fieldConfidence["collar"] == 0)
+        #expect(unresolved.fieldConfidence["sleeve"] == 0)
+
+        item.unconfirmedAttributes = nil
+        let confirmed = LegacyItemAdapter.project(item)
+        #expect(confirmed.colorHex == "#FF0000")
+        #expect(confirmed.secondaryColorHex == "#00FF00")
+        #expect(confirmed.colorFamily == "红色")
+        #expect(confirmed.fabric == "羊毛")
+        #expect(confirmed.fit == "slim")
+        #expect(confirmed.collar == "翻领")
+        #expect(confirmed.sleeve == "长袖")
+        #expect(confirmed.thickness == "厚")
+        #expect(confirmed.seasonTags == ["冬季"])
+        #expect(confirmed.occasionTags == ["通勤"])
+    }
+
+    @Test func candidateIDsResolveToOriginalOwnedItemsAcrossEveryWardrobeCategory() {
+        let top = legacyWardrobeItem("original-top", slot: .top)
+        let bottom = legacyWardrobeItem("original-bottom", slot: .bottom)
+        let outer = legacyWardrobeItem("original-outer", slot: .outer)
+        let shoes = legacyWardrobeItem("original-shoes", slot: .shoes)
+        let bag = legacyWardrobeItem("original-bag", slot: .bag)
+        let accessory = legacyWardrobeItem("original-accessory", slot: .acc)
+        var dress = legacyWardrobeItem("original-dress")
+        dress.tags = ["onepiece"]
+        let originals = [top, bottom, outer, shoes, bag, accessory, dress]
+        let candidate = StylingCandidate(garmentIDs: originals.map(\.id), styleDirection: "回溯测试")
+
+        let resolved = LegacyStylingShadowRunner.resolveItems(for: candidate, from: originals)
+
+        #expect(Set(resolved?.map(\.id) ?? []) == Set(originals.map(\.id)))
+        #expect(resolved?.count == 7)
+    }
+
+    @Test func resolverRejectsAmbiguousDuplicateSourceIDs() {
+        let owned = legacyWardrobeItem("ambiguous-id")
+        let wishlistDuplicate = legacyWardrobeItem("ambiguous-id", owned: false)
+        let unique = legacyWardrobeItem("unique-id")
+
+        #expect(LegacyStylingShadowRunner.resolveItems(
+            for: StylingCandidate(garmentIDs: ["ambiguous-id"], styleDirection: "测试"),
+            from: [owned, wishlistDuplicate, unique]
+        ) == nil)
+        #expect(LegacyStylingShadowRunner.resolveItems(
+            for: StylingCandidate(garmentIDs: ["unique-id"], styleDirection: "测试"),
+            from: [unique]
+        )?.map(\.id) == ["unique-id"])
+    }
+
+    @Test func resolverRejectsUnavailableMutedAndUnconfirmedCategoryItems() {
+        var washing = legacyWardrobeItem("washing")
+        washing.status = .washing
+        var muted = legacyWardrobeItem("muted")
+        muted.userDisliked = true
+        var unconfirmed = legacyWardrobeItem("unconfirmed")
+        unconfirmed.unconfirmedAttributes = ["slot"]
+        let clean = legacyWardrobeItem("clean")
+        let items = [washing, muted, unconfirmed, clean]
+
+        for id in ["washing", "muted", "unconfirmed"] {
+            #expect(LegacyStylingShadowRunner.resolveItems(
+                for: StylingCandidate(garmentIDs: [id], styleDirection: "测试"),
+                from: items
+            ) == nil)
+        }
+        #expect(LegacyStylingShadowRunner.resolveItems(
+            for: StylingCandidate(garmentIDs: ["clean"], styleDirection: "测试"),
+            from: items
+        )?.map(\.id) == ["clean"])
+    }
+}
