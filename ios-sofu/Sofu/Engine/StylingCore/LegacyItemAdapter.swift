@@ -127,7 +127,7 @@ enum LegacyItemAdapter {
         )
     }
 
-    static func project(_ items: [Item]) -> [StylingGarment] {
+    nonisolated static func project(_ items: [Item]) -> [StylingGarment] {
         items.map(project)
     }
 
