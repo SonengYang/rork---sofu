@@ -381,7 +381,7 @@ nonisolated struct DailyStyle: Codable, Hashable, Sendable {
 }
 
 extension DailyStyle {
-    init(from decoder: Decoder) throws {
+    nonisolated init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         hair = try c.decodeIfPresent(String.self, forKey: .hair) ?? ""
         makeup = try c.decodeIfPresent(String.self, forKey: .makeup) ?? ""
