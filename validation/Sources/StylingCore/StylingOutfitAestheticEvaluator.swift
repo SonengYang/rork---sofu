@@ -78,16 +78,16 @@ enum StylingOutfitAestheticEvaluator {
                     explanation: "根据已记录的上下装版型与衣长差异观察廓形节奏；相近廓形可以简洁统一，差异廓形可以形成层次，两者都不自动优劣。"
                 ))
             }
-            if let body, body.confidence >= 0.45, let ratio = body.torsoToLegs,
-               ((upper.fieldConfidence["fit"] ?? 1) > 0) {
+            if let body, body.confidence >= 0.45, let ratio = body.torsoToLegs {
                 let emphasis = body.preferredEmphasis.map(normalized)
                 let avoid = body.avoidEmphasis.map(normalized)
-                let waistKnown = lower.waistRise != nil && upper.length != nil
+                let waistKnown = known(lower, "waistRise") && lower.waistRise != nil
+                    && known(upper, "length") && upper.length != nil
                 if waistKnown && (!emphasis.isEmpty || !avoid.isEmpty) {
                     let waistRequested = emphasis.contains { $0.contains("waist") || $0.contains("腰") }
                     let waistAvoided = avoid.contains { $0.contains("waist") || $0.contains("腰") }
-                    let waistEvidence = ["\(upper.id):length=\(upper.length ?? "unknown")",
-                                         "\(lower.id):waistRise=\(lower.waistRise ?? "unknown")",
+                    let waistEvidence = ["\(upper.id):length=\((known(upper, "length") ? upper.length : nil) ?? "unknown")",
+                                         "\(lower.id):waistRise=\((known(lower, "waistRise") ? lower.waistRise : nil) ?? "unknown)",
                                          "torsoToLegs=\(format(ratio))"]
                     let adjustment = waistRequested ? 84.0 : (waistAvoided ? 72.0 : 78.0)
                     result.append(make(
