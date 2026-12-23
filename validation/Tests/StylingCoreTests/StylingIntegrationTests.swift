@@ -260,7 +260,7 @@ extension StylingIntegrationTests {
         )
         for candidate in result.candidates {
             guard LegacyStylingShadowRunner.resolveItems(for: candidate, from: input.items) != nil else {
-                Issue.record("End-to-end recommendation did not resolve to unique, owned, clean source Items: \\(candidate.id)")
+                Issue.record("End-to-end recommendation did not resolve to unique, owned, clean source Items: \(candidate.id)")
                 continue
             }
         }
@@ -281,15 +281,15 @@ extension StylingIntegrationTests {
 
         #expect(!result.candidates.isEmpty)
         #expect(result.candidates.count <= 5)
-        #expect(result.evaluations.map(\\.candidateID) == result.candidates.map(\\.id))
-        #expect(result.rankingAudit?.orderedCandidateIDs == result.candidates.map(\\.id))
-        #expect(result.recommendationReasons?.keys == Set(result.candidates.map(\\.id)))
+        #expect(result.evaluations.map(\.candidateID) == result.candidates.map(\.id))
+        #expect(result.rankingAudit?.orderedCandidateIDs == result.candidates.map(\.id))
+        #expect(Set(result.recommendationReasons?.keys.map { $0 } ?? []) == Set(result.candidates.map(\.id)))
         #expect(result.candidates.allSatisfy { !$0.garmentIDs.contains("e2e-wishlist") })
 
         for candidate in result.candidates {
             let resolved = try #require(LegacyStylingShadowRunner.resolveItems(for: candidate, from: sourceItems))
-            #expect(Set(resolved.map(\\.id)) == Set(candidate.garmentIDs))
-            #expect(resolved.allSatisfy(\\.owned))
+            #expect(Set(resolved.map(\.id)) == Set(candidate.garmentIDs))
+            #expect(resolved.allSatisfy(\.owned))
             #expect(resolved.allSatisfy { $0.status == .clean })
             let evaluation = try #require(result.evaluations.first { $0.candidateID == candidate.id })
             #expect(!evaluation.hasHardViolation)
@@ -304,7 +304,7 @@ extension StylingIntegrationTests {
     }
 
     @Test func endToEndResultsRespondToDifferentScenesAndPersonalProfiles() async throws {
-        let items = endToEndWardrobeItems().filter(\\.owned)
+        let items = endToEndWardrobeItems().filter(\.owned)
         let longTorsoProfile = Profile(
             height: 170, legLengthCm: 96, shoulder: 42, hips: 96,
             measured: ["shoulder", "hips"]
@@ -346,7 +346,7 @@ extension StylingIntegrationTests {
     }
 
     @Test func endToEndWardrobeScaleAndMissingCategoryRemainGroundedAndNeutral() async throws {
-        let completeItems = endToEndWardrobeItems().filter(\\.owned)
+        let completeItems = endToEndWardrobeItems().filter(\.owned)
         let smallWardrobe = Array(completeItems.prefix(3))
         let mediumWardrobe = Array(completeItems.prefix(6))
         let largeWardrobe = completeItems
@@ -356,13 +356,12 @@ extension StylingIntegrationTests {
         for (index, items) in [smallWardrobe, mediumWardrobe, largeWardrobe].enumerated() {
             let (result, sourceItems, _) = try await runEndToEnd(
                 items: items, profile: profile, scene: scene,
-                requestID: "e2e-wardrobe-size-\\(index)"
+                requestID: "e2e-wardrobe-size-\(index)"
             )
             #expect(result.candidates.count <= 5)
             for candidate in result.candidates {
                 let resolved = try #require(LegacyStylingShadowRunner.resolveItems(for: candidate, from: sourceItems))
-                #expect(Set(resolved.map(\\.id)) == Set(candidate.garmentIDs))
-                #expect(resolved.allSatisfy { sourceItems.contains(where: { $0.id == $0.id }) })
+                #expect(Set(resolved.map(\.id)) == Set(candidate.garmentIDs))
             }
         }
 
