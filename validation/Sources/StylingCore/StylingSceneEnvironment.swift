@@ -116,6 +116,18 @@ struct StylingSceneWeather: Codable, Hashable, Sendable {
     func isFresh(at date: Date = Date()) -> Bool {
         validUntil.map { date <= $0 } ?? true
     }
+
+    /// A field is usable only while both the weather snapshot and its own evidence are valid.
+    /// Missing field evidence preserves the legacy snapshot-level validity behavior.
+    func isFieldFresh(_ field: String, at date: Date = Date()) -> Bool {
+        guard isFresh(at: date) else { return false }
+        return fieldEvidence[field]?.isValid(at: date) ?? true
+    }
+
+    func freshFieldEvidence(at date: Date = Date()) -> [String: StylingSceneFieldEvidence] {
+        guard isFresh(at: date) else { return [:] }
+        return fieldEvidence.filter { $0.value.isValid(at: date) }
+    }
 }
 
 enum StylingIndoorOutdoor: String, Codable, Hashable, Sendable {
@@ -303,22 +315,24 @@ enum StylingSceneEnvironmentAdapter {
         }
         if let weather = environment.weather, weather.isFresh() {
             var legacyWeather = mapped.lifestyle.weather
-            if let range = weather.feelsLikeRange, let midpoint = range.midpointCelsius {
+            if weather.isFieldFresh("feelsLikeRange"),
+               let range = weather.feelsLikeRange, let midpoint = range.midpointCelsius {
                 legacyWeather.feelsLikeCelsius = midpoint
             }
-            if let humidity = weather.humidityPercent {
+            if weather.isFieldFresh("humidityPercent"), let humidity = weather.humidityPercent {
                 legacyWeather.humidityPercent = humidity
             }
-            if let probability = weather.precipitation?.probabilityPercent {
+            if weather.isFieldFresh("precipitation"),
+               let probability = weather.precipitation?.probabilityPercent {
                 legacyWeather.precipitationProbability = probability
             }
-            if let speed = weather.wind?.speedKPH {
+            if weather.isFieldFresh("wind"), let speed = weather.wind?.speedKPH {
                 legacyWeather.windSpeedKPH = speed
             }
-            if let force = weather.wind?.beaufortForce {
+            if weather.isFieldFresh("wind"), let force = weather.wind?.beaufortForce {
                 legacyWeather.windForceBeaufort = force
             }
-            if let raining = weather.precipitation?.isRaining {
+            if weather.isFieldFresh("precipitation"), let raining = weather.precipitation?.isRaining {
                 legacyWeather.isRaining = raining
             }
             mapped.lifestyle.weather = legacyWeather
