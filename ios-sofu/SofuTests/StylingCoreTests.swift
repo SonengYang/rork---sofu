@@ -1831,4 +1831,114 @@ struct StylingCoreTests {
     }
 
 
+
+    @MainActor @Test func cloudApplyAcrossDevicesPreservesConfirmedProfileRevocationsAndExistingPlans() async throws {
+        let store = SofuStore()
+        let today = store.todayKey
+        let display = store.displayKey
+        let account = AccountStore()
+        var remote = AppState()
+        remote.onboarded = true
+        remote.aiConsent = false
+        remote.curatorConsent = false
+        remote.photoConsent = true
+        remote.portraitConsent = false
+        remote.journalConsent = true
+        remote.profile.height = 178
+        remote.profile.bust = 96
+        remote.profile.measured = ["height", "bust"]
+        remote.profile.bodyEvidence["height"] = BodyFieldEvidence(
+            source: .manualConfirmed, confidence: 1, userConfirmed: true, updatedAt: "2026-12-23"
+        )
+        remote.profile.bodyDescription = "本人确认：肩胯比例接近"
+        remote.profile.bodyDescriptionSource = BodyEvidenceSource.manualConfirmed.rawValue
+        remote.profile.bodyDescriptionConfidence = 1
+        remote.profile.bodyDescriptionConfirmed = true
+        remote.profile.bodyDescriptionUpdatedAt = "2026-12-23"
+        remote.removedStyleDNALines = ["已删除的错误标签"]
+        remote.userStyleBoundaries = ["不接受裙子"]
+        remote.profile.preferredStyleTags = [
+            StyleTagEvidence(date: today, source: "journal", scene: "work",
+                tags: StyleTagSet(styles: ["干练"]), journalEntryID: "retained-journal"),
+            StyleTagEvidence(date: today, source: "photo", scene: "weekend",
+                tags: StyleTagSet(styles: ["复古"]), photoRef: "file:retained-photo.jpg")
+        ]
+        let todayPlan = DayPlan(date: today, occasion: .casual, baseItemIds: ["today-original"])
+        let displayPlan = DayPlan(date: display, occasion: .formal, baseItemIds: ["display-original"])
+        remote.plans[today] = todayPlan
+        remote.plans[display] = displayPlan
+        let data = CloudSync.encode(remote)
+        let snapshot = VaultSnapshot(
+            meta: VaultMeta(version: 51, updatedAt: 1_798_000_000_000,
+                deviceId: "another-device", bytes: data.count),
+            data: data
+        )
+        let cloud = CloudSync(store: store, account: account, imageDownloader: { _, _ in Data() })
+
+        try await cloud.apply(snapshot, uid: "cross-device-boundary-test", token: "test-token", showProgress: false)
+
+        #expect(store.state.profile.height == 178)
+        #expect(store.state.profile.bust == 96)
+        #expect(store.state.profile.measured == ["height", "bust"])
+        #expect(store.state.profile.bodyEvidence["height"]?.source == .manualConfirmed)
+        #expect(store.state.profile.bodyDescription == "本人确认：肩胯比例接近")
+        #expect(store.state.profile.bodyDescriptionConfirmed == true)
+        #expect(store.state.removedStyleDNALines == ["已删除的错误标签"])
+        #expect(store.state.userStyleBoundaries == ["不接受裙子"])
+        #expect(store.state.aiConsent == false)
+        #expect(store.state.curatorConsent == false)
+        #expect(store.state.photoConsent == true)
+        #expect(store.state.portraitConsent == false)
+        #expect(store.state.journalConsent == true)
+        #expect(store.state.profile.preferredStyleTags?.contains(where: { $0.journalEntryID == "retained-journal" }) == true)
+        #expect(store.state.profile.preferredStyleTags?.contains(where: { $0.photoRef == "file:retained-photo.jpg" }) == true)
+        #expect(store.state.plans[today]?.baseItemIds == ["today-original"])
+        #expect(store.state.plans[display]?.baseItemIds == ["display-original"])
+        #expect(store.state.profile.reminderOn == false)
+    }
+
+    @MainActor @Test func legacySnapshotDefaultsDoNotEraseManualProfileOrCreateOverwritingPlans() throws {
+        var original = AppState()
+        original.onboarded = true
+        original.profile.height = 181
+        original.profile.bust = 98
+        original.profile.measured = ["height", "bust"]
+        original.profile.bodyEvidence["height"] = BodyFieldEvidence(
+            source: .manualConfirmed, confidence: 1, userConfirmed: true, updatedAt: "2026-12-20"
+        )
+        original.profile.bodyDescription = "本人确认的肩胯比例"
+        original.profile.bodyDescriptionSource = BodyEvidenceSource.manualConfirmed.rawValue
+        original.profile.bodyDescriptionConfirmed = true
+        let store = SofuStore()
+        let key = store.todayKey
+        original.plans[key] = DayPlan(date: key, occasion: .casual, baseItemIds: ["legacy-plan"])
+
+        let object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(original)) as? NSMutableDictionary)
+        object.removeObject(forKey: "journalConsent")
+        object.removeObject(forKey: "portraitConsent")
+        object.removeObject(forKey: "photoConsent")
+        object.removeObject(forKey: "removedStyleDNALines")
+        object.removeObject(forKey: "userStyleBoundaries")
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+        let decoded = try JSONDecoder().decode(AppState.self, from: legacyData)
+
+        store.state = decoded
+        store.migrateLoaded()
+        store.ensurePlan()
+
+        #expect(store.state.journalConsent == nil)
+        #expect(store.state.portraitConsent == nil)
+        #expect(store.state.photoConsent == nil)
+        #expect(store.state.removedStyleDNALines.isEmpty)
+        #expect(store.state.userStyleBoundaries.isEmpty)
+        #expect(store.state.profile.height == 181)
+        #expect(store.state.profile.bust == 98)
+        #expect(store.state.profile.measured == ["height", "bust"])
+        #expect(store.state.profile.bodyEvidence["height"]?.source == .manualConfirmed)
+        #expect(store.state.profile.bodyDescription == "本人确认的肩胯比例")
+        #expect(store.state.profile.bodyDescriptionConfirmed == true)
+        #expect(store.state.plans[key]?.baseItemIds == ["legacy-plan"])
+    }
+
+
 }
