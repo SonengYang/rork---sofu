@@ -530,7 +530,9 @@ struct SceneEnvironmentTests {
             }?.score ?? 0
         }
 
-        #expect(try await score(descriptiveOnly) == score(baseline))
+        let baselineScore = try await score(baseline)
+        let descriptiveScore = try await score(descriptiveOnly)
+        #expect(descriptiveScore == baselineScore)
     }
 
     @Test func outdoorActivityActivatesHighWindAdvisoryWithoutHardeningIt() async throws {
