@@ -1096,14 +1096,13 @@ extension StylingCoreTests {
             preferences: StylingPreferenceProfile(),
             request: StylingRequest()
         )
-        #expect(result.map(\\.id) == [valid.id])
+        #expect(result.map { $0.id } == [valid.id])
     }
 
     @Test func preFilterRetainsLegalCandidatesWithSoftWeatherAndStyleMismatches() {
         let warmGarment = StylingGarment(
             id: "prefilter-warm", name: "厚外套", role: .outerwear,
-            formality: 1, minimumComfortTemperature: 10, maximumComfortTemperature: 20,
-            fabric: "羊毛"
+            fabric: "羊毛", formality: 1, minimumComfortTemperature: 10, maximumComfortTemperature: 20
         )
         let top = garment("prefilter-soft-top")
         let bottom = garment("prefilter-soft-bottom", role: .bottom)
@@ -1125,7 +1124,7 @@ extension StylingCoreTests {
             preferences: StylingPreferenceProfile(dislikedStyleFamilies: ["日常"]),
             request: request
         )
-        #expect(result.map(\\.id) == [candidate.id])
+        #expect(result.map { $0.id } == [candidate.id])
     }
 
     @Test func evaluatorStillRechecksHardConstraintsAfterPreFilter() async throws {
