@@ -844,6 +844,113 @@ struct SceneEnvironmentTests {
         #expect(result.findings.allSatisfy { $0.severity != StylingConstraintSeverity.hard })
     }
 
+    @Test func structuredAttireIntensityChangesOccasionFormalityEvaluation() async throws {
+        let garment = StylingGarment(
+            id: "occasion-intensity-shirt",
+            name: "中等正式度上衣",
+            role: .top,
+            formality: 3
+        )
+        let candidate = StylingCandidate(
+            id: "occasion-intensity",
+            garmentIDs: [garment.id],
+            styleDirection: "简约"
+        )
+        let evaluator = StylingRuleEvaluator()
+
+        func score(_ intensity: StylingAttireIntensity) async throws -> Double {
+            let environment = StylingSceneEnvironment(
+                occasion: StylingOccasionContext(
+                    name: "仅供展示",
+                    category: .unknown,
+                    attireIntensity: intensity
+                )
+            )
+            let result = try await evaluator.evaluate(
+                candidate,
+                garments: [garment],
+                preferences: StylingPreferenceProfile(),
+                body: nil,
+                request: StylingSceneEnvironmentAdapter.applying(environment, to: StylingRequest())
+            )
+            #expect(result.findings.allSatisfy { $0.severity != StylingConstraintSeverity.hard })
+            return result.dimensionScores.first {
+                $0.dimension == StylingScoreDimension.occasionFit
+            }?.score ?? 0
+        }
+
+        let relaxedScore = try await score(.relaxed)
+        let professionalScore = try await score(.professional)
+        #expect(professionalScore > relaxedScore)
+        #expect(relaxedScore == 66)
+        #expect(professionalScore == 81)
+    }
+
+    @Test func structuredOccasionRequirementsAffectSoftScoreWithoutHardRejection() async throws {
+        let top = StylingGarment(
+            id: "occasion-top",
+            name: "上衣",
+            role: .top,
+            formality: 3
+        )
+        let outerwear = StylingGarment(
+            id: "occasion-outerwear",
+            name: "外套",
+            role: .outerwear,
+            formality: 3
+        )
+        let shoes = StylingGarment(
+            id: "occasion-shoes",
+            name: "正式鞋履",
+            role: .shoes,
+            formality: 3
+        )
+        let evaluator = StylingRuleEvaluator()
+        let requirements: [StylingOccasionRequirement] = [.polishedFootwear, .layering]
+
+        func score(_ garments: [StylingGarment], id: String) async throws -> Double {
+            let candidate = StylingCandidate(
+                id: id,
+                garmentIDs: garments.map(\.id),
+                styleDirection: "商务"
+            )
+            let environment = StylingSceneEnvironment(
+                occasion: StylingOccasionContext(
+                    name: "展示名称",
+                    category: .businessMeeting,
+                    requirements: requirements
+                )
+            )
+            let result = try await evaluator.evaluate(
+                candidate,
+                garments: garments,
+                preferences: StylingPreferenceProfile(),
+                body: nil,
+                request: StylingSceneEnvironmentAdapter.applying(environment, to: StylingRequest())
+            )
+            #expect(result.findings.allSatisfy { $0.severity != StylingConstraintSeverity.hard })
+            return result.dimensionScores.first {
+                $0.dimension == StylingScoreDimension.occasionFit
+            }?.score ?? 0
+        }
+
+        let incompleteScore = try await score([top], id: "occasion-requirements-incomplete")
+        let completeScore = try await score([top, outerwear, shoes], id: "occasion-requirements-complete")
+        #expect(completeScore > incompleteScore)
+        #expect(completeScore - incompleteScore == 12)
+    }
+
+    @Test func unknownAttireIntensityAndFreeTextDoNotInventOccasionRequirements() {
+        let occasion = StylingOccasionContext(
+            name: "黑领结商务晚宴",
+            dressCode: "必须穿礼服",
+            attireIntensity: .unknown
+        )
+        #expect(occasion.resolvedCategory == .unknown)
+        #expect(occasion.resolvedFormalityTarget == nil)
+        #expect(occasion.requirements == nil)
+    }
+
     @Test func legacyExplicitNumericFormalityTargetRemainsSupported() async throws {
         let garment = StylingGarment(
             id: "legacy-formal-shirt",
