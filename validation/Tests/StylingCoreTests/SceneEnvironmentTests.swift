@@ -470,6 +470,122 @@ struct SceneEnvironmentTests {
         #expect(mapped.sceneEnvironment?.weather?.freshFieldEvidence(at: now).keys.contains("precipitation") == true)
     }
 
+    @Test func commuteModesProduceDistinctPracticalityEvaluations() async throws {
+        let longBottom = StylingGarment(
+            id: "long-bottom",
+            name: "长裤",
+            role: .bottom,
+            length: "floor"
+        )
+        let tightShoes = StylingGarment(
+            id: "tight-shoes",
+            name: "偏紧鞋履",
+            role: .shoes,
+            fitObservation: .tooSmall
+        )
+        let candidate = StylingCandidate(
+            id: "commute-look",
+            garmentIDs: ["long-bottom", "tight-shoes"],
+            styleDirection: "日常"
+        )
+        func request(_ mode: CommuteMode) -> StylingRequest {
+            StylingSceneEnvironmentAdapter.applying(
+                StylingSceneEnvironment(
+                    occasion: StylingOccasionContext(name: "通勤"),
+                    travel: StylingTravelContext(commuteMode: mode)
+                ),
+                to: StylingRequest()
+            )
+        }
+        let evaluator = StylingRuleEvaluator()
+        var scores: [CommuteMode: Double] = [:]
+        for mode in [CommuteMode.walking, .publicTransit, .driving, .cycling] {
+            let result = try await evaluator.evaluate(
+                candidate,
+                garments: [longBottom, tightShoes],
+                preferences: StylingPreferenceProfile(),
+                body: nil,
+                request: request(mode)
+            )
+            scores[mode] = result.dimensionScores.first { $0.dimension == StylingScoreDimension.practicality }?.score ?? 0
+            #expect(result.findings.allSatisfy { $0.severity != StylingConstraintSeverity.hard })
+        }
+
+        #expect(scores[.cycling, default: 0] < scores[.walking, default: 0])
+        #expect(scores[.walking, default: 0] < scores[.driving, default: 0] == false)
+        #expect(Set(scores.values).count == 4)
+    }
+
+    @Test func activityLevelsChangePracticalityForWalkingAndOutdoorMovement() async throws {
+        let bottom = StylingGarment(
+            id: "everyday-bottom",
+            name: "日常长裤",
+            role: .bottom
+        )
+        let shoes = StylingGarment(
+            id: "tight-shoes",
+            name: "偏紧鞋履",
+            role: .shoes,
+            fitObservation: .tooSmall
+        )
+        let candidate = StylingCandidate(
+            id: "activity-look",
+            garmentIDs: ["everyday-bottom", "tight-shoes"],
+            styleDirection: "日常"
+        )
+        func request(_ level: ActivityLevel) -> StylingRequest {
+            StylingSceneEnvironmentAdapter.applying(
+                StylingSceneEnvironment(
+                    occasion: StylingOccasionContext(name: "日常"),
+                    travel: StylingTravelContext(activityLevel: level)
+                ),
+                to: StylingRequest()
+            )
+        }
+        let evaluator = StylingRuleEvaluator()
+        var scores: [ActivityLevel: Double] = [:]
+        for level in [ActivityLevel.mostlySeated, .lightMovement, .extensiveWalking, .outdoorActivity] {
+            let result = try await evaluator.evaluate(
+                candidate,
+                garments: [bottom, shoes],
+                preferences: StylingPreferenceProfile(),
+                body: nil,
+                request: request(level)
+            )
+            scores[level] = result.dimensionScores.first { $0.dimension == StylingScoreDimension.practicality }?.score ?? 0
+            #expect(result.findings.allSatisfy { $0.severity != StylingConstraintSeverity.hard })
+        }
+
+        #expect(scores[.mostlySeated, default: 0] > scores[.lightMovement, default: 0])
+        #expect(scores[.lightMovement, default: 0] > scores[.outdoorActivity, default: 0])
+        #expect(scores[.outdoorActivity, default: 0] > scores[.extensiveWalking, default: 0])
+    }
+
+    @Test func unknownCommuteAndActivityRemainNeutral() async throws {
+        let garment = StylingGarment(id: "basic-shirt", name: "基础上衣", role: .top)
+        let candidate = StylingCandidate(
+            id: "unknown-travel",
+            garmentIDs: ["basic-shirt"],
+            styleDirection: "日常"
+        )
+        let environment = StylingSceneEnvironment(
+            occasion: StylingOccasionContext(name: "日常"),
+            travel: StylingTravelContext()
+        )
+        let result = try await StylingRuleEvaluator().evaluate(
+            candidate,
+            garments: [garment],
+            preferences: StylingPreferenceProfile(),
+            body: nil,
+            request: StylingSceneEnvironmentAdapter.applying(environment, to: StylingRequest())
+        )
+        let practicality = result.dimensionScores.first { $0.dimension == StylingScoreDimension.practicality }
+
+        #expect(practicality?.score == 88)
+        #expect(practicality?.confidence == 0.35)
+        #expect(practicality?.explanation.contains("没有发现明显") == true)
+    }
+
     @Test func legacyRequestPayloadDecodesWithoutSceneEnvironment() throws {
         let data = Data(#"{"requestID":"legacy-scene-request"}"#.utf8)
         let decoded = try JSONDecoder().decode(StylingRequest.self, from: data)
