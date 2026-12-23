@@ -431,6 +431,60 @@ struct StylingRequest: Codable, Hashable, Sendable {
 // MARK: - Styling knowledge and actions
 
 /// A style anchor describes a transferable visual principle, not a fixed garment recipe.
+/// Structured, source-preserving projection of an InspirationAnchor's designParams.
+/// Unknown keys and unsupported values are deliberately not converted into inferred rules.
+struct StyleAnchorDesignProfile: Codable, Hashable, Sendable {
+    var category: String
+    var gender: String?
+    var scenes: [String]
+    var bodyTypes: [String]
+    var formality: String?
+    var density: String?
+    var colorStrategy: String?
+    var materialTendency: String?
+    var formalityLevel: Int?
+    var styleID: String?
+    var fitType: String?
+    var palette: [String]
+    var keywords: [String]
+    var mixCompatible: [String]
+    var sockTip: String?
+
+    init(
+        category: String,
+        gender: String? = nil,
+        scenes: [String] = [],
+        bodyTypes: [String] = [],
+        formality: String? = nil,
+        density: String? = nil,
+        colorStrategy: String? = nil,
+        materialTendency: String? = nil,
+        formalityLevel: Int? = nil,
+        styleID: String? = nil,
+        fitType: String? = nil,
+        palette: [String] = [],
+        keywords: [String] = [],
+        mixCompatible: [String] = [],
+        sockTip: String? = nil
+    ) {
+        self.category = category
+        self.gender = gender
+        self.scenes = scenes
+        self.bodyTypes = bodyTypes
+        self.formality = formality
+        self.density = density
+        self.colorStrategy = colorStrategy
+        self.materialTendency = materialTendency
+        self.formalityLevel = formalityLevel
+        self.styleID = styleID
+        self.fitType = fitType
+        self.palette = palette
+        self.keywords = keywords
+        self.mixCompatible = mixCompatible
+        self.sockTip = sockTip
+    }
+}
+
 struct StylePrinciple: Codable, Hashable, Sendable, Identifiable {
     var id: String
     var family: String
@@ -440,6 +494,19 @@ struct StylePrinciple: Codable, Hashable, Sendable, Identifiable {
     var materialRelationships: [String]
     var everydayTranslation: String
     var expression: StyleExpression
+    var designProfile: StyleAnchorDesignProfile? = nil
+}
+
+/// A traceable anchor contribution to a concrete scoring dimension.
+struct StylingAnchorEvidence: Codable, Hashable, Sendable {
+    var anchorID: String
+    var dimension: StylingScoreDimension
+    var parameterKey: String
+    var expectedValue: String
+    var observedValues: [String]
+    var score: Double
+    var confidence: Double
+    var explanation: String
 }
 
 /// A transformation is a possible styling move, not an instruction that must always be applied.
@@ -569,6 +636,8 @@ struct StylingEvaluation: Codable, Hashable, Sendable {
     var revisionSuggestions: [String]
     /// Garment-specific explanation grounded in the selected wardrobe facts.
     var reason: String? = nil
+    /// Optional for backward-compatible decoding of previously persisted evaluations.
+    var anchorEvidence: [StylingAnchorEvidence]? = nil
 
     var hasHardViolation: Bool {
         findings.contains { $0.severity == .hard }

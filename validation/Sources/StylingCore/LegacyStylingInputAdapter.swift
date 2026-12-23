@@ -161,29 +161,86 @@ enum LegacyStylingInputAdapter {
     static func principles(from anchors: [InspirationAnchor]) -> [StylePrinciple] {
         anchors.map { anchor in
             let params = anchor.designParams
-            let silhouette = values(for: ["silhouette", "proportion", "shape", "fit", "fitType", "length", "volume"], in: params)
-            let colors = values(for: ["colorStrategy", "palette", "color", "contrast"], in: params)
-            let materials = values(for: ["material", "materialTendency", "texture", "fabric", "finish"], in: params)
-            let tip = anchor.tips.lowercased()
-            let silhouetteTips = ["腰线", "比例", "廓形", "版型", "上松下紧", "上紧下松", "短上衣", "高腰", "裤脚", "衣长", "显高", "显瘦"].contains(where: tip.contains) ? [anchor.tips] : []
-            let colorTips = ["配色", "颜色", "色系", "底色", "同色", "撞色", "呼应", "冷暖", "明度", "饱和"].contains(where: tip.contains) ? [anchor.tips] : []
-            let materialTips = ["面料", "材质", "肌理", "质感", "针织", "羊毛", "真丝", "麂皮", "挺括", "垂坠"].contains(where: tip.contains) ? [anchor.tips] : []
+            let profile = StyleAnchorDesignProfile(
+                category: anchor.category,
+                gender: anchor.gender,
+                scenes: anchor.scene,
+                bodyTypes: anchor.bodyType ?? [],
+                formality: accepted(params["formality"], values: ["casual", "curved", "formal", "linear", "organic", "relaxed", "smart_casual"]),
+                density: accepted(params["density"], values: ["layered", "minimal", "moderate"]),
+                colorStrategy: acceptedColorStrategy(params["colorStrategy"]),
+                materialTendency: accepted(params["materialTendency"], values: ["breathable", "chunky", "crisp", "drapey", "fuzzy", "matte", "natural", "rugged", "soft", "stretch", "structured", "suede", "technical", "textured", "thick", "washed"]),
+                formalityLevel: params["formalityLevel"].flatMap(Int.init).flatMap { (1...6).contains($0) ? $0 : nil },
+                styleID: nonEmpty(params["styleId"]),
+                fitType: supportedFitType(params["fitType"]),
+                palette: splitList(params["palette"]),
+                keywords: splitList(params["keywords"]),
+                mixCompatible: splitList(params["mixCompatible"], separators: [",", "，", "、"]),
+                sockTip: nonEmpty(params["sockTip"])
+            )
             let general = params.keys.sorted().compactMap { key -> String? in
                 guard let value = params[key], !value.isEmpty else { return nil }
                 return "\(key):\(value)"
             }
 
+            // Do not classify free-form tips by incidental keywords. The complete tip and
+            // original design parameters remain available; only explicit structured fields
+            // are eligible for dimension scoring by StylingAnchorEvaluator.
             return StylePrinciple(
                 id: anchor.id,
                 family: anchor.category,
                 visualPrinciples: uniquePreservingOrder(general + [anchor.tips].filter { !$0.isEmpty }),
-                silhouetteRelationships: uniquePreservingOrder(silhouette + silhouetteTips),
-                colorRelationships: uniquePreservingOrder(colors + colorTips),
-                materialRelationships: uniquePreservingOrder(materials + materialTips),
+                silhouetteRelationships: profile.fitType.map { ["fitType:\($0)"] } ?? [],
+                colorRelationships: uniquePreservingOrder([
+                    profile.colorStrategy == nil ? nil : params["colorStrategy"].map { "colorStrategy:\($0)" },
+                    profile.palette.isEmpty ? nil : params["palette"].map { "palette:\($0)" }
+                ].compactMap { $0 }),
+                materialRelationships: profile.materialTendency == nil ? [] : params["materialTendency"].map { ["materialTendency:\($0)"] } ?? [],
                 everydayTranslation: anchor.tips,
-                expression: .understated
+                expression: .understated,
+                designProfile: profile
             )
         }
+    }
+
+    private static func acceptedColorStrategy(_ value: String?) -> String? {
+        guard let value = nonEmpty(value) else { return nil }
+        let normalized = value.lowercased()
+        if ["analogous", "contrast", "earth_tone", "high_contrast", "low_saturation", "monochrome", "pastel"].contains(normalized) {
+            return normalized
+        }
+        if normalized == "lowcontrast" || normalized == "low_contrast" { return "low_contrast" }
+        return nil
+    }
+
+    private static func supportedFitType(_ value: String?) -> String? {
+        guard let value = nonEmpty(value) else { return nil }
+        let recipe = value.split(separator: ",", maxSplits: 1).first.map(String.init) ?? value
+        let tokens = recipe.split(separator: "+").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard !tokens.isEmpty else { return nil }
+        let supportedUpper = ["上修身", "上合身", "上宽松", "上微宽松", "上贴身"]
+        let supportedLower = ["下直筒", "下阔腿", "下A字", "下高腰", "下九分", "下微喇", "下锥形"]
+        return tokens.allSatisfy { token in
+            supportedUpper.contains(token) || supportedLower.contains(token)
+        } ? value : nil
+    }
+
+    private static func accepted(_ value: String?, values: Set<String>) -> String? {
+        guard let value else { return nil }
+        let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return values.contains(normalized) ? normalized : nil
+    }
+
+    private static func nonEmpty(_ value: String?) -> String? {
+        guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+        return value
+    }
+
+    private static func splitList(_ value: String?, separators: [String] = ["、", "，", ",", "/"]) -> [String] {
+        guard let value else { return [] }
+        return value.components(separatedBy: CharacterSet(charactersIn: separators.joined()))
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
     }
 
     private static func mapCommuteMode(from raw: String?) -> CommuteMode {
@@ -214,13 +271,6 @@ enum LegacyStylingInputAdapter {
         guard let value = digits.first, value > 0 else { return nil }
         if source.contains("小时") || source.lowercased().contains("hour") { return min(1440, value * 60) }
         return min(1440, value)
-    }
-
-    private static func values(for keys: [String], in dictionary: [String: String]) -> [String] {
-        keys.compactMap { key in
-            guard let value = dictionary[key], !value.isEmpty else { return nil }
-            return "\(key):\(value)"
-        }
     }
 
     private static func uniquePreservingOrder(_ values: [String]) -> [String] {

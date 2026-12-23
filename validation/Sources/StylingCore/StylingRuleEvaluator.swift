@@ -19,7 +19,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             request: request
         )
 
-        let scores: [StylingDimensionScore] = [
+        var scores: [StylingDimensionScore] = [
             score(.personalStyle, personalStyle(candidate, garments: selected, preferences: preferences, request: request)),
             score(.visualHarmony, visualHarmony(selected, candidate: candidate, request: request)),
             score(.materialHarmony, materialHarmony(selected, candidate: candidate, request: request)),
@@ -31,6 +31,44 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             score(.simplicity, simplicity(selected)),
             score(.diversity, request.recentOutfitSignatures.contains(candidate.signature) ? (0, "最近已经推荐过这套组合。", 0.9) : (75, "与近期搭配记录没有完全重复。", 0.55))
         ]
+
+        let anchorPrinciples = request.stylePrinciples.filter {
+            candidate.principleIDs.contains($0.id) ||
+                (candidate.principleIDs.isEmpty && normalized($0.family) == normalized(candidate.styleDirection))
+        }
+        let anchorEvidence = StylingAnchorEvaluator.evidence(
+            for: anchorPrinciples,
+            candidate: candidate,
+            garments: selected,
+            preferences: preferences
+        )
+        let preferenceAnchorBonus = anchorPrinciples.map {
+            StylingAnchorEvaluator.anchorBonus(for: $0, preferences: preferences)
+        }.max() ?? 0
+        if preferenceAnchorBonus > 0,
+           let index = scores.firstIndex(where: { $0.dimension == .personalStyle }) {
+            let current = scores[index]
+            scores[index] = StylingDimensionScore(
+                dimension: current.dimension,
+                score: clamp(current.score + preferenceAnchorBonus),
+                confidence: max(current.confidence, 0.65),
+                explanation: current.explanation + String(format: "；锚点风格偏好命中，依据个人画像权重增加 +%.2f 分（软偏好）", preferenceAnchorBonus)
+            )
+        }
+        for dimension in [StylingScoreDimension.visualHarmony, .materialHarmony, .proportion, .occasionFit, .simplicity] {
+            let evidence = anchorEvidence.filter { $0.dimension == dimension }
+            guard !evidence.isEmpty, let index = scores.firstIndex(where: { $0.dimension == dimension }) else { continue }
+            let current = scores[index]
+            let anchorMean = evidence.reduce(0.0) { $0 + $1.score } / Double(evidence.count)
+            let blended = current.score * 0.8 + anchorMean * 0.2
+            let explanation = evidence.prefix(2).map(\.explanation).joined(separator: "；")
+            scores[index] = StylingDimensionScore(
+                dimension: current.dimension,
+                score: clamp(blended),
+                confidence: max(current.confidence, evidence.map(\.confidence).max() ?? current.confidence),
+                explanation: current.explanation + "；锚点结构化依据参与评价：" + explanation
+            )
+        }
 
         let weights = StylingWeights().values
         let totalWeight = scores.reduce(0.0) { $0 + (weights[$1.dimension] ?? 0) }
@@ -61,7 +99,8 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             weightedScore: findings.contains(where: { $0.severity == .hard }) ? 0 : weighted,
             confidence: confidence,
             revisionSuggestions: suggestions,
-            reason: outfitReason(candidate, garments: selected)
+            reason: outfitReason(candidate, garments: selected),
+            anchorEvidence: anchorEvidence
         )
     }
 
@@ -179,8 +218,10 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
     private func blendAnchor(_ base: (Double, String, Double), kind: AnchorRelationshipKind,
         candidate: StylingCandidate, garments: [StylingGarment], request: StylingRequest) -> (Double, String, Double) {
         let selected = request.stylePrinciples.filter {
-            candidate.principleIDs.contains($0.id) ||
-            (candidate.principleIDs.isEmpty && normalized($0.family) == normalized(candidate.styleDirection))
+            $0.designProfile == nil && (
+                candidate.principleIDs.contains($0.id) ||
+                (candidate.principleIDs.isEmpty && normalized($0.family) == normalized(candidate.styleDirection))
+            )
         }
         guard !selected.isEmpty else { return base }
         let relationships: [(String, Double)] = selected.flatMap { principle in

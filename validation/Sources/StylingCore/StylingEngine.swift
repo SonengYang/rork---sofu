@@ -28,16 +28,17 @@ struct StylingEngine: Sendable {
         request: StylingRequest,
         principles: [StylePrinciple] = []
     ) async throws -> StylingEngineResult {
+        let effectivePrinciples = principles.isEmpty ? request.stylePrinciples : principles
         let generated = try await generator.generate(
             garments: garments,
             preferences: preferences,
             body: body,
             request: request,
-            principles: principles
+            principles: effectivePrinciples
         )
 
         var evaluationRequest = request
-        evaluationRequest.stylePrinciples = principles
+        evaluationRequest.stylePrinciples = effectivePrinciples
         var evaluations: [StylingEvaluation] = []
         evaluations.reserveCapacity(generated.count)
         var explainedCandidates = generated
