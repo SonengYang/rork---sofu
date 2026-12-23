@@ -116,7 +116,7 @@ enum Copywriter {
         return "今日幸运色 \(lucky) · 这身没用上，不必硬凑"
     }
 
-    static func shortName(_ item: Item) -> String {
+    nonisolated static func shortName(_ item: Item) -> String {
         let suffixes = ["围巾", "风衣", "大衣", "外套", "针织", "衬衫", "裤", "裙", "鞋", "包", "托特", "开衫", "靴", "毛衣", "卫衣"]
         return suffixes.first { item.name.hasSuffix($0) } ?? item.name
     }
