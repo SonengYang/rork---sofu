@@ -62,7 +62,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Select and boot iPhone Simulator
-        timeout-minutes: 8
+        timeout-minutes: 15
         run: |
           set -euo pipefail
 
