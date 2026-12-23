@@ -47,8 +47,8 @@ jobs:
 
   ios-build:
     name: iOS app and test-target tests
-    # macos-26 is GitHub's native arm64 macOS 26 hosted-runner label.
-    runs-on: macos-26
+    # macos-26-intel is used here because the standard arm64 pool did not come online in Run #341.
+    runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
       - name: Runner diagnostics
