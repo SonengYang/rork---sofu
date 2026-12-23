@@ -70,6 +70,25 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             )
         }
 
+        let styleBookEvidence = StylingStyleBookEvaluator.evaluate(
+            garments: selected, body: body, request: request
+        )
+        for dimension in [StylingScoreDimension.visualHarmony, .materialHarmony, .proportion, .occasionFit, .simplicity, .practicality] {
+            let evidence = styleBookEvidence.filter { $0.dimension == dimension && $0.score != nil }
+            guard !evidence.isEmpty, let index = scores.firstIndex(where: { $0.dimension == dimension }) else { continue }
+            let values = evidence.compactMap(\.score)
+            guard !values.isEmpty else { continue }
+            let mean = values.reduce(0, +) / Double(values.count)
+            let confidence = evidence.map(\.confidence).max() ?? 0
+            let blend = min(0.2, 0.12 + confidence * 0.08)
+            let current = scores[index]
+            scores[index] = StylingDimensionScore(
+                dimension: dimension, score: current.score * (1 - blend) + mean * blend,
+                confidence: max(current.confidence, confidence),
+                explanation: current.explanation + "；StyleBook：" + evidence.prefix(3).map(\.guidance).joined(separator: "；")
+            )
+        }
+
         let weights = StylingWeights().values
         let totalWeight = scores.reduce(0.0) { $0 + (weights[$1.dimension] ?? 0) }
         let weighted = totalWeight > 0
@@ -100,7 +119,8 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             confidence: confidence,
             revisionSuggestions: suggestions,
             reason: outfitReason(candidate, garments: selected),
-            anchorEvidence: anchorEvidence
+            anchorEvidence: anchorEvidence,
+            styleBookEvidence: styleBookEvidence
         )
     }
 

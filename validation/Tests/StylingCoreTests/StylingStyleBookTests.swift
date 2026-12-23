@@ -1,0 +1,70 @@
+import Foundation
+import Testing
+@testable import StylingCore
+
+struct StylingStyleBookTests {
+    @Test func structuredRulesAreInvokedAndTraceable() async throws {
+        let garments=[
+            StylingGarment(id:"top",name:"短棕衬衫",role:.top,colorFamily:"棕",colorTone:"warm",isAccent:true,fit:"loose",length:"short",fabric:"棉",materialFeel:"crisp",structure:"crisp"),
+            StylingGarment(id:"bottom",name:"高腰裤",role:.bottom,colorFamily:"棕",colorTone:"warm",fit:"regular",fabric:"羊毛",materialFeel:"soft",waistRise:"high",structure:"soft"),
+            StylingGarment(id:"shoe",name:"棕鞋",role:.shoes,colorFamily:"棕",colorTone:"warm"),
+            StylingGarment(id:"bag",name:"黑包",role:.bag,colorFamily:"黑",colorTone:"neutral")
+        ]
+        let result=try await StylingRuleEvaluator().evaluate(
+            StylingCandidate(garmentIDs:garments.map { $0.id },styleDirection:"日常"),
+            garments:garments,preferences:StylingPreferenceProfile(),
+            body:BodyProportionProfile(torsoToLegs:0.75,confidence:0.8),request:StylingRequest())
+        let e=result.styleBookEvidence ?? []
+        #expect(e.contains{$0.id=="color.maximum-three-families" && $0.score != nil})
+        #expect(e.contains{$0.id=="color-single-accent-near-face"})
+        #expect(e.contains{$0.id=="silhouette-short-top-high-rise"})
+        #expect(e.contains{$0.id=="material-structured-soft-pair"})
+        #expect(e.allSatisfy{!$0.guidance.isEmpty && $0.confidence>0})
+    }
+
+    @Test func portraitRulesUseOnlyExplicitFaceAndSkinFacts() async throws {
+        let appearance=StylingAppearanceProfile(faceShape:"圆脸",hairLength:"medium",hairTexture:"straight",undertone:"warm",finishingPreferences:["hair","makeup"])
+        let garment=StylingGarment(id:"top",name:"珊瑚上衣",role:.top,isAccent:true)
+        let result=try await StylingRuleEvaluator().evaluate(
+            StylingCandidate(garmentIDs:["top"],styleDirection:"日常"),garments:[garment],
+            preferences:StylingPreferenceProfile(),body:nil,
+            request:StylingRequest(lifestyle:StylingLifestyleContext(occasion:"约会"),appearance:appearance))
+        let e=result.styleBookEvidence ?? []
+        #expect(e.contains{$0.id=="appearance-face-shape-hair" && $0.guidance.contains("圆脸")})
+        #expect(e.contains{$0.id=="appearance-makeup-balance-accent" && $0.guidance.contains("暖肤色")})
+        #expect(e.filter{$0.id.hasPrefix("appearance-")}.allSatisfy{$0.score == nil})
+    }
+
+    @Test func missingFactsStayNeutral() async throws {
+        let candidate=StylingCandidate(garmentIDs:["top","bottom"],styleDirection:"日常")
+        let garments=[StylingGarment(id:"top",name:"上衣",role:.top),StylingGarment(id:"bottom",name:"下装",role:.bottom)]
+        let evaluator=StylingRuleEvaluator()
+        let a=try await evaluator.evaluate(candidate,garments:garments,preferences:StylingPreferenceProfile(),body:nil,request:StylingRequest())
+        let b=try await evaluator.evaluate(candidate,garments:garments,preferences:StylingPreferenceProfile(),body:nil,request:StylingRequest(appearance:StylingAppearanceProfile()))
+        #expect((b.styleBookEvidence ?? []).isEmpty)
+        #expect(a.dimensionScores==b.dimensionScores)
+        #expect(a.weightedScore==b.weightedScore)
+    }
+
+    @Test func rainRuleRequiresExplicitRainAndKnownSensitiveMaterial() async throws {
+        let candidate=StylingCandidate(garmentIDs:["suede","canvas"],styleDirection:"日常")
+        let garments=[StylingGarment(id:"suede",name:"麂皮外套",role:.outerwear,fabric:"麂皮"),StylingGarment(id:"canvas",name:"帆布鞋",role:.shoes,fabric:"帆布")]
+        let dry=try await StylingRuleEvaluator().evaluate(candidate,garments:garments,preferences:StylingPreferenceProfile(),body:nil,request:StylingRequest())
+        let wet=try await StylingRuleEvaluator().evaluate(candidate,garments:garments,preferences:StylingPreferenceProfile(),body:nil,request:StylingRequest(lifestyle:StylingLifestyleContext(weather:StylingWeather(isRaining:true))))
+        #expect(!(dry.styleBookEvidence ?? []).contains{$0.id=="material-rain-sensitive"})
+        #expect((wet.styleBookEvidence ?? []).contains{$0.id=="material-rain-sensitive"})
+    }
+
+    @Test func genderedLabelNeverBecomesExclusionAndUsesFitFacts() async throws {
+        let garment=StylingGarment(id:"blazer",name:"男装西装",role:.outerwear,garmentLine:"men",fit:"regular",fitObservation:.comfortable)
+        let result=try await StylingRuleEvaluator().evaluate(
+            StylingCandidate(garmentIDs:["blazer"],styleDirection:"日常"),garments:[garment],
+            preferences:StylingPreferenceProfile(),body:nil,request:StylingRequest())
+        let evidence=result.styleBookEvidence?.first{$0.id=="gender-inclusive-fit-over-label"}
+        #expect(evidence != nil)
+        #expect(evidence?.guidance.contains("不作为排除条件")==true)
+        #expect(!result.hasHardViolation)
+    }
+
+
+}

@@ -68,6 +68,8 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
     var secondaryColorHex: String?
     var colorFamily: String?
     var colorTone: String?
+    /// Existing garment line label; descriptive only, never an exclusion gate.
+    var garmentLine: String?
     var taste: ItemTaste?
     var isAccent: Bool
     var styleCues: [String]
@@ -120,6 +122,7 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
         secondaryColorHex: String? = nil,
         colorFamily: String? = nil,
         colorTone: String? = nil,
+        garmentLine: String? = nil,
         taste: ItemTaste? = nil,
         isAccent: Bool = false,
         styleCues: [String] = [],
@@ -169,6 +172,7 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
         self.secondaryColorHex = secondaryColorHex
         self.colorFamily = colorFamily
         self.colorTone = colorTone
+        self.garmentLine = garmentLine
         self.taste = taste
         self.isAccent = isAccent
         self.styleCues = styleCues
@@ -361,6 +365,25 @@ struct StylingLifestyleContext: Codable, Hashable, Sendable {
     }
 }
 
+/// Explicit portrait/profile facts used only for optional hair and makeup guidance.
+struct StylingAppearanceProfile: Codable, Hashable, Sendable {
+    var faceShape: String?
+    var hairDescription: String?
+    var hairLength: String?
+    var hairTexture: String?
+    var undertone: String?
+    var facialHair: String?
+    var gender: String?
+    var finishingPreferences: Set<String>
+    init(faceShape: String? = nil, hairDescription: String? = nil, hairLength: String? = nil,
+         hairTexture: String? = nil, undertone: String? = nil, facialHair: String? = nil,
+         gender: String? = nil, finishingPreferences: Set<String> = []) {
+        self.faceShape=faceShape; self.hairDescription=hairDescription; self.hairLength=hairLength
+        self.hairTexture=hairTexture; self.undertone=undertone; self.facialHair=facialHair
+        self.gender=gender; self.finishingPreferences=finishingPreferences
+    }
+}
+
 struct StylingRequest: Codable, Hashable, Sendable {
     var requestID: String
     var userIntent: String?
@@ -376,6 +399,7 @@ struct StylingRequest: Codable, Hashable, Sendable {
     var sceneEnvironment: StylingSceneEnvironment?
     /// Transient anchor principles used by evaluation; not persisted user data.
     var stylePrinciples: [StylePrinciple]
+    var appearance: StylingAppearanceProfile?
 
     init(
         requestID: String = UUID().uuidString,
@@ -388,7 +412,8 @@ struct StylingRequest: Codable, Hashable, Sendable {
         excludedOutfitSignatures: Set<String> = [],
         requestedLookCount: Int = 3,
         sceneEnvironment: StylingSceneEnvironment? = nil,
-        stylePrinciples: [StylePrinciple] = []
+        stylePrinciples: [StylePrinciple] = [],
+        appearance: StylingAppearanceProfile? = nil
     ) {
         self.requestID = requestID
         self.userIntent = userIntent
@@ -401,11 +426,12 @@ struct StylingRequest: Codable, Hashable, Sendable {
         self.requestedLookCount = min(5, max(1, requestedLookCount))
         self.sceneEnvironment = sceneEnvironment
         self.stylePrinciples = stylePrinciples
+        self.appearance = appearance
     }
 
     private enum CodingKeys: String, CodingKey {
         case requestID, userIntent, lifestyle, expression, preferredGarmentIDs
-        case excludedGarmentIDs, recentOutfitSignatures, excludedOutfitSignatures, requestedLookCount, sceneEnvironment, stylePrinciples
+        case excludedGarmentIDs, recentOutfitSignatures, excludedOutfitSignatures, requestedLookCount, sceneEnvironment, stylePrinciples, appearance
     }
 
     /// Requests are transient today, but tolerant decoding keeps future cached/API payloads
@@ -423,7 +449,8 @@ struct StylingRequest: Codable, Hashable, Sendable {
             excludedOutfitSignatures: try container.decodeIfPresent(Set<String>.self, forKey: .excludedOutfitSignatures) ?? [],
             requestedLookCount: try container.decodeIfPresent(Int.self, forKey: .requestedLookCount) ?? 3,
             sceneEnvironment: try container.decodeIfPresent(StylingSceneEnvironment.self, forKey: .sceneEnvironment),
-            stylePrinciples: try container.decodeIfPresent([StylePrinciple].self, forKey: .stylePrinciples) ?? []
+            stylePrinciples: try container.decodeIfPresent([StylePrinciple].self, forKey: .stylePrinciples) ?? [],
+            appearance: try container.decodeIfPresent(StylingAppearanceProfile.self, forKey: .appearance)
         )
     }
 }
@@ -627,6 +654,18 @@ struct StylingDimensionScore: Codable, Hashable, Sendable {
     }
 }
 
+/// Evidence from one named StyleBook rule. Nil score denotes guidance-only advice.
+struct StylingStyleBookEvidence: Codable, Hashable, Sendable, Identifiable {
+    var id: String
+    var domain: String
+    var dimension: StylingScoreDimension?
+    var score: Double?
+    var confidence: Double
+    var garmentIDs: [String]
+    var observedFacts: [String]
+    var guidance: String
+}
+
 struct StylingEvaluation: Codable, Hashable, Sendable {
     var candidateID: String
     var findings: [StylingConstraintFinding]
@@ -638,6 +677,7 @@ struct StylingEvaluation: Codable, Hashable, Sendable {
     var reason: String? = nil
     /// Optional for backward-compatible decoding of previously persisted evaluations.
     var anchorEvidence: [StylingAnchorEvidence]? = nil
+    var styleBookEvidence: [StylingStyleBookEvidence]? = nil
 
     var hasHardViolation: Bool {
         findings.contains { $0.severity == .hard }

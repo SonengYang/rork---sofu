@@ -82,6 +82,7 @@ enum LegacyItemAdapter {
             secondaryColorHex: unresolved.contains("colorName") ? nil : nonEmpty(item.color2),
             colorFamily: known(nonEmpty(item.colorName), "colorName"),
             colorTone: known(item.tone.rawValue, "colorName"),
+            garmentLine: known(nonEmpty(item.line), "line"),
             taste: item.taste,
             isAccent: item.isAccent,
             styleCues: Array(Set(cues)).sorted(),
