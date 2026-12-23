@@ -66,12 +66,26 @@ struct StylingEngine: Sendable {
             }.map(\.id)).union(request.preferredGarmentIDs)
             effectiveRanker = standard
         }
-        let ranked = effectiveRanker.rank(
-            explainedCandidates,
-            evaluations: evaluations,
-            request: request,
-            weights: weights
-        )
+        let rankingResult: StylingRankingResult
+        if let standardRanker = effectiveRanker as? StylingCandidateRanker {
+            rankingResult = standardRanker.rankWithAudit(
+                explainedCandidates,
+                evaluations: evaluations,
+                request: request,
+                weights: weights
+            )
+        } else {
+            rankingResult = StylingRankingResult(
+                candidates: effectiveRanker.rank(
+                    explainedCandidates,
+                    evaluations: evaluations,
+                    request: request,
+                    weights: weights
+                ),
+                audit: StylingRankingAudit(orderedCandidateIDs: [], adjustments: [])
+            )
+        }
+        let ranked = rankingResult.candidates
         let selectedIDs = Set(ranked.map(\.id))
         let rankedEvaluations = ranked.compactMap { candidate in
             evaluations.first { $0.candidateID == candidate.id }
@@ -101,7 +115,32 @@ struct StylingEngine: Sendable {
             candidates: ranked,
             evaluations: rankedEvaluations,
             diagnostics: diagnostics,
-            usedFallback: false
+            usedFallback: false,
+            rankingAudit: rankingResult.audit,
+            recommendationReasons: Dictionary(uniqueKeysWithValues: ranked.compactMap { candidate in
+                guard let evaluation = evaluations.first(where: { $0.candidateID == candidate.id }) else { return nil }
+                let reasons = evaluation.dimensionScores.compactMap { dimensionScore -> StylingReasonEvidence? in
+                    guard dimensionScore.confidence >= 0.5,
+                          !dimensionScore.explanation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+                    let domain: StylingEvidenceDomain
+                    switch dimensionScore.dimension {
+                    case .personalStyle: domain = .personalPreference
+                    case .proportion: domain = .bodyProfile
+                    case .lifestyleFit, .occasionFit, .practicality: domain = .sceneEnvironment
+                    case .diversity: domain = .recommendationHistory
+                    case .visualHarmony, .materialHarmony, .wardrobeDiscovery, .simplicity: domain = .wardrobeFacts
+                    }
+                    return StylingReasonEvidence(
+                        dimension: dimensionScore.dimension,
+                        score: dimensionScore.score,
+                        confidence: dimensionScore.confidence,
+                        explanation: dimensionScore.explanation,
+                        evidenceDomain: domain,
+                        supportingGarmentIDs: candidate.garmentIDs
+                    )
+                }
+                return (candidate.id, reasons)
+            })
         )
     }
 }

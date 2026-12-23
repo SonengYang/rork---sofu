@@ -604,4 +604,8 @@ struct StylingEngineResult: Codable, Hashable, Sendable {
     var evaluations: [StylingEvaluation]
     var diagnostics: [String]
     var usedFallback: Bool
+    /// Optional for backward-compatible decoding of previously persisted results.
+    var rankingAudit: StylingRankingAudit? = nil
+    /// Reasons are keyed by candidate ID and each entry links to an actual dimension score.
+    var recommendationReasons: [String: [StylingReasonEvidence]]? = nil
 }

@@ -89,6 +89,67 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         return base - repeatPenalty - similarityPenalty - sameDirectionPenalty
     }
 
+    /// Runs the unchanged ranker and records the adjustments that explain each selected
+    /// candidate's position relative to candidates already selected.
+    func rankWithAudit(
+        _ candidates: [StylingCandidate],
+        evaluations: [StylingEvaluation],
+        request: StylingRequest,
+        weights: StylingWeights
+    ) -> StylingRankingResult {
+        let ranked = rank(candidates, evaluations: evaluations, request: request, weights: weights)
+        let evaluationByID = Dictionary(evaluations.map { ($0.candidateID, $0) }, uniquingKeysWith: { first, _ in first })
+        var selected: [StylingCandidate] = []
+        var adjustments: [StylingRankingAdjustment] = []
+
+        for candidate in ranked {
+            guard let evaluation = evaluationByID[candidate.id] else {
+                selected.append(candidate)
+                continue
+            }
+            if request.recentOutfitSignatures.contains(candidate.signature) {
+                adjustments.append(StylingRankingAdjustment(
+                    candidateID: candidate.id,
+                    kind: .recentRepeat,
+                    amount: recentRepeatPenalty,
+                    reason: "该组合出现在近期搭配记录中，因此应用近期重复惩罚。"
+                ))
+            }
+            if let mostSimilar = selected.map({ prior in
+                (prior, overlapRatio(candidate.garmentIDs, prior.garmentIDs))
+            }).max(by: { $0.1 < $1.1 }), mostSimilar.1 > 0 {
+                let amount = mostSimilar.1 * overlapPenalty * 100
+                adjustments.append(StylingRankingAdjustment(
+                    candidateID: candidate.id,
+                    kind: .similarity,
+                    amount: amount,
+                    reason: "与已选搭配的非复用核心单品重合度为\(Int((mostSimilar.1 * 100).rounded()))%，因此应用多样性相似度惩罚。",
+                    comparedCandidateID: mostSimilar.0.id
+                ))
+            }
+            if let sameDirection = selected.first(where: {
+                normalized($0.styleDirection) == normalized(candidate.styleDirection)
+            }) {
+                adjustments.append(StylingRankingAdjustment(
+                    candidateID: candidate.id,
+                    kind: .repeatedStyleDirection,
+                    amount: 4,
+                    reason: "与已选搭配采用相同风格方向，因此应用风格重复惩罚。",
+                    comparedCandidateID: sameDirection.id
+                ))
+            }
+            selected.append(candidate)
+        }
+
+        return StylingRankingResult(
+            candidates: ranked,
+            audit: StylingRankingAudit(
+                orderedCandidateIDs: ranked.map(\.id),
+                adjustments: adjustments
+            )
+        )
+    }
+
     private func overlapRatio(_ lhs: [String], _ rhs: [String]) -> Double {
         let a = Set(lhs).subtracting(reusableGarmentIDs)
         let b = Set(rhs).subtracting(reusableGarmentIDs)
