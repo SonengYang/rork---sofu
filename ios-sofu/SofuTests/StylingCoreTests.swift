@@ -1690,4 +1690,22 @@ struct StylingCoreTests {
         #expect(result.evaluations.allSatisfy { !$0.hasHardViolation })
     }
 
+
+    @Test func skirtBoundarySynonymsAllBlockSkirtGarmentsWithoutBlockingTrousers() {
+        let skirt = StylingGarment(id: "synonym-skirt", name: "黑色半身裙", role: .bottom, garmentKind: "半身裙")
+        let trousers = StylingGarment(id: "synonym-trousers", name: "黑色直筒裤", role: .bottom, garmentKind: "长裤")
+        let aliases = [
+            "不穿裙子", "不穿半裙", "不接受裙装", "拒绝裙装", "不要裙子",
+            "不喜欢裙装", "不想穿裙装", "避免裙装", "排除裙装"
+        ]
+
+        #expect(aliases.allSatisfy {
+            StylingHardConstraintChecker.matchesStyleDNANever([$0], garment: skirt)
+        })
+        #expect(aliases.allSatisfy {
+            !StylingHardConstraintChecker.matchesStyleDNANever([$0], garment: trousers)
+        })
+    }
+
+
 }
