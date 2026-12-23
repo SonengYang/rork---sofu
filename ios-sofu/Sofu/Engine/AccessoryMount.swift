@@ -449,7 +449,7 @@ nonisolated enum AccessoryMount {
 }
 
 extension Jewelry {
-    static func isRingSub(_ s: String?) -> Bool { s == "ring_plain" || s == "ring_bold" }
+    nonisolated static func isRingSub(_ s: String?) -> Bool { s == "ring_plain" || s == "ring_bold" }
 }
 
 // MARK: - 袜类建议（不入库）
