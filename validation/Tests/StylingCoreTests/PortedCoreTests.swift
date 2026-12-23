@@ -978,8 +978,8 @@ extension StylingCoreTests {
 extension StylingCoreTests {
     @Test func sameWardrobeSceneChangesCandidateExplorationOrder() async throws {
         let garments = [
-            StylingGarment(id: "scene-light-top", name: "透气亚麻衬衫", role: .top, fabric: "亚麻", warmthLevel: 1, formality: 2, seasonTags: ["夏"]),
-            StylingGarment(id: "scene-warm-top", name: "厚羊毛针织", role: .top, fabric: "羊毛", warmthLevel: 5, formality: 3, seasonTags: ["冬"]),
+            StylingGarment(id: "scene-light-top", name: "透气亚麻衬衫", role: .top, fabric: "亚麻", formality: 2, warmthLevel: 1, seasonTags: ["夏"]),
+            StylingGarment(id: "scene-warm-top", name: "厚羊毛针织", role: .top, fabric: "羊毛", formality: 3, warmthLevel: 5, seasonTags: ["冬"]),
             StylingGarment(id: "scene-bottom", name: "长裤", role: .bottom, formality: 2),
             StylingGarment(id: "scene-shoe", name: "日常鞋", role: .shoes, formality: 2)
         ]
@@ -998,7 +998,7 @@ extension StylingCoreTests {
         )
         #expect(!hot.isEmpty && !cold.isEmpty)
         #expect(hot.first?.garmentIDs != cold.first?.garmentIDs)
-        #expect(Set(hot.flatMap(\.garmentIDs)) == Set(cold.flatMap(\.garmentIDs)))
+        #expect(Set(hot.flatMap { $0.garmentIDs }) == Set(cold.flatMap { $0.garmentIDs }))
     }
 
     @Test func sameSceneDifferentBodyProfilesChangeExplorationWithoutExcludingItems() async throws {
@@ -1020,7 +1020,7 @@ extension StylingCoreTests {
         )
         #expect(!longTorso.isEmpty && !shortTorso.isEmpty)
         #expect(longTorso.first?.garmentIDs != shortTorso.first?.garmentIDs)
-        #expect(Set(longTorso.flatMap(\.garmentIDs)) == Set(shortTorso.flatMap(\.garmentIDs)))
+        #expect(Set(longTorso.flatMap { $0.garmentIDs }) == Set(shortTorso.flatMap { $0.garmentIDs }))
     }
 
     @Test func softStylePreferencesPrioritizeButNeverBecomeHardConstraints() async throws {
