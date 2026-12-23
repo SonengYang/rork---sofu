@@ -943,8 +943,8 @@ struct SceneEnvironmentTests {
     @Test func unknownAttireIntensityAndFreeTextDoNotInventOccasionRequirements() {
         let occasion = StylingOccasionContext(
             name: "黑领结商务晚宴",
-            dressCode: "必须穿礼服",
-            attireIntensity: .unknown
+            attireIntensity: .unknown,
+            dressCode: "必须穿礼服"
         )
         #expect(occasion.resolvedCategory == .unknown)
         #expect(occasion.resolvedFormalityTarget == nil)
