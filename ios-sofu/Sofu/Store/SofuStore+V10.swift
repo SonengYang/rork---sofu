@@ -127,6 +127,7 @@ extension SofuStore {
         let shadowDNA = personalDNA
         let shadowTaste = effectiveTaste
         let shadowTrack = styleTracks?.track(for: key)
+        let shadowBoundaries = state.userStyleBoundaries
         let shadowCommuteMode = state.commuteMode
         let shadowCommuteLength = state.commuteLength
         let shadowOutdoorTime = state.outdoorTime
@@ -137,6 +138,7 @@ extension SofuStore {
                 styleTrack: shadowTrack,
                 dna: shadowDNA,
                 taste: shadowTaste,
+                explicitStyleBoundaries: shadowBoundaries,
                 commuteMode: shadowCommuteMode,
                 commuteLength: shadowCommuteLength,
                 outdoorTime: shadowOutdoorTime,
