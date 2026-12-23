@@ -26,7 +26,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             score(.proportion, proportion(candidate, garments: selected, body: body, request: request)),
             score(.lifestyleFit, lifestyleFit(selected, context: request.lifestyle, sceneEnvironment: request.sceneEnvironment)),
             score(.occasionFit, occasionFit(selected, occasion: request.lifestyle.occasion, sceneEnvironment: request.sceneEnvironment)),
-            score(.practicality, practicality(selected, context: request.lifestyle)),
+            score(.practicality, practicality(selected, context: request.lifestyle, sceneEnvironment: request.sceneEnvironment)),
             score(.wardrobeDiscovery, wardrobeDiscovery(candidate, garments: selected)),
             score(.simplicity, simplicity(selected)),
             score(.diversity, request.recentOutfitSignatures.contains(candidate.signature) ? (0, "最近已经推荐过这套组合。", 0.9) : (75, "与近期搭配记录没有完全重复。", 0.55))
@@ -629,16 +629,110 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         return (clamp(96 - distance * 15), "以主要衣物为主评估正式程度，鞋包配饰作为辅助参考；\(venueNote)\(dressCodeNote)\(requirementNote)。场合目标与参考要求只参与软评价，不自动形成硬性禁用。", 0.6)
     }
 
-    private func practicality(_ garments: [StylingGarment], context: StylingLifestyleContext) -> (Double, String, Double) {
+    private func practicality(
+        _ garments: [StylingGarment],
+        context: StylingLifestyleContext,
+        sceneEnvironment: StylingSceneEnvironment?
+    ) -> (Double, String, Double) {
         var result = 88.0
         var notes: [String] = []
-        if context.commuteMode == .cycling || context.commuteMode == .motorcycle {
-            if garments.contains(where: { ($0.role == .bottom || $0.role == .outerwear) && $0.length == "floor" }) {
+
+        let floorLengthBottom = garments.contains { $0.role == .bottom && $0.length == "floor" }
+        let floorLengthOuterwear = garments.contains { $0.role == .outerwear && $0.length == "floor" }
+        let restrictiveFootwear = garments.contains {
+            $0.role == .shoes && ($0.fitObservation == .tooSmall || normalized($0.fit ?? "").contains("tight"))
+        }
+        let restrictiveBottom = garments.contains {
+            $0.role == .bottom && ($0.fitObservation == .tooSmall || normalized($0.fit ?? "").contains("tight"))
+        }
+
+        switch context.commuteMode {
+        case .walking:
+            if floorLengthBottom {
+                result -= 7
+                notes.append("步行时过长裤脚可能增加绊碰与整理负担")
+            }
+            if restrictiveFootwear {
+                result -= 10
+                notes.append("步行距离较长时，偏紧鞋履可能影响舒适度")
+            }
+        case .publicTransit:
+            if floorLengthOuterwear {
+                result -= 5
+                notes.append("公共交通拥挤或上下车时，过长外套需要注意衣摆收纳")
+            }
+            if restrictiveFootwear {
+                result -= 4
+                notes.append("公共交通换乘步行时，偏紧鞋履可能降低舒适度")
+            }
+        case .driving:
+            if restrictiveBottom {
+                result -= 8
+                notes.append("驾车久坐时，偏紧下装可能影响坐姿舒适度")
+            }
+            if floorLengthOuterwear {
+                result -= 5
+                notes.append("驾车时过长外套可能在座椅处堆叠")
+            }
+        case .cycling, .motorcycle:
+            if floorLengthBottom || floorLengthOuterwear {
                 result -= 22
                 notes.append("过长衣摆或裤脚可能影响骑行安全")
             }
+            if restrictiveFootwear {
+                result -= 5
+                notes.append("骑行时偏紧鞋履可能影响脚部活动")
+            }
+        case .mixed, .unknown:
+            break
         }
-        return (clamp(result), notes.isEmpty ? "没有发现明显的日常行动限制。" : notes.joined(separator: "；"), 0.55)
+
+        switch context.activityLevel {
+        case .mostlySeated:
+            if restrictiveBottom {
+                result -= 5
+                notes.append("长时间坐姿下，偏紧下装可能降低舒适度")
+            }
+        case .lightMovement:
+            if restrictiveFootwear {
+                result -= 4
+                notes.append("轻度活动需要保留足部活动空间")
+            }
+        case .extensiveWalking:
+            if restrictiveFootwear {
+                result -= 12
+                notes.append("长时间步行更需要舒适、合脚的鞋履")
+            }
+            if floorLengthBottom {
+                result -= 5
+                notes.append("长时间步行时建议留意裤脚长度")
+            }
+        case .outdoorActivity:
+            if restrictiveFootwear {
+                result -= 8
+                notes.append("户外活动需要足部保持灵活与舒适")
+            }
+            if floorLengthBottom {
+                result -= 4
+                notes.append("户外活动时过长裤脚可能增加行动负担")
+            }
+        case .unknown:
+            break
+        }
+
+        let confidence: Double
+        if context.commuteMode == .unknown && context.activityLevel == .unknown {
+            confidence = 0.35
+        } else {
+            confidence = 0.65
+        }
+        let sourceNote = sceneEnvironment?.travel?.evidence.isEmpty == false
+            ? "已结合出行信息"
+            : "出行信息按已知字段评估"
+        let explanation = notes.isEmpty
+            ? "没有发现明显的日常行动限制；\(sourceNote)。"
+            : notes.joined(separator: "；")
+        return (clamp(result), explanation, confidence)
     }
 
     private func wardrobeDiscovery(_ candidate: StylingCandidate, garments: [StylingGarment]) -> (Double, String, Double) {
