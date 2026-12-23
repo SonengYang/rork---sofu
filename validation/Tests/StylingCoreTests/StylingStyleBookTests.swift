@@ -197,4 +197,32 @@ struct StylingStyleBookTests {
         #expect(continuity?.observedFacts.contains("复古") == true)
     }
 
+    @Test func wholeOutfitEvaluationIgnoresAIUnconfirmedColorAndStyleFacts() async throws {
+        func uncertain(_ id: String, _ role: StylingGarmentRole, _ hex: String, _ cue: String) -> StylingGarment {
+            StylingGarment(
+                id: id, name: id, role: role, colorHex: hex, styleCues: [cue],
+                fieldConfidence: ["color": 0, "style": 0],
+                fieldEvidence: [
+                    "color": StylingAttributeEvidence(attribute: "color", source: "ai_recognition",
+                        confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: id),
+                    "style": StylingAttributeEvidence(attribute: "style", source: "ai_recognition",
+                        confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: id)
+                ]
+            )
+        }
+        let result = try await StylingRuleEvaluator().evaluate(
+            StylingCandidate(garmentIDs: ["top", "bottom"], styleDirection: "复古"),
+            garments: [
+                uncertain("top", .top, "#000000", "复古"),
+                uncertain("bottom", .bottom, "#FFFFFF", "复古")
+            ],
+            preferences: StylingPreferenceProfile(preferredStyleFamilies: ["复古"]),
+            body: nil, request: StylingRequest()
+        )
+        let evidence = result.outfitAestheticEvidence ?? []
+        #expect(!evidence.contains { $0.id == "outfit-color-hierarchy" })
+        #expect(!evidence.contains { $0.id == "outfit-style-fusion" })
+        #expect(!result.hasHardViolation)
+    }
+
 }
