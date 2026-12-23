@@ -6,10 +6,14 @@ enum StylingStyleBookEvaluator {
     static func evaluate(garments: [StylingGarment], body: BodyProportionProfile?, request: StylingRequest) -> [StylingStyleBookEvidence] {
         var result: [StylingStyleBookEvidence] = []
         result.append(contentsOf: color(garments))
+        result.append(contentsOf: colorMetrics(garments))
         result.append(contentsOf: proportion(garments, body))
+        result.append(contentsOf: silhouetteLength(garments, body))
         result.append(contentsOf: material(garments, request.lifestyle.weather))
+        result.append(contentsOf: layering(garments))
         result.append(contentsOf: occasion(garments, request))
         result.append(contentsOf: accessories(garments))
+        result.append(contentsOf: footwearAndBag(garments))
         result.append(contentsOf: genderInclusive(garments, body))
         result.append(contentsOf: appearance(request.appearance, garments, request.lifestyle.occasion))
         return result
@@ -69,6 +73,130 @@ enum StylingStyleBookEvaluator {
                 metals.map{"\($0.0.id):\($0.1)"},same ? "已记录的配饰金属色统一。" : "配饰金属色不统一，可统一包扣、腰带扣与首饰的金属方向。"))
         }
         return out
+    }
+
+
+    /// Uses actual hexadecimal colors when present. No color area is fabricated: focal-area
+    /// interpretation is emitted only from an explicit accent marker.
+    private static func colorMetrics(_ garments: [StylingGarment]) -> [StylingStyleBookEvidence] {
+        let measured = garments.compactMap { garment -> (StylingGarment, Double, Double)? in
+            guard let hex = garment.colorHex, let metrics = rgbMetrics(hex) else { return nil }
+            return (garment, metrics.lightness, metrics.saturation)
+        }
+        guard measured.count >= 2 else { return [] }
+        let lightness = measured.map { $0.1 }
+        let saturation = measured.map { $0.2 }
+        let lightRange = (lightness.max() ?? 0) - (lightness.min() ?? 0)
+        let saturationRange = (saturation.max() ?? 0) - (saturation.min() ?? 0)
+        var out: [StylingStyleBookEvidence] = []
+        out.append(evidence("color-value-contrast", "colorValue", .visualHarmony,
+            lightRange >= 0.12 && lightRange <= 0.55 ? 90 : (lightRange > 0.75 ? 58 : 78),
+            0.72, measured.map { $0.0 },
+            measured.map { "\($0.0.id):lightness=\(String(format: "%.2f", $0.1))" },
+            "依据单品 HEX 实测明度跨度 \(String(format: "%.2f", lightRange)) 评价明暗层次；跨度不是越大越好，需结合整体风格。"))
+        if saturationRange >= 0.18 {
+            out.append(evidence("color-chroma-hierarchy", "colorChroma", .visualHarmony,
+                saturationRange <= 0.55 ? 88 : 66, 0.68, measured.map { $0.0 },
+                measured.map { "\($0.0.id):saturation=\(String(format: "%.2f", $0.2))" },
+                "依据 HEX 实测纯度差异识别主次；纯度对比适度可形成焦点，强对比并非错误，只提示检查整体意图。"))
+        }
+        let accents = measured.filter { $0.0.isAccent }
+        if !accents.isEmpty {
+            out.append(evidence("color-explicit-focal-area", "colorArea", .visualHarmony, nil, 0.82,
+                accents.map { $0.0 }, accents.map { "\($0.0.id):isAccent=true" },
+                "仅将用户/识别流程明确标记的亮点作为视觉焦点；没有面积数据，不推算色块占比。"))
+        }
+        return out
+    }
+
+    private static func rgbMetrics(_ raw: String) -> (lightness: Double, saturation: Double)? {
+        var hex = raw.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        if hex.count == 3 { hex = hex.map { "\($0)\($0)" }.joined() }
+        guard hex.count == 6, let value = UInt64(hex, radix: 16) else { return nil }
+        let r = Double((value >> 16) & 255) / 255
+        let g = Double((value >> 8) & 255) / 255
+        let b = Double(value & 255) / 255
+        let maximum = max(r, g, b), minimum = min(r, g, b)
+        let delta = maximum - minimum
+        let lightness = (maximum + minimum) / 2
+        let saturation = delta == 0 ? 0 : delta / (1 - abs(2 * lightness - 1))
+        return (lightness, saturation)
+    }
+
+    private static func silhouetteLength(_ garments: [StylingGarment], _ body: BodyProportionProfile?) -> [StylingStyleBookEvidence] {
+        let top = garments.first { $0.role == .top }
+        let bottom = garments.first { $0.role == .bottom }
+        var out: [StylingStyleBookEvidence] = []
+        if let top, let bottom, let topLength = top.length, let bottomRise = bottom.waistRise {
+            let shortTop = ["short", "cropped", "短"].contains(norm(topLength))
+            let highRise = ["high", "高腰"].contains(norm(bottomRise))
+            let longTop = ["long", "hip", "长"].contains(norm(topLength))
+            let lowRise = ["low", "低腰"].contains(norm(bottomRise))
+            let supportsWaistDefinition = (shortTop && highRise) || (longTop && lowRise)
+            out.append(evidence("silhouette-length-waistline", "silhouetteLength", .proportion,
+                supportsWaistDefinition ? 90 : 76, 0.7, [top, bottom],
+                ["\(top.id):length=\(topLength)", "\(bottom.id):waistRise=\(bottomRise)"],
+                supportsWaistDefinition ? "上衣长度与腰位共同形成可观察的腰线关系；是否采用取决于个人审美。" :
+                "已记录上衣长度与下装腰位，但没有形成明显腰线强调；这不是错误，可按期望比例决定。"))
+        }
+        if let outer = garments.first(where: { $0.role == .outerwear }),
+           let top, let outerLength = outer.coatLength, let topLength = top.length {
+            let sameHem = norm(outerLength) == norm(topLength)
+            out.append(evidence("silhouette-layer-hem-relationship", "silhouetteLength", .proportion,
+                sameHem ? 78 : 88, 0.62, [outer, top],
+                ["\(outer.id):coatLength=\(outerLength)", "\(top.id):length=\(topLength)"],
+                sameHem ? "外套与内搭长度接近，层次边界较弱；可作为简洁方案，不自动扣分。" :
+                "外套与内搭长度存在差异，形成可见层次边界；需结合实际穿着比例判断。"))
+        }
+        if let body, body.confidence >= 0.45, let ratio = body.torsoToLegs,
+           let top, let bottom, let fit = top.fit, let rise = bottom.waistRise {
+            let emphasis = (ratio > 0.72 && ["short", "cropped", "短"].contains(norm(top.length ?? "")) && ["high", "高腰"].contains(norm(rise)))
+            let counterBalance = (ratio < 0.62 && ["regular", "loose", "宽松"].contains(norm(fit)) && ["mid", "normal", "中腰"].contains(norm(rise)))
+            out.append(evidence("proportion-body-fit-joint", "proportionFit", .proportion,
+                emphasis || counterBalance ? 90 : 78, min(0.9, body.confidence), [top, bottom],
+                ["torsoToLegs=\(String(format: "%.3f", ratio))", "\(top.id):fit=\(fit)", "\(bottom.id):waistRise=\(rise)"],
+                "将已测量躯干腿部比例与上衣版型、长度及下装腰位联合观察；不将某种显比例技巧设为唯一正确答案。"))
+        }
+        return out
+    }
+
+    private static func layering(_ garments: [StylingGarment]) -> [StylingStyleBookEvidence] {
+        let upper = garments.filter { [.top, .outerwear].contains($0.role) }
+        guard upper.count >= 2 else { return [] }
+        let known = upper.compactMap { garment -> (StylingGarment, Int)? in
+            guard let raw = garment.thickness else { return nil }
+            let key = norm(raw)
+            if ["light", "thin", "轻薄", "薄"].contains(key) { return (garment, 1) }
+            if ["medium", "中等", "适中"].contains(key) { return (garment, 2) }
+            if ["heavy", "thick", "厚", "厚重"].contains(key) { return (garment, 3) }
+            return nil
+        }
+        guard known.count >= 2 else { return [] }
+        let ordered = known.sorted { lhs, rhs in
+            let l = lhs.0.role == .top ? 0 : 1
+            let r = rhs.0.role == .top ? 0 : 1
+            return l == r ? lhs.1 < rhs.1 : l < r
+        }
+        let monotonic = zip(ordered, ordered.dropFirst()).allSatisfy { $0.1 <= $1.1 }
+        return [evidence("layering-thickness-progression", "layering", .materialHarmony,
+            monotonic ? 90 : 72, 0.68, known.map { $0.0 },
+            known.map { "\($0.0.id):thickness=\($0.1)" },
+            monotonic ? "已知内层至外层厚度逐步增加，层次关系清楚；轻薄内搭/中间层/外套只是可用结构之一。" :
+            "已知层次厚度并非递增；可形成有意反差，也可检查活动量与穿着舒适度，不作硬性否定。")]
+    }
+
+    private static func footwearAndBag(_ garments: [StylingGarment]) -> [StylingStyleBookEvidence] {
+        guard let shoe = garments.first(where: { $0.role == .shoes }),
+              let bag = garments.first(where: { $0.role == .bag }) else { return [] }
+        let shoeCues = Set((shoe.styleCues + (shoe.legacyTags ?? []) + [shoe.styleName ?? ""].filter { !$0.isEmpty }).map(norm))
+        let bagCues = Set((bag.styleCues + (bag.legacyTags ?? []) + [bag.styleName ?? ""].filter { !$0.isEmpty }).map(norm))
+        let overlap = shoeCues.intersection(bagCues)
+        guard !shoeCues.isEmpty || !bagCues.isEmpty else { return [] }
+        return [evidence("shoe-bag-style-echo", "accessoryStyle", .visualHarmony,
+            overlap.isEmpty ? 76 : 90, 0.58, [shoe, bag],
+            ["shoe:\(shoeCues.sorted().joined(separator: ","))", "bag:\(bagCues.sorted().joined(separator: ","))"],
+            overlap.isEmpty ? "鞋与包没有共同的已记录风格线索；可通过材质、色调或正式度呼应，不要求完全同风格。" :
+            "鞋与包共享已记录风格线索：\(overlap.sorted().joined(separator: "、"))，形成风格呼应。")]
     }
 
     private static func proportion(_ g: [StylingGarment], _ body: BodyProportionProfile?) -> [StylingStyleBookEvidence] {

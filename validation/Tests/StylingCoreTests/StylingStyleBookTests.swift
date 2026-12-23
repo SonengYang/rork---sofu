@@ -67,4 +67,62 @@ struct StylingStyleBookTests {
     }
 
 
+    @Test func colorRelationChangesAreScoredFromMeasuredValueAndChromaEvidence() async throws {
+        let candidate = StylingCandidate(garmentIDs: ["top", "bottom"], styleDirection: "日常")
+        func score(_ topHex: String, _ bottomHex: String) async throws -> StylingEvaluation {
+            try await StylingRuleEvaluator().evaluate(candidate, garments: [
+                StylingGarment(id: "top", name: "上衣", role: .top, colorHex: topHex, colorFamily: "棕"),
+                StylingGarment(id: "bottom", name: "下装", role: .bottom, colorHex: bottomHex, colorFamily: "棕")
+            ], preferences: StylingPreferenceProfile(), body: nil, request: StylingRequest())
+        }
+        let close = try await score("#806040", "#806044")
+        let contrast = try await score("#F2E8D8", "#202020")
+        let closeEvidence = close.styleBookEvidence ?? []
+        let contrastEvidence = contrast.styleBookEvidence ?? []
+        #expect(closeEvidence.contains { $0.id == "color-value-contrast" })
+        #expect(contrastEvidence.first { $0.id == "color-value-contrast" }?.score != closeEvidence.first { $0.id == "color-value-contrast" }?.score)
+        #expect(contrast.dimensionScores.first { $0.dimension == .visualHarmony }?.explanation.contains("明度") == true)
+    }
+
+    @Test func silhouetteMaterialAndLayeringChangesHaveDistinctTraceableEvidence() async throws {
+        let candidate = StylingCandidate(garmentIDs: ["top", "bottom", "coat"], styleDirection: "日常")
+        func evaluate(_ topFit: String, _ topLength: String, _ bottomRise: String,
+                      _ topThickness: String, _ coatThickness: String,
+                      _ topFeel: String) async throws -> StylingEvaluation {
+            try await StylingRuleEvaluator().evaluate(candidate, garments: [
+                StylingGarment(id: "top", name: "内搭", role: .top, fit: topFit, length: topLength,
+                    thickness: topThickness, materialFeel: topFeel),
+                StylingGarment(id: "bottom", name: "裤子", role: .bottom, waistRise: bottomRise),
+                StylingGarment(id: "coat", name: "外套", role: .outerwear, coatLength: "long",
+                    thickness: coatThickness, materialFeel: "structured")
+            ], preferences: StylingPreferenceProfile(), body: BodyProportionProfile(torsoToLegs: 0.76, confidence: 0.8), request: StylingRequest())
+        }
+        let balanced = try await evaluate("regular", "short", "high", "light", "heavy", "soft drape")
+        let looseLong = try await evaluate("oversized", "long", "low", "heavy", "light", "crisp structured")
+        let a = balanced.styleBookEvidence ?? []
+        let b = looseLong.styleBookEvidence ?? []
+        #expect(a.contains { $0.id == "silhouette-length-waistline" })
+        #expect(b.contains { $0.id == "silhouette-length-waistline" })
+        #expect(a.contains { $0.id == "proportion-body-fit-joint" })
+        #expect(a.contains { $0.id == "layering-thickness-progression" && $0.score == 90 })
+        #expect(b.contains { $0.id == "layering-thickness-progression" && $0.score == 72 })
+        #expect(a.contains { $0.id == "material-structured-soft-pair" })
+        #expect(b.contains { $0.id == "material-structured-soft-pair" })
+    }
+
+    @Test func shoeAndBagStyleEchoUsesObservedCuesAndMissingFactsRemainNeutral() async throws {
+        let candidate = StylingCandidate(garmentIDs: ["shoe", "bag"], styleDirection: "日常")
+        let matched = try await StylingRuleEvaluator().evaluate(candidate, garments: [
+            StylingGarment(id: "shoe", name: "鞋", role: .shoes, styleCues: ["极简"]),
+            StylingGarment(id: "bag", name: "包", role: .bag, styleCues: ["极简"])
+        ], preferences: StylingPreferenceProfile(), body: nil, request: StylingRequest())
+        let unmatched = try await StylingRuleEvaluator().evaluate(candidate, garments: [
+            StylingGarment(id: "shoe", name: "鞋", role: .shoes),
+            StylingGarment(id: "bag", name: "包", role: .bag)
+        ], preferences: StylingPreferenceProfile(), body: nil, request: StylingRequest())
+        #expect((matched.styleBookEvidence ?? []).contains { $0.id == "shoe-bag-style-echo" && $0.score == 90 })
+        #expect(!(unmatched.styleBookEvidence ?? []).contains { $0.id == "shoe-bag-style-echo" })
+        #expect(matched.dimensionScores.first { $0.dimension == .visualHarmony }?.score != nil)
+    }
+
 }
