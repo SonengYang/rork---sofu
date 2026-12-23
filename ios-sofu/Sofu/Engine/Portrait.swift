@@ -38,7 +38,8 @@ nonisolated enum PortraitAnalyzer {
                                            actionId: UUID().uuidString, maxTokens: 400)
         var info = try JSONDecoder().decode(PortraitInfo.self, from: json)
         info.bodySource = "ai"
-        info.bodyConfidence = (json["bodyConfidence"] as? Double).map { min(1, max(0, $0)) }
+        let payload = try JSONSerialization.jsonObject(with: json) as? [String: Any] ?? [:]
+        info.bodyConfidence = (payload["bodyConfidence"] as? Double).map { min(1, max(0, $0)) }
         info.bodyUserConfirmed = false
         info.bodyUpdatedAt = DateKey.string(.now)
         return info
