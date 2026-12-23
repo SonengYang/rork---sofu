@@ -163,7 +163,7 @@ struct SceneEnvironmentTests {
             garments: [skirt],
             preferences: StylingPreferenceProfile(
                 preferredStyleFamilies: ["甜美"],
-                styleDNANever: ["不穿裙"]
+                styleDNANever: ["裙子"]
             ),
             body: nil,
             request: request
