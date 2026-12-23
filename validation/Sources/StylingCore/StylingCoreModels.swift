@@ -726,6 +726,19 @@ struct StylingOutfitAestheticEvidence: Codable, Hashable, Sendable, Identifiable
     var explanation: String
 }
 
+/// Personal fit guidance is advisory only. Each suggestion links to confirmed body and garment facts;
+/// it never changes eligibility, hard constraints, or rule/visual scores.
+struct StylingPersonalFitEvidence: Codable, Hashable, Sendable, Identifiable {
+    var id: String
+    var domain: String
+    var confidence: Double
+    var garmentIDs: [String]
+    var bodyFacts: [String]
+    var garmentFacts: [String]
+    var preferenceFacts: [String]
+    var suggestion: String
+}
+
 struct StylingEvaluation: Codable, Hashable, Sendable {
     var candidateID: String
     var findings: [StylingConstraintFinding]
@@ -741,6 +754,8 @@ struct StylingEvaluation: Codable, Hashable, Sendable {
     var styleProfileEvidence: [StylingProfileEvidence]? = nil
     /// Whole-outfit relationships; optional to preserve decoding of prior evaluation snapshots.
     var outfitAestheticEvidence: [StylingOutfitAestheticEvidence]? = nil
+    /// Optional, evidence-linked personal fit guidance; advisory only.
+    var personalFitEvidence: [StylingPersonalFitEvidence]? = nil
 
     var hasHardViolation: Bool {
         findings.contains { $0.severity == .hard }

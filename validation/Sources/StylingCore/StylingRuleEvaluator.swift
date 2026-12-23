@@ -146,6 +146,12 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             )
         }
 
+        let personalFitEvidence = StylingPersonalFitEvaluator.evaluate(
+            garments: selected,
+            body: body,
+            preferences: preferences
+        )
+
         let weights = StylingWeights().values
         let totalWeight = scores.reduce(0.0) { $0 + (weights[$1.dimension] ?? 0) }
         let weighted = totalWeight > 0
@@ -180,6 +186,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             styleBookEvidence: styleBookEvidence,
             styleProfileEvidence: styleProfileEvidence,
             outfitAestheticEvidence: outfitAestheticEvidence
+            personalFitEvidence: personalFitEvidence
         )
     }
 

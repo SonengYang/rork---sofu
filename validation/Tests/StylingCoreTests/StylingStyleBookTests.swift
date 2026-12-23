@@ -244,4 +244,88 @@ struct StylingStyleBookTests {
         #expect(!result.hasHardViolation)
     }
 
+    @Test func personalFitGuidanceUsesConfirmedBodyAndGarmentFactsOnly() async throws {
+        let candidate = StylingCandidate(garmentIDs: ["top", "bottom"], styleDirection: "日常")
+        let garments = [
+            StylingGarment(id: "top", name: "短上衣", role: .top, fit: "regular", length: "cropped"),
+            StylingGarment(id: "bottom", name: "高腰裤", role: .bottom, fit: "wide", waistRise: "high")
+        ]
+        let body = BodyProportionProfile(
+            torsoToLegs: 0.68, shoulderToHip: 1.08,
+            preferredEmphasis: ["腰线"], confidence: 0.86
+        )
+        let result = try await StylingRuleEvaluator().evaluate(
+            candidate, garments: garments, preferences: StylingPreferenceProfile(),
+            body: body, request: StylingRequest()
+        )
+        let evidence = result.personalFitEvidence ?? []
+        let waist = evidence.first { $0.id == "personal-fit-waistline" }
+        #expect(waist != nil)
+        #expect(waist?.bodyFacts.contains("torsoToLegs=0.68") == true)
+        #expect(waist?.garmentFacts.contains("top:length=cropped") == true)
+        #expect(waist?.garmentFacts.contains("bottom:waistRise=high") == true)
+        #expect(!result.hasHardViolation)
+    }
+
+    @Test func personalFitGuidanceStaysNeutralWhenBodyDataIsMissingOrLowConfidence() async throws {
+        let candidate = StylingCandidate(garmentIDs: ["top", "bottom"], styleDirection: "日常")
+        let garments = [
+            StylingGarment(id: "top", name: "上衣", role: .top, fit: "slim", length: "short"),
+            StylingGarment(id: "bottom", name: "裤子", role: .bottom, fit: "wide", waistRise: "high")
+        ]
+        for body in [nil, BodyProportionProfile(torsoToLegs: 0.68, preferredEmphasis: ["腰线"], confidence: 0.2)] {
+            let result = try await StylingRuleEvaluator().evaluate(
+                candidate, garments: garments, preferences: StylingPreferenceProfile(),
+                body: body, request: StylingRequest()
+            )
+            #expect(!(result.personalFitEvidence ?? []).contains { $0.domain == "waistline" || $0.domain == "volumeBalance" })
+            #expect(!result.hasHardViolation)
+        }
+    }
+
+    @Test func personalFitGuidanceDoesNotUseUnconfirmedGarmentFields() async throws {
+        let candidate = StylingCandidate(garmentIDs: ["top", "bottom"], styleDirection: "日常")
+        let garments = [
+            StylingGarment(id: "top", name: "短上衣", role: .top, length: "cropped",
+                fieldConfidence: ["length": 0]),
+            StylingGarment(id: "bottom", name: "高腰裤", role: .bottom, waistRise: "high",
+                fieldEvidence: ["waistRise": StylingAttributeEvidence(
+                    attribute: "waistRise", source: "ai_recognition",
+                    confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "bottom"
+                )])
+        ]
+        let result = try await StylingRuleEvaluator().evaluate(
+            candidate, garments: garments, preferences: StylingPreferenceProfile(),
+            body: BodyProportionProfile(torsoToLegs: 0.68, preferredEmphasis: ["腰线"], confidence: 0.9),
+            request: StylingRequest()
+        )
+        #expect(!(result.personalFitEvidence ?? []).contains { $0.id == "personal-fit-waistline" })
+        #expect(!result.hasHardViolation)
+    }
+
+    @Test func personalFitPreferencesAndGrowthRemainAdvisoryAndDoNotChangeScores() async throws {
+        let candidate = StylingCandidate(garmentIDs: ["top", "bottom"], styleDirection: "日常")
+        let garments = [
+            StylingGarment(id: "top", name: "短上衣", role: .top, fit: "regular", silhouette: "relaxed", length: "cropped"),
+            StylingGarment(id: "bottom", name: "直筒裤", role: .bottom, fit: "regular", silhouette: "straight")
+        ]
+        let baseline = try await StylingRuleEvaluator().evaluate(
+            candidate, garments: garments, preferences: StylingPreferenceProfile(),
+            body: nil, request: StylingRequest()
+        )
+        let preferences = StylingPreferenceProfile(
+            preferredSilhouettes: ["relaxed"],
+            styleDNAGrowth: ["尝试 relaxed 轮廓"]
+        )
+        let guided = try await StylingRuleEvaluator().evaluate(
+            candidate, garments: garments, preferences: preferences,
+            body: nil, request: StylingRequest()
+        )
+        #expect((guided.personalFitEvidence ?? []).contains { $0.domain == "silhouettePreference" })
+        #expect((guided.personalFitEvidence ?? []).contains { $0.domain == "growthExploration" })
+        #expect(guided.dimensionScores == baseline.dimensionScores)
+        #expect(guided.weightedScore == baseline.weightedScore)
+        #expect(guided.findings == baseline.findings)
+    }
+
 }
