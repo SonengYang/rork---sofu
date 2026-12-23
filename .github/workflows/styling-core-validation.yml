@@ -47,8 +47,8 @@ jobs:
 
   ios-build:
     name: iOS app and test-target tests
-    # macos-26-intel is used here because the standard arm64 pool did not come online in Run #341.
-    runs-on: macos-26-intel
+    # Standard macOS 26 arm64 hosted runner; avoids the currently failing Intel acquisition pool.
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - name: Runner diagnostics
@@ -138,8 +138,8 @@ jobs:
 
   ios-release-archive:
     name: Sofu iOS App Release Archive
-    # macos-26 (arm64) is the fallback if the Intel macOS 26 pool is unavailable.
-    runs-on: macos-26-intel
+    # Standard macOS 26 arm64 hosted runner; generic iOS archive remains an arm64 device build.
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - name: Runner diagnostics
