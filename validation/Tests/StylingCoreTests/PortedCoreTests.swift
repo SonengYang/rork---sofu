@@ -1233,14 +1233,14 @@ extension StylingCoreTests {
     @Test func largeWardrobeExplorationCoversEveryAvailableOptionalCategory() async throws {
         var garments: [StylingGarment] = []
         for index in 0..<15 {
-            garments.append(StylingGarment(id: "fair-top-\\(index)", name: "上衣\\(index)", role: .top, styleCues: ["简约"]))
-            garments.append(StylingGarment(id: "fair-bottom-\\(index)", name: "下装\\(index)", role: .bottom, styleCues: ["简约"]))
+            garments.append(StylingGarment(id: "fair-top-\(index)", name: "上衣\(index)", role: .top, styleCues: ["简约"]))
+            garments.append(StylingGarment(id: "fair-bottom-\(index)", name: "下装\(index)", role: .bottom, styleCues: ["简约"]))
         }
         for index in 0..<4 {
-            garments.append(StylingGarment(id: "fair-outer-\\(index)", name: "外套\\(index)", role: .outerwear))
-            garments.append(StylingGarment(id: "fair-shoe-\\(index)", name: "鞋\\(index)", role: .shoes))
-            garments.append(StylingGarment(id: "fair-bag-\\(index)", name: "包\\(index)", role: .bag))
-            garments.append(StylingGarment(id: "fair-accessory-\\(index)", name: "配饰\\(index)", role: .accessory))
+            garments.append(StylingGarment(id: "fair-outer-\(index)", name: "外套\(index)", role: .outerwear))
+            garments.append(StylingGarment(id: "fair-shoe-\(index)", name: "鞋\(index)", role: .shoes))
+            garments.append(StylingGarment(id: "fair-bag-\(index)", name: "包\(index)", role: .bag))
+            garments.append(StylingGarment(id: "fair-accessory-\(index)", name: "配饰\(index)", role: .accessory))
         }
         let candidates = try await StylingCandidateGenerator(maximumCandidates: 120).generate(
             garments: garments,
@@ -1262,9 +1262,9 @@ extension StylingCoreTests {
     @Test func generatorRespectsConfiguredCandidateUpperBoundInLargeWardrobe() async throws {
         var garments: [StylingGarment] = []
         for index in 0..<24 {
-            garments.append(StylingGarment(id: "cap-top-\\(index)", name: "上衣\\(index)", role: .top, styleCues: ["日常"]))
-            garments.append(StylingGarment(id: "cap-bottom-\\(index)", name: "下装\\(index)", role: .bottom, styleCues: ["日常"]))
-            garments.append(StylingGarment(id: "cap-shoe-\\(index)", name: "鞋\\(index)", role: .shoes))
+            garments.append(StylingGarment(id: "cap-top-\(index)", name: "上衣\(index)", role: .top, styleCues: ["日常"]))
+            garments.append(StylingGarment(id: "cap-bottom-\(index)", name: "下装\(index)", role: .bottom, styleCues: ["日常"]))
+            garments.append(StylingGarment(id: "cap-shoe-\(index)", name: "鞋\(index)", role: .shoes))
         }
         let maximum = 180
         let generator = StylingCandidateGenerator(maximumCandidates: maximum)

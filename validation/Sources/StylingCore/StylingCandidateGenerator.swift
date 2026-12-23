@@ -285,11 +285,18 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
             return [zero]
         }
         output.append(zero)
+        if limit > 1 {
+            var allFirstChoices = zero
+            for dimension in 0..<counts.count where counts[dimension] > 1 {
+                allFirstChoices[dimension] = 1
+            }
+            if allFirstChoices.contains(where: { $0 > 0 }) { output.append(allFirstChoices) }
+        }
         for dimension in order {
             guard output.count < limit, counts[dimension] > 1 else { continue }
             var indices = zero
             indices[dimension] = 1
-            output.append(indices)
+            if !output.contains(indices) { output.append(indices) }
         }
         var diagonal = 2
         let maximumDiagonal = counts.reduce(0) { $0 + $1 - 1 }
