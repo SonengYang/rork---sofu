@@ -1751,6 +1751,9 @@ struct StylingCoreTests {
         let image = testPhoto()
         store.state.journalConsent = true
         store.state.journal = [JournalEntry(id: entryID, date: "2026-12-20", img: "symbol:journal")]
+        let existingEvidence = StyleTagEvidence(date: "2026-12-20", source: "journal", scene: "work",
+            tags: StyleTagSet(styles: ["干练"]), journalEntryID: entryID)
+        store.state.profile.preferredStyleTags = [existingEvidence]
         let gate = ControlledAsyncResult<StyleTagEvidence?>()
         store.journalEvidenceAnalyzer = { _, _, _ in await gate.wait() }
         let task = Task { await store.refineStyleDNA(image, entryId: entryID) }
@@ -1763,6 +1766,7 @@ struct StylingCoreTests {
         await task.value
 
         #expect(!store.state.journal.contains(where: { $0.id == entryID }))
+        #expect(store.state.profile.preferredStyleTags?.contains(existingEvidence) != true)
         #expect(store.state.profile.preferredStyleTags?.contains(late) != true)
     }
 
@@ -1780,7 +1784,8 @@ struct StylingCoreTests {
         let task = Task { await store.refineStyleDNA(image, entryId: entryID) }
         await gate.waitUntilStarted()
 
-        store.state.journalConsent = false
+        // Keep consent enabled: the old result must be rejected because its entry/photo was replaced,
+        // not merely because permission was withdrawn.
         store.addJournalPhoto(image, date: DateKey.date("2026-12-20") ?? .now)
         let replacement = store.state.journal.first(where: { $0.date == "2026-12-20" })
         let late = StyleTagEvidence(date: "2026-12-20", source: "journal", scene: "weekend",
