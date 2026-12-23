@@ -78,7 +78,7 @@ jobs:
           ))
           candidates = []
           for runtime, devices in data.get("devices", {}).items():
-              match = re.search(r"iOS-(\\d+)-(\\d+)", runtime)
+              match = re.search(r"iOS-(\d+)-(\d+)", runtime)
               if not match:
                   continue
               version = (int(match.group(1)), int(match.group(2)))
@@ -129,11 +129,11 @@ jobs:
         run: |
           set -euo pipefail
           echo "Running tests on simulator $SIMULATOR_DEVICE_ID"
-          xcodebuild test \\
-            -project ios-sofu/Sofu.xcodeproj \\
-            -scheme Sofu \\
-            -destination "platform=iOS Simulator,id=$SIMULATOR_DEVICE_ID" \\
-            -destination-timeout 180 \\
+          xcodebuild test \
+            -project ios-sofu/Sofu.xcodeproj \
+            -scheme Sofu \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_DEVICE_ID" \
+            -destination-timeout 180 \
             CODE_SIGNING_ALLOWED=NO
 
   ios-release-archive:
