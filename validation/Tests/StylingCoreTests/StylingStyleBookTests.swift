@@ -91,10 +91,9 @@ struct StylingStyleBookTests {
                       _ topFeel: String) async throws -> StylingEvaluation {
             try await StylingRuleEvaluator().evaluate(candidate, garments: [
                 StylingGarment(id: "top", name: "内搭", role: .top, fit: topFit, length: topLength,
-                    thickness: topThickness, materialFeel: topFeel),
-                StylingGarment(id: "bottom", name: "裤子", role: .bottom, waistRise: bottomRise, materialFeel: topFeel.contains("crisp") ? "crisp" : "soft"),
-                StylingGarment(id: "coat", name: "外套", role: .outerwear, coatLength: "long",
-                    thickness: coatThickness, materialFeel: "structured")
+                    materialFeel: topFeel, thickness: topThickness),
+                StylingGarment(id: "bottom", name: "裤子", role: .bottom, materialFeel: topFeel.contains("crisp") ? "crisp" : "soft", waistRise: bottomRise),
+                StylingGarment(id: "coat", name: "外套", role: .outerwear, materialFeel: "structured", thickness: coatThickness, coatLength: "long")
             ], preferences: StylingPreferenceProfile(), body: BodyProportionProfile(torsoToLegs: 0.76, confidence: 0.8), request: StylingRequest())
         }
         let balanced = try await evaluate("regular", "short", "high", "light", "heavy", "soft drape")
