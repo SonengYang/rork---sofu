@@ -330,4 +330,24 @@ struct StylingStyleBookTests {
         #expect(fitEvidence.allSatisfy { !$0.suggestion.isEmpty && $0.confidence <= 0.9 })
     }
 
+    @Test func unconfirmedSilhouetteDoesNotEarnPersonalPreferenceBonus() async throws {
+        let candidate = StylingCandidate(garmentIDs: ["top", "bottom"], styleDirection: "日常")
+        let garments = [
+            StylingGarment(id: "top", name: "上衣", role: .top, silhouette: "relaxed",
+                fieldConfidence: ["silhouette": 0],
+                fieldEvidence: ["silhouette": StylingAttributeEvidence(
+                    attribute: "silhouette", source: "ai_recognition",
+                    confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "top"
+                )]),
+            StylingGarment(id: "bottom", name: "裤子", role: .bottom)
+        ]
+        let result = try await StylingRuleEvaluator().evaluate(
+            candidate, garments: garments,
+            preferences: StylingPreferenceProfile(preferredSilhouettes: ["relaxed"]),
+            body: nil, request: StylingRequest()
+        )
+        #expect(result.styleProfileEvidence?.contains { $0.id == "profile-liked-fits" } != true)
+        #expect(result.dimensionScores.first { $0.dimension == StylingScoreDimension.personalStyle }?.score == 75)
+    }
+
 }
