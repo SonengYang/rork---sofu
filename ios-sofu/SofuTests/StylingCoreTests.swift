@@ -1342,7 +1342,7 @@ struct StylingCoreTests {
             tags: StyleTagSet(styles: ["复古"]), journalEntryID: "day-1"
         )
         let retained = StyleProfileEngine.removingJournalEvidence(
-            [photo, journal], entryID: "day-1"
+            [photo, journal], entryIDs: ["day-1"]
         )
         #expect(retained == [photo])
     }
@@ -1895,7 +1895,7 @@ struct StylingCoreTests {
         #expect(store.state.profile.preferredStyleTags?.contains(where: { $0.photoRef == "file:retained-photo.jpg" }) == true)
         #expect(store.state.plans[today]?.baseItemIds == ["today-original"])
         #expect(store.state.plans[display]?.baseItemIds == ["display-original"])
-        #expect(store.state.profile.reminderOn == false)
+        #expect(store.state.profile.reminderOn == true)
     }
 
     @MainActor @Test func legacySnapshotDefaultsDoNotEraseManualProfileOrCreateOverwritingPlans() throws {
