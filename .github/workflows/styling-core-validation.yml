@@ -26,6 +26,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
+      - name: Select Xcode 26.3 for project format 77
+        run: sudo xcode-select --switch /Applications/Xcode_26.3.app
       - name: Runner diagnostics
         run: |
           echo "event=${{ github.event_name }}"
@@ -47,7 +49,8 @@ jobs:
 
   ios-build:
     name: iOS app and test-target tests
-    runs-on: macos-15
+    # macos-15 (arm64) remains the fallback if the M1 runner pool recovers.
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - name: Runner diagnostics
@@ -72,9 +75,12 @@ jobs:
 
   ios-release-archive:
     name: Sofu iOS App Release Archive
-    runs-on: macos-15
+    # macos-15 (arm64) remains the fallback if the M1 runner pool recovers.
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
+      - name: Select Xcode 26.3 for project format 77
+        run: sudo xcode-select --switch /Applications/Xcode_26.3.app
       - name: Runner diagnostics
         run: |
           echo "event=${{ github.event_name }}"
