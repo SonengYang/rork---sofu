@@ -91,6 +91,8 @@ struct StyleCriticDimensionReport: Codable, Hashable, Sendable, Identifiable {
     var visualScore: Double?
     /// visualScore - ruleScore; nil when either side is unavailable.
     var difference: Double?
+    /// Plain-language explanation of the rule/visual gap; nil when either score is absent.
+    var differenceExplanation: String? = nil
     var confidence: Double
     var summary: String
     var evidenceIDs: [String]
@@ -125,9 +127,20 @@ struct StyleCritic: Sendable {
     ) async -> StyleCriticReport {
         let selectedIDs = Set(candidate.garmentIDs)
         let selected = garments.filter { selectedIDs.contains($0.id) }
-        let references = visualReferences.filter { reference in
-            !reference.payloadReference.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-            !Set(reference.garmentIDs).isDisjoint(with: selectedIDs)
+        // A reference is accepted only when the caller supplies a non-empty opaque image
+        // payload handle and explicitly associates it with at least one selected garment.
+        // Strip unrelated IDs so visual evidence cannot leak across candidate items.
+        var seenReferenceIDs = Set<String>()
+        let references = visualReferences.compactMap { reference -> StyleCriticVisualReference? in
+            let id = reference.id.trimmingCharacters(in: .whitespacesAndNewlines)
+            let payload = reference.payloadReference.trimmingCharacters(in: .whitespacesAndNewlines)
+            let associatedIDs = Set(reference.garmentIDs).intersection(selectedIDs).sorted()
+            guard !id.isEmpty, !payload.isEmpty, !associatedIDs.isEmpty,
+                  seenReferenceIDs.insert(id).inserted else { return nil }
+            return StyleCriticVisualReference(
+                id: id, garmentIDs: associatedIDs, payloadReference: payload,
+                description: reference.description
+            )
         }
         let evidence = Self.makeEvidence(
             candidate: candidate, garments: selected,
@@ -210,19 +223,20 @@ struct StyleCritic: Sendable {
             ))
         }
         for garment in garments {
+            // Never pass unconfirmed/zero-confidence legacy values to the visual model.
             let facts = [
-                garment.colorFamily.map { "颜色=\($0)" },
-                garment.colorTone.map { "色调=\($0)" },
-                garment.silhouette.map { "廓形=\($0)" },
-                garment.fit.map { "版型=\($0)" },
-                garment.length.map { "长度=\($0)" },
-                garment.fabric.map { "面料=\($0)" },
-                garment.materialFeel.map { "材质感=\($0)" },
-                garment.structure.map { "结构=\($0)" },
-                garment.sheen.map { "光泽=\($0)" },
-                garment.knit.map { "针织=\($0)" },
-                garment.waistRise.map { "腰位=\($0)" },
-                garment.coatLength.map { "外套长度=\($0)" }
+                confirmedValue(garment, "colorFamily", garment.colorFamily).map { "颜色=\($0)" },
+                confirmedValue(garment, "colorTone", garment.colorTone).map { "色调=\($0)" },
+                confirmedValue(garment, "silhouette", garment.silhouette).map { "廓形=\($0)" },
+                confirmedValue(garment, "fit", garment.fit).map { "版型=\($0)" },
+                confirmedValue(garment, "length", garment.length).map { "长度=\($0)" },
+                confirmedValue(garment, "fabric", garment.fabric).map { "面料=\($0)" },
+                confirmedValue(garment, "materialFeel", garment.materialFeel).map { "材质感=\($0)" },
+                confirmedValue(garment, "structure", garment.structure).map { "结构=\($0)" },
+                confirmedValue(garment, "sheen", garment.sheen).map { "光泽=\($0)" },
+                confirmedValue(garment, "knit", garment.knit).map { "针织=\($0)" },
+                confirmedValue(garment, "waistRise", garment.waistRise).map { "腰位=\($0)" },
+                confirmedValue(garment, "coatLength", garment.coatLength).map { "外套长度=\($0)" }
             ].compactMap { $0 }
             if !facts.isEmpty {
                 result.append(StyleCriticEvidence(
@@ -256,22 +270,36 @@ struct StyleCritic: Sendable {
                 return neutralDimension(dimension, ruleScore: ruleScore, reason: "模型未提供该维度的可追溯评价。")
             }
             let validIDs = Array(Set(assessment.evidenceIDs.filter { evidenceByID[$0] != nil })).sorted()
-            let hasVisualSupport = !Set(validIDs).isDisjoint(with: visualIDs)
+            let referencedImages = validIDs.compactMap { evidenceByID[$0] }
+                .filter { $0.source == .visualReference }
+            // Non-image evidence may support an assessment only when every associated
+            // garment is also visible in one of the explicitly referenced images.
+            let visibleGarmentIDs = Set(referencedImages.flatMap(\.garmentIDs))
+            let supportedIDs = validIDs.filter { id in
+                guard let item = evidenceByID[id] else { return false }
+                if item.source == .visualReference { return true }
+                return !item.garmentIDs.isEmpty && Set(item.garmentIDs).isSubset(of: visibleGarmentIDs)
+            }
+            let hasVisualSupport = !referencedImages.isEmpty &&
+                supportedIDs.contains { evidenceByID[$0]?.source == .visualReference }
             let score = assessment.visualScore.flatMap { value -> Double? in
                 guard value.isFinite, hasVisualSupport else { return nil }
                 return min(100, max(0, value))
             }
-            let supportedIDs = score == nil ? [] : validIDs
-            let garmentIDs = Array(Set(supportedIDs.flatMap { evidenceByID[$0]?.garmentIDs ?? [] })).sorted()
+            let acceptedIDs = score == nil ? [] : supportedIDs
+            let garmentIDs = Array(Set(acceptedIDs.flatMap { evidenceByID[$0]?.garmentIDs ?? [] })).sorted()
+            let difference = score.flatMap { visual in ruleScore.map { visual - $0 } }
+            let differenceExplanation = difference.map { explainDifference($0, dimension: dimension) }
+            let modelSummary = assessment.summary.trimmingCharacters(in: .whitespacesAndNewlines)
             let summary = score == nil
-                ? "缺少可追溯的视觉证据，本维度保持中性；不推断实际视觉效果。"
-                : assessment.summary
+                ? "缺少与本维度及相关单品关联的可追溯视觉证据，本维度保持中性；不推断实际视觉效果。"
+                : (modelSummary.isEmpty ? "视觉模型未提供文字说明；仅保留有证据支持的维度分数。" : modelSummary)
             let confidence = score == nil ? 0 : min(1, max(0, assessment.confidence.isFinite ? assessment.confidence : 0))
             return StyleCriticDimensionReport(
                 dimension: dimension, ruleScore: ruleScore, visualScore: score,
-                difference: score.flatMap { visual in ruleScore.map { visual - $0 } },
+                difference: difference, differenceExplanation: differenceExplanation,
                 confidence: confidence, summary: summary,
-                evidenceIDs: supportedIDs, garmentIDs: garmentIDs,
+                evidenceIDs: acceptedIDs, garmentIDs: garmentIDs,
                 recommendation: score == nil ? nil : assessment.recommendation
             )
         }
@@ -311,7 +339,7 @@ struct StyleCritic: Sendable {
     ) -> StyleCriticDimensionReport {
         StyleCriticDimensionReport(
             dimension: dimension, ruleScore: ruleScore, visualScore: nil,
-            difference: nil, confidence: 0, summary: reason,
+            difference: nil, differenceExplanation: nil, confidence: 0, summary: reason,
             evidenceIDs: [], garmentIDs: [], recommendation: nil
         )
     }
@@ -331,6 +359,36 @@ struct StyleCritic: Sendable {
         let values = evaluation.dimensionScores.filter { sourceDimensions.contains($0.dimension) }.map(\.score)
         guard !values.isEmpty else { return nil }
         return values.reduce(0, +) / Double(values.count)
+    }
+
+    /// A field with explicit zero confidence or AI-unconfirmed provenance is not evidence.
+    /// Legacy fixtures without provenance remain compatible with their existing confirmed values.
+    private static func confirmedValue(_ garment: StylingGarment, _ field: String, _ value: String?) -> String? {
+        guard let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        if let evidence = garment.fieldEvidence?[field] {
+            guard evidence.confidence > 0, evidence.confirmationState != "ai_unconfirmed" else { return nil }
+        } else if let confidence = garment.fieldConfidence[field], confidence <= 0 {
+            return nil
+        }
+        return value
+    }
+
+    private static func explainDifference(_ difference: Double, dimension: StyleCriticDimension) -> String {
+        let name: String
+        switch dimension {
+        case .color: name = "色彩"
+        case .proportion: name = "比例"
+        case .material: name = "材质"
+        case .stylingMethod: name = "搭配手法"
+        case .overallHarmony: name = "整体协调"
+        }
+        if difference >= 10 {
+            return "\(name)视觉评价比规则评价高 \(String(format: "%.1f", difference)) 分；可作为规则未覆盖视觉表现的补充观察，不覆盖规则结论。"
+        }
+        if difference <= -10 {
+            return "\(name)视觉评价比规则评价低 \(String(format: "%.1f", abs(difference))) 分；建议检查视觉呈现与结构化规则之间的落差，仍以规则约束决定资格。"
+        }
+        return "\(name)视觉评价与规则评价接近（差值 \(String(format: "%+.1f", difference)) 分）；视觉结果仅作补充，不改变规则分。"
     }
 
     private static func styleCriticDimension(_ dimension: StylingScoreDimension?) -> StyleCriticDimension? {

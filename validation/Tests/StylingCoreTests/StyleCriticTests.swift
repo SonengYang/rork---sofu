@@ -154,6 +154,93 @@ struct StyleCriticTests {
             evaluation.dimensionScores.first { $0.dimension == .visualHarmony }?.score)
         #expect(report.isEligible == evaluation.isEligible)
     }
+    @Test func visualReferenceIsScopedToSelectedGarmentsAndCannotBorrowOtherItemEvidence() async throws {
+        let (candidate, garments, evaluation) = try await fixture()
+        let assessor = FixedStyleCriticAssessor(output: [
+            StyleCriticModelAssessment(dimension: .color, visualScore: 91, confidence: 0.9,
+                summary: "颜色视觉判断。", evidenceIDs: ["top-only-photo", "garment-bottom"])
+        ])
+        let report = await StyleCritic(assessor: assessor).evaluate(
+            candidate: candidate, garments: garments, ruleEvaluation: evaluation,
+            visualReferences: [StyleCriticVisualReference(
+                id: "top-only-photo", garmentIDs: ["top", "not-in-candidate"],
+                payloadReference: "opaque-top-photo"
+            )]
+        )
+        let color = report.dimensions.first { $0.dimension == .color }
+        #expect(color?.visualScore == 91)
+        #expect(color?.garmentIDs == ["top"])
+        #expect(color?.evidenceIDs == ["top-only-photo"])
+        let request = await assessor.receivedRequest
+        #expect(request?.visualReferences.first?.garmentIDs == ["top"])
+    }
+
+    @Test func unconfirmedGarmentAttributesAreNotPassedAsStyleCriticEvidence() async throws {
+        let (candidate, garments, evaluation) = try await fixture()
+        var updated = garments
+        updated[0].colorFamily = "假定红色"
+        updated[0].fabric = "假定真丝"
+        updated[0].fieldConfidence = ["colorFamily": 0, "fabric": 0]
+        updated[0].fieldEvidence = [
+            "colorFamily": StylingAttributeEvidence(
+                attribute: "colorFamily", source: "ai_recognition",
+                confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "top"
+            )
+        ]
+        let assessor = FixedStyleCriticAssessor(output: [])
+        _ = await StyleCritic(assessor: assessor).evaluate(
+            candidate: candidate, garments: updated, ruleEvaluation: evaluation,
+            visualReferences: [StyleCriticVisualReference(
+                id: "photo", garmentIDs: ["top", "bottom"], payloadReference: "opaque-photo"
+            )]
+        )
+        let request = await assessor.receivedRequest
+        let topEvidence = request?.evidence.first { $0.id == "garment-top" }
+        #expect(topEvidence?.statement.contains("假定红色") == false)
+        #expect(topEvidence?.statement.contains("假定真丝") == false)
+    }
+
+    @Test func ruleVisualDifferenceHasExplanationAndDoesNotChangeRuleEvaluation() async throws {
+        let (candidate, garments, evaluation) = try await fixture()
+        let originalRuleEvaluation = evaluation
+        let assessor = FixedStyleCriticAssessor(output: [
+            StyleCriticModelAssessment(dimension: .color, visualScore: 95, confidence: 0.88,
+                summary: "照片中颜色关系清晰。", evidenceIDs: ["photo", "garment-top", "garment-bottom"])
+        ])
+        let report = await StyleCritic(assessor: assessor).evaluate(
+            candidate: candidate, garments: garments, ruleEvaluation: evaluation,
+            visualReferences: [StyleCriticVisualReference(
+                id: "photo", garmentIDs: ["top", "bottom"], payloadReference: "opaque-photo"
+            )]
+        )
+        let color = report.dimensions.first { $0.dimension == .color }
+        #expect(color?.difference != nil)
+        #expect(color?.differenceExplanation?.contains("视觉评价") == true)
+        #expect(color?.summary == "照片中颜色关系清晰。")
+        #expect(evaluation == originalRuleEvaluation)
+        #expect(report.isEligible == originalRuleEvaluation.isEligible)
+        #expect(report.hasHardViolation == originalRuleEvaluation.hasHardViolation)
+    }
+
+    @Test func emptyOrUnassociatedImageReferenceDoesNotCallVisualProvider() async throws {
+        let (candidate, garments, evaluation) = try await fixture()
+        let assessor = FixedStyleCriticAssessor(output: [
+            StyleCriticModelAssessment(dimension: .color, visualScore: 100, confidence: 1,
+                summary: "没有图", evidenceIDs: ["empty"])
+        ])
+        let report = await StyleCritic(assessor: assessor).evaluate(
+            candidate: candidate, garments: garments, ruleEvaluation: evaluation,
+            visualReferences: [
+                StyleCriticVisualReference(id: "empty", garmentIDs: ["top"], payloadReference: "  "),
+                StyleCriticVisualReference(id: "foreign", garmentIDs: ["not-selected"], payloadReference: "image")
+            ]
+        )
+        let wasCalled = await assessor.wasCalled()
+        #expect(!wasCalled)
+        #expect(report.dimensions.allSatisfy { $0.visualScore == nil })
+        #expect(!report.providerUnavailable)
+    }
+
 }
 
 private struct ThrowingStyleCriticAssessor: StyleCriticAssessing {
