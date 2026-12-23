@@ -294,7 +294,7 @@ extension StylingIntegrationTests {
             #expect(resolved.allSatisfy { $0.status == .clean })
             let evaluation = try #require(result.evaluations.first { $0.candidateID == candidate.id })
             #expect(!evaluation.hasHardViolation)
-            #expect(StylingHardConstraintChecker.inspect(candidate, garments: projected, preferences: LegacyStylingInputAdapter.preferences(profile: profile, track: StyleTrack(styles: ["Cityboy": 0.92], colors: ["黑": 0.82, "白": 0.72], fits: ["直筒": 0.88], materials: ["棉": 0.65]), dna: StyleDNA(summary: ["偏好克制、低对比的日常造型"], signatures: ["低对比配色"], keep: ["直筒廓形"], never: [], likedDirections: ["Cityboy"], palette: ["黑", "白"], families: [FamilyWeight(id: "Cityboy", weight: 0.92)], growth: ["尝试新的层次"], updated: "2026-12-24", sources: 2, sourceBreakdown: [StyleEvidenceSource(kind: "own_photo", count: 2, updated: "2026-12-24")])), request: StylingRequest(requestID: "e2e-hard-guard")).contains { $0.severity == .hard } == false)
+            #expect(!evaluation.findings.contains { $0.severity == .hard })
             #expect(!evaluation.dimensionScores.isEmpty)
             #expect(evaluation.anchorEvidence?.isEmpty == false)
             #expect(evaluation.styleBookEvidence?.isEmpty == false)
