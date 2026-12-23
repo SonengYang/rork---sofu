@@ -742,6 +742,136 @@ struct SceneEnvironmentTests {
         #expect(decoded.lifestyle.occasion == "日常")
     }
 
+    @Test func outdoorExposureDurationDifferentiatesRainWindAndThermalComfort() async throws {
+        let trousers = StylingGarment(
+            id: "light-trousers", name: "浅色长裤", role: .bottom, colorFamily: "白"
+        )
+        let shoes = StylingGarment(
+            id: "suede-shoes", name: "麂皮鞋", role: .shoes, fabric: "麂皮"
+        )
+        let outerwear = StylingGarment(
+            id: "thin-outerwear", name: "轻薄外套", role: .outerwear,
+            thickness: "薄", warmthLevel: 2, minimumComfortTemperature: 10
+        )
+        let garments = [trousers, shoes, outerwear]
+        let candidate = StylingCandidate(
+            id: "exposure-duration-look",
+            garmentIDs: garments.map(\\.id),
+            styleDirection: "日常"
+        )
+
+        func request(minutes: Int) -> StylingRequest {
+            let environment = StylingSceneEnvironment(
+                occasion: StylingOccasionContext(name: "户外"),
+                venue: StylingVenueContext(venueType: "户外步行", indoorOutdoor: .outdoor),
+                weather: StylingSceneWeather(
+                    temperatureRange: StylingTemperatureRange(minimumCelsius: 2, maximumCelsius: 8),
+                    precipitation: StylingPrecipitation(
+                        probabilityPercent: 90, amountMillimeters: 12, isRaining: true
+                    ),
+                    wind: StylingWind(speedKPH: 42, gustKPH: 52),
+                    fieldEvidence: weatherEvidence(["temperatureRange", "precipitation", "wind"])
+                ),
+                travel: StylingTravelContext(
+                    expectedOutdoorExposureMinutes: minutes,
+                    evidence: [
+                        "expectedOutdoorExposureMinutes": StylingSceneFieldEvidence(
+                            source: .userSelected, confidence: 1
+                        )
+                    ]
+                )
+            )
+            return StylingSceneEnvironmentAdapter.applying(environment, to: StylingRequest())
+        }
+
+        let evaluator = StylingRuleEvaluator()
+        var scores: [Int: Double] = [:]
+        var explanations: [Int: String] = [:]
+        for minutes in [5, 30, 120] {
+            let result = try await evaluator.evaluate(
+                candidate,
+                garments: garments,
+                preferences: StylingPreferenceProfile(),
+                body: nil,
+                request: request(minutes: minutes)
+            )
+            let lifestyle = result.dimensionScores.first {
+                $0.dimension == StylingScoreDimension.lifestyleFit
+            }
+            scores[minutes] = lifestyle?.score ?? 0
+            explanations[minutes] = lifestyle?.explanation ?? ""
+            #expect(result.findings.allSatisfy { $0.severity != StylingConstraintSeverity.hard })
+        }
+
+        #expect(scores[5, default: 0] > scores[30, default: 0])
+        #expect(scores[30, default: 0] > scores[120, default: 0])
+        #expect(explanations[120, default: ""].contains("麂皮鞋") || explanations[120, default: ""].contains("麂皮"))
+        #expect(explanations[120, default: ""].contains("轻薄"))
+        #expect(explanations[120, default: ""].contains("低温"))
+    }
+
+    @Test func expiredOutdoorExposureDurationDoesNotAmplifyWeatherEvaluation() async throws {
+        let garment = StylingGarment(
+            id: "white-trousers", name: "白色长裤", role: .bottom, colorFamily: "白"
+        )
+        let candidate = StylingCandidate(
+            id: "expired-exposure",
+            garmentIDs: [garment.id],
+            styleDirection: "日常"
+        )
+        let weather = StylingSceneWeather(
+            precipitation: StylingPrecipitation(
+                probabilityPercent: 90, amountMillimeters: 12, isRaining: true
+            ),
+            fieldEvidence: weatherEvidence(["precipitation"])
+        )
+        let venue = StylingVenueContext(venueType: "户外步行", indoorOutdoor: .outdoor)
+        let withoutDuration = StylingSceneEnvironment(
+            occasion: StylingOccasionContext(name: "户外"),
+            venue: venue,
+            weather: weather
+        )
+        let expiredDuration = StylingSceneEnvironment(
+            occasion: StylingOccasionContext(name: "户外"),
+            venue: venue,
+            weather: weather,
+            travel: StylingTravelContext(
+                expectedOutdoorExposureMinutes: 120,
+                evidence: [
+                    "expectedOutdoorExposureMinutes": StylingSceneFieldEvidence(
+                        source: .userSelected,
+                        confidence: 1,
+                        validUntil: Date().addingTimeInterval(-60)
+                    )
+                ]
+            )
+        )
+        let evaluator = StylingRuleEvaluator()
+        let baseline = try await evaluator.evaluate(
+            candidate,
+            garments: [garment],
+            preferences: StylingPreferenceProfile(),
+            body: nil,
+            request: StylingSceneEnvironmentAdapter.applying(withoutDuration, to: StylingRequest())
+        )
+        let expired = try await evaluator.evaluate(
+            candidate,
+            garments: [garment],
+            preferences: StylingPreferenceProfile(),
+            body: nil,
+            request: StylingSceneEnvironmentAdapter.applying(expiredDuration, to: StylingRequest())
+        )
+        let baselineScore = baseline.dimensionScores.first {
+            $0.dimension == StylingScoreDimension.lifestyleFit
+        }?.score
+        let expiredScore = expired.dimensionScores.first {
+            $0.dimension == StylingScoreDimension.lifestyleFit
+        }?.score
+
+        #expect(expiredScore == baselineScore)
+        #expect(expired.findings.allSatisfy { $0.severity != StylingConstraintSeverity.hard })
+    }
+
     @Test func fieldConfidenceChangesCredibilityButNotSoftEvaluationScore() async throws {
         let coat = StylingGarment(
             id: "coat", name: "厚实外套", role: .outerwear, thickness: "厚实", warmthLevel: 5
