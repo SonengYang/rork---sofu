@@ -1227,3 +1227,101 @@ extension StylingCoreTests {
         #expect(result.evaluations.map { $0.candidateID } == [valid.id])
     }
 }
+
+
+extension StylingCoreTests {
+    @Test func largeWardrobeExplorationCoversEveryAvailableOptionalCategory() async throws {
+        var garments: [StylingGarment] = []
+        for index in 0..<15 {
+            garments.append(StylingGarment(id: "fair-top-\\(index)", name: "上衣\\(index)", role: .top, styleCues: ["简约"]))
+            garments.append(StylingGarment(id: "fair-bottom-\\(index)", name: "下装\\(index)", role: .bottom, styleCues: ["简约"]))
+        }
+        for index in 0..<4 {
+            garments.append(StylingGarment(id: "fair-outer-\\(index)", name: "外套\\(index)", role: .outerwear))
+            garments.append(StylingGarment(id: "fair-shoe-\\(index)", name: "鞋\\(index)", role: .shoes))
+            garments.append(StylingGarment(id: "fair-bag-\\(index)", name: "包\\(index)", role: .bag))
+            garments.append(StylingGarment(id: "fair-accessory-\\(index)", name: "配饰\\(index)", role: .accessory))
+        }
+        let candidates = try await StylingCandidateGenerator(maximumCandidates: 120).generate(
+            garments: garments,
+            preferences: StylingPreferenceProfile(),
+            body: nil,
+            request: StylingRequest(requestID: "large-wardrobe-fairness", requestedLookCount: 120),
+            principles: []
+        )
+        #expect(candidates.count == 120)
+        let usedIDs = Set(candidates.flatMap { $0.garmentIDs })
+        #expect(usedIDs.contains { $0.hasPrefix("fair-outer-") })
+        #expect(usedIDs.contains { $0.hasPrefix("fair-shoe-") })
+        #expect(usedIDs.contains { $0.hasPrefix("fair-bag-") })
+        #expect(usedIDs.contains { $0.hasPrefix("fair-accessory-") })
+        #expect(usedIDs.contains { $0.hasPrefix("fair-top-") })
+        #expect(usedIDs.contains { $0.hasPrefix("fair-bottom-") })
+    }
+
+    @Test func generatorRespectsConfiguredCandidateUpperBoundInLargeWardrobe() async throws {
+        var garments: [StylingGarment] = []
+        for index in 0..<24 {
+            garments.append(StylingGarment(id: "cap-top-\\(index)", name: "上衣\\(index)", role: .top, styleCues: ["日常"]))
+            garments.append(StylingGarment(id: "cap-bottom-\\(index)", name: "下装\\(index)", role: .bottom, styleCues: ["日常"]))
+            garments.append(StylingGarment(id: "cap-shoe-\\(index)", name: "鞋\\(index)", role: .shoes))
+        }
+        let maximum = 180
+        let generator = StylingCandidateGenerator(maximumCandidates: maximum)
+        let candidates = try await generator.generate(
+            garments: garments,
+            preferences: StylingPreferenceProfile(),
+            body: nil,
+            request: StylingRequest(requestID: "candidate-budget-cap", requestedLookCount: maximum),
+            principles: []
+        )
+        #expect(candidates.count <= maximum)
+        #expect(candidates.count == maximum)
+    }
+
+    @Test func generatorProducesStableCandidateOrderForIdenticalInput() async throws {
+        let garments = [
+            StylingGarment(id: "stable-top-a", name: "上衣A", role: .top, styleCues: ["日常"]),
+            StylingGarment(id: "stable-top-b", name: "上衣B", role: .top, styleCues: ["日常"]),
+            StylingGarment(id: "stable-bottom-a", name: "下装A", role: .bottom, styleCues: ["日常"]),
+            StylingGarment(id: "stable-bottom-b", name: "下装B", role: .bottom, styleCues: ["日常"]),
+            StylingGarment(id: "stable-outer-a", name: "外套A", role: .outerwear),
+            StylingGarment(id: "stable-outer-b", name: "外套B", role: .outerwear),
+            StylingGarment(id: "stable-shoe-a", name: "鞋A", role: .shoes),
+            StylingGarment(id: "stable-shoe-b", name: "鞋B", role: .shoes),
+            StylingGarment(id: "stable-bag", name: "包", role: .bag),
+            StylingGarment(id: "stable-accessory", name: "配饰", role: .accessory)
+        ]
+        let generator = StylingCandidateGenerator(maximumCandidates: 90)
+        let request = StylingRequest(requestID: "stable-identical-input", requestedLookCount: 90)
+        let first = try await generator.generate(
+            garments: garments, preferences: StylingPreferenceProfile(), body: nil,
+            request: request, principles: []
+        )
+        let second = try await generator.generate(
+            garments: garments, preferences: StylingPreferenceProfile(), body: nil,
+            request: request, principles: []
+        )
+        #expect(first.map { $0.id } == second.map { $0.id })
+        #expect(first.map { $0.signature } == second.map { $0.signature })
+    }
+
+    @Test func candidateSignaturesRemainUniqueAcrossFairCategoryTraversal() async throws {
+        let garments = [
+            StylingGarment(id: "dedupe-top-a", name: "上衣A", role: .top, styleCues: ["日常"]),
+            StylingGarment(id: "dedupe-top-b", name: "上衣B", role: .top, styleCues: ["日常"]),
+            StylingGarment(id: "dedupe-bottom-a", name: "下装A", role: .bottom, styleCues: ["日常"]),
+            StylingGarment(id: "dedupe-bottom-b", name: "下装B", role: .bottom, styleCues: ["日常"]),
+            StylingGarment(id: "dedupe-shoe", name: "鞋", role: .shoes),
+            StylingGarment(id: "dedupe-bag", name: "包", role: .bag),
+            StylingGarment(id: "dedupe-accessory", name: "配饰", role: .accessory)
+        ]
+        let candidates = try await StylingCandidateGenerator(maximumCandidates: 120).generate(
+            garments: garments, preferences: StylingPreferenceProfile(), body: nil,
+            request: StylingRequest(requestID: "fair-deduplication", requestedLookCount: 120),
+            principles: []
+        )
+        #expect(Set(candidates.map { $0.id }).count == candidates.count)
+        #expect(Set(candidates.map { $0.signature + "::" + $0.styleDirection }).count == candidates.count)
+    }
+}

@@ -274,8 +274,16 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         guard !counts.isEmpty, counts.allSatisfy({ $0 > 0 }), limit > 0 else { return [] }
         var output = [[Int]]()
         let zero = Array(repeating: 0, count: counts.count)
-        output.append(zero)
         let order = (0..<counts.count).map { ($0 + rotation) % counts.count }
+        if limit == 1 {
+            if let dimension = order.first(where: { counts[$0] > 1 }) {
+                var first = zero
+                first[dimension] = 1
+                return [first]
+            }
+            return [zero]
+        }
+        output.append(zero)
         for dimension in order {
             guard output.count < limit, counts[dimension] > 1 else { continue }
             var indices = zero
