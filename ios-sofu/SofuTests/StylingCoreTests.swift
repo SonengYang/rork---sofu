@@ -1784,10 +1784,12 @@ struct StylingCoreTests {
         let task = Task { await store.refineStyleDNA(image, entryId: entryID) }
         await gate.waitUntilStarted()
 
-        // Keep consent enabled: the old result must be rejected because its entry/photo was replaced,
-        // not merely because permission was withdrawn.
+        // Suppress addJournalPhoto's independent background AI work, then re-enable consent
+        // before releasing the stale request: only entry/photo identity can reject its result.
+        store.state.journalConsent = false
         store.addJournalPhoto(image, date: DateKey.date("2026-12-20") ?? .now)
         let replacement = store.state.journal.first(where: { $0.date == "2026-12-20" })
+        store.state.journalConsent = true
         let late = StyleTagEvidence(date: "2026-12-20", source: "journal", scene: "weekend",
             tags: StyleTagSet(styles: ["复古"]), journalEntryID: entryID)
         await gate.resume(late)
