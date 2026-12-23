@@ -79,7 +79,7 @@ enum StylingOutfitAestheticEvaluator {
                 ))
             }
             if let body, body.confidence >= 0.45, let ratio = body.torsoToLegs,
-               !upper.fieldConfidence.keys.contains("fit") || upper.fieldConfidence["fit"] ?? 0 > 0 {
+               ((upper.fieldConfidence["fit"] ?? 1) > 0) {
                 let emphasis = body.preferredEmphasis.map(normalized)
                 let avoid = body.avoidEmphasis.map(normalized)
                 let waistKnown = lower.waistRise != nil && upper.length != nil
@@ -130,7 +130,7 @@ enum StylingOutfitAestheticEvaluator {
         if thickness.count >= 2 || feelFamilies.count >= 2 {
             let ids = thickness.map { $0.0.id }
             let progression = thickness.count >= 2
-                ? zip(thickness, thickness.dropFirst()).allSatisfy { $0.1 <= $1.1 }
+                ? zip(thickness, thickness.dropFirst()).allSatisfy { pair in pair.0.1 <= pair.1.1 }
                 : false
             let facts = thickness.map { "\($0.0.id):thickness=\($0.1)" }
                 + ["materialFeelFamilies=\(feelFamilies.sorted().joined(separator: ","))"]
