@@ -516,7 +516,9 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             ?? legacyWeather.precipitationProbability
         let precipitationAmount = precipitation?.amountMillimeters
         let isRaining = precipitation?.isRaining ?? legacyWeather.isRaining
-        let hasOutdoorExposure = sceneEnvironment?.venue?.indoorOutdoor != .indoor
+        let venueExposure = sceneEnvironment?.venue?.resolvedIndoorOutdoor ?? .unknown
+        let hasOutdoorExposure = venueExposure == .outdoor
+            || venueExposure == .mixed
             || (expectedOutdoorExposureMinutes ?? 0) > 0
             || context.commuteMode == .cycling
             || context.commuteMode == .motorcycle
