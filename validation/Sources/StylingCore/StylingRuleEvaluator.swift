@@ -675,21 +675,54 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         guard !weighted.isEmpty else { return (72, "单品正式程度资料不足，保持中性评价。", 0.3) }
         let totalWeight = weighted.reduce(0.0) { $0 + $1.1 }
         let average = weighted.reduce(0.0) { $0 + $1.0 * $1.1 } / totalWeight
-        guard let resolvedTarget = sceneEnvironment?.occasion.resolvedFormalityTarget else {
-            return (
-                75,
-                "场合类别或正式度未提供，保持中性评价；不根据自由文本推断着装要求。",
-                0.25
-            )
+        let baseScore: Double
+        let formalityNote: String
+        let confidence: Double
+        if let resolvedTarget = sceneEnvironment?.occasion.resolvedFormalityTarget {
+            let distance = abs(average - Double(resolvedTarget))
+            baseScore = clamp(96 - distance * 15)
+            formalityNote = "以结构化场合正式度评估主要衣物，鞋包配饰作为辅助参考"
+            confidence = 0.6
+        } else {
+            baseScore = 75
+            formalityNote = "场合类别或正式度未提供，保持中性评价；不根据自由文本推断着装要求"
+            confidence = 0.25
         }
-        let target = Double(resolvedTarget)
-        let distance = abs(average - target)
+
+        let requirements = sceneEnvironment?.occasion.requirements ?? []
+        var missingRequirements: [String] = []
+        for requirement in requirements {
+            let isSatisfied: Bool
+            switch requirement {
+            case .outerwear:
+                isSatisfied = garments.contains { $0.role == .outerwear }
+            case .footwear:
+                isSatisfied = garments.contains { $0.role == .shoes }
+            case .polishedFootwear:
+                isSatisfied = garments.contains { $0.role == .shoes && ($0.formality ?? 0) >= 3 }
+            case .layering:
+                isSatisfied = garments.contains { $0.role == .outerwear }
+                    && garments.contains { $0.role == .top || $0.role == .onePiece }
+            }
+            if !isSatisfied {
+                missingRequirements.append(requirement.rawValue)
+            }
+        }
+        // Requirements guide ranking softly; they never reject a candidate.
+        let requirementPenalty = min(18.0, Double(missingRequirements.count) * 6.0)
         let venueNote = sceneEnvironment?.venue.map { "地点\($0.venueType.map { "（\($0)）" } ?? "")仅作环境参考" } ?? "未提供具体地点"
-        let dressCodeNote = sceneEnvironment?.occasion.dressCode.map { "；场合着装提示：\($0)" } ?? ""
-        let requirementNote = sceneEnvironment?.occasion.explicitRequirements.isEmpty == false
-            ? "；场合参考要求：\(sceneEnvironment!.occasion.explicitRequirements.joined(separator: "、"))"
+        let dressCodeNote = sceneEnvironment?.occasion.dressCode.map { "；场合着装描述：\($0)" } ?? ""
+        let descriptiveRequirementNote = sceneEnvironment?.occasion.explicitRequirements.isEmpty == false
+            ? "；场合补充描述：\(sceneEnvironment!.occasion.explicitRequirements.joined(separator: "、"))"
             : ""
-        return (clamp(96 - distance * 15), "以主要衣物为主评估正式程度，鞋包配饰作为辅助参考；\(venueNote)\(dressCodeNote)\(requirementNote)。场合目标与参考要求只参与软评价，不自动形成硬性禁用。", 0.6)
+        let structuredRequirementNote = missingRequirements.isEmpty
+            ? ""
+            : "；结构化场合要求待完善：\(missingRequirements.joined(separator: "、"))"
+        return (
+            clamp(baseScore - requirementPenalty),
+            "\(formalityNote)；鞋包配饰作为辅助参考；\(venueNote)\(dressCodeNote)\(descriptiveRequirementNote)\(structuredRequirementNote)。场合目标与要求只参与软评价，不自动形成硬性禁用。",
+            confidence
+        )
     }
 
     private func practicality(
