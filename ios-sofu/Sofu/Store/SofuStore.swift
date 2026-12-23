@@ -1522,10 +1522,9 @@ final class SofuStore {
         state.pendingPortraitPhoto = nil
         state.pendingPortraitJournalEntryId = nil
         state.profile.portraitVersion += 1
-        // StyleDNA currently combines own-photo and liked-reference evidence. Invalidate the
-        // mixed result on portrait withdrawal; retain independently consented liked-reference
-        // files and rebuild from them only when photoConsent remains enabled.
-        state.styleDNA = nil
+        // Remove only claims derived from the user's own photos. Keep liked-reference
+        // soft preferences and their source attribution; photoConsent remains independent.
+        state.styleDNA = state.styleDNA?.removingOwnPhotoEvidence()
         state.profile.preferredStyleTags = (state.profile.preferredStyleTags ?? []).filter { $0.source != "photo" }
         state.profile.portraitFace.map(Self.deleteImage)
         state.profile.portraitBody.map(Self.deleteImage)

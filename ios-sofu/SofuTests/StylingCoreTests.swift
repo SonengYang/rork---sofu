@@ -1446,6 +1446,49 @@ struct StylingCoreTests {
         #expect(store.state.aiConsent == true)
     }
 
+    @Test func portraitWithdrawalRemovesOwnPhotoDNAButPreservesLikedReferencePreferencesAndData() {
+        let store = SofuStore()
+        store.state.portraitConsent = true
+        store.state.photoConsent = true
+        store.state.journalConsent = true
+        store.state.curatorConsent = true
+        store.state.aiConsent = true
+        store.state.likePhotos = ["file:liked-reference.jpg"]
+        store.state.styleDNA = StyleDNA(
+            summary: ["本人照片习惯"], signatures: ["本人常穿直筒裤"], keep: ["自然廓形"],
+            likedDirections: ["喜欢复古西装"], never: [], palette: ["黑"], families: [],
+            growth: ["尝试宽肩西装"], updated: "2026-12-23", sources: 3,
+            sourceBreakdown: [
+                StyleEvidenceSource(kind: "own_photo", count: 2, updated: "2026-12-23"),
+                StyleEvidenceSource(kind: "liked_reference", count: 1, updated: "2026-12-23")
+            ]
+        )
+        store.state.profile.preferredStyleTags = [
+            StyleTagEvidence(date: "2026-12-20", source: "photo", scene: "work",
+                             tags: StyleTagSet(styles: ["干练"]), photoRef: "file:body-a.jpg"),
+            StyleTagEvidence(date: "2026-12-21", source: "journal", scene: "weekend",
+                             tags: StyleTagSet(styles: ["复古"]), journalEntryID: "journal-a")
+        ]
+
+        store.setPortraitConsent(false)
+
+        #expect(store.state.styleDNA != nil)
+        #expect(store.state.styleDNA?.summary.isEmpty == true)
+        #expect(store.state.styleDNA?.signatures.isEmpty == true)
+        #expect(store.state.styleDNA?.keep.isEmpty == true)
+        #expect(store.state.styleDNA?.palette.isEmpty == true)
+        #expect(store.state.styleDNA?.likedDirections == ["喜欢复古西装"])
+        #expect(store.state.styleDNA?.growth == ["尝试宽肩西装"])
+        #expect(store.state.styleDNA?.sourceBreakdown?.map(\\.kind) == ["liked_reference"])
+        #expect(store.state.likePhotos == ["file:liked-reference.jpg"])
+        #expect(store.state.profile.preferredStyleTags?.contains(where: { $0.source == "journal" }) == true)
+        #expect(store.state.profile.preferredStyleTags?.contains(where: { $0.source == "photo" }) != true)
+        #expect(store.state.photoConsent == true)
+        #expect(store.state.journalConsent == true)
+        #expect(store.state.curatorConsent == true)
+        #expect(store.state.aiConsent == true)
+    }
+
     @Test func referencePhotoConsentWithdrawalPreservesPortraitAndJournalPermissions() {
         let store = SofuStore()
         store.state.photoConsent = true
