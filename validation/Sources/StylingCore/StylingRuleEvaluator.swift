@@ -608,18 +608,14 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         guard !weighted.isEmpty else { return (72, "单品正式程度资料不足，保持中性评价。", 0.3) }
         let totalWeight = weighted.reduce(0.0) { $0 + $1.1 }
         let average = weighted.reduce(0.0) { $0 + $1.0 * $1.1 } / totalWeight
-        let target: Double
-        if let explicitTarget = sceneEnvironment?.occasion.formalityTarget {
-            target = Double(explicitTarget)
-        } else {
-            switch occasion {
-            case "通勤", "见客户": target = 3.0
-            case "商务正装", "面试", "婚礼": target = 4.5
-            case "约会", "聚会": target = 2.8
-            case "运动", "户外": target = 1.8
-            default: target = 2.5
-            }
+        guard let resolvedTarget = sceneEnvironment?.occasion.resolvedFormalityTarget else {
+            return (
+                75,
+                "场合类别或正式度未提供，保持中性评价；不根据自由文本推断着装要求。",
+                0.25
+            )
         }
+        let target = Double(resolvedTarget)
         let distance = abs(average - target)
         let venueNote = sceneEnvironment?.venue.map { "地点\($0.venueType.map { "（\($0)）" } ?? "")仅作环境参考" } ?? "未提供具体地点"
         let dressCodeNote = sceneEnvironment?.occasion.dressCode.map { "；场合着装提示：\($0)" } ?? ""
