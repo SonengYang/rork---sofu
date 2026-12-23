@@ -72,9 +72,48 @@ enum LegacyItemAdapter {
         case .shoes, .bag, .accessory: length = known(nonEmpty(item.length), "length")
         }
 
-        var cues = item.style
+        // Keep unresolved recognition output from leaking through legacy cue/tag channels.
+        var cues = unresolved.contains("style") ? [] : item.style
         if let styleName = known(nonEmpty(item.styleName), "styleName") { cues.append(styleName) }
-        if let kind = nonEmpty(item.kind), !kind.isEmpty { cues.append(kind) }
+        if let kind = known(nonEmpty(item.kind), "kind") { cues.append(kind) }
+        let source = nonEmpty(item.source) ?? "unknown"
+        let normalizedSource = source.lowercased()
+        let isManualSource = ["manual", "user", "user_confirmed", "manual_entry"].contains(normalizedSource)
+        let evidenceKeys = ["color", "colorName", "fit", "fabric", "materialFeel", "silhouette", "length", "style", "styleName", "kind", "tags", "formality", "warmth", "seasons", "occasions", "collar", "neckline", "structure", "sheen", "knit", "waistRise", "legLength", "coatLength"]
+        let fieldEvidence = Dictionary(uniqueKeysWithValues: evidenceKeys.compactMap { key -> (String, StylingAttributeEvidence)? in
+            let isUnconfirmed = unresolved.contains(key) || (key == "color" && unresolved.contains("colorName"))
+            let hasValue: Bool
+            switch key {
+            case "color": hasValue = !item.color.isEmpty
+            case "colorName": hasValue = !item.colorName.isEmpty
+            case "fit": hasValue = item.fit != nil
+            case "fabric": hasValue = item.fabric != nil || item.material != nil
+            case "materialFeel": hasValue = item.materialFeel != nil
+            case "silhouette": hasValue = item.silhouette != nil
+            case "length": hasValue = item.length != nil || item.legLength != nil || item.coatLength != nil
+            case "style": hasValue = !item.style.isEmpty
+            case "styleName": hasValue = item.styleName != nil
+            case "kind": hasValue = item.kind != nil
+            case "tags": hasValue = !item.tags.isEmpty
+            case "formality": hasValue = true
+            case "warmth": hasValue = item.warmth != nil
+            case "seasons": hasValue = item.seasons != nil
+            case "occasions": hasValue = item.occasions != nil
+            case "collar": hasValue = item.collar != nil
+            case "neckline": hasValue = item.neckline != nil
+            case "structure": hasValue = item.structure != nil
+            case "sheen": hasValue = item.sheen != nil
+            case "knit": hasValue = item.knit != nil
+            case "waistRise": hasValue = item.waistRise != nil
+            case "legLength": hasValue = item.legLength != nil
+            case "coatLength": hasValue = item.coatLength != nil
+            default: hasValue = false
+            }
+            guard hasValue else { return nil }
+            let state = isUnconfirmed ? "ai_unconfirmed" : (isManualSource ? "manually_confirmed" : "source_unverified")
+            let confidence = isUnconfirmed ? 0.0 : (isManualSource ? 1.0 : 0.5)
+            return (key, StylingAttributeEvidence(attribute: key, source: source, confirmationState: state, confidence: confidence, originalItemID: item.id))
+        })
 
         return StylingGarment(
             id: item.id,
@@ -97,7 +136,7 @@ enum LegacyItemAdapter {
             materialFeel: known(nonEmpty(item.materialFeel), "materialFeel"),
             garmentKind: item.kind,
             styleName: known(nonEmpty(item.styleName), "styleName"),
-            legacyTags: item.tags,
+            legacyTags: unresolved.contains("tags") ? nil : item.tags,
             collar: known(nonEmpty(item.collar), "collar"),
             sleeve: known(nonEmpty(item.sleeve), "sleeve"),
             sleeveType: known(nonEmpty(item.sleeveType), "sleeveType"),
@@ -127,7 +166,8 @@ enum LegacyItemAdapter {
             isMutedByUser: item.userDisliked == true,
             // Only explicitly unresolved recognition fields receive zero confidence.
             // Unmarked legacy values remain unscored for confidence rather than being called certain.
-            fieldConfidence: Dictionary(uniqueKeysWithValues: unresolved.map { ($0, 0.0) })
+            fieldConfidence: Dictionary(uniqueKeysWithValues: unresolved.map { ($0, 0.0) }),
+            fieldEvidence: fieldEvidence
         )
     }
 

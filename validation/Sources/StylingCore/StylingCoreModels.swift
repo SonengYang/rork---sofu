@@ -59,6 +59,14 @@ enum ActivityLevel: String, Codable, Sendable {
 
 /// A normalized, read-only projection of a wardrobe item for styling decisions.
 /// The original Item remains the source of truth during migration.
+struct StylingAttributeEvidence: Codable, Hashable, Sendable {
+    var attribute: String
+    var source: String
+    var confirmationState: String
+    var confidence: Double
+    var originalItemID: String
+}
+
 struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
     var id: String
     var name: String
@@ -112,6 +120,7 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
     var isMutedByUser: Bool
     /// Confidence is field-specific (0...1); unknown facts stay nil rather than being guessed.
     var fieldConfidence: [String: Double]
+    var fieldEvidence: [String: StylingAttributeEvidence]?
 
     init(
         id: String,
@@ -162,7 +171,8 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
         availability: GarmentAvailability = .available,
         isOwned: Bool = true,
         isMutedByUser: Bool = false,
-        fieldConfidence: [String: Double] = [:]
+        fieldConfidence: [String: Double] = [:],
+        fieldEvidence: [String: StylingAttributeEvidence]? = nil
     ) {
         self.id = id
         self.name = name
@@ -213,6 +223,7 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
         self.isOwned = isOwned
         self.isMutedByUser = isMutedByUser
         self.fieldConfidence = fieldConfidence.mapValues { min(1, max(0, $0)) }
+        self.fieldEvidence = fieldEvidence
     }
 }
 

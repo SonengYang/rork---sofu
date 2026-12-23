@@ -208,4 +208,31 @@ struct StylingProfileTests {
         #expect(preferences.styleDNANever?.isEmpty != false)
     }
 
+    @Test func provenanceDistinguishesManualConfirmationAIUncertaintyAndOriginalItemIdentity() {
+        var manual = Item(id: "manual-source-item", name: "黑色上衣", slot: .top,
+            color: "#000000", colorName: "黑", tone: .neutral, isAccent: false,
+            style: ["干练"], tags: [], formality: 2, minTemp: 5, maxTemp: 30,
+            owned: true, img: "manual")
+        manual.source = "manual"
+        manual.fit = "loose"
+        let confirmed = LegacyItemAdapter.project(manual)
+        #expect(confirmed.fieldEvidence?["fit"]?.confirmationState == "manually_confirmed")
+        #expect(confirmed.fieldEvidence?["fit"]?.confidence == 1)
+        #expect(confirmed.fieldEvidence?["fit"]?.originalItemID == "manual-source-item")
+
+        var ai = manual
+        ai.id = "ai-source-item"
+        ai.source = "ai_recognition"
+        ai.unconfirmedAttributes = ["fit", "style", "tags"]
+        ai.tags = ["复古"]
+        let uncertain = LegacyItemAdapter.project(ai)
+        #expect(uncertain.fit == nil)
+        #expect(uncertain.styleCues.isEmpty)
+        #expect(uncertain.legacyTags == nil)
+        #expect(uncertain.fieldEvidence?["fit"]?.confirmationState == "ai_unconfirmed")
+        #expect(uncertain.fieldEvidence?["fit"]?.confidence == 0)
+        #expect(uncertain.fieldEvidence?["fit"]?.source == "ai_recognition")
+        #expect(uncertain.fieldEvidence?["fit"]?.originalItemID == "ai-source-item")
+    }
+
 }
