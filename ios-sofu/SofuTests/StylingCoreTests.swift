@@ -1795,4 +1795,40 @@ struct StylingCoreTests {
     }
 
 
+
+    @MainActor @Test func portraitConsentWithdrawalRejectsControlledLateAIResponse() async throws {
+        let store = SofuStore()
+        let photo = testPhoto()
+        guard let ref = SofuStore.saveImage(photo, prefix: "body") else {
+            Issue.record("Could not save controlled portrait test photo")
+            return
+        }
+        store.state.portraitConsent = true
+        store.state.profile.bodyPhotos = [ref]
+        let gate = ControlledAsyncResult<PortraitInfo>()
+        store.portraitAnalyzer = { _ in await gate.wait() }
+
+        let task = Task { await store.analyzePortrait() }
+        await gate.waitUntilStarted()
+        let versionAtRequest = store.state.profile.portraitVersion
+
+        store.setPortraitConsent(false)
+        #expect(store.state.profile.portraitVersion == versionAtRequest + 1)
+        #expect(store.state.profile.bodyPhotos.isEmpty)
+        #expect(store.state.profile.portraitInfo == nil)
+
+        await gate.resume(PortraitInfo(
+            faceShape: "圆脸", hair: "短发", hairLength: "short", body: "肩宽明显",
+            undertone: "neutral", bodySource: "ai", bodyConfidence: 0.95,
+            bodyUserConfirmed: false, bodyUpdatedAt: "2026-12-23"
+        ))
+        await task.value
+
+        #expect(store.state.portraitConsent == false)
+        #expect(store.state.profile.portraitInfo == nil)
+        #expect(store.state.profile.bodyPhotos.isEmpty)
+        #expect(store.analyzingPortrait == false)
+    }
+
+
 }

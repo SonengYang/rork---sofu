@@ -38,6 +38,9 @@ final class SofuStore {
     var generatingTryOns: Set<String> = []
     var tryOnFailed: Set<String> = []
     var analyzingPortrait = false
+    @ObservationIgnored var portraitAnalyzer: @Sendable ([Data]) async throws -> PortraitInfo = { photos in
+        try await PortraitAnalyzer.analyze(photos)
+    }
     var analyzingDNA = false
     @ObservationIgnored var journalEvidenceAnalyzer: @Sendable (Data, String, String) async throws -> StyleTagEvidence? = { photo, entryID, date in
         try await StyleDNAReader.readJournalEvidence(photo: photo, entryID: entryID, date: date)
@@ -1605,7 +1608,7 @@ final class SofuStore {
         analyzingPortrait = true
         defer { analyzingPortrait = false }
         do {
-            let info = try await PortraitAnalyzer.analyze(Array(photos))
+            let info = try await portraitAnalyzer(Array(photos))
             // Consent may be withdrawn or the portrait replaced while the AI request is in flight.
             guard state.portraitConsent == true,
                   state.profile.portraitVersion == version,
