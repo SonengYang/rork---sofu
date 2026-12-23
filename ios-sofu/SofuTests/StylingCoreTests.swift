@@ -529,7 +529,7 @@ struct StylingCoreTests {
         for candidate in candidates {
             let resolved = LegacyStylingShadowRunner.resolveItems(for: candidate, from: items)
             #expect(resolved != nil)
-            #expect(Set(resolved?.map(\\.id) ?? []).isSubset(of: Set(items.filter(\\.owned).map(\\.id))))
+            #expect(Set(resolved?.map(\.id) ?? []).isSubset(of: Set(items.filter(\.owned).map(\.id))))
             #expect(resolved?.allSatisfy { original in
                 items.first(where: { $0.id == original.id }) == original
             } == true)
@@ -546,7 +546,7 @@ struct StylingCoreTests {
         let legacy = Stylist(items: items, logs: [], city: city, date: DateKey.today)
         let recommendation = legacy.recommend(.commute)
         #expect(!recommendation.itemIds.isEmpty)
-        #expect(Set(recommendation.itemIds).isSubset(of: Set(items.filter(\\.owned).map(\\.id))))
+        #expect(Set(recommendation.itemIds).isSubset(of: Set(items.filter(\.owned).map(\.id))))
         // StylingCore is invoked only by LegacyStylingShadowRunner; this test exercises
         // the production Stylist output independently and never substitutes shadow candidates.
         let shadowCandidate = StylingCandidate(garmentIDs: ["not-a-legacy-production-id"], styleDirection: "shadow-only")
@@ -1190,7 +1190,7 @@ struct StylingCoreTests {
         #expect(rebuilt?.likedDirections == ["喜欢复古西装"])
         #expect(rebuilt?.growth == ["尝试轻薄叠穿"])
         #expect(rebuilt?.never == ["不接受裙子"])
-        #expect(rebuilt?.sourceBreakdown?.map(\\.kind) == ["liked_reference"])
+        #expect(rebuilt?.sourceBreakdown?.map(\.kind) == ["liked_reference"])
     }
 
     @Test func photoAndJournalEvidenceAttributionSurvivesCodableAndCanBeIndependentlyRemoved() throws {
@@ -1617,7 +1617,7 @@ struct StylingCoreTests {
         #expect(store.state.styleDNA?.palette.isEmpty == true)
         #expect(store.state.styleDNA?.likedDirections == ["喜欢复古西装"])
         #expect(store.state.styleDNA?.growth == ["尝试宽肩西装"])
-        #expect(store.state.styleDNA?.sourceBreakdown?.map(\\.kind) == ["liked_reference"])
+        #expect(store.state.styleDNA?.sourceBreakdown?.map(\.kind) == ["liked_reference"])
         #expect(store.state.likePhotos == ["file:liked-reference.jpg"])
         #expect(store.state.profile.preferredStyleTags?.contains(where: { $0.source == "journal" }) == true)
         #expect(store.state.profile.preferredStyleTags?.contains(where: { $0.source == "photo" }) != true)
