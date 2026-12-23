@@ -306,8 +306,8 @@ struct StylingStyleBookTests {
     @Test func personalFitPreferencesAndGrowthRemainAdvisoryAndDoNotChangeScores() async throws {
         let candidate = StylingCandidate(garmentIDs: ["top", "bottom"], styleDirection: "日常")
         let garments = [
-            StylingGarment(id: "top", name: "短上衣", role: .top, fit: "regular", silhouette: "relaxed", length: "cropped"),
-            StylingGarment(id: "bottom", name: "直筒裤", role: .bottom, fit: "regular", silhouette: "straight")
+            StylingGarment(id: "top", name: "短上衣", role: .top, silhouette: "relaxed", fit: "regular", length: "cropped"),
+            StylingGarment(id: "bottom", name: "直筒裤", role: .bottom, silhouette: "straight", fit: "regular")
         ]
         let baseline = try await StylingRuleEvaluator().evaluate(
             candidate, garments: garments, preferences: StylingPreferenceProfile(),
@@ -321,8 +321,9 @@ struct StylingStyleBookTests {
             candidate, garments: garments, preferences: preferences,
             body: nil, request: StylingRequest()
         )
-        #expect((guided.personalFitEvidence ?? []).contains { $0.domain == "silhouettePreference" })
-        #expect((guided.personalFitEvidence ?? []).contains { $0.domain == "growthExploration" })
+        let fitEvidence = guided.personalFitEvidence ?? []
+        #expect(fitEvidence.contains { $0.domain == "silhouettePreference" })
+        #expect(fitEvidence.contains { $0.domain == "growthExploration" })
         #expect(guided.dimensionScores == baseline.dimensionScores)
         #expect(guided.weightedScore == baseline.weightedScore)
         #expect(guided.findings == baseline.findings)
