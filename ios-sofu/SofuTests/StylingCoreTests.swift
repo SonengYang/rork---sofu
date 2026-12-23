@@ -35,7 +35,7 @@ struct StylingCoreTests {
     @MainActor private func testPhoto() -> UIImage {
         UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { context in
             UIColor.white.setFill()
-            context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+            context.cgContext.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
         }
     }
 
