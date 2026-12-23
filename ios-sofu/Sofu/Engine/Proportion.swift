@@ -70,7 +70,7 @@ struct BodyProfileEvidence: Sendable, Hashable {
         let description = (profile.bodyDescription ?? portrait?.body)?.trimmingCharacters(in: .whitespacesAndNewlines)
         let bodyText = (description?.isEmpty == false) ? description : nil
         let bodySource = BodyEvidenceSource(rawValue: profile.bodyDescriptionSource ?? portrait?.bodySource ?? "ai") ?? .aiRecognized
-        let descriptionEvidence = bodyText.map {
+        let descriptionEvidence = bodyText.map { _ in
             BodyFieldEvidence(
                 source: bodySource,
                 confidence: profile.bodyDescriptionConfidence ?? portrait?.bodyConfidence ?? 0.4,
