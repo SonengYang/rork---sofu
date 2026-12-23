@@ -232,6 +232,129 @@ struct SceneEnvironmentTests {
         #expect(environment.weather?.fieldEvidence["temperature"]?.confidence == 0)
     }
 
+    @Test func destinationKeepsGeographySeparateFromVenueAndRejectsInvalidCoordinates() {
+        let destination = StylingDestinationContext(
+            city: "Tokyo",
+            region: "Kanto",
+            countryCode: "jp",
+            latitude: 35.6762,
+            longitude: 139.6503,
+            timeZoneIdentifier: "Asia/Tokyo",
+            evidence: StylingSceneFieldEvidence(source: .userSelected, confidence: 1)
+        )
+        let invalid = StylingDestinationContext(
+            city: "Unknown",
+            latitude: 120,
+            longitude: 250,
+            timeZoneIdentifier: "Not/A_TimeZone"
+        )
+
+        #expect(destination.countryCode == "JP")
+        #expect(destination.latitude == 35.6762)
+        #expect(destination.longitude == 139.6503)
+        #expect(destination.timeZoneIdentifier == "Asia/Tokyo")
+        #expect(invalid.latitude == nil)
+        #expect(invalid.longitude == nil)
+        #expect(invalid.timeZoneIdentifier == nil)
+
+        let environment = StylingSceneEnvironment(
+            occasion: StylingOccasionContext(name: "旅行"),
+            destination: destination,
+            venue: StylingVenueContext(name: "美术馆", indoorOutdoor: .indoor)
+        )
+        #expect(environment.destination?.city == "Tokyo")
+        #expect(environment.venue?.name == "美术馆")
+    }
+
+    @Test func indoorVenueDoesNotApplyOutdoorRainAdvisoryButOutdoorVenueDoes() async throws {
+        let garment = StylingGarment(
+            id: "white-trousers",
+            name: "白色长裤",
+            role: .bottom,
+            colorFamily: "白"
+        )
+        let candidate = StylingCandidate(id: "rain-context", garmentIDs: ["white-trousers"])
+        let weather = StylingSceneWeather(
+            precipitation: StylingPrecipitation(probabilityPercent: 90, isRaining: true)
+        )
+        let indoor = StylingSceneEnvironment(
+            occasion: StylingOccasionContext(name: "日常"),
+            venue: StylingVenueContext(venueType: "室内商场", indoorOutdoor: .indoor),
+            weather: weather
+        )
+        let outdoor = StylingSceneEnvironment(
+            occasion: StylingOccasionContext(name: "日常"),
+            venue: StylingVenueContext(venueType: "露天市集", indoorOutdoor: .outdoor),
+            weather: weather
+        )
+        let evaluator = StylingRuleEvaluator()
+        let indoorResult = try await evaluator.evaluate(
+            candidate, garments: [garment], preferences: StylingPreferenceProfile(),
+            body: nil, request: StylingSceneEnvironmentAdapter.applying(indoor, to: StylingRequest())
+        )
+        let outdoorResult = try await evaluator.evaluate(
+            candidate, garments: [garment], preferences: StylingPreferenceProfile(),
+            body: nil, request: StylingSceneEnvironmentAdapter.applying(outdoor, to: StylingRequest())
+        )
+        let indoorScore = indoorResult.dimensionScores.first { $0.dimension == .lifestyleFit }?.score ?? 0
+        let outdoorScore = outdoorResult.dimensionScores.first { $0.dimension == .lifestyleFit }?.score ?? 0
+
+        #expect(indoorScore > outdoorScore)
+        #expect(indoorResult.findings.allSatisfy { $0.severity != .hard })
+        #expect(outdoorResult.findings.allSatisfy { $0.severity != .hard })
+    }
+
+    @Test func seasonAndOccasionRequirementsRemainSoftGuidance() async throws {
+        let garment = StylingGarment(
+            id: "summer-shirt",
+            name: "夏季衬衫",
+            role: .top,
+            seasonTags: ["夏季"],
+            formality: 3
+        )
+        let candidate = StylingCandidate(id: "winter-look", garmentIDs: ["summer-shirt"])
+        let environment = StylingSceneEnvironment(
+            occasion: StylingOccasionContext(
+                name: "商务会面",
+                formalityTarget: 4,
+                dressCode: "商务休闲",
+                explicitRequirements: ["适合长时间步行"]
+            ),
+            season: StylingSeasonContext(season: .winter, hemisphere: .northern)
+        )
+        let request = StylingSceneEnvironmentAdapter.applying(environment, to: StylingRequest())
+        let result = try await StylingRuleEvaluator().evaluate(
+            candidate, garments: [garment], preferences: StylingPreferenceProfile(),
+            body: nil, request: request
+        )
+        let lifestyle = result.dimensionScores.first { $0.dimension == .lifestyleFit }?.score ?? 100
+        let occasion = result.dimensionScores.first { $0.dimension == .occasionFit }?.explanation ?? ""
+
+        #expect(lifestyle < 88)
+        #expect(occasion.contains("适合长时间步行"))
+        #expect(result.findings.allSatisfy { $0.severity != .hard })
+    }
+
+    @Test func outdoorActivityActivatesHighWindAdvisoryWithoutHardeningIt() async throws {
+        let garment = StylingGarment(id: "light-coat", name: "轻薄外套", role: .outerwear)
+        let candidate = StylingCandidate(id: "wind-look", garmentIDs: ["light-coat"])
+        let environment = StylingSceneEnvironment(
+            occasion: StylingOccasionContext(name: "户外活动"),
+            venue: StylingVenueContext(venueType: "室内集合点", indoorOutdoor: .indoor),
+            weather: StylingSceneWeather(wind: StylingWind(speedKPH: 42, gustKPH: 55)),
+            travel: StylingTravelContext(activityLevel: .outdoorActivity)
+        )
+        let request = StylingSceneEnvironmentAdapter.applying(environment, to: StylingRequest())
+        let result = try await StylingRuleEvaluator().evaluate(
+            candidate, garments: [garment], preferences: StylingPreferenceProfile(),
+            body: nil, request: request
+        )
+        let lifestyle = result.dimensionScores.first { $0.dimension == .lifestyleFit }?.explanation ?? ""
+
+        #expect(lifestyle.contains("户外风力较强"))
+        #expect(result.findings.allSatisfy { $0.severity != .hard })
+    }
+
     @Test func legacyRequestPayloadDecodesWithoutSceneEnvironment() throws {
         let data = Data(#"{"requestID":"legacy-scene-request"}"#.utf8)
         let decoded = try JSONDecoder().decode(StylingRequest.self, from: data)
