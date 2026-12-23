@@ -510,6 +510,49 @@ struct StylingCoreTests {
         #expect(LegacyStylingShadowRunner.resolveItems(for: missing, from: [owned, wishlist]) == nil)
     }
 
+    @Test func generatedCandidatesAllResolveToOriginalOwnedLegacyItems() async throws {
+        let items = [
+            legacyWardrobeItem("owned-top", slot: .top),
+            legacyWardrobeItem("owned-bottom", slot: .bottom),
+            legacyWardrobeItem("owned-shoes", slot: .shoes),
+            legacyWardrobeItem("wish-top", slot: .top, owned: false)
+        ]
+        let projected = LegacyItemAdapter.project(items)
+        let candidates = try await StylingCandidateGenerator(maximumCandidates: 120).generate(
+            garments: projected,
+            preferences: StylingPreferenceProfile(),
+            body: nil,
+            request: StylingRequest(requestedLookCount: 12),
+            principles: []
+        )
+        #expect(!candidates.isEmpty)
+        for candidate in candidates {
+            let resolved = LegacyStylingShadowRunner.resolveItems(for: candidate, from: items)
+            #expect(resolved != nil)
+            #expect(Set(resolved?.map(\\.id) ?? []).isSubset(of: Set(items.filter(\\.owned).map(\\.id))))
+            #expect(resolved?.allSatisfy { original in
+                items.first(where: { $0.id == original.id }) == original
+            } == true)
+        }
+    }
+
+    @Test func productionLegacyStylistRemainsIndependentOfShadowEngineCandidates() {
+        let items = [
+            legacyWardrobeItem("legacy-top", slot: .top),
+            legacyWardrobeItem("legacy-bottom", slot: .bottom),
+            legacyWardrobeItem("legacy-shoes", slot: .shoes)
+        ]
+        let city = City.unknown
+        let legacy = Stylist(items: items, logs: [], city: city, date: DateKey.today)
+        let recommendation = legacy.recommend(.commute)
+        #expect(!recommendation.itemIds.isEmpty)
+        #expect(Set(recommendation.itemIds).isSubset(of: Set(items.filter(\\.owned).map(\\.id))))
+        // StylingCore is invoked only by LegacyStylingShadowRunner; this test exercises
+        // the production Stylist output independently and never substitutes shadow candidates.
+        let shadowCandidate = StylingCandidate(garmentIDs: ["not-a-legacy-production-id"], styleDirection: "shadow-only")
+        #expect(LegacyStylingShadowRunner.resolveItems(for: shadowCandidate, from: items) == nil)
+    }
+
     @Test func candidateGeneratorRejectsUnconfirmedCategory() async throws {
         let unknownTop = StylingGarment(id: "unknown-top", name: "未确认品类", role: .top, isCategoryKnown: false)
         let bottom = StylingGarment(id: "bottom", name: "下装", role: .bottom)
@@ -889,7 +932,12 @@ struct StylingCoreTests {
 
     @Test func explicitSkirtBoundarySynonymsMatchTheSameGarment() {
         let skirt = StylingGarment(id: "skirt", name: "黑色半身裙", role: .bottom, garmentKind: "半身裙")
-        let aliases = ["不穿裙子", "不喜欢裙子", "不想穿裙装", "避免裙装", "排除裙子", "裙装不考虑"]
+        let aliases = [
+            "不穿裙", "不穿裙子", "不穿半裙", "不接受裙", "不接受裙子",
+            "拒绝裙", "拒绝裙装", "不要裙", "不要裙子", "不喜欢裙", "不喜欢裙子",
+            "不想穿裙", "不想穿裙装", "避免裙", "避免裙装", "排除裙", "排除裙子",
+            "裙装不考虑", "裙子不考虑", "不穿连衣裙", "不接受连衣裙"
+        ]
         for boundary in aliases {
             #expect(StylingHardConstraintChecker.matchesStyleDNANever([boundary], garment: skirt))
         }

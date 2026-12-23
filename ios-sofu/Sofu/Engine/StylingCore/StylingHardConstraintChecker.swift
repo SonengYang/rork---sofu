@@ -184,8 +184,9 @@ enum StylingHardConstraintChecker {
             .joined(separator: " ").lowercased()
         return rules.contains { raw in
             let rule = raw.lowercased()
-            if ["不穿裙", "不穿半裙", "不接受裙", "拒绝裙", "不要裙",
-                "不喜欢裙", "不想穿裙", "避免裙", "排除裙", "裙装不考虑", "裙子不考虑"]
+            if ["不穿裙", "不穿裙子", "不穿半裙", "不接受裙", "不接受裙子", "拒绝裙", "拒绝裙装", "不要裙", "不要裙子",
+                "不喜欢裙", "不喜欢裙子", "不想穿裙", "不想穿裙装", "避免裙", "避免裙装", "排除裙", "排除裙子",
+                "裙装不考虑", "裙子不考虑", "不穿连衣裙", "不接受连衣裙"]
                 .contains(where: rule.contains) {
                 return (garment.role == .bottom || garment.role == .onePiece) &&
                     (text.contains("裙") || text.contains("skirt") || text.contains("dress"))
