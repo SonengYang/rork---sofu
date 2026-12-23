@@ -289,7 +289,7 @@ extension StylingIntegrationTests {
         for candidate in result.candidates {
             let resolved = try #require(LegacyStylingShadowRunner.resolveItems(for: candidate, from: sourceItems))
             #expect(Set(resolved.map(\.id)) == Set(candidate.garmentIDs))
-            #expect(resolved.allSatisfy(\.owned))
+            #expect(resolved.allSatisfy { item in item.owned })
             #expect(resolved.allSatisfy { $0.status == .clean })
             let evaluation = try #require(result.evaluations.first { $0.candidateID == candidate.id })
             #expect(!evaluation.hasHardViolation)
