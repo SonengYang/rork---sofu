@@ -583,13 +583,20 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             }
         }
 
-        if let season = sceneEnvironment?.season?.season, season != .unknown {
-            let expectedTags = seasonTagAliases(for: season)
+        if let seasonContext = sceneEnvironment?.season,
+           seasonContext.season != .unknown,
+           let seasonEvidence = seasonContext.evidence,
+           seasonEvidence.isValid(),
+           // Current measured temperature takes precedence over broad seasonal labels.
+           temperatureRange == nil,
+           feelsLikeRange == nil {
+            let expectedTags = seasonTagAliases(for: seasonContext.season)
+            let seasonConfidence = seasonEvidence.confidence
             for garment in garments where !garment.seasonTags.isEmpty {
                 let tags = Set(garment.seasonTags.map(normalized))
-                if tags.isDisjoint(with: expectedTags) {
-                    result -= 3
-                    notes.append("\(garment.name)的季节标签与当前季节不完全匹配")
+                if tags.isDisjoint(with: expectedTags), seasonConfidence > 0 {
+                    result -= 3 * seasonConfidence
+                    notes.append("\(garment.name)的季节标签与当前季节不完全匹配（按季节证据可信度软评价）")
                 }
             }
         }
