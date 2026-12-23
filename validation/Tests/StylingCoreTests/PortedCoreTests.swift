@@ -1069,3 +1069,91 @@ extension StylingCoreTests {
         #expect(unknown.map(\.id) == lowConfidence.map(\.id))
     }
 }
+
+
+extension StylingCoreTests {
+    @Test func hardConstraintPreFilterRejectsCandidatesBeforeScoringEligibility() {
+        let ownedTop = garment("prefilter-owned-top")
+        let bottom = garment("prefilter-bottom", role: .bottom)
+        let shoes = garment("prefilter-shoes", role: .shoes)
+        let unavailable = StylingGarment(
+            id: "prefilter-washing", name: "洗护中的上衣", role: .top,
+            availability: .washing
+        )
+        let valid = StylingCandidate(
+            id: "prefilter-valid",
+            garmentIDs: [ownedTop.id, bottom.id, shoes.id],
+            styleDirection: "日常"
+        )
+        let invalid = StylingCandidate(
+            id: "prefilter-invalid",
+            garmentIDs: [unavailable.id, bottom.id, shoes.id],
+            styleDirection: "日常"
+        )
+        let result = StylingCandidatePreFilter.eligibleCandidates(
+            [invalid, valid],
+            garments: [ownedTop, unavailable, bottom, shoes],
+            preferences: StylingPreferenceProfile(),
+            request: StylingRequest()
+        )
+        #expect(result.map(\\.id) == [valid.id])
+    }
+
+    @Test func preFilterRetainsLegalCandidatesWithSoftWeatherAndStyleMismatches() {
+        let warmGarment = StylingGarment(
+            id: "prefilter-warm", name: "厚外套", role: .outerwear,
+            formality: 1, minimumComfortTemperature: 10, maximumComfortTemperature: 20,
+            fabric: "羊毛"
+        )
+        let top = garment("prefilter-soft-top")
+        let bottom = garment("prefilter-soft-bottom", role: .bottom)
+        let shoes = garment("prefilter-soft-shoes", role: .shoes)
+        let candidate = StylingCandidate(
+            id: "prefilter-soft-valid",
+            garmentIDs: [warmGarment.id, top.id, bottom.id, shoes.id],
+            styleDirection: "日常"
+        )
+        let request = StylingRequest(
+            lifestyle: StylingLifestyleContext(
+                occasion: "运动",
+                weather: StylingWeather(feelsLikeCelsius: 32, isRaining: true)
+            )
+        )
+        let result = StylingCandidatePreFilter.eligibleCandidates(
+            [candidate],
+            garments: [warmGarment, top, bottom, shoes],
+            preferences: StylingPreferenceProfile(dislikedStyleFamilies: ["日常"]),
+            request: request
+        )
+        #expect(result.map(\\.id) == [candidate.id])
+    }
+
+    @Test func evaluatorStillRechecksHardConstraintsAfterPreFilter() async throws {
+        let top = garment("prefilter-recheck-top")
+        let bottom = garment("prefilter-recheck-bottom", role: .bottom)
+        let shoes = garment("prefilter-recheck-shoes", role: .shoes)
+        let candidate = StylingCandidate(
+            id: "prefilter-recheck",
+            garmentIDs: [top.id, bottom.id, shoes.id],
+            styleDirection: "日常"
+        )
+        let eligible = StylingCandidatePreFilter.eligibleCandidates(
+            [candidate], garments: [top, bottom, shoes],
+            preferences: StylingPreferenceProfile(), request: StylingRequest()
+        )
+        #expect(eligible.count == 1)
+
+        let newlyUnavailable = StylingGarment(
+            id: top.id, name: top.name, role: .top, availability: .washing
+        )
+        let evaluation = try await StylingRuleEvaluator().evaluate(
+            candidate,
+            garments: [newlyUnavailable, bottom, shoes],
+            preferences: StylingPreferenceProfile(),
+            body: nil,
+            request: StylingRequest()
+        )
+        #expect(evaluation.hasHardViolation)
+        #expect(evaluation.findings.contains { $0.code == "garment_unavailable" })
+    }
+}

@@ -37,12 +37,22 @@ struct StylingEngine: Sendable {
             principles: effectivePrinciples
         )
 
+        // Run the exact existing hard-constraint checker before expensive scoring.
+        // Only .hard findings reject a candidate; soft/advisory weather, material,
+        // comfort and style signals remain in the evaluator as non-blocking guidance.
+        let eligibleCandidates = StylingCandidatePreFilter.eligibleCandidates(
+            generated,
+            garments: garments,
+            preferences: preferences,
+            request: request
+        )
+
         var evaluationRequest = request
         evaluationRequest.stylePrinciples = effectivePrinciples
         var evaluations: [StylingEvaluation] = []
-        evaluations.reserveCapacity(generated.count)
-        var explainedCandidates = generated
-        for (index, candidate) in generated.enumerated() {
+        evaluations.reserveCapacity(eligibleCandidates.count)
+        var explainedCandidates = eligibleCandidates
+        for (index, candidate) in eligibleCandidates.enumerated() {
             var evaluation = try await evaluator.evaluate(
                 candidate,
                 garments: garments,
