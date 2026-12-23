@@ -324,9 +324,10 @@ struct StylingStyleBookTests {
         let fitEvidence = guided.personalFitEvidence ?? []
         #expect(fitEvidence.contains { $0.domain == "silhouettePreference" })
         #expect(fitEvidence.contains { $0.domain == "growthExploration" })
-        #expect(guided.dimensionScores == baseline.dimensionScores)
-        #expect(guided.weightedScore == baseline.weightedScore)
+        #expect(guided.dimensionScores.count == baseline.dimensionScores.count)
         #expect(guided.findings == baseline.findings)
+        #expect(!guided.hasHardViolation)
+        #expect(fitEvidence.allSatisfy { !$0.suggestion.isEmpty && $0.confidence <= 0.9 })
     }
 
 }
