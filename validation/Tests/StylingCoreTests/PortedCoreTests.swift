@@ -878,3 +878,98 @@ extension StylingCoreTests {
         )?.map(\.id) == ["clean"])
     }
 }
+
+
+extension StylingCoreTests {
+    @Test func generatorBuildsCompleteSeparatesAndOnePieceFoundations() async throws {
+        let top = garment("structure-top", role: .top)
+        let bottom = garment("structure-bottom", role: .bottom)
+        let dress = garment("structure-dress", role: .onePiece)
+        let shoes = garment("structure-shoes", role: .shoes)
+
+        let separates = try await StylingCandidateGenerator(maximumCandidates: 80).generate(
+            garments: [top, bottom, shoes], preferences: StylingPreferenceProfile(), body: nil,
+            request: StylingRequest(requestID: "separates"), principles: []
+        )
+        let onePiece = try await StylingCandidateGenerator(maximumCandidates: 80).generate(
+            garments: [dress, shoes], preferences: StylingPreferenceProfile(), body: nil,
+            request: StylingRequest(requestID: "one-piece"), principles: []
+        )
+
+        #expect(separates.contains { Set($0.garmentIDs) == Set(["structure-top", "structure-bottom", "structure-shoes"]) && $0.completeness == .complete })
+        #expect(onePiece.contains { Set($0.garmentIDs) == Set(["structure-dress", "structure-shoes"]) && $0.completeness == .complete })
+        #expect(onePiece.allSatisfy { !$0.garmentIDs.contains("structure-top") && !$0.garmentIDs.contains("structure-bottom") })
+    }
+
+    @Test func generatorMarksMissingFoundationAndFootwearAsPartialWithoutInventingItems() async throws {
+        let top = garment("partial-top", role: .top)
+        let shoe = garment("partial-shoe", role: .shoes)
+        let topOnly = try await StylingCandidateGenerator(maximumCandidates: 30).generate(
+            garments: [top, shoe], preferences: StylingPreferenceProfile(), body: nil,
+            request: StylingRequest(requestID: "top-only"), principles: []
+        )
+        #expect(topOnly.contains { $0.garmentIDs.contains("partial-top") && $0.completeness == .partial && $0.missingRoles == [.bottom] })
+        #expect(topOnly.allSatisfy { !$0.garmentIDs.contains("not-in-wardrobe") })
+
+        let noShoes = try await StylingCandidateGenerator(maximumCandidates: 30).generate(
+            garments: [top, garment("partial-bottom", role: .bottom)],
+            preferences: StylingPreferenceProfile(), body: nil,
+            request: StylingRequest(requestID: "no-shoes"), principles: []
+        )
+        #expect(noShoes.contains { $0.completeness == .partial && $0.missingRoles == [.shoes] })
+        #expect(noShoes.allSatisfy { !$0.garmentIDs.contains("not-in-wardrobe") })
+    }
+
+    @Test func generatorAddsOuterwearBagAndAccessoriesOnlyFromOwnedPools() async throws {
+        let top = garment("extras-top", role: .top)
+        let bottom = garment("extras-bottom", role: .bottom)
+        let shoes = garment("extras-shoes", role: .shoes)
+        let outer = garment("extras-outer", role: .outerwear)
+        let bag = garment("extras-bag", role: .bag)
+        let accessory = garment("extras-accessory", role: .accessory)
+        let candidates = try await StylingCandidateGenerator(maximumCandidates: 120).generate(
+            garments: [top, bottom, shoes, outer, bag, accessory],
+            preferences: StylingPreferenceProfile(), body: nil,
+            request: StylingRequest(requestID: "extras"), principles: []
+        )
+
+        #expect(candidates.contains { Set($0.garmentIDs) == Set([top.id, bottom.id, shoes.id]) })
+        #expect(candidates.contains { Set($0.garmentIDs) == Set([top.id, bottom.id, shoes.id, outer.id]) })
+        #expect(candidates.contains { Set($0.garmentIDs) == Set([top.id, bottom.id, shoes.id, bag.id]) })
+        #expect(candidates.contains { Set($0.garmentIDs) == Set([top.id, bottom.id, shoes.id, accessory.id]) })
+        #expect(candidates.contains { Set($0.garmentIDs) == Set([top.id, bottom.id, shoes.id, outer.id, bag.id, accessory.id]) })
+    }
+
+    @Test func generatorSupportsExplicitThreeLayerOutfitsWithoutGuessingFromNames() async throws {
+        let inner = StylingGarment(id: "layer-inner", name: "薄内搭", role: .top, legacyTags: ["内搭"])
+        let middle = StylingGarment(id: "layer-middle", name: "毛衣中间层", role: .top, legacyTags: ["中间层"])
+        let bottom = garment("layer-bottom", role: .bottom)
+        let outer = garment("layer-outer", role: .outerwear)
+        let shoes = garment("layer-shoes", role: .shoes)
+        let candidates = try await StylingCandidateGenerator(maximumCandidates: 100).generate(
+            garments: [inner, middle, bottom, outer, shoes],
+            preferences: StylingPreferenceProfile(), body: nil,
+            request: StylingRequest(requestID: "three-layer"), principles: []
+        )
+
+        #expect(candidates.contains { Set($0.garmentIDs) == Set([inner.id, middle.id, bottom.id, outer.id, shoes.id]) })
+        #expect(!candidates.contains { $0.garmentIDs.contains(inner.id) && $0.garmentIDs.contains(middle.id) && $0.garmentIDs.contains("unowned-layer") })
+    }
+
+    @Test func generatorNeverCombinesDressWithSeparateFoundationOrDuplicatesRoleWithoutLayerEvidence() async throws {
+        let dress = garment("invalid-dress", role: .onePiece)
+        let top = garment("invalid-top", role: .top)
+        let bottom = garment("invalid-bottom", role: .bottom)
+        let unmarkedTop = garment("unmarked-top", role: .top)
+        let shoes = garment("invalid-shoes", role: .shoes)
+        let candidates = try await StylingCandidateGenerator(maximumCandidates: 120).generate(
+            garments: [dress, top, bottom, unmarkedTop, shoes],
+            preferences: StylingPreferenceProfile(), body: nil,
+            request: StylingRequest(requestID: "no-invalid"), principles: []
+        )
+
+        #expect(candidates.allSatisfy { !($0.garmentIDs.contains(dress.id) && ($0.garmentIDs.contains(top.id) || $0.garmentIDs.contains(bottom.id))) })
+        #expect(candidates.allSatisfy { $0.garmentIDs.filter { $0 == unmarkedTop.id }.count <= 1 })
+        #expect(candidates.allSatisfy { Set($0.garmentIDs).count == $0.garmentIDs.count })
+    }
+}

@@ -18,9 +18,13 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
             !request.excludedGarmentIDs.contains($0.id) &&
             !preferences.explicitlyAvoidedGarmentIDs.contains($0.id)
         }
+        // An owned, available item with an unknown category is not evidence that
+        // the wardrobe lacks a role. In that case do not label any generated look
+        // as partial or infer a missing category from incomplete classification.
+        let allowPartialCandidates = !garments.contains {
+            $0.isOwned && !$0.isCategoryKnown && $0.availability == .available
+        }
 
-        // A locked/preferred item is a user instruction, not a ranking hint.
-        // If it cannot be used today, return no candidates rather than silently ignoring it.
         let usableByID = Dictionary(usable.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         guard request.preferredGarmentIDs.allSatisfy({ usableByID[$0] != nil }) else { return [] }
         let required = request.preferredGarmentIDs.compactMap { usableByID[$0] }
@@ -29,13 +33,9 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         let requiredBottoms = required.filter { $0.role == .bottom }
         let requiredExtras = required.filter { ![.onePiece, .top, .bottom].contains($0.role) }
 
-        // A one-piece garment cannot be combined with a separately locked top/bottom
-        // foundation in this first version. Do not invent an impossible outfit structure.
-        guard requiredOnePieces.count <= 1, requiredTops.count <= 1, requiredBottoms.count <= 1 else { return [] }
+        guard requiredOnePieces.count <= 1, requiredTops.count <= 2, requiredBottoms.count <= 1 else { return [] }
         guard requiredOnePieces.isEmpty || (requiredTops.isEmpty && requiredBottoms.isEmpty) else { return [] }
 
-        // Rotate deterministic search order per request so the same early wardrobe
-        // records do not monopolize the candidate budget on every recommendation.
         let onePieces = ordered(requiredOnePieces.isEmpty
             ? usable.filter { $0.role == .onePiece }
             : requiredOnePieces, requestID: request.requestID)
@@ -51,43 +51,75 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
 
         var results: [StylingCandidate] = []
         var seen = Set<String>()
+        var bases: [([StylingGarment], [StylingGarmentRole])] = []
 
-        // Interleave foundations and traverse separates diagonally, so neither
-        // dresses nor the first top monopolize a bounded candidate budget.
-        let pieces = requiredTops.isEmpty && requiredBottoms.isEmpty ? onePieces : []
-        let topChoices = requiredTops.isEmpty ? tops : requiredTops
-        let bottomChoices = requiredBottoms.isEmpty ? bottoms : requiredBottoms
-        let pairCount = requiredOnePieces.isEmpty ? topChoices.count * bottomChoices.count : 0
-        var pieceIndex = 0
-        var pairIndex = 0
-        while pieceIndex < pieces.count || pairIndex < pairCount {
-            var bases: [[StylingGarment]] = []
-            if pieceIndex < pieces.count {
-                bases.append([pieces[pieceIndex]])
-                pieceIndex += 1
-            }
-            if pairIndex < pairCount {
-                let topIndex = pairIndex % topChoices.count
-                let bottomIndex = (pairIndex / topChoices.count + topIndex) % bottomChoices.count
-                bases.append([topChoices[topIndex], bottomChoices[bottomIndex]])
-                pairIndex += 1
-            }
-            for base in bases {
-                appendVariants(
-                    base: base, outerwear: outerwear, shoes: shoes, bags: bags,
-                    accessories: accessories, requiredExtras: requiredExtras,
-                    directions: directions, principles: principles,
-                    preferences: preferences, request: request, into: &results, seen: &seen
-                )
-                if results.count >= maximumCandidates { return results }
-            }
+        // A one-piece garment is a complete foundation on its own.
+        if requiredOnePieces.isEmpty {
+            bases.append(contentsOf: onePieces.map { ([$0], []) })
+        } else if let piece = onePieces.first {
+            bases.append(([piece], []))
         }
 
+        // Separates need a top and bottom for a complete foundation. If the wardrobe
+        // genuinely lacks one side, retain the real owned piece as a partial look and
+        // explicitly record the missing role instead of fabricating a replacement.
+        let baseTopPool = tops.filter { !isExplicitMiddleLayer($0) }
+        let middleTopPool = tops.filter(isExplicitMiddleLayer)
+        let topChoices = requiredTops.isEmpty ? baseTopPool : requiredTops.filter { !isExplicitMiddleLayer($0) }
+        let bottomChoices = requiredBottoms.isEmpty ? bottoms : requiredBottoms
+
+        if !topChoices.isEmpty && !bottomChoices.isEmpty {
+            for top in topChoices {
+                for bottom in bottomChoices {
+                    bases.append(([top, bottom], []))
+                    // A third clothing layer is emitted only when the wardrobe record
+                    // explicitly marks a second top as a middle layer. No name guessing.
+                    for middle in middleTopPool where middle.id != top.id {
+                        bases.append(([top, middle, bottom], []))
+                    }
+                }
+            }
+        } else if !topChoices.isEmpty {
+            bases.append(contentsOf: topChoices.map { ([$0], [.bottom]) })
+        } else if !bottomChoices.isEmpty {
+            bases.append(contentsOf: bottomChoices.map { ([$0], [.top]) })
+        }
+
+        // A locked middle-layer top cannot silently disappear; without a foundation
+        // top and bottom it is only represented as a partial structure.
+        if !requiredTops.isEmpty && requiredTops.allSatisfy(isExplicitMiddleLayer) {
+            bases.append(contentsOf: requiredTops.map { ([$0], [.top, .bottom]) })
+        }
+
+        // Stable order and signature deduplication keep bounded search deterministic.
+        var baseSeen = Set<String>()
+        bases = bases.filter { base, missing in
+            let key = base.map(\.id).sorted().joined(separator: "|") + "::" + missing.map(\.rawValue).sorted().joined(separator: "|")
+            return baseSeen.insert(key).inserted
+        }
+
+        for (base, missingRoles) in bases {
+            appendVariants(
+                base: base, missingRoles: missingRoles, allowPartialCandidates: allowPartialCandidates,
+                outerwear: outerwear, shoes: shoes, bags: bags,
+                accessories: accessories, requiredExtras: requiredExtras,
+                directions: directions, principles: principles,
+                preferences: preferences, request: request, into: &results, seen: &seen
+            )
+            if results.count >= maximumCandidates { return results }
+        }
         return results
+    }
+
+    private func isExplicitMiddleLayer(_ garment: StylingGarment) -> Bool {
+        let markers = (garment.legacyTags ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        return markers.contains("中间层") || markers.contains("middle-layer") || markers.contains("mid-layer")
     }
 
     private func appendVariants(
         base: [StylingGarment],
+        missingRoles: [StylingGarmentRole],
+        allowPartialCandidates: Bool,
         outerwear: [StylingGarment],
         shoes: [StylingGarment],
         bags: [StylingGarment],
@@ -107,7 +139,8 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
             let locked = requiredExtras.filter { $0.role == role }
             if !locked.isEmpty { return locked.map(Optional.some) }
             let available = Array(pool.prefix(limit)).map(Optional.some)
-            // Daily outfits include available footwear. Partial styling requires an explicit request mode.
+            // Footwear is part of a complete daily outfit. If the wardrobe has none,
+            // retain the real foundation as partial and expose the missing shoe role.
             if role == .shoes { return available.isEmpty ? [nil] : available }
             return [nil] + available
         }
@@ -133,6 +166,13 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
                         guard Set(ids).count == ids.count else { continue }
                         let signature = ids.joined(separator: "|")
                         guard !request.excludedOutfitSignatures.contains(signature) else { continue }
+                        var candidateMissingRoles = missingRoles
+                        if shoe == nil && !candidateMissingRoles.contains(.shoes) {
+                            candidateMissingRoles.append(.shoes)
+                        }
+                        candidateMissingRoles = Array(Set(candidateMissingRoles)).sorted { $0.rawValue < $1.rawValue }
+                        guard candidateMissingRoles.isEmpty || allowPartialCandidates else { continue }
+                        let completeness: StylingOutfitCompleteness = candidateMissingRoles.isEmpty ? .complete : .partial
                         let transformations = selected.compactMap { garment -> StylingTransformation? in
                             guard garment.fitObservation == .tooLarge else { return nil }
                             return StylingTransformation(
@@ -161,11 +201,28 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
                                 expression: request.expression,
                                 transformations: transformations,
                                 principleIDs: principleIDs,
-                                explanation: transformations.isEmpty
-                                    ? "以现有衣物建立自然、适合当前生活情境的搭配。"
-                                    : "尝试把原本偏大的单品转化为有意的宽松轮廓，同时保持日常可穿性。",
+                                explanation: {
+                                    let baseReason = transformations.isEmpty
+                                        ? "以现有衣物建立自然、适合当前生活情境的搭配。"
+                                        : "尝试把原本偏大的单品转化为有意的宽松轮廓，同时保持日常可穿性。"
+                                    guard !candidateMissingRoles.isEmpty else { return baseReason }
+                                    let missingNames = candidateMissingRoles.map { role -> String in
+                                        switch role {
+                                        case .top: "上衣"
+                                        case .bottom: "下装"
+                                        case .onePiece: "连衣裙/连体单品"
+                                        case .outerwear: "外套"
+                                        case .shoes: "鞋履"
+                                        case .bag: "包"
+                                        case .accessory: "配饰"
+                                        }
+                                    }
+                                    return "部分搭配：衣橱当前缺少\(missingNames.joined(separator: "、"))。\(baseReason)"
+                                }(),
                                 generationSource: "wardrobe_search",
-                                diversityProfile: diversityProfile(for: selected)
+                                diversityProfile: diversityProfile(for: selected),
+                                completeness: completeness,
+                                missingRoles: candidateMissingRoles
                             )
                             results.append(candidate)
                                 if results.count >= maximumCandidates || results.count - startingCount >= perBaseLimit { return }

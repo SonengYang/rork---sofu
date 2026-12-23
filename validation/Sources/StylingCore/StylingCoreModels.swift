@@ -589,6 +589,11 @@ struct StylingDiversityProfile: Codable, Hashable, Sendable {
     var layering: String
 }
 
+enum StylingOutfitCompleteness: String, Codable, Sendable {
+    case complete
+    case partial
+}
+
 struct StylingCandidate: Codable, Hashable, Sendable, Identifiable {
     var id: String
     var garmentIDs: [String]
@@ -599,6 +604,10 @@ struct StylingCandidate: Codable, Hashable, Sendable, Identifiable {
     var explanation: String
     var generationSource: String
     var diversityProfile: StylingDiversityProfile?
+    /// Explicit structure status. Optional for backward-compatible decoding of older candidates.
+    var completeness: StylingOutfitCompleteness?
+    /// Missing wardrobe roles; only populated when the generator deliberately emits a partial look.
+    var missingRoles: [StylingGarmentRole]?
 
     init(
         id: String = UUID().uuidString,
@@ -609,7 +618,9 @@ struct StylingCandidate: Codable, Hashable, Sendable, Identifiable {
         principleIDs: [String] = [],
         explanation: String = "",
         generationSource: String = "wardrobe_search",
-        diversityProfile: StylingDiversityProfile? = nil
+        diversityProfile: StylingDiversityProfile? = nil,
+        completeness: StylingOutfitCompleteness? = nil,
+        missingRoles: [StylingGarmentRole]? = nil
     ) {
         self.id = id
         self.garmentIDs = Array(Set(garmentIDs)).sorted()
@@ -620,6 +631,8 @@ struct StylingCandidate: Codable, Hashable, Sendable, Identifiable {
         self.explanation = explanation
         self.generationSource = generationSource
         self.diversityProfile = diversityProfile
+        self.completeness = completeness
+        self.missingRoles = missingRoles
     }
 
     var signature: String { garmentIDs.sorted().joined(separator: "|") }
