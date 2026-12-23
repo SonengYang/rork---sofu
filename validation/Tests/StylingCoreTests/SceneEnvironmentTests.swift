@@ -608,6 +608,139 @@ struct SceneEnvironmentTests {
         #expect(practicality?.explanation.contains("没有发现明显") == true)
     }
 
+    @Test func structuredVenueCategoriesResolveConservativeExposureDefaults() {
+        let cases: [(StylingVenueCategory, StylingIndoorOutdoor)] = [
+            (.office, .indoor),
+            (.restaurant, .indoor),
+            (.cafe, .indoor),
+            (.shoppingMall, .indoor),
+            (.home, .indoor),
+            (.outdoorAttraction, .outdoor),
+            (.transitHub, .mixed),
+            (.school, .indoor),
+            (.hotel, .indoor),
+            (.eventSpace, .indoor),
+            (.unknown, .unknown)
+        ]
+
+        for (category, expectedExposure) in cases {
+            let venue = StylingVenueContext(
+                name: "用户地点原始名称",
+                venueType: "第三方原始地点标签",
+                category: category
+            )
+            #expect(venue.resolvedIndoorOutdoor == expectedExposure)
+            #expect(venue.name == "用户地点原始名称")
+            #expect(venue.venueType == "第三方原始地点标签")
+        }
+
+        let explicitIndoor = StylingVenueContext(
+            venueType: "户外景点",
+            category: .outdoorAttraction,
+            indoorOutdoor: .indoor
+        )
+        let explicitOutdoor = StylingVenueContext(
+            venueType: "办公室",
+            category: .office,
+            indoorOutdoor: .outdoor
+        )
+        #expect(explicitIndoor.resolvedIndoorOutdoor == .indoor)
+        #expect(explicitOutdoor.resolvedIndoorOutdoor == .outdoor)
+    }
+
+    @Test func structuredVenueCategoryChangesRainAdaptationButUnknownTextStaysNeutral() async throws {
+        let garment = StylingGarment(
+            id: "white-trousers", name: "白色长裤", role: .bottom, colorFamily: "白"
+        )
+        let candidate = StylingCandidate(
+            id: "venue-rain-context", garmentIDs: [garment.id], styleDirection: "日常"
+        )
+        let weather = StylingSceneWeather(
+            precipitation: StylingPrecipitation(
+                probabilityPercent: 90, amountMillimeters: 8, isRaining: true
+            ),
+            fieldEvidence: weatherEvidence(["precipitation"])
+        )
+        func environment(
+            category: StylingVenueCategory?,
+            venueType: String?,
+            indoorOutdoor: StylingIndoorOutdoor = .unknown
+        ) -> StylingSceneEnvironment {
+            StylingSceneEnvironment(
+                occasion: StylingOccasionContext(name: "日常"),
+                venue: StylingVenueContext(
+                    venueType: venueType,
+                    category: category,
+                    indoorOutdoor: indoorOutdoor
+                ),
+                weather: weather
+            )
+        }
+
+        let evaluator = StylingRuleEvaluator()
+        func score(_ scene: StylingSceneEnvironment) async throws -> Double {
+            let result = try await evaluator.evaluate(
+                candidate,
+                garments: [garment],
+                preferences: StylingPreferenceProfile(),
+                body: nil,
+                request: StylingSceneEnvironmentAdapter.applying(scene, to: StylingRequest())
+            )
+            #expect(result.findings.allSatisfy { $0.severity != StylingConstraintSeverity.hard })
+            return result.dimensionScores.first {
+                $0.dimension == StylingScoreDimension.lifestyleFit
+            }?.score ?? 0
+        }
+
+        let officeScore = try await score(environment(category: .office, venueType: "办公室"))
+        let outdoorScore = try await score(environment(category: .outdoorAttraction, venueType: "景区"))
+        let unknownTextScore = try await score(environment(category: nil, venueType: "露天景点"))
+        let explicitIndoorScore = try await score(environment(
+            category: .outdoorAttraction,
+            venueType: "露天景点",
+            indoorOutdoor: .indoor
+        ))
+
+        #expect(officeScore > outdoorScore)
+        #expect(unknownTextScore == officeScore)
+        #expect(explicitIndoorScore == officeScore)
+    }
+
+    @Test func venueDisplayTextNeverInfersOccasionFormality() async throws {
+        let garment = StylingGarment(
+            id: "casual-shirt", name: "休闲上衣", role: .top, formality: 1
+        )
+        let candidate = StylingCandidate(
+            id: "venue-text-formality", garmentIDs: [garment.id], styleDirection: "日常"
+        )
+        let evaluator = StylingRuleEvaluator()
+
+        func occasionScore(venue: StylingVenueContext?) async throws -> Double? {
+            let environment = StylingSceneEnvironment(
+                occasion: StylingOccasionContext(name: "未指定场合"),
+                venue: venue
+            )
+            let result = try await evaluator.evaluate(
+                candidate,
+                garments: [garment],
+                preferences: StylingPreferenceProfile(),
+                body: nil,
+                request: StylingSceneEnvironmentAdapter.applying(environment, to: StylingRequest())
+            )
+            return result.dimensionScores.first {
+                $0.dimension == StylingScoreDimension.occasionFit
+            }?.score
+        }
+
+        let neutralScore = try await occasionScore(venue: nil)
+        let freeTextVenueScore = try await occasionScore(venue: StylingVenueContext(
+            name: "五星级黑领结宴会厅",
+            venueType: "商务正装会议中心"
+        ))
+        #expect(neutralScore == 75)
+        #expect(freeTextVenueScore == neutralScore)
+    }
+
     @Test func structuredOccasionCategoriesMapToExpectedFormalitySignals() async throws {
         let garment = StylingGarment(
             id: "mid-formality-shirt",
