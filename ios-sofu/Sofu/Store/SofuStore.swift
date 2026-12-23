@@ -39,6 +39,9 @@ final class SofuStore {
     var tryOnFailed: Set<String> = []
     var analyzingPortrait = false
     var analyzingDNA = false
+    @ObservationIgnored var journalEvidenceAnalyzer: @Sendable (Data, String, String) async throws -> StyleTagEvidence? = { photo, entryID, date in
+        try await StyleDNAReader.readJournalEvidence(photo: photo, entryID: entryID, date: date)
+    }
     var tripBusy = false
 
     private static var fileURL: URL {
@@ -1733,14 +1736,14 @@ final class SofuStore {
         // is required separately only when the same image is used for body/face change analysis.
         guard state.personalization,
               StyleDataUseAuthorization.mayAnalyzeJournalOutfit(journalConsent: state.journalConsent),
-              state.journal.contains(where: { $0.id == entryId }),
+              let entry = state.journal.first(where: { $0.id == entryId }),
               !analyzingDNA, let data = image.jpeg(maxEdge: 768) else { return }
         analyzingDNA = true
         defer { analyzingDNA = false }
-        if let evidence = try? await StyleDNAReader.readJournalEvidence(
-            photo: data, entryID: entryId, date: DateKey.string(.now)
+        if let evidence = try? await journalEvidenceAnalyzer(
+            data, entryId, entry.date
         ), state.journalConsent == true,
-           state.journal.contains(where: { $0.id == entryId }) {
+           state.journal.contains(where: { $0.id == entryId && $0.img == entry.img }) {
             let current = state.profile.preferredStyleTags ?? []
             state.profile.preferredStyleTags = Array(
                 StyleProfileEngine.replacingJournalEvidence(in: current, with: evidence).suffix(180)
@@ -2038,6 +2041,21 @@ final class SofuStore {
     }
 
     // MARK: Journal
+
+    /// Removes one calendar photo and only the AI evidence attributed to that entry.
+    func removeJournalPhoto(_ entryID: String) {
+        guard let index = state.journal.firstIndex(where: { $0.id == entryID }) else { return }
+        let entry = state.journal.remove(at: index)
+        Self.deleteImage(entry.img)
+        if let toon = entry.toonImg { Self.deleteImage(toon) }
+        state.profile.preferredStyleTags = StyleProfileEngine.removingJournalEvidence(
+            state.profile.preferredStyleTags ?? [], entryIDs: [entryID]
+        )
+        if state.pendingPortraitJournalEntryId == entryID { declinePendingPortrait() }
+        var journalState = v8
+        journalState.journalNotes[entryID] = nil
+        v8 = journalState
+    }
 
     func addJournalPhoto(_ image: UIImage, date: Date = .now) {
         let key = DateKey.string(date)

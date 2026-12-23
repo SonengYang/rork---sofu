@@ -1,8 +1,44 @@
 import Foundation
 import Testing
+import UIKit
 @testable import Sofu
 
+private actor ControlledAsyncResult<Value: Sendable> {
+    private var continuation: CheckedContinuation<Value, Never>?
+    private var startedContinuation: CheckedContinuation<Void, Never>?
+    private var started = false
+
+    func wait() async -> Value {
+        await withCheckedContinuation { continuation in
+            self.continuation = continuation
+            started = true
+            startedContinuation?.resume()
+            startedContinuation = nil
+        }
+    }
+
+    func waitUntilStarted() async {
+        guard !started else { return }
+        await withCheckedContinuation { continuation in
+            startedContinuation = continuation
+        }
+    }
+
+    func resume(_ value: Value) {
+        guard let continuation else { return }
+        self.continuation = nil
+        continuation.resume(returning: value)
+    }
+}
+
 struct StylingCoreTests {
+    private func testPhoto() -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+    }
+
     private func garment(
         _ id: String,
         role: StylingGarmentRole = .top,
@@ -1705,6 +1741,57 @@ struct StylingCoreTests {
         #expect(aliases.allSatisfy {
             !StylingHardConstraintChecker.matchesStyleDNANever([$0], garment: trousers)
         })
+    }
+
+
+
+    @MainActor @Test func delayedJournalEvidenceCannotReturnAfterCalendarEntryDeletion() async {
+        let store = SofuStore()
+        let entryID = "journal-delete-race"
+        let image = testPhoto()
+        store.state.journalConsent = true
+        store.state.journal = [JournalEntry(id: entryID, date: "2026-12-20", img: "symbol:journal")]
+        let gate = ControlledAsyncResult<StyleTagEvidence? >()
+        store.journalEvidenceAnalyzer = { _, _, _ in await gate.wait() }
+        let task = Task { await store.refineStyleDNA(image, entryId: entryID) }
+        await gate.waitUntilStarted()
+
+        store.removeJournalPhoto(entryID)
+        let late = StyleTagEvidence(date: "2026-12-20", source: "journal", scene: "work",
+            tags: StyleTagSet(styles: ["干练"]), journalEntryID: entryID)
+        await gate.resume(late)
+        await task.value
+
+        #expect(!store.state.journal.contains(where: { $0.id == entryID }))
+        #expect(store.state.profile.preferredStyleTags?.contains(late) != true)
+    }
+
+    @MainActor @Test func replacingSameDayJournalPhotoClearsOldEvidenceAndRejectsLateAnalysis() async {
+        let store = SofuStore()
+        let entryID = "journal-replaced-race"
+        let image = testPhoto()
+        store.state.journalConsent = true
+        store.state.journal = [JournalEntry(id: entryID, date: "2026-12-20", img: "symbol:old")]
+        let oldEvidence = StyleTagEvidence(date: "2026-12-20", source: "journal", scene: "work",
+            tags: StyleTagSet(styles: ["干练"]), journalEntryID: entryID)
+        store.state.profile.preferredStyleTags = [oldEvidence]
+        let gate = ControlledAsyncResult<StyleTagEvidence? >()
+        store.journalEvidenceAnalyzer = { _, _, _ in await gate.wait() }
+        let task = Task { await store.refineStyleDNA(image, entryId: entryID) }
+        await gate.waitUntilStarted()
+
+        store.state.journalConsent = false
+        store.addJournalPhoto(image, date: DateKey.date("2026-12-20") ?? .now)
+        let replacement = store.state.journal.first(where: { $0.date == "2026-12-20" })
+        let late = StyleTagEvidence(date: "2026-12-20", source: "journal", scene: "weekend",
+            tags: StyleTagSet(styles: ["复古"]), journalEntryID: entryID)
+        await gate.resume(late)
+        await task.value
+
+        #expect(replacement != nil)
+        #expect(replacement?.id != entryID)
+        #expect(store.state.profile.preferredStyleTags?.contains(oldEvidence) != true)
+        #expect(store.state.profile.preferredStyleTags?.contains(late) != true)
     }
 
 
