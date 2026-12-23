@@ -169,22 +169,60 @@ struct StylingDestinationContext: Codable, Hashable, Sendable {
     }
 }
 
+enum StylingVenueCategory: String, Codable, Hashable, Sendable {
+    case office
+    case restaurant
+    case cafe
+    case shoppingMall
+    case home
+    case outdoorAttraction
+    case transitHub
+    case school
+    case hotel
+    case eventSpace
+    case unknown
+
+    /// Category supplies only a conservative indoor/outdoor default.
+    /// Explicit venue exposure always takes precedence.
+    var defaultIndoorOutdoor: StylingIndoorOutdoor {
+        switch self {
+        case .office, .restaurant, .cafe, .shoppingMall, .home, .school, .hotel, .eventSpace:
+            return .indoor
+        case .outdoorAttraction:
+            return .outdoor
+        case .transitHub:
+            return .mixed
+        case .unknown:
+            return .unknown
+        }
+    }
+}
+
 struct StylingVenueContext: Codable, Hashable, Sendable {
     var name: String?
+    /// Original provider/user label retained for display only.
     var venueType: String?
+    var category: StylingVenueCategory?
     var indoorOutdoor: StylingIndoorOutdoor
     var climateNotes: [String]
     var evidence: StylingSceneFieldEvidence?
 
+    /// Explicit indoor/outdoor input wins; category is only a fallback.
+    var resolvedIndoorOutdoor: StylingIndoorOutdoor {
+        indoorOutdoor == .unknown ? (category ?? .unknown).defaultIndoorOutdoor : indoorOutdoor
+    }
+
     init(
         name: String? = nil,
         venueType: String? = nil,
+        category: StylingVenueCategory? = nil,
         indoorOutdoor: StylingIndoorOutdoor = .unknown,
         climateNotes: [String] = [],
         evidence: StylingSceneFieldEvidence? = nil
     ) {
         self.name = name
         self.venueType = venueType
+        self.category = category
         self.indoorOutdoor = indoorOutdoor
         self.climateNotes = climateNotes
         self.evidence = evidence
