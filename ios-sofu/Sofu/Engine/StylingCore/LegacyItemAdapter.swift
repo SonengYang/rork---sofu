@@ -23,7 +23,7 @@ struct LegacyWardrobeSnapshot: Sendable {
 }
 
 enum LegacyItemAdapter {
-    static func project(_ item: Item) -> StylingGarment {
+    nonisolated static func project(_ item: Item) -> StylingGarment {
         let unresolved = Set(item.unconfirmedAttributes ?? [])
         func known<T>(_ value: T?, _ field: String) -> T? { unresolved.contains(field) ? nil : value }
 
