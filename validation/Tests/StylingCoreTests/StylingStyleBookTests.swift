@@ -92,7 +92,7 @@ struct StylingStyleBookTests {
             try await StylingRuleEvaluator().evaluate(candidate, garments: [
                 StylingGarment(id: "top", name: "内搭", role: .top, fit: topFit, length: topLength,
                     thickness: topThickness, materialFeel: topFeel),
-                StylingGarment(id: "bottom", name: "裤子", role: .bottom, waistRise: bottomRise),
+                StylingGarment(id: "bottom", name: "裤子", role: .bottom, waistRise: bottomRise, materialFeel: topFeel.contains("crisp") ? "crisp" : "soft"),
                 StylingGarment(id: "coat", name: "外套", role: .outerwear, coatLength: "long",
                     thickness: coatThickness, materialFeel: "structured")
             ], preferences: StylingPreferenceProfile(), body: BodyProportionProfile(torsoToLegs: 0.76, confidence: 0.8), request: StylingRequest())
@@ -107,7 +107,7 @@ struct StylingStyleBookTests {
         #expect(a.contains { $0.id == "layering-thickness-progression" && $0.score == 90 })
         #expect(b.contains { $0.id == "layering-thickness-progression" && $0.score == 72 })
         #expect(a.contains { $0.id == "material-structured-soft-pair" })
-        #expect(b.contains { $0.id == "material-structured-soft-pair" })
+        #expect(!b.contains { $0.id == "material-structured-soft-pair" })
     }
 
     @Test func shoeAndBagStyleEchoUsesObservedCuesAndMissingFactsRemainNeutral() async throws {
