@@ -384,17 +384,22 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         }
         func fitMatches(_ preference: String, _ garment: StylingGarment) -> Bool {
             let p = normalized(preference)
-            let fit = normalized(garment.fit ?? "")
-            let extreme = normalized(garment.fitExtreme ?? "")
+            let fit = isConfirmed(garment, "fit") ? normalized(garment.fit ?? "") : ""
+            let extreme = isConfirmed(garment, "fitExtreme") ? normalized(garment.fitExtreme ?? "") : ""
+            let silhouette = isConfirmed(garment, "silhouette") ? (garment.silhouette ?? "") : ""
             let map: [String: [String]] = [
                 "紧身":["tight","slim"], "修身":["slim"], "合身":["regular"],
                 "微宽松":["loose"], "oversize":["oversize","oversized"]
             ]
-            return (map[p] ?? [p]).contains { $0 == fit || $0 == extreme || containsTerm(garment.silhouette ?? "", $0) }
+            return (map[p] ?? [p]).contains { $0 == fit || $0 == extreme || containsTerm(silhouette, $0) }
         }
         let fitPrefs = uniqueProfileTerms((preferences.preferredSilhouettes) +
             Array((preferences.styleTrackFitWeights ?? [:]).filter { $0.value >= 0.2 && $0.value.isFinite }.keys))
-        let knownFits = garments.filter { $0.fit != nil || $0.fitExtreme != nil || $0.silhouette != nil }
+        let knownFits = garments.filter {
+            (isConfirmed($0, "fit") && $0.fit != nil) ||
+            (isConfirmed($0, "fitExtreme") && $0.fitExtreme != nil) ||
+            (isConfirmed($0, "silhouette") && $0.silhouette != nil)
+        }
         let fitHits = fitPrefs.flatMap { preference in
             knownFits.filter { fitMatches(preference, $0) }.map { (preference, $0.id) }
         }
@@ -412,6 +417,16 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
                 "本套与一个轻量成长探索方向有可观察的交集；仅作极弱参考，不要求执行。")
         }
         return evidence
+    }
+
+
+    /// Preference bonuses must only use confirmed garment fields.
+    private func isConfirmed(_ garment: StylingGarment, _ field: String) -> Bool {
+        if let evidence = garment.fieldEvidence?[field] {
+            return evidence.confidence > 0 && evidence.confirmationState != "ai_unconfirmed"
+        }
+        if let confidence = garment.fieldConfidence[field] { return confidence > 0 }
+        return true
     }
 
     private func uniqueProfileTerms<S: Sequence>(_ values: S) -> [String] where S.Element == String {
