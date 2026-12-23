@@ -1156,3 +1156,74 @@ extension StylingCoreTests {
         #expect(evaluation.findings.contains { $0.code == "garment_unavailable" })
     }
 }
+
+
+private actor StylingEvaluationCallCounter {
+    private(set) var count = 0
+    func record() { count += 1 }
+    func total() -> Int { count }
+}
+
+private struct FixedCandidateGenerator: StylingCandidateGenerating {
+    let candidates: [StylingCandidate]
+    func generate(
+        garments: [StylingGarment],
+        preferences: StylingPreferenceProfile,
+        body: BodyProportionProfile?,
+        request: StylingRequest,
+        principles: [StylePrinciple]
+    ) async throws -> [StylingCandidate] {
+        candidates
+    }
+}
+
+private struct CountingStylingEvaluator: StylingCandidateEvaluating {
+    let counter: StylingEvaluationCallCounter
+    func evaluate(
+        _ candidate: StylingCandidate,
+        garments: [StylingGarment],
+        preferences: StylingPreferenceProfile,
+        body: BodyProportionProfile?,
+        request: StylingRequest
+    ) async throws -> StylingEvaluation {
+        await counter.record()
+        return try await StylingRuleEvaluator().evaluate(
+            candidate, garments: garments, preferences: preferences, body: body, request: request
+        )
+    }
+}
+
+extension StylingCoreTests {
+    @Test func engineDoesNotInvokeEvaluatorForHardInvalidGeneratedCandidates() async throws {
+        let validTop = garment("engine-prefilter-valid-top")
+        let washingTop = StylingGarment(
+            id: "engine-prefilter-washing-top", name: "洗护中", role: .top,
+            availability: .washing
+        )
+        let bottom = garment("engine-prefilter-bottom", role: .bottom)
+        let shoes = garment("engine-prefilter-shoes", role: .shoes)
+        let valid = StylingCandidate(
+            id: "engine-prefilter-valid",
+            garmentIDs: [validTop.id, bottom.id, shoes.id],
+            styleDirection: "日常"
+        )
+        let invalid = StylingCandidate(
+            id: "engine-prefilter-invalid",
+            garmentIDs: [washingTop.id, bottom.id, shoes.id],
+            styleDirection: "日常"
+        )
+        let counter = StylingEvaluationCallCounter()
+        let engine = StylingEngine(
+            generator: FixedCandidateGenerator(candidates: [invalid, valid]),
+            evaluator: CountingStylingEvaluator(counter: counter)
+        )
+        let result = try await engine.recommend(
+            garments: [validTop, washingTop, bottom, shoes],
+            preferences: StylingPreferenceProfile(),
+            request: StylingRequest()
+        )
+        #expect(await counter.total() == 1)
+        #expect(result.candidates.map { $0.id } == [valid.id])
+        #expect(result.evaluations.map { $0.candidateID } == [valid.id])
+    }
+}
