@@ -185,7 +185,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             anchorEvidence: anchorEvidence,
             styleBookEvidence: styleBookEvidence,
             styleProfileEvidence: styleProfileEvidence,
-            outfitAestheticEvidence: outfitAestheticEvidence
+            outfitAestheticEvidence: outfitAestheticEvidence,
             personalFitEvidence: personalFitEvidence
         )
     }
