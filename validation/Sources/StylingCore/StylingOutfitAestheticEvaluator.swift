@@ -60,8 +60,8 @@ enum StylingOutfitAestheticEvaluator {
             if !knownFit.isEmpty || !knownLengths.isEmpty {
                 let fitContrast = Set(knownFit.map(normalized)).count > 1
                 let lengthContrast = Set(knownLengths.map(normalized)).count > 1
-                var facts = ["\(upper.id):fit=\(upper.fit ?? "unknown"),length=\(upper.length ?? "unknown")",
-                             "\(lower.id):fit=\(lower.fit ?? "unknown"),waistRise=\(lower.waistRise ?? "unknown")"]
+                var facts = ["\(upper.id):fit=\((known(upper, "fit") ? upper.fit : nil) ?? "unknown"),length=\((known(upper, "length") ? upper.length : nil) ?? "unknown")",
+                             "\(lower.id):fit=\((known(lower, "fit") ? lower.fit : nil) ?? "unknown"),waistRise=\((known(lower, "waistRise") ? lower.waistRise : nil) ?? "unknown")"]
                 var ids = [upper.id, lower.id]
                 if let outer {
                     facts.append("\(outer.id):coatLength=\((known(outer, "coatLength") ? outer.coatLength : nil) ?? "unknown"),fit=\((known(outer, "fit") ? outer.fit : nil) ?? "unknown")")
@@ -117,6 +117,11 @@ enum StylingOutfitAestheticEvaluator {
             default: return nil
             }
         }
+        let orderedThickness = thickness.sorted { lhs, rhs in
+            let left = lhs.0.role == .top ? 0 : 1
+            let right = rhs.0.role == .top ? 0 : 1
+            return left < right
+        }
         let feelFamilies = Set(garments.compactMap { garment -> String? in
             let raw = normalized([
                 known(garment, "materialFeel") ? garment.materialFeel : nil,
@@ -131,22 +136,22 @@ enum StylingOutfitAestheticEvaluator {
             if ["smooth", "sleek", "光滑", "细腻"].contains(where: raw.contains) { return "smooth" }
             return nil
         })
-        if thickness.count >= 2 || feelFamilies.count >= 2 {
-            let ids = thickness.map { $0.0.id }
-            let progression = thickness.count >= 2
-                ? zip(thickness, thickness.dropFirst()).allSatisfy { pair in pair.0.1 <= pair.1.1 }
+        if orderedThickness.count >= 2 || feelFamilies.count >= 2 {
+            let ids = orderedThickness.map { $0.0.id }
+            let progression = orderedThickness.count >= 2
+                ? zip(orderedThickness, orderedThickness.dropFirst()).allSatisfy { pair in pair.0.1 <= pair.1.1 }
                 : false
-            let facts = thickness.map { "\($0.0.id):thickness=\($0.1)" }
+            let facts = orderedThickness.map { "\($0.0.id):thickness=\($0.1)" }
                 + ["materialFeelFamilies=\(feelFamilies.sorted().joined(separator: ","))"]
             result.append(make(
                 id: "outfit-material-layering",
                 domain: "materialLayering",
                 dimension: .materialHarmony,
                 score: progression ? 84 : 78,
-                confidence: thickness.count >= 2 ? 0.7 : 0.55,
+                confidence: orderedThickness.count >= 2 ? 0.7 : 0.55,
                 garmentIDs: ids.isEmpty ? garments.filter { $0.materialFeel != nil || $0.structure != nil || $0.sheen != nil || $0.knit != nil }.map(\.id) : ids,
                 facts: facts,
-                explanation: thickness.count >= 2
+                explanation: orderedThickness.count >= 2
                     ? "依据已知厚薄和材质触感观察层次；厚度递增是一种可用结构，反向或混合层次也可能是有意表达，不作硬性扣分。"
                     : "已识别到不同材质触感，可形成肌理对比；缺少厚度资料时不推断垂坠或保暖表现。"
             ))
@@ -168,7 +173,7 @@ enum StylingOutfitAestheticEvaluator {
                 id: "outfit-style-fusion",
                 domain: "styleFusion",
                 dimension: .visualHarmony,
-                score: directionSupported ? 82 : 78,
+                score: 80,
                 confidence: 0.58,
                 garmentIDs: cueFamilies.map(\.0),
                 facts: cueFamilies.map { "\($0.0):styleCues=\($0.1.sorted().joined(separator: ","))" }
