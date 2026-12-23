@@ -34,7 +34,7 @@ nonisolated struct TasteProfile: Codable, Sendable, Hashable {
 }
 
 extension TasteProfile {
-    init(from decoder: Decoder) throws {
+    nonisolated init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         scalars = try c.decodeIfPresent([String: Double].self, forKey: .scalars) ?? [:]
         cats = try c.decodeIfPresent([String: [String: Double]].self, forKey: .cats) ?? [:]
