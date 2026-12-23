@@ -122,7 +122,7 @@ nonisolated struct GapPick: Codable, Sendable, Hashable, Identifiable {
 }
 
 extension GapPick {
-    init(from decoder: Decoder) throws {
+    nonisolated init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
         slot = try c.decodeIfPresent(String.self, forKey: .slot) ?? ""
