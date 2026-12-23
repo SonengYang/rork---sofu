@@ -87,7 +87,7 @@ enum StylingOutfitAestheticEvaluator {
                     let waistRequested = emphasis.contains { $0.contains("waist") || $0.contains("腰") }
                     let waistAvoided = avoid.contains { $0.contains("waist") || $0.contains("腰") }
                     let waistEvidence = ["\(upper.id):length=\((known(upper, "length") ? upper.length : nil) ?? "unknown")",
-                                         "\(lower.id):waistRise=\((known(lower, "waistRise") ? lower.waistRise : nil) ?? "unknown)",
+                                         "\(lower.id):waistRise=\((known(lower, "waistRise") ? lower.waistRise : nil) ?? "unknown")",
                                          "torsoToLegs=\(format(ratio))"]
                     let adjustment = waistRequested ? 84.0 : (waistAvoided ? 72.0 : 78.0)
                     result.append(make(
