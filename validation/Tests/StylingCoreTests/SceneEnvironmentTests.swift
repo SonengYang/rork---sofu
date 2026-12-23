@@ -201,6 +201,7 @@ struct SceneEnvironmentTests {
         )
         let environment = StylingSceneEnvironment(
             occasion: StylingOccasionContext(name: "休闲"),
+            venue: StylingVenueContext(category: .outdoorAttraction),
             weather: StylingSceneWeather(
                 temperatureRange: StylingTemperatureRange(minimumCelsius: 16, maximumCelsius: 21),
                 precipitation: StylingPrecipitation(probabilityPercent: 85, amountMillimeters: 4, isRaining: true),
