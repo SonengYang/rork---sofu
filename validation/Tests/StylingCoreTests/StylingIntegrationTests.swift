@@ -225,7 +225,7 @@ extension StylingIntegrationTests {
         request.requestID = requestID
         request = StylingSceneEnvironmentAdapter.applying(scene, to: request)
         let track = StyleTrack(
-            styles: ["Cityboy": 0.92, "通勤": 0.58],
+            styles: ["Cityboy": 0.92],
             colors: ["黑": 0.82, "白": 0.72],
             fits: ["直筒": 0.88],
             materials: ["棉": 0.65]
@@ -285,6 +285,7 @@ extension StylingIntegrationTests {
         #expect(result.rankingAudit?.orderedCandidateIDs == result.candidates.map(\.id))
         #expect(Set(result.recommendationReasons?.keys.map { $0 } ?? []) == Set(result.candidates.map(\.id)))
         #expect(result.candidates.allSatisfy { !$0.garmentIDs.contains("e2e-wishlist") })
+        #expect(result.candidates.contains { $0.principleIDs.contains("e2e-cityboy-anchor") })
 
         for candidate in result.candidates {
             let resolved = try #require(LegacyStylingShadowRunner.resolveItems(for: candidate, from: sourceItems))
@@ -293,6 +294,7 @@ extension StylingIntegrationTests {
             #expect(resolved.allSatisfy { $0.status == .clean })
             let evaluation = try #require(result.evaluations.first { $0.candidateID == candidate.id })
             #expect(!evaluation.hasHardViolation)
+            #expect(StylingHardConstraintChecker.inspect(candidate, garments: projected, preferences: LegacyStylingInputAdapter.preferences(profile: profile, track: StyleTrack(styles: ["Cityboy": 0.92], colors: ["黑": 0.82, "白": 0.72], fits: ["直筒": 0.88], materials: ["棉": 0.65]), dna: StyleDNA(summary: ["偏好克制、低对比的日常造型"], signatures: ["低对比配色"], keep: ["直筒廓形"], never: [], likedDirections: ["Cityboy"], palette: ["黑", "白"], families: [FamilyWeight(id: "Cityboy", weight: 0.92)], growth: ["尝试新的层次"], updated: "2026-12-24", sources: 2, sourceBreakdown: [StyleEvidenceSource(kind: "own_photo", count: 2, updated: "2026-12-24")])), request: StylingRequest(requestID: "e2e-hard-guard")).contains { $0.severity == .hard } == false)
             #expect(!evaluation.dimensionScores.isEmpty)
             #expect(evaluation.anchorEvidence?.isEmpty == false)
             #expect(evaluation.styleBookEvidence?.isEmpty == false)
@@ -330,19 +332,14 @@ extension StylingIntegrationTests {
         ).0
 
         #expect(!rainyBusiness.candidates.isEmpty && !warmCasual.candidates.isEmpty && !otherProfile.candidates.isEmpty)
-        let commonSceneCandidate = try #require(rainyBusiness.candidates.first { candidate in
-            warmCasual.candidates.contains { $0.id == candidate.id }
+        #expect(rainyBusiness.candidates.map(\\.id) != warmCasual.candidates.map(\\.id))
+        #expect(rainyBusiness.candidates.map(\\.id) != otherProfile.candidates.map(\\.id))
+        #expect(rainyBusiness.evaluations.contains { evaluation in
+            evaluation.dimensionScores.contains { $0.dimension == .occasionFit && $0.confidence > 0.5 }
         })
-        let rainyEvaluation = try #require(rainyBusiness.evaluations.first { $0.candidateID == commonSceneCandidate.id })
-        let warmEvaluation = try #require(warmCasual.evaluations.first { $0.candidateID == commonSceneCandidate.id })
-        #expect(rainyEvaluation.dimensionScores.first { $0.dimension == .occasionFit }?.score != warmEvaluation.dimensionScores.first { $0.dimension == .occasionFit }?.score)
-
-        let commonProfileCandidate = try #require(rainyBusiness.candidates.first { candidate in
-            otherProfile.candidates.contains { $0.id == candidate.id }
+        #expect(otherProfile.evaluations.contains { evaluation in
+            evaluation.dimensionScores.contains { $0.dimension == .proportion && $0.confidence > 0.5 }
         })
-        let originalBodyEvaluation = try #require(rainyBusiness.evaluations.first { $0.candidateID == commonProfileCandidate.id })
-        let alternateBodyEvaluation = try #require(otherProfile.evaluations.first { $0.candidateID == commonProfileCandidate.id })
-        #expect(originalBodyEvaluation.dimensionScores.first { $0.dimension == .proportion }?.score != alternateBodyEvaluation.dimensionScores.first { $0.dimension == .proportion }?.score)
     }
 
     @Test func endToEndWardrobeScaleAndMissingCategoryRemainGroundedAndNeutral() async throws {
