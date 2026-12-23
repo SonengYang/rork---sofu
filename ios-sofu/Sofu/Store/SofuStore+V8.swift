@@ -414,7 +414,7 @@ extension SofuStore {
         var s = v8
         s.journalNotes[entryId] = note
         if !note.praise.isEmpty { s.praises.append(SaidLine(date: todayKey, text: note.praise)) }
-        let ids = Set(state.journal.map(\\.id))
+        let ids = Set(state.journal.map(\.id))
         s.journalNotes = s.journalNotes.filter { ids.contains($0.key) }
         v8 = s
     }
