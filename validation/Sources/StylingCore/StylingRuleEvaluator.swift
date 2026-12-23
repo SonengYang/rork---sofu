@@ -481,18 +481,40 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         let precipitationProbability = sceneWeather?.precipitation?.probabilityPercent
             ?? context.weather.precipitationProbability
         let isRaining = sceneWeather?.precipitation?.isRaining ?? context.weather.isRaining
-        if isRaining == true || (precipitationProbability ?? 0) >= 60 {
+        let hasOutdoorExposure = sceneEnvironment?.venue?.indoorOutdoor != .indoor
+            || (context.expectedOutdoorExposureMinutes ?? 0) > 0
+            || context.commuteMode == .cycling
+            || context.commuteMode == .motorcycle
+            || sceneEnvironment?.travel?.activityLevel == .outdoorActivity
+        if hasOutdoorExposure && (isRaining == true || (precipitationProbability ?? 0) >= 60) {
             if garments.contains(where: { $0.role == .bottom && isLightColor($0.colorFamily) }) {
                 result -= 5
-                notes.append("降水环境下浅色下装需要考虑泥水清洁")
+                notes.append("户外降水环境下浅色下装需要考虑泥水清洁")
             }
         }
 
         if let wind = sceneWeather?.wind,
            max(wind.speedKPH ?? 0, wind.gustKPH ?? 0) >= 35,
-           (context.expectedOutdoorExposureMinutes ?? 0) > 0 || context.commuteMode == .cycling || context.commuteMode == .motorcycle {
+           hasOutdoorExposure
+            || sceneEnvironment?.travel?.activityLevel == .extensiveWalking
+            || sceneEnvironment?.travel?.activityLevel == .outdoorActivity {
             result -= 3
             notes.append("户外风力较强，建议检查外层固定与衣摆长度")
+        }
+
+        if let season = sceneEnvironment?.season?.season, season != .unknown {
+            let expectedTags = seasonTagAliases(for: season)
+            for garment in garments where !garment.seasonTags.isEmpty {
+                let tags = Set(garment.seasonTags.map(normalized))
+                if tags.isDisjoint(with: expectedTags) {
+                    result -= 3
+                    notes.append("\(garment.name)的季节标签与当前季节不完全匹配")
+                }
+            }
+        }
+
+        if let climateNotes = sceneEnvironment?.venue?.climateNotes, !climateNotes.isEmpty {
+            notes.append("地点环境提示：\(climateNotes.joined(separator: "、"))")
         }
 
         let evidenceConfidence = sceneWeather?.fieldEvidence.values.map(\.confidence)
@@ -570,7 +592,10 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         let distance = abs(average - target)
         let venueNote = sceneEnvironment?.venue.map { "地点\($0.venueType.map { "（\($0)）" } ?? "")仅作环境参考" } ?? "未提供具体地点"
         let dressCodeNote = sceneEnvironment?.occasion.dressCode.map { "；场合着装提示：\($0)" } ?? ""
-        return (clamp(96 - distance * 15), "以主要衣物为主评估正式程度，鞋包配饰作为辅助参考；\(venueNote)\(dressCodeNote)。场合目标参与评分，不自动形成硬性禁用。", 0.6)
+        let requirementNote = sceneEnvironment?.occasion.explicitRequirements.isEmpty == false
+            ? "；场合参考要求：\(sceneEnvironment!.occasion.explicitRequirements.joined(separator: "、"))"
+            : ""
+        return (clamp(96 - distance * 15), "以主要衣物为主评估正式程度，鞋包配饰作为辅助参考；\(venueNote)\(dressCodeNote)\(requirementNote)。场合目标与参考要求只参与软评价，不自动形成硬性禁用。", 0.6)
     }
 
     private func practicality(_ garments: [StylingGarment], context: StylingLifestyleContext) -> (Double, String, Double) {
@@ -601,6 +626,18 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         if accessoryCount > 1 { result -= Double(accessoryCount - 1) * 8 }
         if count <= 2 { result -= 3 }
         return (clamp(result), "不因增加配饰或叠穿而自动加分，优先保留必要元素。", 0.65)
+    }
+
+    private func seasonTagAliases(for season: StylingSeason) -> Set<String> {
+        switch season {
+        case .spring: return ["spring", "春", "春季"]
+        case .summer: return ["summer", "夏", "夏季"]
+        case .autumn: return ["autumn", "fall", "秋", "秋季"]
+        case .winter: return ["winter", "冬", "冬季"]
+        case .rainySeason: return ["rainyseason", "rainy season", "雨季"]
+        case .drySeason: return ["dryseason", "dry season", "旱季"]
+        case .unknown: return []
+        }
     }
 
     private func isLightColor(_ value: String?) -> Bool {
