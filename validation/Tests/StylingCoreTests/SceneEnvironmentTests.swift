@@ -218,7 +218,7 @@ struct SceneEnvironmentTests {
             request: request
         )
 
-        #expect(result.findings.allSatisfy { $0.severity != .hard })
+        #expect(result.findings.allSatisfy { $0.severity != StylingConstraintSeverity.hard })
         #expect(result.weightedScore > 0)
         #expect(result.dimensionScores.first(where: { $0.dimension == StylingScoreDimension.lifestyleFit })?.score ?? 100 < 88)
     }
@@ -374,6 +374,7 @@ struct SceneEnvironmentTests {
 
         func score(confidence: Double) async throws -> Double {
             let environment = StylingSceneEnvironment(
+                occasion: StylingOccasionContext(name: "季节评价测试"),
                 season: StylingSeasonContext(
                     season: .winter,
                     evidence: StylingSceneFieldEvidence(
