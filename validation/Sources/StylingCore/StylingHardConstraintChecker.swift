@@ -184,7 +184,10 @@ enum StylingHardConstraintChecker {
             .joined(separator: " ").lowercased()
         return rules.contains { raw in
             let rule = raw.lowercased()
-            if rule.contains("不穿裙") || rule.contains("不穿半裙") {
+            // Every entry in styleDNANever is already an explicit hard boundary.
+            // Accept both natural-language prohibitions and concise category tokens;
+            // do not require the upstream profile to duplicate "不穿" in every value.
+            if ["裙", "skirt", "dress"].contains(where: rule.contains) {
                 return (garment.role == .bottom || garment.role == .onePiece) &&
                     (text.contains("裙") || text.contains("skirt") || text.contains("dress"))
             }
