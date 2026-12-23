@@ -434,6 +434,19 @@ enum StylingSceneEnvironmentAdapter {
     }
 
     private static func preferExistingUserSelection<Value>(
+        _ existing: Value,
+        _ incoming: Value,
+        existingEvidence: StylingSceneFieldEvidence?,
+        incomingEvidence: StylingSceneFieldEvidence?
+    ) -> Value {
+        if existingEvidence?.source == .userSelected,
+           incomingEvidence?.source != .userSelected {
+            return existing
+        }
+        return incoming
+    }
+
+    private static func preferExistingUserSelection<Value>(
         _ existing: Value?,
         _ incoming: Value?,
         existingEvidence: StylingSceneFieldEvidence?,
