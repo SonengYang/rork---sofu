@@ -177,7 +177,7 @@ enum StylingStyleBookEvaluator {
             let r = rhs.0.role == .top ? 0 : 1
             return l == r ? lhs.1 < rhs.1 : l < r
         }
-        let monotonic = zip(ordered, ordered.dropFirst()).allSatisfy { $0.1 <= $1.1 }
+        let monotonic = zip(ordered, ordered.dropFirst()).allSatisfy { pair in pair.0.1 <= pair.1.1 }
         return [evidence("layering-thickness-progression", "layering", .materialHarmony,
             monotonic ? 90 : 72, 0.68, known.map { $0.0 },
             known.map { "\($0.0.id):thickness=\($0.1)" },
