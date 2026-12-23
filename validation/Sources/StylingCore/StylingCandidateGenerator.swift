@@ -165,7 +165,7 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         // Across bases this prevents outerwear, shoes, bags or accessories from being
         // starved by the fixed nesting order of a Cartesian product.
         let optionPools: [[StylingGarment?]] = [outerOptions, shoeOptions, bagOptions, accessoryOptions]
-        let variantCount = max(1, (perBaseLimit + 2) / 3)
+        let variantCount = max(1, perBaseLimit)
         let combinations = fairRotatingOptionIndices(
             counts: optionPools.map(\.count),
             limit: variantCount,
