@@ -587,6 +587,133 @@ struct SceneEnvironmentTests {
         #expect(practicality?.explanation.contains("没有发现明显") == true)
     }
 
+    @Test func structuredOccasionCategoriesMapToExpectedFormalitySignals() async throws {
+        let garment = StylingGarment(
+            id: "mid-formality-shirt",
+            name: "中等正式度上衣",
+            role: .top,
+            formality: 3
+        )
+        let candidate = StylingCandidate(
+            id: "structured-occasion",
+            garmentIDs: ["mid-formality-shirt"],
+            styleDirection: "简约"
+        )
+        let cases: [(StylingOccasionCategory, Double)] = [
+            (.everyday, 66),
+            (.date, 81),
+            (.businessMeeting, 96),
+            (.businessFormal, 81)
+        ]
+        let evaluator = StylingRuleEvaluator()
+
+        for (category, expectedScore) in cases {
+            let environment = StylingSceneEnvironment(
+                occasion: StylingOccasionContext(name: "仅供展示", category: category)
+            )
+            let result = try await evaluator.evaluate(
+                candidate,
+                garments: [garment],
+                preferences: StylingPreferenceProfile(),
+                body: nil,
+                request: StylingSceneEnvironmentAdapter.applying(environment, to: StylingRequest())
+            )
+            let score = result.dimensionScores.first { $0.dimension == StylingScoreDimension.occasionFit }?.score
+
+            #expect(score == expectedScore)
+            #expect(result.findings.allSatisfy { $0.severity != StylingConstraintSeverity.hard })
+        }
+    }
+
+    @Test func explicitFormalityLevelOverridesCategoryDefault() async throws {
+        let garment = StylingGarment(
+            id: "formal-shirt",
+            name: "正式衬衫",
+            role: .top,
+            formality: 4
+        )
+        let candidate = StylingCandidate(
+            id: "formality-override",
+            garmentIDs: ["formal-shirt"],
+            styleDirection: "商务"
+        )
+        let environment = StylingSceneEnvironment(
+            occasion: StylingOccasionContext(
+                name: "日常展示名称",
+                category: .everyday,
+                formalityLevel: .formal
+            )
+        )
+        let result = try await StylingRuleEvaluator().evaluate(
+            candidate,
+            garments: [garment],
+            preferences: StylingPreferenceProfile(),
+            body: nil,
+            request: StylingSceneEnvironmentAdapter.applying(environment, to: StylingRequest())
+        )
+        let score = result.dimensionScores.first { $0.dimension == StylingScoreDimension.occasionFit }?.score
+
+        #expect(score == 96)
+        #expect(result.findings.allSatisfy { $0.severity != StylingConstraintSeverity.hard })
+    }
+
+    @Test func unknownOccasionDoesNotInferFormalityFromDisplayText() async throws {
+        let garment = StylingGarment(
+            id: "casual-shirt",
+            name: "休闲上衣",
+            role: .top,
+            formality: 1
+        )
+        let candidate = StylingCandidate(
+            id: "unknown-occasion",
+            garmentIDs: ["casual-shirt"],
+            styleDirection: "日常"
+        )
+        let environment = StylingSceneEnvironment(
+            occasion: StylingOccasionContext(name: "商务正装")
+        )
+        let result = try await StylingRuleEvaluator().evaluate(
+            candidate,
+            garments: [garment],
+            preferences: StylingPreferenceProfile(),
+            body: nil,
+            request: StylingSceneEnvironmentAdapter.applying(environment, to: StylingRequest())
+        )
+        let occasionScore = result.dimensionScores.first { $0.dimension == StylingScoreDimension.occasionFit }
+
+        #expect(environment.occasion.resolvedCategory == .unknown)
+        #expect(environment.occasion.resolvedFormalityTarget == nil)
+        #expect(occasionScore?.score == 75)
+        #expect(occasionScore?.confidence == 0.25)
+        #expect(occasionScore?.explanation.contains("不根据自由文本推断") == true)
+        #expect(result.findings.allSatisfy { $0.severity != StylingConstraintSeverity.hard })
+    }
+
+    @Test func legacyExplicitNumericFormalityTargetRemainsSupported() async throws {
+        let garment = StylingGarment(
+            id: "legacy-formal-shirt",
+            name: "衬衫",
+            role: .top,
+            formality: 4
+        )
+        let candidate = StylingCandidate(
+            id: "legacy-formality",
+            garmentIDs: ["legacy-formal-shirt"],
+            styleDirection: "商务"
+        )
+        let environment = StylingSceneEnvironment(
+            occasion: StylingOccasionContext(name: "旧版调用", formalityTarget: 4)
+        )
+        let result = try await StylingRuleEvaluator().evaluate(
+            candidate,
+            garments: [garment],
+            preferences: StylingPreferenceProfile(),
+            body: nil,
+            request: StylingSceneEnvironmentAdapter.applying(environment, to: StylingRequest())
+        )
+        #expect(result.dimensionScores.first { $0.dimension == StylingScoreDimension.occasionFit }?.score == 96)
+    }
+
     @Test func legacyRequestPayloadDecodesWithoutSceneEnvironment() throws {
         let data = Data(#"{"requestID":"legacy-scene-request"}"#.utf8)
         let decoded = try JSONDecoder().decode(StylingRequest.self, from: data)
