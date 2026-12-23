@@ -290,12 +290,13 @@ nonisolated enum StyleDNAReader {
             actionId: UUID().uuidString, maxTokens: 180,
             model: AIConfig.fastModel, fallbacks: AIConfig.fastFallbacks
         )
-        guard (json["usable"] as? Bool) == true, let scene = json["scene"] as? String else { return nil }
+        let payload = try JSONSerialization.jsonObject(with: json) as? [String: Any] ?? [:]
+        guard (payload["usable"] as? Bool) == true, let scene = payload["scene"] as? String else { return nil }
         let tags = StyleProfileEngine.clean(StyleTagSet(
-            styles: json["styles"] as? [String] ?? [],
-            colors: json["colors"] as? [String] ?? [],
-            materials: json["materials"] as? [String] ?? [],
-            fits: json["fits"] as? [String] ?? []
+            styles: payload["styles"] as? [String] ?? [],
+            colors: payload["colors"] as? [String] ?? [],
+            materials: payload["materials"] as? [String] ?? [],
+            fits: payload["fits"] as? [String] ?? []
         ))
         guard !tags.isEmpty else { return nil }
         return StyleTagEvidence(
@@ -322,7 +323,8 @@ nonisolated enum StyleDNAReader {
                                            content: [AIClient.text(prompt), AIClient.image(photo)],
                                            actionId: UUID().uuidString, maxTokens: 80,
                                            model: AIConfig.fastModel, fallbacks: AIConfig.fastFallbacks)
-        guard (json["usable"] as? Bool) == true else { return nil }
+        let payload = try JSONSerialization.jsonObject(with: json) as? [String: Any] ?? [:]
+        guard (payload["usable"] as? Bool) == true else { return nil }
         return current.addingJournalEvidence(updated: DateKey.string(.now))
     }
 
