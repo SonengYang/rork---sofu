@@ -36,6 +36,7 @@ struct LegacyStylingShadowRunner: Sendable {
         input: FiveInput,
         profile: Profile,
         styleTrack: StyleTrack? = nil,
+        styleTracks: StyleTracks? = nil,
         dna: StyleDNA? = nil,
         taste: TasteProfile? = nil,
         commuteMode: String? = nil,
@@ -48,6 +49,7 @@ struct LegacyStylingShadowRunner: Sendable {
             input: input,
             profile: profile,
             styleTrack: styleTrack,
+            styleTracks: styleTracks,
             dna: dna,
             taste: taste,
             commuteMode: commuteMode,
@@ -62,6 +64,7 @@ struct LegacyStylingShadowRunner: Sendable {
         input: FiveInput,
         profile: Profile,
         styleTrack: StyleTrack? = nil,
+        styleTracks: StyleTracks? = nil,
         dna: StyleDNA? = nil,
         taste: TasteProfile? = nil,
         commuteMode: String? = nil,
@@ -72,7 +75,7 @@ struct LegacyStylingShadowRunner: Sendable {
         let garments = wardrobe.garments
         let preferences = LegacyStylingInputAdapter.preferences(
             profile: profile,
-            track: styleTrack ?? input.styleTrack,
+            track: styleTracks?.track(for: input.dateKey) ?? styleTrack ?? input.styleTrack,
             dna: dna,
             taste: taste
         )

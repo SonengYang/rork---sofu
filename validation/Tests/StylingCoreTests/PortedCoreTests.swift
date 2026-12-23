@@ -235,7 +235,8 @@ struct StylingCoreTests {
         let dna = StyleDNA(summary: ["常穿自然宽松的日常衣物"], signatures: ["偏爱直筒裤"],
             keep: ["保留宽松轮廓"], never: ["不穿裙子", "不穿高跟鞋"], palette: ["黑", "米色"],
             families: [FamilyWeight(id: "Cityboy", weight: 0.8)], growth: ["尝试轻薄叠穿"],
-            updated: "2026-12-22", sources: 4)
+            updated: "2026-12-22", sources: 4,
+            sourceBreakdown: [StyleEvidenceSource(kind: "own_photo", count: 4, updated: "2026-12-22")])
         let preferences = LegacyStylingInputAdapter.preferences(profile: Profile(), dna: dna)
         #expect(preferences.styleDNANever == ["不穿裙子", "不穿高跟鞋"])
         #expect(preferences.styleDNAKeep == ["保留宽松轮廓"])

@@ -89,6 +89,21 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             )
         }
 
+        let styleProfileEvidence = personalProfileEvidence(
+            candidate, garments: selected, preferences: preferences
+        )
+        if !styleProfileEvidence.isEmpty,
+           let index = scores.firstIndex(where: { $0.dimension == .personalStyle }) {
+            let delta = min(10, max(-10, styleProfileEvidence.reduce(0.0) { $0 + $1.scoreDelta }))
+            let current = scores[index]
+            scores[index] = StylingDimensionScore(
+                dimension: current.dimension, score: clamp(current.score + delta),
+                confidence: max(current.confidence, styleProfileEvidence.map(\.confidence).max() ?? current.confidence),
+                explanation: current.explanation + "；个人画像权重：" +
+                    styleProfileEvidence.prefix(5).map(\.explanation).joined(separator: "；")
+            )
+        }
+
         let weights = StylingWeights().values
         let totalWeight = scores.reduce(0.0) { $0 + (weights[$1.dimension] ?? 0) }
         let weighted = totalWeight > 0
@@ -120,7 +135,8 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             revisionSuggestions: suggestions,
             reason: outfitReason(candidate, garments: selected),
             anchorEvidence: anchorEvidence,
-            styleBookEvidence: styleBookEvidence
+            styleBookEvidence: styleBookEvidence,
+            styleProfileEvidence: styleProfileEvidence
         )
     }
 
@@ -189,6 +205,168 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         }
         if reasons.isEmpty { reasons.append("没有足够的明确偏好，先采用自然、克制的日常表达") }
         return (clamp(score), reasons.joined(separator: "；"), confidence)
+    }
+
+    /// Converts stable profile facts into small, explainable soft adjustments.
+    /// Growth is exploratory only and has a much smaller ceiling than established preferences.
+    private func personalProfileEvidence(
+        _ candidate: StylingCandidate,
+        garments: [StylingGarment],
+        preferences: StylingPreferenceProfile
+    ) -> [StylingProfileEvidence] {
+        guard !garments.isEmpty else { return [] }
+        var evidence: [StylingProfileEvidence] = []
+        func add(_ id: String, _ domain: String, _ delta: Double, _ confidence: Double,
+                 _ facts: [String], _ explanation: String) {
+            guard delta.isFinite, !facts.isEmpty else { return }
+            evidence.append(StylingProfileEvidence(id: id, domain: domain,
+                scoreDelta: delta, confidence: confidence, matchedFacts: facts, explanation: explanation))
+        }
+        func containsTerm(_ haystack: String, _ term: String) -> Bool {
+            let key = normalized(term)
+            return !key.isEmpty && normalized(haystack).contains(key)
+        }
+        let garmentFacts = garments.map { garment in
+            (garment, ([garment.name, garment.garmentKind, garment.styleName, garment.silhouette,
+                        garment.fit, garment.fabric, garment.materialFeel, garment.colorFamily]
+                .compactMap { $0 } + garment.styleCues + (garment.legacyTags ?? [])).joined(separator: " "))
+        }
+        if let weights = preferences.styleTrackStyleWeights {
+            let direction = normalized(candidate.styleDirection)
+            let matching = weights.filter { entry in
+                entry.value >= 0.2 && entry.value.isFinite &&
+                (normalized(entry.key) == direction || garmentFacts.contains { fact in containsTerm(fact.1, entry.key) })
+            }
+            if let strongest = matching.max(by: { $0.value < $1.value }) {
+                add("profile-history-style-track", "historicalStyle", min(3.5, strongest.value * 3.5), 0.78,
+                    [strongest.key, String(format: "%.2f", strongest.value)],
+                    "历史穿搭学习中，当前日期对应的风格轨道支持“\(strongest.key)”方向；仅作软加权。")
+            }
+        }
+        let familyMatches = (preferences.styleFamilyWeights ?? []).filter { family in
+            family.weight.isFinite && family.weight >= 0.2 &&
+            (normalized(family.id) == normalized(candidate.styleDirection) ||
+             garmentFacts.contains { containsTerm($0.1, family.id) })
+        }
+        if let family = familyMatches.max(by: { $0.weight < $1.weight }) {
+            add("profile-dna-family-weight", "longTermStyle", min(3.0, family.weight * 3.0), 0.72,
+                [family.id, String(format: "%.2f", family.weight)],
+                "长期风格画像中的“\(family.id)”权重与本套方向相符。")
+        }
+        let likedDirections = (preferences.styleDNALikedDirections ?? []).filter { term in
+            normalized(term).count >= 2 &&
+            (containsTerm(candidate.styleDirection, term) || garmentFacts.contains { containsTerm($0.1, term) })
+        }
+        if let direction = likedDirections.first {
+            add("profile-liked-reference-direction", "softPreference", 1.5, 0.55,
+                [direction], "用户收藏参考图形成的软喜好“\(direction)”在本套中有实际线索，不作为必须执行的要求。")
+        }
+        let identityTerms = (preferences.styleDNASummary ?? []) +
+            (preferences.styleDNASignatures ?? []) + (preferences.styleDNAKeep ?? [])
+        let identityHits = identityTerms.filter { term in
+            normalized(term).count >= 2 && garmentFacts.contains { containsTerm($0.1, term) }
+        }
+        if !identityHits.isEmpty {
+            add("profile-dna-established-habits", "longTermAesthetic", min(3.0, Double(Set(identityHits).count) * 0.8), 0.68,
+                Array(Set(identityHits)).sorted(),
+                "本套保留了本人长期穿搭记录中的具体元素或习惯。")
+        }
+        let knownColors = garments.compactMap { garment -> (String, String)? in
+            guard let color = garment.colorFamily, !color.isEmpty else { return nil }
+            return (garment.id, color)
+        }
+        let liked = knownColors.filter { item in
+            preferences.likedColors.contains { normalized($0) == normalized(item.1) ||
+                normalized(item.1).contains(normalized($0)) || normalized($0).contains(normalized(item.1)) }
+        }
+        let disliked = knownColors.filter { item in
+            preferences.dislikedColors.contains { normalized($0) == normalized(item.1) ||
+                normalized(item.1).contains(normalized($0)) || normalized($0).contains(normalized(item.1)) }
+        }
+        if !liked.isEmpty {
+            add("profile-liked-colors", "colorPreference", min(2.5, 2.5 * Double(liked.count) / Double(knownColors.count)), 0.7,
+                liked.map { "\($0.0):\($0.1)" }, "搭配使用了用户明确喜欢的颜色。")
+        }
+        if !disliked.isEmpty {
+            add("profile-disliked-colors", "colorBoundary", -min(3.0, 3.0 * Double(disliked.count) / Double(knownColors.count)), 0.82,
+                disliked.map { "\($0.0):\($0.1)" }, "搭配包含用户明确表示不偏好的颜色；作为软扣分，不构成硬排除。")
+        }
+        if let weights = preferences.styleTrackColorWeights {
+            let matches = knownColors.compactMap { item -> (String, Double)? in
+                guard let value = weights.first(where: { normalized($0.key) == normalized(item.1) })?.value,
+                      value >= 0.2, value.isFinite else { return nil }
+                return ("\(item.0):\(item.1)", value)
+            }
+            if !matches.isEmpty {
+                let mean = matches.map { $0.1 }.reduce(0, +) / Double(matches.count)
+                add("profile-history-colors", "historicalColor", min(2.0, mean * 2.0), 0.7,
+                    matches.map { $0.0 }, "历史穿搭照片/日历中反复出现的颜色参与本套评价。")
+            }
+        }
+        func materialMatches(_ preference: String, _ garment: StylingGarment) -> Bool {
+            let p = normalized(preference)
+            let raw = normalized([garment.fabric, garment.materialFeel, garment.structure, garment.sheen, garment.knit]
+                .compactMap { $0 }.joined(separator: " "))
+            let groups: [(keys: [String], observed: [String])] = [
+                (["挺括","crisp","硬挺"],["挺括","crisp","硬挺"]),
+                (["垂坠","drape","drapey"],["垂坠","drape","drapey","fluid"]),
+                (["软糯","soft"],["软糯","soft","柔软"]),
+                (["厚重","heavy"],["厚重","heavy","厚实"]),
+                (["轻薄","light"],["轻薄","light"]),
+                (["光泽感","glossy"],["光泽感","glossy","亮面"]),
+                (["哑光感","matte"],["哑光感","matte","哑光"])
+            ]
+            if let group = groups.first(where: { $0.keys.contains(where: { p == normalized($0) }) }) {
+                return group.observed.contains(where: { raw.contains(normalized($0)) })
+            }
+            return raw.contains(p)
+        }
+        let materialPrefs = uniqueProfileTerms((preferences.preferredMaterials ?? []) +
+            Array((preferences.styleTrackMaterialWeights ?? [:]).filter { $0.value >= 0.2 && $0.value.isFinite }.keys))
+        let materialMatchesFound = materialPrefs.flatMap { preference in
+            garments.filter { materialMatches(preference, $0) }.map { (preference, $0.id) }
+        }
+        if !materialMatchesFound.isEmpty {
+            add("profile-liked-materials", "materialPreference",
+                min(2.5, 2.5 * Double(Set(materialMatchesFound.map { $0.1 }).count) / Double(garments.count)),
+                0.68, materialMatchesFound.map { "\($0.1):\($0.0)" },
+                "本套材质与个人风格档案或历史穿搭中反复出现的材质偏好相符。")
+        }
+        func fitMatches(_ preference: String, _ garment: StylingGarment) -> Bool {
+            let p = normalized(preference)
+            let fit = normalized(garment.fit ?? "")
+            let extreme = normalized(garment.fitExtreme ?? "")
+            let map: [String: [String]] = [
+                "紧身":["tight","slim"], "修身":["slim"], "合身":["regular"],
+                "微宽松":["loose"], "oversize":["oversize","oversized"]
+            ]
+            return (map[p] ?? [p]).contains { $0 == fit || $0 == extreme || containsTerm(garment.silhouette ?? "", $0) }
+        }
+        let fitPrefs = uniqueProfileTerms((preferences.preferredSilhouettes) +
+            Array((preferences.styleTrackFitWeights ?? [:]).filter { $0.value >= 0.2 && $0.value.isFinite }.keys))
+        let knownFits = garments.filter { $0.fit != nil || $0.fitExtreme != nil || $0.silhouette != nil }
+        let fitHits = fitPrefs.flatMap { preference in
+            knownFits.filter { fitMatches(preference, $0) }.map { (preference, $0.id) }
+        }
+        if !fitHits.isEmpty {
+            add("profile-liked-fits", "silhouettePreference",
+                min(2.5, 2.5 * Double(Set(fitHits.map { $0.1 }).count) / Double(max(1, knownFits.count))),
+                0.68, fitHits.map { "\($0.1):\($0.0)" },
+                "本套版型与用户明确偏好或历史穿搭中稳定出现的廓形相符。")
+        }
+        let growthHits = (preferences.styleDNAGrowth ?? []).filter { term in
+            normalized(term).count >= 2 && garmentFacts.contains { containsTerm($0.1, term) }
+        }
+        if let growth = growthHits.first {
+            add("profile-growth-exploration", "growth", 0.5, 0.25, [growth],
+                "本套与一个轻量成长探索方向有可观察的交集；仅作极弱参考，不要求执行。")
+        }
+        return evidence
+    }
+
+    private func uniqueProfileTerms<S: Sequence>(_ values: S) -> [String] where S.Element == String {
+        var seen = Set<String>()
+        return values.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && seen.insert(normalized($0)).inserted }
     }
 
     /// Existing on-device TasteEngine coordinates only; unknown garment facts are skipped.

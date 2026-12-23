@@ -1,0 +1,182 @@
+import Foundation
+import Testing
+@testable import StylingCore
+
+struct StylingProfileTests {
+    @Test func stableDNAAndHistoricalTrackValuesAreAdaptedWithoutPromotingWeakSignals() {
+        let dna = StyleDNA(
+            summary: ["常穿利落的深色上衣"],
+            signatures: ["偏好直线廓形"],
+            keep: ["保留自然层次"],
+            never: ["不穿高跟鞋"],
+            likedDirections: ["更松弛的叠穿"],
+            palette: ["黑"],
+            families: [FamilyWeight(id: "干练", weight: 0.8), FamilyWeight(id: "低置信", weight: 0.1)],
+            growth: ["尝试更多层次"],
+            updated: "2026-12-24",
+            sources: 12,
+            sourceBreakdown: [StyleEvidenceSource(kind: "own_photo", count: 4, updated: "2026-12-24"), StyleEvidenceSource(kind: "liked_reference", count: 8, updated: "2026-12-24")]
+        )
+        let track = StyleTrack(
+            kind: "workday",
+            styles: ["干练": 0.9, "弱信号": 0.1],
+            colors: ["黑": 0.8],
+            fits: ["合身": 0.7],
+            materials: ["挺括": 0.75]
+        )
+        let preferences = LegacyStylingInputAdapter.preferences(
+            profile: Profile(), track: track, dna: dna
+        )
+
+        #expect(preferences.styleDNANever == ["不穿高跟鞋"])
+        #expect(preferences.styleDNALikedDirections == ["更松弛的叠穿"])
+        #expect(preferences.styleDNAGrowth == ["尝试更多层次"])
+        #expect(preferences.styleFamilyWeights?.map { $0.id } == ["干练"])
+        #expect(preferences.styleTrackStyleWeights?["干练"] == 0.9)
+        #expect(preferences.styleTrackStyleWeights?["弱信号"] == nil)
+        #expect(preferences.styleTrackColorWeights?["黑"] == 0.8)
+        #expect(preferences.styleTrackFitWeights?["合身"] == 0.7)
+        #expect(preferences.styleTrackMaterialWeights?["挺括"] == 0.75)
+    }
+
+    @Test func personalStyleScoreUsesExplicitColorsMaterialsFitsAndDNA() async throws {
+        let garments = [
+            StylingGarment(id: "top", name: "黑色挺括宽松上衣", role: .top,
+                colorFamily: "黑", styleCues: ["干练"], fit: "loose", fabric: "棉", materialFeel: "crisp"),
+            StylingGarment(id: "bottom", name: "白色直筒裤", role: .bottom,
+                colorFamily: "白", silhouette: "straight", fit: "regular")
+        ]
+        let preferences = StylingPreferenceProfile(
+            preferredStyleFamilies: ["干练"],
+            likedColors: ["黑"],
+            dislikedColors: ["白"],
+            preferredSilhouettes: ["微宽松"],
+            styleDNALikedDirections: ["利落"],
+            styleDNAKeep: ["黑色挺括宽松上衣"],
+            styleFamilyWeights: [FamilyWeight(id: "干练", weight: 0.8)],
+            styleTrackStyleWeights: ["干练": 0.9],
+            styleTrackColorWeights: ["黑": 0.8],
+            styleTrackMaterialWeights: ["挺括": 0.8],
+            styleTrackFitWeights: ["微宽松": 0.8],
+            preferredMaterials: ["挺括"]
+        )
+        let result = try await StylingRuleEvaluator().evaluate(
+            StylingCandidate(garmentIDs: ["top", "bottom"], styleDirection: "干练"),
+            garments: garments, preferences: preferences, body: nil, request: StylingRequest()
+        )
+        let evidence = result.styleProfileEvidence ?? []
+        #expect(evidence.contains { $0.id == "profile-history-style-track" })
+        #expect(evidence.contains { $0.id == "profile-dna-family-weight" })
+        #expect(evidence.contains { $0.id == "profile-liked-colors" })
+        #expect(evidence.contains { $0.id == "profile-disliked-colors" && $0.scoreDelta < 0 })
+        #expect(evidence.contains { $0.id == "profile-liked-materials" })
+        #expect(evidence.contains { $0.id == "profile-liked-fits" })
+        #expect(evidence.contains { $0.id == "profile-dna-established-habits" })
+        #expect(!result.hasHardViolation)
+        #expect(result.dimensionScores.first { $0.dimension == StylingScoreDimension.personalStyle }?.explanation.contains("个人画像权重") == true)
+    }
+
+    @Test func growthIsOnlyAWeakOptionalReferenceAndNeverAHardConstraint() async throws {
+        let garment = StylingGarment(id: "top", name: "层次感针织上衣", role: .top, styleCues: ["层次"])
+        let result = try await StylingRuleEvaluator().evaluate(
+            StylingCandidate(garmentIDs: ["top"], styleDirection: "日常"),
+            garments: [garment],
+            preferences: StylingPreferenceProfile(styleDNAGrowth: ["层次"]),
+            body: nil, request: StylingRequest()
+        )
+        let growth = result.styleProfileEvidence?.first { $0.id == "profile-growth-exploration" }
+        #expect(growth?.scoreDelta == 0.5)
+        #expect(growth?.confidence == 0.25)
+        #expect(growth?.explanation.contains("不要求执行") == true)
+        #expect(!result.hasHardViolation)
+    }
+
+    @Test func unknownAndUnconfirmedGarmentAttributesCannotEarnProfilePreferenceCredit() async throws {
+        var item = Item(
+            id: "uncertain-top", name: "黑色宽松挺括上衣", slot: .top,
+            color: "#000000", colorName: "黑", tone: .neutral, isAccent: false,
+            style: [], tags: [], formality: 2, minTemp: 5, maxTemp: 30,
+            owned: true, img: "top"
+        )
+        item.fit = "loose"
+        item.fabric = "棉"
+        item.materialFeel = "crisp"
+        item.unconfirmedAttributes = ["colorName", "fit", "fabric", "materialFeel"]
+        let projected = LegacyItemAdapter.project(item)
+        #expect(projected.colorFamily == nil)
+        #expect(projected.fit == nil)
+        #expect(projected.fabric == nil)
+        #expect(projected.materialFeel == nil)
+
+        let preferences = StylingPreferenceProfile(
+            likedColors: ["黑"], preferredSilhouettes: ["微宽松"],
+            styleTrackColorWeights: ["黑": 1], styleTrackMaterialWeights: ["挺括": 1],
+            styleTrackFitWeights: ["微宽松": 1], preferredMaterials: ["挺括"]
+        )
+        let result = try await StylingRuleEvaluator().evaluate(
+            StylingCandidate(garmentIDs: ["uncertain-top"], styleDirection: "日常"),
+            garments: [projected], preferences: preferences, body: nil, request: StylingRequest()
+        )
+        let evidenceIDs = Set((result.styleProfileEvidence ?? []).map { $0.id })
+        #expect(!evidenceIDs.contains("profile-liked-colors"))
+        #expect(!evidenceIDs.contains("profile-liked-materials"))
+        #expect(!evidenceIDs.contains("profile-liked-fits"))
+    }
+
+    @Test func workdayAndWeekendTracksAreSelectedIndependentlyByRequestDate() async throws {
+        let items = [
+            Item(id: "top", name: "基础上衣", slot: .top, color: "#222222", colorName: "黑",
+                tone: .neutral, isAccent: false, style: ["干练", "复古"], tags: [],
+                formality: 2, minTemp: 0, maxTemp: 35, owned: true, img: "top"),
+            Item(id: "bottom", name: "直筒裤", slot: .bottom, color: "#333333", colorName: "灰",
+                tone: .neutral, isAccent: false, style: ["干练", "复古"], tags: [],
+                formality: 2, minTemp: 0, maxTemp: 35, owned: true, img: "bottom"),
+            Item(id: "shoes", name: "日常鞋", slot: .shoes, color: "#111111", colorName: "黑",
+                tone: .neutral, isAccent: false, style: ["干练", "复古"], tags: [],
+                formality: 2, minTemp: 0, maxTemp: 35, owned: true, img: "shoes")
+        ]
+        let tracks = StyleTracks(
+            workday: StyleTrack(kind: "workday", styles: ["干练": 0.95], colors: ["黑": 0.8], fits: [:]),
+            weekend: StyleTrack(kind: "weekend", styles: ["复古": 0.95], colors: ["灰": 0.8], fits: [:])
+        )
+        func input(_ date: String) -> FiveInput {
+            FiveInput(items: items, occasion: .casual, intent: .relaxed, city: .unknown,
+                ctx: SixContext(occasion: .casual, intent: .relaxed, height: nil, bust: nil, waist: nil, hips: nil, coldest: nil),
+                anchors: [], dateKey: date)
+        }
+        let runner = LegacyStylingShadowRunner()
+        let work = try await runner.run(input: input("2026-12-21"), profile: Profile(), styleTracks: tracks)
+        let weekend = try await runner.run(input: input("2026-12-26"), profile: Profile(), styleTracks: tracks)
+
+        #expect(work.candidates.contains { $0.styleDirection == "干练" })
+        #expect(weekend.candidates.contains { $0.styleDirection == "复古" })
+        #expect(work.evaluations.contains { ($0.styleProfileEvidence ?? []).contains { $0.id == "profile-history-style-track" && $0.matchedFacts.first == "干练" } })
+        #expect(weekend.evaluations.contains { ($0.styleProfileEvidence ?? []).contains { $0.id == "profile-history-style-track" && $0.matchedFacts.first == "复古" } })
+    }
+    @Test func oneUnstablePhotoDoesNotBecomeAnEstablishedPreference() {
+        let dna = StyleDNA(
+            summary: ["偶尔尝试复古单品"], signatures: ["复古配色"], keep: ["短外套"],
+            never: [], likedDirections: ["更大胆的颜色"], palette: ["酒红"],
+            families: [FamilyWeight(id: "复古", weight: 1)],
+            growth: ["尝试撞色"], updated: "2026-12-24", sources: 1,
+            sourceBreakdown: [StyleEvidenceSource(kind: "own_photo", count: 1, updated: "2026-12-24")]
+        )
+        let profile = Profile(preferredStyleTags: [
+            StyleTagEvidence(tags: StyleTagSet(styles: ["复古"], colors: ["酒红"], fits: ["Oversize"], materials: ["光泽感"]))
+        ])
+        let preferences = LegacyStylingInputAdapter.preferences(profile: profile, dna: dna)
+        #expect(preferences.preferredStyleFamilies.isEmpty)
+        #expect(preferences.likedColors.isEmpty)
+        #expect(preferences.preferredSilhouettes.isEmpty)
+        #expect(preferences.preferredMaterials?.isEmpty != false)
+        #expect(preferences.styleFamilyWeights == nil)
+        #expect(preferences.styleDNAKeep == nil)
+        #expect(preferences.styleDNASignatures == nil)
+        #expect(preferences.styleDNASummary == nil)
+        // User-saved reference directions and Growth remain soft hints, never hard gates.
+        #expect(preferences.styleDNALikedDirections == ["更大胆的颜色"])
+        #expect(preferences.styleDNAGrowth == ["尝试撞色"])
+        #expect(preferences.styleDNANever?.isEmpty != false)
+    }
+
+}

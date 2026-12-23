@@ -77,26 +77,29 @@ enum LegacyStylingInputAdapter {
         explicitlyAvoidedGarmentIDs: Set<String> = []
     ) -> StylingPreferenceProfile {
         let trackStyles = track.map { StyleTrack.top($0.styles, 5) } ?? []
-        let evidenceStyles = (profile.preferredStyleTags ?? []).flatMap { $0.tags.styles }
-        let styleFamilies = uniquePreservingOrder(trackStyles + evidenceStyles)
-
         let trackColors = track.map { StyleTrack.top($0.colors, 5) } ?? []
-        let evidenceColors = (profile.preferredStyleTags ?? []).flatMap { $0.tags.colors }
-        let likedColors = uniquePreservingOrder(trackColors + evidenceColors)
-
         let trackFits = track.map { StyleTrack.top($0.fits, 5) } ?? []
-        let evidenceFits = (profile.preferredStyleTags ?? []).flatMap { $0.tags.fits }
-        let silhouettes = uniquePreservingOrder(trackFits + evidenceFits)
-
         let trackMaterials = track.map { StyleTrack.top($0.materials, 5) } ?? []
-        let evidenceMaterials = (profile.preferredStyleTags ?? []).flatMap { $0.tags.materials }
-        let materials = uniquePreservingOrder(trackMaterials + evidenceMaterials)
-        let dnaFamilies = (dna?.families ?? []).sorted { $0.weight > $1.weight }.map(\.id)
+        // Raw photo/journal tags are observations, not stable preferences. Only the
+        // date-selected, decayed StyleTrack is allowed to turn them into scoring weights.
+        let styleFamilies = uniquePreservingOrder(trackStyles)
+        let likedColors = uniquePreservingOrder(trackColors)
+        let silhouettes = uniquePreservingOrder(trackFits)
+        let materials = uniquePreservingOrder(trackMaterials)
+        let ownPhotoCount = dna?.sourceBreakdown?.filter { $0.kind == "own_photo" }.reduce(0) { $0 + $1.count } ?? 0
+        let hasStableOwnPhotoProfile = ownPhotoCount >= 2
+        let dnaFamilies = hasStableOwnPhotoProfile
+            ? (dna?.families ?? []).filter { $0.weight >= 0.2 && $0.weight.isFinite }.sorted { $0.weight > $1.weight }.map(\.id)
+            : []
+        func stable(_ values: [String: Double]?) -> [String: Double]? {
+            let accepted = (values ?? [:]).filter { !$0.key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.value.isFinite && $0.value >= 0.2 }
+            return accepted.isEmpty ? nil : accepted
+        }
 
         return StylingPreferenceProfile(
             preferredStyleFamilies: uniquePreservingOrder(styleFamilies + dnaFamilies),
             dislikedStyleFamilies: [],
-            likedColors: uniquePreservingOrder(likedColors + (dna?.palette ?? [])),
+            likedColors: uniquePreservingOrder(likedColors + (hasStableOwnPhotoProfile ? (dna?.palette ?? []) : [])),
             dislikedColors: [],
             preferredSilhouettes: silhouettes,
             comfortNotes: (profile.bodyPains ?? []).compactMap { concern in
@@ -112,11 +115,16 @@ enum LegacyStylingInputAdapter {
             },
             explicitlyAvoidedGarmentIDs: explicitlyAvoidedGarmentIDs,
             styleDNANever: dna?.never,
-            styleDNAKeep: dna?.keep,
-            styleDNASignatures: dna?.signatures,
+            styleDNALikedDirections: dna?.likedDirections,
+            styleDNAKeep: hasStableOwnPhotoProfile ? dna?.keep : nil,
+            styleDNASignatures: hasStableOwnPhotoProfile ? dna?.signatures : nil,
             styleDNAGrowth: dna?.growth,
-            styleDNASummary: dna?.summary,
-            styleFamilyWeights: dna?.families,
+            styleDNASummary: hasStableOwnPhotoProfile ? dna?.summary : nil,
+            styleFamilyWeights: dnaFamilies.isEmpty ? nil : (dna?.families ?? []).filter { $0.weight >= 0.2 && $0.weight.isFinite },
+            styleTrackStyleWeights: stable(track?.styles),
+            styleTrackColorWeights: stable(track?.colors),
+            styleTrackMaterialWeights: stable(track?.materials),
+            styleTrackFitWeights: stable(track?.fits),
             preferredMaterials: materials,
             tasteScalars: taste?.scalars,
             tasteCategories: taste?.cats,

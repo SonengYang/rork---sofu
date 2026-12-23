@@ -50,9 +50,28 @@ struct Profile {
 struct StyleTagSet { var styles: [String]; var colors: [String]; var fits: [String]; var materials: [String] = [] }
 struct StyleTagEvidence { var tags: StyleTagSet }
 struct StyleTrack {
+    var kind: String = "workday"
     var styles: [String: Double]; var colors: [String: Double]; var fits: [String: Double]
     var materials: [String: Double] = [:]
-    static func top(_ values: [String: Double], _ count: Int) -> [String] { values.sorted { $0.value > $1.value }.prefix(count).map(\.key) }
+    static func top(_ values: [String: Double], _ count: Int) -> [String] {
+        values.filter { $0.value >= 0.2 && $0.value.isFinite }
+            .sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+            .prefix(count).map(\.key)
+    }
+}
+struct StyleTracks {
+    var workday: StyleTrack
+    var weekend: StyleTrack
+    func track(for dateKey: String) -> StyleTrack {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyy-MM-dd"
+        guard let date = formatter.date(from: dateKey) else { return workday }
+        let weekday = Calendar(identifier: .gregorian).component(.weekday, from: date)
+        return weekday == 1 || weekday == 7 ? weekend : workday
+    }
 }
 struct ItemTaste: Codable, Sendable, Hashable {
     var silhouette: Double
@@ -70,9 +89,14 @@ struct TasteProfile: Codable, Sendable, Hashable {
     var signals: Double = 0
 }
 struct FamilyWeight: Codable, Sendable, Hashable { var id: String; var weight: Double }
+struct StyleEvidenceSource: Codable, Sendable, Hashable {
+    var kind: String; var count: Int; var updated: String
+}
 struct StyleDNA: Codable, Sendable, Hashable {
     var summary: [String]; var signatures: [String]; var keep: [String]; var never: [String]
+    var likedDirections: [String]? = nil
     var palette: [String]; var families: [FamilyWeight]; var growth: [String]; var updated: String; var sources: Int?
+    var sourceBreakdown: [StyleEvidenceSource]? = nil
 }
 struct BodyProportion { var legMeasured = false; var legStatus = "standard"; var legRatio: Double? = nil; var armMeasured = false; var armStatus = "standard"; var shape: String? = nil }
 enum ProportionCalculator {

@@ -257,11 +257,16 @@ struct StylingPreferenceProfile: Codable, Hashable, Sendable {
     var explicitlyAvoidedGarmentIDs: Set<String>
     /// Personal boundaries and positive identity cues from the existing StyleDNA record.
     var styleDNANever: [String]?
+    var styleDNALikedDirections: [String]?
     var styleDNAKeep: [String]?
     var styleDNASignatures: [String]?
     var styleDNAGrowth: [String]?
     var styleDNASummary: [String]?
     var styleFamilyWeights: [FamilyWeight]?
+    var styleTrackStyleWeights: [String: Double]?
+    var styleTrackColorWeights: [String: Double]?
+    var styleTrackMaterialWeights: [String: Double]?
+    var styleTrackFitWeights: [String: Double]?
     var preferredMaterials: [String]?
     var tasteScalars: [String: Double]?
     var tasteCategories: [String: [String: Double]]?
@@ -277,11 +282,16 @@ struct StylingPreferenceProfile: Codable, Hashable, Sendable {
         comfortNotes: [String] = [],
         explicitlyAvoidedGarmentIDs: Set<String> = [],
         styleDNANever: [String]? = nil,
+        styleDNALikedDirections: [String]? = nil,
         styleDNAKeep: [String]? = nil,
         styleDNASignatures: [String]? = nil,
         styleDNAGrowth: [String]? = nil,
         styleDNASummary: [String]? = nil,
         styleFamilyWeights: [FamilyWeight]? = nil,
+        styleTrackStyleWeights: [String: Double]? = nil,
+        styleTrackColorWeights: [String: Double]? = nil,
+        styleTrackMaterialWeights: [String: Double]? = nil,
+        styleTrackFitWeights: [String: Double]? = nil,
         preferredMaterials: [String]? = nil,
         tasteScalars: [String: Double]? = nil,
         tasteCategories: [String: [String: Double]]? = nil,
@@ -296,11 +306,16 @@ struct StylingPreferenceProfile: Codable, Hashable, Sendable {
         self.comfortNotes = comfortNotes
         self.explicitlyAvoidedGarmentIDs = explicitlyAvoidedGarmentIDs
         self.styleDNANever = styleDNANever
+        self.styleDNALikedDirections = styleDNALikedDirections
         self.styleDNAKeep = styleDNAKeep
         self.styleDNASignatures = styleDNASignatures
         self.styleDNAGrowth = styleDNAGrowth
         self.styleDNASummary = styleDNASummary
         self.styleFamilyWeights = styleFamilyWeights
+        self.styleTrackStyleWeights = styleTrackStyleWeights
+        self.styleTrackColorWeights = styleTrackColorWeights
+        self.styleTrackMaterialWeights = styleTrackMaterialWeights
+        self.styleTrackFitWeights = styleTrackFitWeights
         self.preferredMaterials = preferredMaterials
         self.tasteScalars = tasteScalars
         self.tasteCategories = tasteCategories
@@ -666,6 +681,15 @@ struct StylingStyleBookEvidence: Codable, Hashable, Sendable, Identifiable {
     var guidance: String
 }
 
+struct StylingProfileEvidence: Codable, Hashable, Sendable, Identifiable {
+    var id: String
+    var domain: String
+    var scoreDelta: Double
+    var confidence: Double
+    var matchedFacts: [String]
+    var explanation: String
+}
+
 struct StylingEvaluation: Codable, Hashable, Sendable {
     var candidateID: String
     var findings: [StylingConstraintFinding]
@@ -678,6 +702,7 @@ struct StylingEvaluation: Codable, Hashable, Sendable {
     /// Optional for backward-compatible decoding of previously persisted evaluations.
     var anchorEvidence: [StylingAnchorEvidence]? = nil
     var styleBookEvidence: [StylingStyleBookEvidence]? = nil
+    var styleProfileEvidence: [StylingProfileEvidence]? = nil
 
     var hasHardViolation: Bool {
         findings.contains { $0.severity == .hard }
