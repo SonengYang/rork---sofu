@@ -28,15 +28,23 @@ final class CloudSync {
 
     @ObservationIgnored private let store: SofuStore
     @ObservationIgnored private let account: AccountStore
+    @ObservationIgnored private let imageDownloader: @Sendable (String, String) async throws -> Data
     @ObservationIgnored private var pushTask: Task<Void, Never>?
     @ObservationIgnored private var applying = false
     @ObservationIgnored private var busy = false
     @ObservationIgnored private var pendingCloud: VaultSnapshot?
     @ObservationIgnored private var editSeq = 0
 
-    init(store: SofuStore, account: AccountStore) {
+    init(
+        store: SofuStore,
+        account: AccountStore,
+        imageDownloader: @escaping @Sendable (String, String) async throws -> Data = { token, name in
+            try await VaultService.getImage(token: token, name: name)
+        }
+    ) {
         self.store = store
         self.account = account
+        self.imageDownloader = imageDownloader
         if let uid = account.user?.id { lastSynced = Self.syncedAt(uid) }
         store.onSave = { [weak self] in self?.stateChanged() }
         account.onSignIn = { [weak self] user in
@@ -229,7 +237,7 @@ final class CloudSync {
 
     // MARK: Apply a snapshot from the account
 
-    private func apply(_ snap: VaultSnapshot, uid: String, token: String, showProgress: Bool) async throws {
+    func apply(_ snap: VaultSnapshot, uid: String, token: String, showProgress: Bool) async throws {
         guard var cloud = try? JSONDecoder().decode(AppState.self, from: snap.data) else {
             throw AccountError(code: "bad_state", message: "账号里的衣橱读不出来，稍后再试。", retryAfter: nil, status: 200)
         }
@@ -239,7 +247,7 @@ final class CloudSync {
         var done = 0
         for name in missing {
             do {
-                let data = try await VaultService.getImage(token: token, name: name)
+                let data = try await imageDownloader(token, name)
                 try data.write(to: URL.documentsDirectory.appending(path: name), options: .atomic)
             } catch let e as AccountError where e.status == 404 {
                 // 这张照片当时没传成功：跳过，不影响其他。

@@ -1320,6 +1320,96 @@ struct StylingCoreTests {
         #expect(restored.pendingPortraitJournalEntryId == nil)
     }
 
+    @Test func cloudSyncApplyRestoresDownloadedPhotosAndPreservesConfirmedProfileRevocationsAndEvidence() async throws {
+        let store = SofuStore()
+        store.state = AppState()
+        let account = AccountStore()
+        let downloadedName = "body-12345678-1234-1234-1234-123456789abc.jpg"
+        let snapshotName = "body-abcdef12-1234-1234-1234-123456789abc.jpg"
+        var remote = AppState()
+        remote.aiConsent = true
+        remote.curatorConsent = false
+        remote.photoConsent = true
+        remote.portraitConsent = false
+        remote.journalConsent = true
+        remote.pendingPortrait = PortraitInfo(
+            faceShape: "圆脸", hair: "短发", hairLength: "short", body: "待确认的肖像变化",
+            undertone: "neutral", bodySource: "ai", bodyConfidence: 0.8,
+            bodyUserConfirmed: false, bodyUpdatedAt: "2026-12-23"
+        )
+        remote.pendingPortraitPhoto = "file:\(downloadedName)"
+        remote.pendingPortraitJournalEntryId = "pending-journal-entry"
+        remote.profile.bodyPhotos = ["file:\(snapshotName)"]
+        remote.profile.measured = ["height", "bust"]
+        remote.profile.height = 178
+        remote.profile.bust = 96
+        remote.profile.bodyEvidence["height"] = BodyFieldEvidence(
+            source: .manualConfirmed, confidence: 1, userConfirmed: true, updatedAt: "2026-12-23"
+        )
+        remote.profile.bodyEvidence["bust"] = BodyFieldEvidence(
+            source: .manualConfirmed, confidence: 1, userConfirmed: true, updatedAt: "2026-12-23"
+        )
+        remote.profile.bodyDescription = "本人手动确认：肩胯比例接近"
+        remote.profile.bodyDescriptionSource = BodyEvidenceSource.manualConfirmed.rawValue
+        remote.profile.bodyDescriptionConfidence = 1
+        remote.profile.bodyDescriptionConfirmed = true
+        remote.profile.bodyDescriptionUpdatedAt = "2026-12-23"
+        remote.removedStyleDNALines = ["错误的穿搭判断"]
+        remote.userStyleBoundaries = ["不接受裙子"]
+        remote.styleDNA = StyleDNA(
+            summary: [], signatures: [], keep: [], likedDirections: ["复古西装"],
+            never: [], palette: [], families: [], growth: ["尝试宽肩西装"],
+            updated: "2026-12-23", sources: 1,
+            sourceBreakdown: [StyleEvidenceSource(kind: "liked_reference", count: 1, updated: "2026-12-23")]
+        )
+        remote.profile.preferredStyleTags = [
+            StyleTagEvidence(date: "2026-12-20", source: "photo", scene: "work",
+                tags: StyleTagSet(styles: ["干练"]), photoRef: "file:\(snapshotName)"),
+            StyleTagEvidence(date: "2026-12-21", source: "journal", scene: "weekend",
+                tags: StyleTagSet(styles: ["复古"]), journalEntryID: "journal-entry-42")
+        ]
+        let snapshot = VaultSnapshot(
+            meta: VaultMeta(version: 42, updatedAt: 1_798_000_000_000,
+                            deviceId: "remote-device", bytes: CloudSync.encode(remote).count),
+            data: CloudSync.encode(remote)
+        )
+        let cloud = CloudSync(store: store, account: account, imageDownloader: { _, name in
+            #expect(name == downloadedName || name == snapshotName)
+            return Data([0xFF, 0xD8, 0xFF, 0x00])
+        })
+
+        try await cloud.apply(snapshot, uid: "cloud-restore-test", token: "test-token", showProgress: false)
+
+        #expect(store.state.profile.measured == ["height", "bust"])
+        #expect(store.state.profile.height == 178)
+        #expect(store.state.profile.bust == 96)
+        #expect(store.state.profile.bodyEvidence["height"]?.source == .manualConfirmed)
+        #expect(store.state.profile.bodyEvidence["bust"]?.userConfirmed == true)
+        #expect(store.state.profile.bodyDescription == "本人手动确认：肩胯比例接近")
+        #expect(store.state.profile.bodyDescriptionSource == BodyEvidenceSource.manualConfirmed.rawValue)
+        #expect(store.state.profile.bodyDescriptionConfirmed == true)
+        #expect(store.state.removedStyleDNALines == ["错误的穿搭判断"])
+        #expect(store.state.userStyleBoundaries == ["不接受裙子"])
+        #expect(store.state.aiConsent == true)
+        #expect(store.state.curatorConsent == false)
+        #expect(store.state.photoConsent == true)
+        #expect(store.state.portraitConsent == false)
+        #expect(store.state.journalConsent == true)
+        #expect(store.state.pendingPortrait?.body == "待确认的肖像变化")
+        #expect(store.state.pendingPortraitPhoto == "file:\(downloadedName)")
+        #expect(store.state.pendingPortraitJournalEntryId == "pending-journal-entry")
+        #expect(store.state.profile.bodyPhotos == ["file:\(snapshotName)"])
+        #expect(store.state.profile.preferredStyleTags?.contains(where: { $0.photoRef == "file:\(snapshotName)" }) == true)
+        #expect(store.state.profile.preferredStyleTags?.contains(where: { $0.journalEntryID == "journal-entry-42" }) == true)
+        #expect(store.state.styleDNA?.likedDirections == ["复古西装"])
+        #expect(store.state.styleDNA?.growth == ["尝试宽肩西装"])
+        for name in [downloadedName, snapshotName] {
+            let url = URL.documentsDirectory.appending(path: name)
+            #expect(FileManager.default.fileExists(atPath: url.path()))
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
     @Test func cloudSyncWholeSnapshotPreservesIndependentConsentAndPendingJournalState() throws {
         var state = AppState()
         state.aiConsent = true
