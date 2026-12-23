@@ -76,6 +76,35 @@ struct StylingProfileTests {
         #expect(result.dimensionScores.first { $0.dimension == StylingScoreDimension.personalStyle }?.explanation.contains("个人画像权重") == true)
     }
 
+    @Test func historicalStyleTrackAndDNAFamilyDoNotDoubleCountTheBaseStylePreference() async throws {
+        let garments = [
+            StylingGarment(id: "top", name: "干练上衣", role: .top, styleCues: ["干练"]),
+            StylingGarment(id: "bottom", name: "直筒裤", role: .bottom)
+        ]
+        let candidate = StylingCandidate(garmentIDs: ["top", "bottom"], styleDirection: "干练")
+        let evaluator = StylingRuleEvaluator()
+        let baseline = try await evaluator.evaluate(
+            candidate, garments: garments,
+            preferences: StylingPreferenceProfile(preferredStyleFamilies: ["干练"]),
+            body: nil, request: StylingRequest()
+        )
+        let enriched = try await evaluator.evaluate(
+            candidate, garments: garments,
+            preferences: StylingPreferenceProfile(
+                preferredStyleFamilies: ["干练"],
+                styleFamilyWeights: [FamilyWeight(id: "干练", weight: 0.8)],
+                styleTrackStyleWeights: ["干练": 0.9]
+            ),
+            body: nil, request: StylingRequest()
+        )
+
+        let baselineScore = baseline.dimensionScores.first { $0.dimension == .personalStyle }?.score
+        let enrichedScore = enriched.dimensionScores.first { $0.dimension == .personalStyle }?.score
+        #expect(enrichedScore == baselineScore)
+        #expect(enriched.styleProfileEvidence?.contains { $0.id == "profile-history-style-track" } == true)
+        #expect(enriched.styleProfileEvidence?.contains { $0.id == "profile-dna-family-weight" } == true)
+    }
+
     @Test func growthIsOnlyAWeakOptionalReferenceAndNeverAHardConstraint() async throws {
         let garment = StylingGarment(id: "top", name: "层次感针织上衣", role: .top, styleCues: ["层次"])
         let result = try await StylingRuleEvaluator().evaluate(

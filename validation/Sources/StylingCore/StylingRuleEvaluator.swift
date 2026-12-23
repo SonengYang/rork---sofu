@@ -94,7 +94,24 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         )
         if !styleProfileEvidence.isEmpty,
            let index = scores.firstIndex(where: { $0.dimension == .personalStyle }) {
-            let delta = min(10, max(-10, styleProfileEvidence.reduce(0.0) { $0 + $1.scoreDelta }))
+            // StyleTrack and StyleDNA family weights are already represented in the base
+            // preferred-style score. An anchor styleId can reference that same DNA family.
+            // Keep those records as traceable evidence, but do not award the same signal twice.
+            let preferredFamilies = Set(preferences.preferredStyleFamilies.map(normalized))
+            let anchoredStyleIDs = Set(anchorEvidence
+                .filter { $0.dimension == .personalStyle && $0.parameterKey == "styleFamilyWeights" }
+                .map { normalized($0.expectedValue) })
+            let deduplicatedDelta = styleProfileEvidence.reduce(0.0) { total, item in
+                let isStyleFamilySignal = item.id == "profile-history-style-track" ||
+                    item.id == "profile-dna-family-weight"
+                let signalKey = normalized(item.matchedFacts.first ?? "")
+                if isStyleFamilySignal &&
+                    (preferredFamilies.contains(signalKey) || anchoredStyleIDs.contains(signalKey)) {
+                    return total
+                }
+                return total + item.scoreDelta
+            }
+            let delta = min(10, max(-10, deduplicatedDelta))
             let current = scores[index]
             scores[index] = StylingDimensionScore(
                 dimension: current.dimension, score: clamp(current.score + delta),
