@@ -13,7 +13,7 @@ nonisolated struct ItemTaste: Codable, Sendable, Hashable {
 }
 
 extension ItemTaste {
-    init(from decoder: Decoder) throws {
+    nonisolated init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         silhouette = try c.decodeIfPresent(Double.self, forKey: .silhouette) ?? 0
         formality = try c.decodeIfPresent(Double.self, forKey: .formality) ?? 0
