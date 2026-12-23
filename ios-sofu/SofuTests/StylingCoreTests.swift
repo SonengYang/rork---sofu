@@ -1803,6 +1803,59 @@ struct StylingCoreTests {
 
 
 
+    @MainActor @Test func delayedJournalPraiseCannotReturnAfterCalendarEntryDeletion() async {
+        let store = SofuStore()
+        let entryID = "journal-praise-delete-race"
+        let image = testPhoto()
+        store.state.journalConsent = true
+        store.state.journal = [JournalEntry(id: entryID, date: "2026-12-20", img: "symbol:journal")]
+        let oldNote = JournalNote(praise: "旧点评", better: nil)
+        store.v8.journalNotes[entryID] = oldNote
+        let gate = ControlledAsyncResult<JournalNote?>()
+        store.journalPraiseAnalyzer = { _, _, _, _ in await gate.wait() }
+        let task = Task { await store.readJournalPhoto(image, entryId: entryID, date: "2026-12-20") }
+        await gate.waitUntilStarted()
+
+        store.removeJournalPhoto(entryID)
+        store.state.journalConsent = true
+        let lateNote = JournalNote(praise: "迟到点评", better: nil)
+        await gate.resume(lateNote)
+        await task.value
+
+        #expect(!store.state.journal.contains(where: { $0.id == entryID }))
+        #expect(store.v8.journalNotes[entryID] == nil)
+        #expect(!store.v8.praises.contains(where: { $0.text == lateNote.praise }))
+    }
+
+    @MainActor @Test func delayedJournalPraiseCannotAttachToSameDayReplacementPhoto() async {
+        let store = SofuStore()
+        let entryID = "journal-praise-replace-race"
+        let image = testPhoto()
+        store.state.journalConsent = true
+        store.state.journal = [JournalEntry(id: entryID, date: "2026-12-20", img: "symbol:old-photo")]
+        let oldNote = JournalNote(praise: "旧照片点评", better: nil)
+        store.v8.journalNotes[entryID] = oldNote
+        let gate = ControlledAsyncResult<JournalNote?>()
+        store.journalPraiseAnalyzer = { _, _, _, _ in await gate.wait() }
+        let task = Task { await store.readJournalPhoto(image, entryId: entryID, date: "2026-12-20") }
+        await gate.waitUntilStarted()
+
+        // Suppress only the replacement's independently scheduled AI work, then restore consent
+        // before releasing the old request so identity, not permission, rejects its late result.
+        store.state.journalConsent = false
+        store.addJournalPhoto(image, date: DateKey.date("2026-12-20") ?? .now)
+        let replacement = store.state.journal.first(where: { $0.date == "2026-12-20" })
+        store.state.journalConsent = true
+        let lateNote = JournalNote(praise: "旧照片迟到点评", better: nil)
+        await gate.resume(lateNote)
+        await task.value
+
+        #expect(replacement != nil)
+        #expect(replacement?.id != entryID)
+        #expect(store.v8.journalNotes[entryID] == nil)
+        #expect(!store.v8.praises.contains(where: { $0.text == lateNote.praise }))
+    }
+
     @MainActor @Test func portraitConsentWithdrawalRejectsControlledLateAIResponse() async throws {
         let store = SofuStore()
         let photo = testPhoto()

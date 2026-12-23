@@ -403,16 +403,18 @@ extension SofuStore {
     func readJournalPhoto(_ image: UIImage, entryId: String, date: String) async {
         // 日记照有自己的同意开关：同意存穿搭截图不等于同意日记照也发给 AI。
         guard state.journalConsent == true,
+              let entry = state.journal.first(where: { $0.id == entryId }),
               let data = image.jpeg(maxEdge: 768) else { return }
+        let originalImageRef = entry.img
         let map = itemsById
         let outfit = state.logs.first { $0.date == date }?.itemIds.compactMap { map[$0] }.map(StyleCurator.describe) ?? []
-        guard let note = try? await JournalPraiser.read(photo: data, outfit: outfit, persona: personaPrompt, used: recentPraises),
+        guard let note = try? await journalPraiseAnalyzer(data, outfit, personaPrompt, recentPraises),
               state.journalConsent == true,
-              state.journal.contains(where: { $0.id == entryId }) else { return }
+              state.journal.contains(where: { $0.id == entryId && $0.img == originalImageRef }) else { return }
         var s = v8
         s.journalNotes[entryId] = note
         if !note.praise.isEmpty { s.praises.append(SaidLine(date: todayKey, text: note.praise)) }
-        let ids = Set(state.journal.map(\.id))
+        let ids = Set(state.journal.map(\\.id))
         s.journalNotes = s.journalNotes.filter { ids.contains($0.key) }
         v8 = s
     }

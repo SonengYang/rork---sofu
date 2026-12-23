@@ -45,6 +45,9 @@ final class SofuStore {
     @ObservationIgnored var journalEvidenceAnalyzer: @Sendable (Data, String, String) async throws -> StyleTagEvidence? = { photo, entryID, date in
         try await StyleDNAReader.readJournalEvidence(photo: photo, entryID: entryID, date: date)
     }
+    @ObservationIgnored var journalPraiseAnalyzer: @Sendable (Data, [String], String, [String]) async throws -> JournalNote? = { photo, outfit, persona, used in
+        try await JournalPraiser.read(photo: photo, outfit: outfit, persona: persona, used: used)
+    }
     var tripBusy = false
 
     private static var fileURL: URL {
