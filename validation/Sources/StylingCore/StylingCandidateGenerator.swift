@@ -53,63 +53,71 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         var seen = Set<String>()
         var bases: [([StylingGarment], [StylingGarmentRole])] = []
 
-        // A one-piece garment is a complete foundation on its own.
-        if requiredOnePieces.isEmpty {
-            bases.append(contentsOf: onePieces.map { ([$0], []) })
-        } else if let piece = onePieces.first {
-            bases.append(([piece], []))
-        }
+        // Build each foundation family independently, then interleave them so a
+        // large one-piece or separates pool cannot consume the search budget first.
+        let onePieceBases = (requiredOnePieces.isEmpty ? onePieces : Array(requiredOnePieces.prefix(1)))
+            .map { ([$0], [StylingGarmentRole]()) }
 
-        // Separates need a top and bottom for a complete foundation. If the wardrobe
-        // genuinely lacks one side, retain the real owned piece as a partial look and
-        // explicitly record the missing role instead of fabricating a replacement.
         let baseTopPool = tops.filter { !isExplicitMiddleLayer($0) }
         let middleTopPool = tops.filter(isExplicitMiddleLayer)
         let topChoices = requiredTops.isEmpty ? baseTopPool : requiredTops.filter { !isExplicitMiddleLayer($0) }
         let bottomChoices = requiredBottoms.isEmpty ? bottoms : requiredBottoms
 
+        var separatesBases: [([StylingGarment], [StylingGarmentRole])] = []
         if !topChoices.isEmpty && !bottomChoices.isEmpty {
-            for top in topChoices {
-                for bottom in bottomChoices {
-                    bases.append(([top, bottom], []))
-                    // A third clothing layer is emitted only when the wardrobe record
-                    // explicitly marks a second top as a middle layer. No name guessing.
-                    for middle in middleTopPool where middle.id != top.id {
-                        bases.append(([top, middle, bottom], []))
-                    }
+            let pairIndices = fairIndexCombinations(
+                counts: [topChoices.count, bottomChoices.count],
+                limit: maximumCandidates
+            )
+            for pair in pairIndices {
+                separatesBases.append(([topChoices[pair[0]], bottomChoices[pair[1]]], []))
+            }
+
+            // Layered foundations are explored as a separate family and interleaved
+            // with simple separates, rather than being appended behind all simple pairs.
+            if !middleTopPool.isEmpty {
+                let layeredIndices = fairIndexCombinations(
+                    counts: [topChoices.count, middleTopPool.count, bottomChoices.count],
+                    limit: maximumCandidates
+                )
+                let layeredBases = layeredIndices.map { index in
+                    ([topChoices[index[0]], middleTopPool[index[1]], bottomChoices[index[2]]], [StylingGarmentRole]())
                 }
+                separatesBases = fairRoundRobin([separatesBases, layeredBases], limit: maximumCandidates)
             }
         } else if !topChoices.isEmpty {
-            bases.append(contentsOf: topChoices.map { ([$0], [.bottom]) })
+            separatesBases = topChoices.map { ([$0], [.bottom]) }
         } else if !bottomChoices.isEmpty {
-            bases.append(contentsOf: bottomChoices.map { ([$0], [.top]) })
+            separatesBases = bottomChoices.map { ([$0], [.top]) }
         }
 
-        // A locked middle-layer top cannot silently disappear; without a foundation
-        // top and bottom it is only represented as a partial structure.
+        // A locked middle-layer top cannot silently disappear.
         if !requiredTops.isEmpty && requiredTops.allSatisfy(isExplicitMiddleLayer) {
-            bases.append(contentsOf: requiredTops.map { ([$0], [.top, .bottom]) })
+            separatesBases.append(contentsOf: requiredTops.map { ([$0], [.top, .bottom]) })
         }
 
-        // Stable order and signature deduplication keep bounded search deterministic.
+        bases = fairRoundRobin([onePieceBases, separatesBases], limit: maximumCandidates)
+
+        // Stable signature deduplication before expansion.
         var baseSeen = Set<String>()
         bases = bases.filter { base, missing in
-            let key = base.map(\.id).sorted().joined(separator: "|") + "::" + missing.map(\.rawValue).sorted().joined(separator: "|")
+            let key = base.map(\\.id).sorted().joined(separator: "|") + "::" + missing.map(\\.rawValue).sorted().joined(separator: "|")
             return baseSeen.insert(key).inserted
         }
 
-        for (base, missingRoles) in bases {
+        let perBaseBudget = min(12, max(1, (maximumCandidates + max(1, bases.count) - 1) / max(1, bases.count)))
+        for (baseIndex, (base, missingRoles)) in bases.enumerated() {
             appendVariants(
                 base: base, missingRoles: missingRoles, allowPartialCandidates: allowPartialCandidates,
                 outerwear: outerwear, shoes: shoes, bags: bags,
                 accessories: accessories, requiredExtras: requiredExtras,
                 directions: directions, principles: principles,
-                preferences: preferences, request: request, into: &results, seen: &seen
+                preferences: preferences, request: request, baseIndex: baseIndex,
+                perBaseLimit: perBaseBudget, into: &results, seen: &seen
             )
             if results.count >= maximumCandidates { return results }
         }
-        return results
-    }
+
 
     private func isExplicitMiddleLayer(_ garment: StylingGarment) -> Bool {
         let markers = (garment.legacyTags ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
@@ -129,11 +137,12 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         principles: [StylePrinciple],
         preferences: StylingPreferenceProfile,
         request: StylingRequest,
+        baseIndex: Int,
+        perBaseLimit: Int,
         into results: inout [StylingCandidate],
         seen: inout Set<String>
     ) {
         let startingCount = results.count
-        let perBaseLimit = 12
         guard results.count < maximumCandidates else { return }
         func options(for role: StylingGarmentRole, from pool: [StylingGarment], limit: Int) -> [StylingGarment?] {
             let locked = requiredExtras.filter { $0.role == role }
@@ -151,86 +160,152 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         let bagOptions = options(for: .bag, from: bags, limit: 8)
         let accessoryOptions = options(for: .accessory, from: accessories, limit: 8)
 
-        for outer in outerOptions {
-            for shoe in shoeOptions {
-                for bag in bagOptions {
-                    for accessory in accessoryOptions {
-                        var selected = base
-                        if let outer { selected.append(outer) }
-                        if let shoe { selected.append(shoe) }
-                        if let bag { selected.append(bag) }
-                        if let accessory { selected.append(accessory) }
-                        guard selected.count <= 6 else { continue }
-                        guard request.preferredGarmentIDs.isSubset(of: Set(selected.map(\.id))) else { continue }
-                        let ids = selected.map(\.id).sorted()
-                        guard Set(ids).count == ids.count else { continue }
-                        let signature = ids.joined(separator: "|")
-                        guard !request.excludedOutfitSignatures.contains(signature) else { continue }
-                        var candidateMissingRoles = missingRoles
-                        if shoe == nil && !candidateMissingRoles.contains(.shoes) {
-                            candidateMissingRoles.append(.shoes)
-                        }
-                        candidateMissingRoles = Array(Set(candidateMissingRoles)).sorted { $0.rawValue < $1.rawValue }
-                        guard candidateMissingRoles.isEmpty || allowPartialCandidates else { continue }
-                        let completeness: StylingOutfitCompleteness = candidateMissingRoles.isEmpty ? .complete : .partial
-                        let transformations = selected.compactMap { garment -> StylingTransformation? in
-                            guard garment.fitObservation == .tooLarge else { return nil }
-                            return StylingTransformation(
-                                id: "reinterpret-oversized-\(garment.id)",
-                                targetGarmentIDs: [garment.id],
-                                action: "尝试有意保留宽松轮廓，并通过袖口、衣摆或下装比例整理整体造型",
-                                intendedVisualEffect: "让偏大的版型成为自然、协调的风格表达",
-                                conditions: ["活动舒适", "符合用户偏好", "整体比例协调"],
-                                cautions: ["不强制塞衣角或卷袖", "若穿着不舒适则不采用"],
-                                confidence: 0.65
-                            )
-                        }
+        // Rotate which optional category receives the earliest exploration slots.
+        // Across bases this prevents outerwear, shoes, bags or accessories from being
+        // starved by the fixed nesting order of a Cartesian product.
+        let optionPools: [[StylingGarment?]] = [outerOptions, shoeOptions, bagOptions, accessoryOptions]
+        let variantCount = max(1, (perBaseLimit + 2) / 3)
+        let combinations = fairRotatingOptionIndices(
+            counts: optionPools.map(\\.count),
+            limit: variantCount,
+            rotation: baseIndex % optionPools.count
+        )
 
-                        // Keep several plausible style readings for the same garments.
-                        // An item is not permanently assigned to one style family.
-                        for styleDirection in directions.prefix(3) {
-                            let principleIDs = principles
-                                .filter { normalized($0.family) == normalized(styleDirection) }
-                                .map(\.id)
-                            let candidateSignature = signature + "::" + normalized(styleDirection)
-                            guard seen.insert(candidateSignature).inserted else { continue }
-                            let candidate = StylingCandidate(
-                                id: stableID(candidateSignature),
-                                garmentIDs: ids,
-                                styleDirection: styleDirection,
-                                expression: request.expression,
-                                transformations: transformations,
-                                principleIDs: principleIDs,
-                                explanation: {
-                                    let baseReason = transformations.isEmpty
-                                        ? "以现有衣物建立自然、适合当前生活情境的搭配。"
-                                        : "尝试把原本偏大的单品转化为有意的宽松轮廓，同时保持日常可穿性。"
-                                    guard !candidateMissingRoles.isEmpty else { return baseReason }
-                                    let missingNames = candidateMissingRoles.map { role -> String in
-                                        switch role {
-                                        case .top: "上衣"
-                                        case .bottom: "下装"
-                                        case .onePiece: "连衣裙/连体单品"
-                                        case .outerwear: "外套"
-                                        case .shoes: "鞋履"
-                                        case .bag: "包"
-                                        case .accessory: "配饰"
-                                        }
-                                    }
-                                    return "部分搭配：衣橱当前缺少\(missingNames.joined(separator: "、"))。\(baseReason)"
-                                }(),
-                                generationSource: "wardrobe_search",
-                                diversityProfile: diversityProfile(for: selected),
-                                completeness: completeness,
-                                missingRoles: candidateMissingRoles
-                            )
-                            results.append(candidate)
-                                if results.count >= maximumCandidates || results.count - startingCount >= perBaseLimit { return }
+        for indices in combinations {
+            let selectedOptions = zip(optionPools, indices).map { pool, index in pool[index] }
+            var selected = base
+            for item in selectedOptions.compactMap({ $0 }) { selected.append(item) }
+            guard selected.count <= 6 else { continue }
+            guard request.preferredGarmentIDs.isSubset(of: Set(selected.map(\\.id))) else { continue }
+            let ids = selected.map(\\.id).sorted()
+            guard Set(ids).count == ids.count else { continue }
+            let signature = ids.joined(separator: "|")
+            guard !request.excludedOutfitSignatures.contains(signature) else { continue }
+
+            var candidateMissingRoles = missingRoles
+            if selectedOptions[1] == nil && !candidateMissingRoles.contains(.shoes) {
+                candidateMissingRoles.append(.shoes)
+            }
+            candidateMissingRoles = Array(Set(candidateMissingRoles)).sorted { $0.rawValue < $1.rawValue }
+            guard candidateMissingRoles.isEmpty || allowPartialCandidates else { continue }
+            let completeness: StylingOutfitCompleteness = candidateMissingRoles.isEmpty ? .complete : .partial
+            let transformations = selected.compactMap { garment -> StylingTransformation? in
+                guard garment.fitObservation == .tooLarge else { return nil }
+                return StylingTransformation(
+                    id: "reinterpret-oversized-\\(garment.id)",
+                    targetGarmentIDs: [garment.id],
+                    action: "尝试有意保留宽松轮廓，并通过袖口、衣摆或下装比例整理整体造型",
+                    intendedVisualEffect: "让偏大的版型成为自然、协调的风格表达",
+                    conditions: ["活动舒适", "符合用户偏好", "整体比例协调"],
+                    cautions: ["不强制塞衣角或卷袖", "若穿着不舒适则不采用"],
+                    confidence: 0.65
+                )
+            }
+
+            for styleDirection in directions.prefix(3) {
+                let principleIDs = principles
+                    .filter { normalized($0.family) == normalized(styleDirection) }
+                    .map(\\.id)
+                let candidateSignature = signature + "::" + normalized(styleDirection)
+                guard seen.insert(candidateSignature).inserted else { continue }
+                let candidate = StylingCandidate(
+                    id: stableID(candidateSignature),
+                    garmentIDs: ids,
+                    styleDirection: styleDirection,
+                    expression: request.expression,
+                    transformations: transformations,
+                    principleIDs: principleIDs,
+                    explanation: {
+                        let baseReason = transformations.isEmpty
+                            ? "以现有衣物建立自然、适合当前生活情境的搭配。"
+                            : "尝试把原本偏大的单品转化为有意的宽松轮廓，同时保持日常可穿性。"
+                        guard !candidateMissingRoles.isEmpty else { return baseReason }
+                        let missingNames = candidateMissingRoles.map { role -> String in
+                            switch role {
+                            case .top: "上衣"
+                            case .bottom: "下装"
+                            case .onePiece: "连衣裙/连体单品"
+                            case .outerwear: "外套"
+                            case .shoes: "鞋履"
+                            case .bag: "包"
+                            case .accessory: "配饰"
+                            }
                         }
-                    }
-                }
+                        return "部分搭配：衣橱当前缺少\\(missingNames.joined(separator: "、"))。\\(baseReason)"
+                    }(),
+                    generationSource: "wardrobe_search",
+                    diversityProfile: diversityProfile(for: selected),
+                    completeness: completeness,
+                    missingRoles: candidateMissingRoles
+                )
+                results.append(candidate)
+                if results.count >= maximumCandidates || results.count - startingCount >= perBaseLimit { return }
             }
         }
+    }
+
+    /// Deterministic diagonal enumeration spreads a bounded search budget across
+    /// all index dimensions instead of exhausting the first nested-loop category.
+    private func fairIndexCombinations(counts: [Int], limit: Int) -> [[Int]] {
+        guard !counts.isEmpty, counts.allSatisfy({ $0 > 0 }), limit > 0 else { return [] }
+        let maximumDiagonal = counts.reduce(0) { $0 + $1 - 1 }
+        var output: [[Int]] = []
+        for diagonal in 0...maximumDiagonal {
+            var current = Array(repeating: 0, count: counts.count)
+            func visit(_ dimension: Int, _ remaining: Int) {
+                guard output.count < limit else { return }
+                if dimension == counts.count {
+                    if remaining == 0 { output.append(current) }
+                    return
+                }
+                for index in 0..<counts[dimension] where index <= remaining {
+                    current[dimension] = index
+                    visit(dimension + 1, remaining - index)
+                    if output.count >= limit { return }
+                }
+            }
+            visit(0, diagonal)
+            if output.count >= limit { break }
+        }
+        return output
+    }
+
+    private func fairRotatingOptionIndices(counts: [Int], limit: Int, rotation: Int) -> [[Int]] {
+        guard !counts.isEmpty, counts.allSatisfy({ $0 > 0 }), limit > 0 else { return [] }
+        var output = [[Int]]()
+        let zero = Array(repeating: 0, count: counts.count)
+        output.append(zero)
+        let order = (0..<counts.count).map { ($0 + rotation) % counts.count }
+        for dimension in order {
+            guard output.count < limit, counts[dimension] > 1 else { continue }
+            var indices = zero
+            indices[dimension] = 1
+            output.append(indices)
+        }
+        var diagonal = 2
+        let maximumDiagonal = counts.reduce(0) { $0 + $1 - 1 }
+        while output.count < limit && diagonal <= maximumDiagonal {
+            let remaining = fairIndexCombinations(counts: counts, limit: limit + output.count)
+                .filter { $0.reduce(0, +) == diagonal }
+            for item in remaining where output.count < limit {
+                if !output.contains(item) { output.append(item) }
+            }
+            diagonal += 1
+        }
+        return output
+    }
+
+    private func fairRoundRobin<Element>(_ buckets: [[Element]], limit: Int) -> [Element] {
+        guard limit > 0 else { return [] }
+        var result: [Element] = []
+        let maximumCount = buckets.map(\\.count).max() ?? 0
+        for index in 0..<maximumCount {
+            for bucket in buckets where index < bucket.count {
+                result.append(bucket[index])
+                if result.count >= limit { return result }
+            }
+        }
+        return result
     }
 
     private func diversityProfile(for garments: [StylingGarment]) -> StylingDiversityProfile {
