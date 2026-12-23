@@ -457,6 +457,21 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         // Once structured weather is supplied, unproven or expired fields must not fall
         // through to copied legacy values in the same request.
         let legacyWeather = hasStructuredWeather ? StylingWeather() : context.weather
+        let expectedOutdoorExposureMinutes: Int? = {
+            guard let minutes = sceneEnvironment?.travel?.expectedOutdoorExposureMinutes
+                ?? context.expectedOutdoorExposureMinutes else { return nil }
+            if let evidence = sceneEnvironment?.travel?.evidence["expectedOutdoorExposureMinutes"],
+               !evidence.isValid() {
+                return nil
+            }
+            return minutes
+        }()
+        // Thirty minutes is the neutral reference exposure. Longer exposure increases
+        // weather-risk weight; the multiplier is capped at 2x. Missing duration keeps
+        // legacy behavior rather than inventing an exposure estimate.
+        let exposureMultiplier = expectedOutdoorExposureMinutes.map {
+            min(2.0, max(0.0, Double($0) / 30.0))
+        } ?? 1.0
         let temperatureRange = sceneWeather.flatMap {
             $0.isFieldFresh("temperatureRange") ? $0.temperatureRange : nil
         }
@@ -476,22 +491,22 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         if let range = temperatureRange, range.isValid {
             for garment in garments {
                 if let minimum = garment.minimumComfortTemperature, range.minimumCelsius < Double(minimum) {
-                    result -= 5
+                    result -= 5 * exposureMultiplier
                     notes.append("\(garment.name)在预计低温时段可能偏薄")
                 }
                 if let maximum = garment.maximumComfortTemperature, range.maximumCelsius > Double(maximum) {
-                    result -= 5
+                    result -= 5 * exposureMultiplier
                     notes.append("\(garment.name)在预计高温时段可能偏暖")
                 }
             }
         } else if let temperature = feelsLikeRange?.midpointCelsius ?? legacyWeather.feelsLikeCelsius {
             for garment in garments {
                 if let min = garment.minimumComfortTemperature, temperature < Double(min) {
-                    result -= 9
+                    result -= 9 * exposureMultiplier
                     notes.append("\(garment.name)可能偏薄")
                 }
                 if let max = garment.maximumComfortTemperature, temperature > Double(max) {
-                    result -= 7
+                    result -= 7 * exposureMultiplier
                     notes.append("\(garment.name)可能偏暖")
                 }
             }
@@ -502,7 +517,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         let precipitationAmount = precipitation?.amountMillimeters
         let isRaining = precipitation?.isRaining ?? legacyWeather.isRaining
         let hasOutdoorExposure = sceneEnvironment?.venue?.indoorOutdoor != .indoor
-            || (context.expectedOutdoorExposureMinutes ?? 0) > 0
+            || (expectedOutdoorExposureMinutes ?? 0) > 0
             || context.commuteMode == .cycling
             || context.commuteMode == .motorcycle
             || sceneEnvironment?.travel?.activityLevel == .outdoorActivity
@@ -510,12 +525,26 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             || (precipitationProbability ?? 0) >= 60
             || (precipitationAmount ?? 0) >= 5
         if hasOutdoorExposure && meaningfulRain {
+            let amountPenalty = precipitationAmount.map { $0 >= 15 ? 3.0 : ($0 >= 5 ? 2.0 : 0.0) } ?? 0
+            let rainImpact = 3 + amountPenalty
             if garments.contains(where: { $0.role == .bottom && isLightColor($0.colorFamily) }) {
-                let amountPenalty = precipitationAmount.map { $0 >= 15 ? 3.0 : ($0 >= 5 ? 2.0 : 0.0) } ?? 0
-                result -= 3 + amountPenalty
+                result -= rainImpact * exposureMultiplier
                 notes.append((precipitationAmount ?? 0) >= 15
                     ? "户外强降水环境下浅色下装更容易沾染泥水"
                     : "户外降水环境下浅色下装需要考虑泥水清洁")
+            }
+            let rainSensitiveShoes = garments.contains { garment in
+                guard garment.role == .shoes else { return false }
+                let descriptors = [
+                    garment.fabric, garment.materialFeel, garment.legacyTags?.joined(separator: " "),
+                    garment.styleCues.joined(separator: " ")
+                ].compactMap { $0 }.joined(separator: " ").lowercased()
+                return ["麂皮", "绒面", "帆布", "网布", "suede", "canvas", "mesh"]
+                    .contains(where: descriptors.contains)
+            }
+            if rainSensitiveShoes {
+                result -= rainImpact * exposureMultiplier
+                notes.append("降水暴露时间越长，麂皮、帆布或网布鞋履越需要考虑湿水与干燥负担")
             }
         }
 
@@ -533,8 +562,23 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
            hasOutdoorExposure
             || sceneEnvironment?.travel?.activityLevel == .extensiveWalking
             || sceneEnvironment?.travel?.activityLevel == .outdoorActivity {
-            result -= 3
+            result -= 3 * exposureMultiplier
             notes.append("户外风力较强，建议检查外层固定与衣摆长度")
+            let thinUnprotectedOuterwear = garments.contains { garment in
+                guard garment.role == .outerwear else { return false }
+                let descriptors = [
+                    garment.thickness, garment.fabric, garment.materialFeel,
+                    garment.legacyTags?.joined(separator: " "), garment.styleCues.joined(separator: " ")
+                ].compactMap { $0 }.joined(separator: " ").lowercased()
+                let explicitlyWindProtected = ["防风", "windproof"].contains(where: descriptors.contains)
+                let knownLightLayer = (garment.warmthLevel.map { $0 <= 2 } ?? false)
+                    || ["薄", "轻薄", "thin"].contains(where: descriptors.contains)
+                return knownLightLayer && !explicitlyWindProtected
+            }
+            if thinUnprotectedOuterwear {
+                result -= 3 * exposureMultiplier
+                notes.append("持续户外强风下，已知轻薄且未标注防风的外层保暖能力需要重点核实")
+            }
         }
 
         if let season = sceneEnvironment?.season?.season, season != .unknown {
