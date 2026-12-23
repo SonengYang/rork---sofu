@@ -125,6 +125,38 @@ enum StylingIndoorOutdoor: String, Codable, Hashable, Sendable {
     case unknown
 }
 
+/// Destination identity is kept separate from the venue inside that destination.
+/// Coordinates and time zone are optional; absent or invalid values remain unknown.
+struct StylingDestinationContext: Codable, Hashable, Sendable {
+    var city: String?
+    var region: String?
+    var countryCode: String?
+    var latitude: Double?
+    var longitude: Double?
+    var timeZoneIdentifier: String?
+    var evidence: StylingSceneFieldEvidence?
+
+    init(
+        city: String? = nil,
+        region: String? = nil,
+        countryCode: String? = nil,
+        latitude: Double? = nil,
+        longitude: Double? = nil,
+        timeZoneIdentifier: String? = nil,
+        evidence: StylingSceneFieldEvidence? = nil
+    ) {
+        self.city = city
+        self.region = region
+        self.countryCode = countryCode?.uppercased()
+        let validCoordinates = latitude.map { $0.isFinite && (-90...90).contains($0) } == true
+            && longitude.map { $0.isFinite && (-180...180).contains($0) } == true
+        self.latitude = validCoordinates ? latitude : nil
+        self.longitude = validCoordinates ? longitude : nil
+        self.timeZoneIdentifier = timeZoneIdentifier.flatMap { TimeZone(identifier: $0) == nil ? nil : $0 }
+        self.evidence = evidence
+    }
+}
+
 struct StylingVenueContext: Codable, Hashable, Sendable {
     var name: String?
     var venueType: String?
@@ -230,6 +262,7 @@ struct StylingTravelContext: Codable, Hashable, Sendable {
 
 struct StylingSceneEnvironment: Codable, Hashable, Sendable {
     var occasion: StylingOccasionContext
+    var destination: StylingDestinationContext?
     var venue: StylingVenueContext?
     var weather: StylingSceneWeather?
     var season: StylingSeasonContext?
@@ -237,12 +270,14 @@ struct StylingSceneEnvironment: Codable, Hashable, Sendable {
 
     init(
         occasion: StylingOccasionContext,
+        destination: StylingDestinationContext? = nil,
         venue: StylingVenueContext? = nil,
         weather: StylingSceneWeather? = nil,
         season: StylingSeasonContext? = nil,
         travel: StylingTravelContext? = nil
     ) {
         self.occasion = occasion
+        self.destination = destination
         self.venue = venue
         self.weather = weather
         self.season = season
