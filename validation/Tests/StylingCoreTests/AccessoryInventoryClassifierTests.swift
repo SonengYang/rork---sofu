@@ -257,14 +257,14 @@ struct AccessoryInventoryClassifierTests {
         let registry = try registry()
         let before = registry.searchAccessories(context: KnowledgeRetrievalContext())
         let after = registry.searchAccessories(context: KnowledgeRetrievalContext(
-            preferredStyleExpressions: ["experimental"],
             scenes: ["wedding"],
-            garmentRoles: ["shoes"]
+            garmentRoles: ["shoes"],
+            preferredStyleExpressions: ["experimental"]
         ))
-        #expect(before.map(\.item.id) == ["synthetic-rule-a", "synthetic-rule-b", "synthetic-rule-z"])
-        #expect(after.map(\.item.id) == before.map(\.item.id))
+        #expect(before.map { $0.item.id } == ["synthetic-rule-a", "synthetic-rule-b", "synthetic-rule-z"])
+        #expect(after.map { $0.item.id } == before.map(\.item.id))
         #expect(after.count == 3)
-        #expect(after.map(\.item.priorityLevel) == [5, 5, 2])
+        #expect(after.map { $0.item.priorityLevel } == [5, 5, 2])
     }
 
     @Test
