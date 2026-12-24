@@ -201,9 +201,9 @@ struct StylingFeedbackLedger: Codable, Hashable, Sendable {
     init(events: [StylingFeedbackEvent] = []) {
         var accepted: [StylingFeedbackEvent] = []
         for event in events where event.hasValidIdentity {
-            let isDuplicate = accepted.contains {
+            let isDuplicate = accepted.contains(where: {
                 $0.feedbackID == event.feedbackID || $0.isRepeatedSubmission(of: event)
-            }
+            })
             if !isDuplicate { accepted.append(event) }
         }
         self.events = accepted
@@ -212,7 +212,9 @@ struct StylingFeedbackLedger: Codable, Hashable, Sendable {
     @discardableResult
     mutating func append(_ event: StylingFeedbackEvent) -> StylingFeedbackAppendResult {
         guard event.hasValidIdentity else { return .invalid }
-        guard !events.contains(where: { $0.feedbackID == event.feedbackID }) else { return .duplicate }
+        guard !events.contains(where: {
+            $0.feedbackID == event.feedbackID || $0.isRepeatedSubmission(of: event)
+        }) else { return .duplicate }
         events.append(event)
         return .inserted
     }
