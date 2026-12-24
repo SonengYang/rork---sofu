@@ -90,6 +90,79 @@ struct StylingFeedbackModelTests {
         #expect(!missingRevert)
     }
 
+    @Test func sixActionsKeepPreferenceAndBehaviorSemanticsDistinct() {
+        let liked = event(action: .liked)
+        let disliked = event(action: .disliked)
+        let favorited = event(action: .favorited)
+        let skipped = event(action: .skipped)
+        let worn = event(action: .worn)
+        let ratedHigh = StylingFeedbackEvent(
+            userID: "user-1", candidateID: "candidate-1", outfitSignature: "shirt|trousers",
+            garmentIDs: ["shirt", "trousers"], action: .rated, rating: 5, confidence: 0.8
+        )
+        let ratedNeutral = StylingFeedbackEvent(
+            userID: "user-1", candidateID: "candidate-1", outfitSignature: "shirt|trousers",
+            garmentIDs: ["shirt", "trousers"], action: .rated, rating: 3
+        )
+
+        #expect(liked.interpretation.kind == .positivePreference)
+        #expect(liked.interpretation.preferenceSignal == 0.51)
+        #expect(disliked.interpretation.kind == .negativePreference)
+        #expect(disliked.interpretation.preferenceSignal == -0.595)
+        #expect(favorited.interpretation.preferenceSignal == 0.68)
+        #expect(skipped.interpretation.kind == .neutralObservation)
+        #expect(skipped.interpretation.preferenceSignal == nil)
+        #expect(!skipped.isEligibleForPreferenceLearning)
+        #expect(worn.interpretation.kind == .usageObservation)
+        #expect(worn.interpretation.preferenceSignal == nil)
+        #expect(!worn.isEligibleForPreferenceLearning)
+        #expect(ratedHigh.interpretation.preferenceSignal == 0.8)
+        #expect(ratedNeutral.interpretation.preferenceSignal == nil)
+    }
+
+    @Test func feedbackLearningRemainsScopedToTheExplicitTargetAndReversal() {
+        let outfitDislike = event(action: .disliked)
+        let garmentDislike = event(
+            id: "feedback-garment",
+            target: StylingFeedbackTarget(level: .garment, identifier: "shirt"),
+            action: .disliked
+        )
+        #expect(outfitDislike.interpretation.target.level == .outfit)
+        #expect(garmentDislike.interpretation.target.level == .garment)
+        #expect(outfitDislike.interpretation.target != garmentDislike.interpretation.target)
+
+        var ledger = StylingFeedbackLedger(events: [outfitDislike])
+        let reverted = ledger.revert(feedbackID: outfitDislike.feedbackID, at: Date(timeIntervalSince1970: 1_800_000_100))
+        #expect(reverted)
+        let stored = ledger.events.first
+        #expect(stored?.isReverted == true)
+        #expect(stored?.interpretation.preferenceSignal == -0.595)
+        #expect(stored?.isEligibleForPreferenceLearning == false)
+        #expect(ledger.activeEvents(for: "user-1").isEmpty)
+    }
+
+    @Test func repeatedSubmissionsAreDeduplicatedWithoutMergingDifferentTargets() {
+        var ledger = StylingFeedbackLedger()
+        let first = event(action: .liked)
+        var retry = event(id: "feedback-retry", action: .liked)
+        retry.occurredAt = first.occurredAt.addingTimeInterval(1)
+        #expect(ledger.append(first) == .inserted)
+        #expect(ledger.append(retry) == .duplicate)
+        #expect(ledger.events.count == 1)
+
+        let garmentFeedback = event(
+            id: "feedback-garment",
+            target: StylingFeedbackTarget(level: .garment, identifier: "shirt"),
+            action: .liked
+        )
+        #expect(ledger.append(garmentFeedback) == .inserted)
+        #expect(ledger.events.count == 2)
+
+        var laterIntentional = event(id: "feedback-later", action: .liked)
+        laterIntentional.occurredAt = first.occurredAt.addingTimeInterval(10)
+        #expect(ledger.append(laterIntentional) == .inserted)
+    }
+
     @Test func malformedEventsAreRejectedAndDuplicateHistoricalIDsAreCollapsed() {
         let invalid = StylingFeedbackEvent(
             feedbackID: "bad", userID: "", candidateID: "candidate-1",

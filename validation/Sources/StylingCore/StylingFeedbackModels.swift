@@ -199,8 +199,14 @@ struct StylingFeedbackLedger: Codable, Hashable, Sendable {
     private(set) var events: [StylingFeedbackEvent]
 
     init(events: [StylingFeedbackEvent] = []) {
-        var seen = Set<String>()
-        self.events = events.filter { $0.hasValidIdentity && seen.insert($0.feedbackID).inserted }
+        var accepted: [StylingFeedbackEvent] = []
+        for event in events where event.hasValidIdentity {
+            let isDuplicate = accepted.contains {
+                $0.feedbackID == event.feedbackID || $0.isRepeatedSubmission(of: event)
+            }
+            if !isDuplicate { accepted.append(event) }
+        }
+        self.events = accepted
     }
 
     @discardableResult
