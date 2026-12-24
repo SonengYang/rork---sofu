@@ -43,8 +43,14 @@ struct StylingRecommendationReasonTests {
                 feedbackIDs: ["feedback-17"], target: StylingFeedbackTarget(level: .style, identifier: "极简"),
                 dimension: .personalStyle, scene: "通勤", occurredAt: Date(),
                 confidence: 0.8, scoreDelta: 0.6, explanation: "独立反馈信号")],
-            scores: [StylingDimensionScore(dimension: .visualHarmony, score: 82,
-                confidence: 0.8, explanation: "配色评价达到较高水平")]
+             scores: [
+                StylingDimensionScore(dimension: .visualHarmony, score: 82, confidence: 0.8, explanation: "配色评价达到较高水平"),
+                StylingDimensionScore(dimension: .personalStyle, score: 84, confidence: 0.8, explanation: "风格维度评价"),
+                StylingDimensionScore(dimension: .proportion, score: 80, confidence: 0.8, explanation: "比例维度评价"),
+                StylingDimensionScore(dimension: .occasionFit, score: 86, confidence: 0.8, explanation: "场景维度评价"),
+                StylingDimensionScore(dimension: .practicality, score: 78, confidence: 0.8, explanation: "实用性维度评价"),
+                StylingDimensionScore(dimension: .diversity, score: 75, confidence: 0.8, explanation: "多样性维度评价")
+            ]
         )
         let request = StylingRequest(sceneEnvironment: StylingSceneEnvironment(
             occasion: StylingOccasionContext(name: "通勤", category: .commute,
@@ -64,6 +70,7 @@ struct StylingRecommendationReasonTests {
         #expect(kinds.contains(.feedbackPreference))
         #expect(kinds.contains(.diversityTradeoff))
         #expect(reasons.first { $0.reasonKind == .styleKnowledgeMatch }?.sourceEvidenceIDs == ["stylebook:book-color-1"])
+        #expect(reasons.first { $0.reasonKind == .styleKnowledgeMatch }?.detail?.contains("黑白明度对比清晰") == true)
         #expect(reasons.first { $0.reasonKind == .feedbackPreference }?.sourceLabel == "用户反馈（独立偏好证据）")
         #expect(reasons.first { $0.reasonKind == .feedbackPreference }?.sourceEvidenceIDs == ["feedback:feedback-17"])
         #expect(reasons.first { $0.reasonKind == .diversityTradeoff }?.sourceEvidenceIDs?.first?.contains("look-previous") == true)
@@ -91,7 +98,7 @@ struct StylingRecommendationReasonTests {
         #expect(reason != nil)
         #expect(reason?.sourceLabel == "用户反馈（独立偏好证据）")
         #expect(reason?.sourceEvidenceIDs == ["feedback:event-a", "feedback:event-b", "feedback:event-c"])
-        #expect(reason?.explanation.contains("正向倾向") == true)
+        #expect(reason?.detail?.contains("正向倾向") == true)
         #expect(reason?.explanation.contains("3条") == false)
     }
 
@@ -113,8 +120,8 @@ struct StylingRecommendationReasonTests {
         let negativeReasons = StylingRecommendationReasonGenerator.generate(candidate: candidate(),
             evaluation: evaluation(feedback: [negative]), request: StylingRequest())
         let reason = negativeReasons.first { $0.reasonKind == .feedbackPreference }
-        #expect(reason?.explanation.contains("负向倾向") == true)
-        #expect(reason?.explanation.contains("喜欢") == false)
+        #expect(reason?.detail?.contains("负向倾向") == true)
+        #expect(reason?.detail?.contains("喜欢") == false)
     }
 
     @Test func hardViolationCannotProduceRecommendationReasons() {

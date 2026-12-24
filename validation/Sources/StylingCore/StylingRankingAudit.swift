@@ -55,4 +55,6 @@ struct StylingReasonEvidence: Codable, Hashable, Sendable {
     var reasonKind: StylingReasonKind? = nil
     var sourceLabel: String? = nil
     var sourceEvidenceIDs: [String]? = nil
+    /// Category-specific display text; explanation remains the original dimension explanation for compatibility.
+    var detail: String? = nil
 }
