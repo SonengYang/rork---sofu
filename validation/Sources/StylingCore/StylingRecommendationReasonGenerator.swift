@@ -19,8 +19,11 @@ enum StylingRecommendationReasonGenerator {
         }
         func add(_ kind: StylingReasonKind, _ dimensionScore: StylingDimensionScore,
                  _ domain: StylingEvidenceDomain, _ label: String, _ detail: String,
-                 _ sourceIDs: [String], _ garments: [String]? = nil) {
+                 _ sourceIDs: [String], _ sourceConfidence: Double? = nil,
+                 _ garments: [String]? = nil) {
+            let groundedConfidence = sourceConfidence ?? dimensionScore.confidence
             guard dimensionScore.confidence.isFinite, dimensionScore.confidence >= 0.5,
+                  groundedConfidence.isFinite, groundedConfidence >= 0.5,
                   dimensionScore.score.isFinite, !sourceIDs.isEmpty,
                   !detail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
             output.append(StylingReasonEvidence(
@@ -28,7 +31,8 @@ enum StylingRecommendationReasonGenerator {
                 confidence: dimensionScore.confidence, explanation: dimensionScore.explanation,
                 evidenceDomain: domain, supportingGarmentIDs: garments ?? garmentIDs,
                 reasonKind: kind, sourceLabel: label,
-                sourceEvidenceIDs: Array(Set(sourceIDs)).sorted(), detail: detail
+                sourceEvidenceIDs: Array(Set(sourceIDs)).sorted(),
+                evidenceConfidence: min(1, groundedConfidence), detail: detail
             ))
         }
 
@@ -59,21 +63,21 @@ enum StylingRecommendationReasonGenerator {
                   !item.guidance.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
             add(.styleKnowledgeMatch, sourceScore, .wardrobeFacts, "StyleBook 专业知识",
                 "知识库匹配：\(item.guidance)；观察事实：\(item.observedFacts.joined(separator: "、"))。",
-                ["stylebook:\(item.id)"], item.garmentIDs)
+                ["stylebook:\(item.id)"], min(sourceScore.confidence, item.confidence), item.garmentIDs)
         }
 
         for item in evaluation.anchorEvidence ?? [] where item.score >= 70 && !item.observedValues.isEmpty {
             guard let sourceScore = score(item.dimension) else { continue }
             add(.styleAnchorMatch, sourceScore, .personalPreference, "风格锚点匹配",
                 "风格锚点「\(item.anchorID)」的 \(item.parameterKey) 与已记录衣物事实相符：\(item.observedValues.joined(separator: "、"))。",
-                ["anchor:\(item.anchorID):\(item.parameterKey)"])
+                ["anchor:\(item.anchorID):\(item.parameterKey)"], min(sourceScore.confidence, item.confidence))
         }
 
         for item in evaluation.styleProfileEvidence ?? [] where item.scoreDelta > 0 && !item.matchedFacts.isEmpty {
             guard let sourceScore = score(.personalStyle) else { continue }
             add(.personalProfileMatch, sourceScore, .personalPreference, "个人风格档案",
                 "个人风格档案匹配：\(item.explanation)；匹配事实：\(item.matchedFacts.joined(separator: "、"))。这是档案匹配信号，不等同于本次明确表达的喜欢。",
-                ["style-profile:\(item.id)"])
+                ["style-profile:\(item.id)"], min(sourceScore.confidence, item.confidence))
         }
 
         for item in evaluation.personalFitEvidence ?? [] where !item.bodyFacts.isEmpty && !item.garmentFacts.isEmpty && !item.suggestion.isEmpty {
@@ -84,7 +88,7 @@ enum StylingRecommendationReasonGenerator {
             linked.confidence = confidence
             add(.personalFit, linked, .bodyProfile, "身材与版型依据",
                 "\(item.suggestion)；身体事实：\(item.bodyFacts.joined(separator: "、"))；衣物事实：\(item.garmentFacts.joined(separator: "、"))。",
-                ["personal-fit:\(item.id)"], item.garmentIDs)
+                ["personal-fit:\(item.id)"], confidence, item.garmentIDs)
         }
 
         if let scene = request.sceneEnvironment {
@@ -97,7 +101,7 @@ enum StylingRecommendationReasonGenerator {
                 linked.confidence = min(sourceScore.confidence, evidence.confidence)
                 add(.sceneFit, linked, .sceneEnvironment, "场景契合",
                     "场景评价参考了已确认的场合「\(scene.occasion.name)」；场合来源：\(evidence.source.rawValue)。未提供的天气或地点条件不视为已验证。",
-                    ["scene:occasion:\(evidence.source.rawValue)"])
+                    ["scene:occasion:\(evidence.source.rawValue)"], linked.confidence)
             }
             if let weather = scene.weather {
                 let fields = weather.freshFieldEvidence(at: date)
@@ -118,7 +122,7 @@ enum StylingRecommendationReasonGenerator {
                     linked.confidence = min(sourceScore.confidence, usable.compactMap { fields[$0]?.confidence }.min() ?? 0)
                     add(.sceneFit, linked, .sceneEnvironment, "天气与实用性评价",
                         "实用性评价参考了有来源且仍在有效期内的天气字段：\(usable.joined(separator: "、"))。未提供或已过期的信息不作为依据。",
-                        usable.map { "scene:weather:\($0):\(fields[$0]!.source.rawValue)" })
+                        usable.map { "scene:weather:\($0):\(fields[$0]!.source.rawValue)" }, linked.confidence)
                 }
             }
         }
@@ -132,26 +136,15 @@ enum StylingRecommendationReasonGenerator {
             let direction = item.scoreDelta > 0 ? "正向" : "负向"
             add(.feedbackPreference, linked, .personalPreference, "用户反馈（独立偏好证据）",
                 "与本套相关的用户反馈在「\(item.dimension.rawValue)」维度呈\(direction)倾向；这是独立软偏好信号，不是硬性要求，也不代表仅凭行为次数认定喜好。",
-                item.feedbackIDs.map { "feedback:\($0)" })
+                item.feedbackIDs.map { "feedback:\($0)" }, confidence)
         }
 
-        for item in rankingAdjustments where item.amount > 0 {
-            let feedback = item.kind == .feedbackPreference
-            let dimension = feedback ? item.dimensionForReason : .diversity
-            guard let sourceScore = score(dimension) else { continue }
-            let kind: StylingReasonKind = feedback ? .feedbackPreference : .diversityTradeoff
-            let label = feedback ? "用户反馈（排序阶段的独立软偏好）" : "多样性排序取舍"
-            let detail = feedback
-                ? "排序阶段根据已记录的负向反馈应用软惩罚：\(item.reason)"
-                : "多样性排序取舍：\(item.reason)"
-            add(kind, sourceScore, feedback ? .personalPreference : .recommendationHistory,
-                label, detail,
-                ["ranking:\(item.kind.rawValue):\(item.candidateID):\(item.comparedCandidateID ?? "none")"])
+        for item in rankingAdjustments where item.amount > 0 && item.kind != .feedbackPreference {
+            guard let sourceScore = score(.diversity) else { continue }
+            add(.diversityTradeoff, sourceScore, .recommendationHistory, "多样性排序取舍",
+                "多样性排序取舍：\(item.reason)",
+                ["ranking:\(item.kind.rawValue):\(item.candidateID):\(item.comparedCandidateID ?? "none")"], 1.0)
         }
         return output
     }
-}
-
-private extension StylingRankingAdjustment {
-    var dimensionForReason: StylingScoreDimension { .personalStyle }
 }
