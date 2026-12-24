@@ -8,9 +8,9 @@ struct StylingCandidateRanker: StylingCandidateRanking {
 
     /// Only candidates within this narrow canonical-score window can compete on
     /// diversity. A materially lower-quality candidate is never promoted by novelty.
-    var qualityProtectionWindow: Double = 0.5
+    var qualityProtectionWindow: Double = 1.5
     /// Maximum diversity reward in canonical weighted-score units.
-    var maximumDiversityBonus: Double = 0.5
+    var maximumDiversityBonus: Double = 1.5
 
     private struct Selection {
         var candidates: [StylingCandidate]
