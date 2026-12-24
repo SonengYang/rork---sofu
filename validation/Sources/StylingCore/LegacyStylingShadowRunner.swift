@@ -50,6 +50,10 @@ struct LegacyStylingShadowRunner: Sendable {
         styleTracks: StyleTracks? = nil,
         dna: StyleDNA? = nil,
         taste: TasteProfile? = nil,
+        explicitStyleBoundaries: [String] = [],
+        feedbackEvents: [StylingFeedbackEvent] = [],
+        feedbackUserID: String? = nil,
+        feedbackAsOf: Date = Date(),
         commuteMode: String? = nil,
         commuteLength: String? = nil,
         outdoorTime: String? = nil,
@@ -63,6 +67,11 @@ struct LegacyStylingShadowRunner: Sendable {
             styleTracks: styleTracks,
             dna: dna,
             taste: taste,
+            explicitStyleBoundaries: explicitStyleBoundaries,
+            feedbackEvents: feedbackEvents,
+            feedbackUserID: feedbackUserID,
+            feedbackScene: input.occasion.rawValue,
+            feedbackAsOf: feedbackAsOf,
             commuteMode: commuteMode,
             commuteLength: commuteLength,
             outdoorTime: outdoorTime,
@@ -88,7 +97,12 @@ struct LegacyStylingShadowRunner: Sendable {
             profile: profile,
             track: styleTracks?.track(for: input.dateKey) ?? styleTrack ?? input.styleTrack,
             dna: dna,
-            taste: taste
+            taste: taste,
+            explicitStyleBoundaries: explicitStyleBoundaries,
+            feedbackEvents: feedbackEvents,
+            feedbackUserID: feedbackUserID,
+            feedbackScene: input.occasion.rawValue,
+            feedbackAsOf: feedbackAsOf
         )
         let body = LegacyStylingInputAdapter.bodyProfile(from: profile)
         let request = LegacyStylingInputAdapter.request(
@@ -100,11 +114,20 @@ struct LegacyStylingShadowRunner: Sendable {
         )
         let principles = LegacyStylingInputAdapter.principles(from: input.anchors)
 
+        var requestWithFeedback = request
+        if !feedbackEvents.isEmpty {
+            requestWithFeedback.feedbackLearningResult = StylingFeedbackLearner.learn(
+                events: feedbackEvents,
+                userID: feedbackUserID ?? "",
+                scene: input.occasion.rawValue,
+                asOf: feedbackAsOf
+            )
+        }
         let result = try await engine.recommend(
             garments: garments,
             preferences: preferences,
             body: body,
-            request: request,
+            request: requestWithFeedback,
             principles: principles
         )
         for candidate in result.candidates {

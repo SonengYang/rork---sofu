@@ -74,6 +74,7 @@ enum LegacyStylingInputAdapter {
         track: StyleTrack? = nil,
         dna: StyleDNA? = nil,
         taste: TasteProfile? = nil,
+        explicitStyleBoundaries: [String] = [],
         explicitlyAvoidedGarmentIDs: Set<String> = [],
         feedbackEvents: [StylingFeedbackEvent] = [],
         feedbackUserID: String? = nil,
@@ -133,7 +134,7 @@ enum LegacyStylingInputAdapter {
                 }
             },
             explicitlyAvoidedGarmentIDs: explicitlyAvoidedGarmentIDs,
-            styleDNANever: dna?.never,
+            styleDNANever: uniquePreservingOrder((dna?.never ?? []) + explicitStyleBoundaries),
             styleDNALikedDirections: dna?.likedDirections,
             styleDNAKeep: hasStableOwnPhotoProfile ? dna?.keep : nil,
             styleDNASignatures: hasStableOwnPhotoProfile ? dna?.signatures : nil,
