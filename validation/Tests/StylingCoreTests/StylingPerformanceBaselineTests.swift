@@ -118,8 +118,8 @@ struct StylingPerformanceBaselineTests {
                 )
 
                 var evaluations: [StylingEvaluation] = []
-                let evaluationContext = StylingRuleEvaluationContext(garments: garments)
                 let evaluationTiming = try await measure(repetitions: repetitions) {
+                    let evaluationContext = StylingRuleEvaluationContext(garments: garments)
                     var current: [StylingEvaluation] = []
                     current.reserveCapacity(generatedCandidates.count)
                     for candidate in generatedCandidates {
