@@ -10,7 +10,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
     /// diversity. A materially lower-quality candidate is never promoted by novelty.
     var qualityProtectionWindow: Double = 2.5
     /// Maximum diversity reward in canonical weighted-score units.
-    var maximumDiversityBonus: Double = 2.5
+    var maximumDiversityBonus: Double = 0.25
 
     private struct Selection {
         var candidates: [StylingCandidate]
@@ -101,11 +101,17 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         let base = evaluation.weightedScore
         let diversity = diversityBonus(candidate, selected: selected)
         let overlap = selected.map { overlapRatio(candidate.garmentIDs, $0.garmentIDs) }.max() ?? 0
-        let overlapAdjustment = min(0.15, max(0, overlap * overlapPenalty))
-        let repeatAdjustment = request.recentOutfitSignatures.contains(candidate.signature) ? 0.15 : 0
+        // Preserve the original overlap signal's score scale, but cap its influence
+        // at the same bounded quality-protection window. This is a soft penalty,
+        // not a duplicate-rejection gate.
+        let overlapAdjustment = min(
+            max(0, qualityProtectionWindow),
+            max(0, overlap * overlapPenalty * 100)
+        )
+        let repeatAdjustment = request.recentOutfitSignatures.contains(candidate.signature) ? min(0.25, max(0, recentRepeatPenalty)) : 0
         let styleAdjustment = selected.contains {
             normalized($0.styleDirection) == normalized(candidate.styleDirection)
-        } ? 0.10 : 0
+        } ? 0.25 : 0
         return base + diversity - overlapAdjustment - repeatAdjustment - styleAdjustment
     }
 
@@ -145,7 +151,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         if let mostSimilar = selected.map({ prior in
             (prior, overlapRatio(candidate.garmentIDs, prior.garmentIDs))
         }).max(by: { $0.1 < $1.1 }), mostSimilar.1 > 0 {
-            let amount = min(0.15, max(0, mostSimilar.1 * overlapPenalty))
+            let amount = min(max(0, qualityProtectionWindow), max(0, mostSimilar.1 * overlapPenalty * 100))
             adjustments.append(StylingRankingAdjustment(
                 candidateID: candidate.id,
                 kind: .similarity,
@@ -177,7 +183,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
                     adjustments.append(StylingRankingAdjustment(
                         candidateID: candidate.id,
                         kind: .diversity,
-                        amount: bonus,
+                        amount: min(0.25, bonus),
                         reason: "基于已确认的多维差异给予有限软奖励；规则质量保护窗口仍优先生效。",
                         comparedCandidateID: nearest.0.id
                     ))
