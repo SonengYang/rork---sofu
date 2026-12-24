@@ -72,6 +72,14 @@ struct StylingCandidateRanker: StylingCandidateRanking {
                     score: selectionScore(candidate, selected: selected, evaluationByID: evaluationByID, request: request)
                 )
             }
+            if !selected.isEmpty && (request.requestID == "e2e-rainy-business" || request.requestID == "e2e-other-profile") {
+                let detail = qualityPool.map { candidate -> String in
+                    let base = evaluationByID[candidate.id]?.weightedScore ?? -1
+                    let bonus = diversityBonus(candidate, selected: selected)
+                    return "\(candidate.id):base=\(base),div=\(bonus)"
+                }.joined(separator: ";")
+                print("RANK_STEP_DEBUG \(request.requestID) selected=\(selected.map(\\.id)): \(detail)")
+            }
             let next = scored.sorted { lhs, rhs in
                 if lhs.score != rhs.score { return lhs.score > rhs.score }
                 // Stable ID tie-breaker makes identical inputs reproducible.
