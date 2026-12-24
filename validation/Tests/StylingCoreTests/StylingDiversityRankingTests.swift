@@ -200,8 +200,8 @@ struct StylingDiversityRankingTests {
             candidates.reversed(), evaluations: evaluations.reversed(),
             request: StylingRequest(requestedLookCount: 3), weights: StylingWeights()
         )
-        #expect(first.map(\\.id) == ["a-look", "m-look", "z-look"])
-        #expect(second.map(\\.id) == first.map(\\.id))
+        #expect(first.map(\.id) == ["a-look", "m-look", "z-look"])
+        #expect(second.map(\.id) == first.map(\.id))
     }
 
     @Test func rankingNeverExceedsExistingFiveLookRequestCap() {
@@ -220,7 +220,7 @@ struct StylingDiversityRankingTests {
             weights: StylingWeights()
         )
         #expect(result.count == 5)
-        #expect(Set(result.map(\\.id)).count == result.count)
+        #expect(Set(result.map(\.id)).count == result.count)
     }
 
     @Test func auditUsesSameSelectedOrderAndRecordsContinuousDiversityAdjustment() {
