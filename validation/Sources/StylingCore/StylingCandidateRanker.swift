@@ -52,10 +52,11 @@ struct StylingCandidateRanker: StylingCandidateRanking {
 
         // Preserve the existing requested-count cap and bounded one-pass candidate pool.
         while !remaining.isEmpty && selected.count < request.requestedLookCount {
-            let bestRuleScore = remaining.compactMap { candidate in
+            let bestRuleScores: [Double] = remaining.compactMap { candidate -> Double? in
                 guard let evaluation = evaluationByID[candidate.id] else { return nil }
                 return ruleBaseScore(for: evaluation, weights: weights)
-            }.max()
+            }
+            let bestRuleScore = bestRuleScores.max()
             guard let bestRuleScore else { break }
 
             // Keep the complete eligible pool and original candidate set. Coverage
