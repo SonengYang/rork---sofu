@@ -28,6 +28,7 @@ struct AccessoryRecognitionInference: Codable, Hashable, Sendable {
 /// candidate eligibility, scoring, ranking, or knowledge retrieval.
 enum AccessoryInventoryClassifier {
     private static let aiUnconfirmed = "ai_unconfirmed"
+    private static let manuallyConfirmed = "manually_confirmed"
 
     private static let nameKeywords: [(StylingAccessoryKind, [String])] = [
         (.scarf, ["围巾", "披肩", "丝巾", "围脖"]),
@@ -50,28 +51,32 @@ enum AccessoryInventoryClassifier {
 
         // An uncertain top-level slot cannot be promoted into a known accessory subtype.
         guard garment.isCategoryKnown else {
-            result.accessoryKind = nil
-            let priorSource = evidence["accessoryKind"]?.source ?? "unknown"
-            evidence["accessoryKind"] = StylingAttributeEvidence(
-                attribute: "accessoryKind",
-                source: priorSource,
-                confirmationState: aiUnconfirmed,
-                confidence: 0,
-                originalItemID: result.id
-            )
-            if aiInference?.jewelrySubtype != nil, result.jewelrySubtype == nil {
+            // A manually confirmed subtype remains authoritative even if another category
+            // signal is unresolved. AI or unverified values are never promoted.
+            if evidence["accessoryKind"]?.confirmationState != manuallyConfirmed {
+                result.accessoryKind = nil
+                let priorSource = evidence["accessoryKind"]?.source ?? "unknown"
+                evidence["accessoryKind"] = StylingAttributeEvidence(
+                    attribute: "accessoryKind",
+                    source: priorSource,
+                    confirmationState: aiUnconfirmed,
+                    confidence: 0,
+                    originalItemID: result.id
+                )
+            }
+            if aiInference?.jewelrySubtype != nil, result.jewelrySubtype == nil, evidence["jewelrySubtype"] == nil {
                 evidence["jewelrySubtype"] = aiEvidence("jewelrySubtype", itemID: result.id)
             }
-            if aiInference?.metal != nil, result.metal == nil {
+            if aiInference?.metal != nil, result.metal == nil, evidence["metal"] == nil {
                 evidence["metal"] = aiEvidence("metal", itemID: result.id)
             }
-            if aiInference?.hatStyle != nil, result.hatStyle == nil {
+            if aiInference?.hatStyle != nil, result.hatStyle == nil, evidence["hatStyle"] == nil {
                 evidence["hatStyle"] = aiEvidence("hatStyle", itemID: result.id)
             }
-            if aiInference?.glassesStyle != nil, result.glassesStyle == nil {
+            if aiInference?.glassesStyle != nil, result.glassesStyle == nil, evidence["glassesStyle"] == nil {
                 evidence["glassesStyle"] = aiEvidence("glassesStyle", itemID: result.id)
             }
-            result.fieldEvidence = evidence
+            result.fieldEvidence = evidence.isEmpty ? nil : evidence
             return result
         }
 
@@ -126,19 +131,19 @@ enum AccessoryInventoryClassifier {
         // value wins over a conflicting proposal; an empty field remains unknown.
         if result.accessoryKind == nil,
            aiInference?.accessoryKind != nil,
-           evidence["accessoryKind"]?.confirmationState != aiUnconfirmed {
+           evidence["accessoryKind"] == nil {
             evidence["accessoryKind"] = aiEvidence("accessoryKind", itemID: result.id)
         }
-        if result.jewelrySubtype == nil, aiInference?.jewelrySubtype != nil {
+        if result.jewelrySubtype == nil, aiInference?.jewelrySubtype != nil, evidence["jewelrySubtype"] == nil {
             evidence["jewelrySubtype"] = aiEvidence("jewelrySubtype", itemID: result.id)
         }
-        if result.metal == nil, aiInference?.metal != nil {
+        if result.metal == nil, aiInference?.metal != nil, evidence["metal"] == nil {
             evidence["metal"] = aiEvidence("metal", itemID: result.id)
         }
-        if result.hatStyle == nil, aiInference?.hatStyle != nil {
+        if result.hatStyle == nil, aiInference?.hatStyle != nil, evidence["hatStyle"] == nil {
             evidence["hatStyle"] = aiEvidence("hatStyle", itemID: result.id)
         }
-        if result.glassesStyle == nil, aiInference?.glassesStyle != nil {
+        if result.glassesStyle == nil, aiInference?.glassesStyle != nil, evidence["glassesStyle"] == nil {
             evidence["glassesStyle"] = aiEvidence("glassesStyle", itemID: result.id)
         }
 

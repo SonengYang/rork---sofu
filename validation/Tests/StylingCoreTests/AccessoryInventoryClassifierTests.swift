@@ -154,6 +154,16 @@ struct AccessoryInventoryClassifierTests {
     }
 
     @Test
+    func unknownAccessoryKindRemainsUnknownWithoutLegacyClassificationSignals() {
+        let projected = LegacyItemAdapter.project(item(
+            id: "unknown-kind-01",
+            name: "未分类配饰"
+        ))
+        #expect(projected.role == .accessory)
+        #expect(projected.accessoryKind == nil)
+    }
+
+    @Test
     func unconfirmedAIKindAndSecondaryAttributesRemainUnknown() {
         let unconfirmedKind = LegacyItemAdapter.project(item(
             id: "ai-kind-unknown-01",
@@ -206,6 +216,27 @@ struct AccessoryInventoryClassifierTests {
     }
 
     @Test
+    func unconfirmedSecondaryAttributesWithoutStoredValuesKeepUnknownEvidence() {
+        let projected = LegacyItemAdapter.project(item(
+            id: "ai-empty-details-01",
+            name: "未填写配饰属性",
+            source: "ai",
+            unconfirmed: ["jewelrySub", "metal", "hatStyle", "glassesStyle"]
+        ))
+        #expect(projected.jewelrySubtype == nil)
+        #expect(projected.metal == nil)
+        #expect(projected.hatStyle == nil)
+        #expect(projected.glassesStyle == nil)
+        for key in ["jewelrySubtype", "metal", "hatStyle", "glassesStyle"] {
+            #expect(projected.fieldEvidence?[key]?.attribute == key)
+            #expect(projected.fieldEvidence?[key]?.source == "ai")
+            #expect(projected.fieldEvidence?[key]?.confirmationState == "ai_unconfirmed")
+            #expect(projected.fieldEvidence?[key]?.confidence == 0)
+            #expect(projected.fieldEvidence?[key]?.originalItemID == "ai-empty-details-01")
+        }
+    }
+
+    @Test
     func unconfirmedInferenceProposalIsRecordedButNeverPromotedToKnownValues() {
         let garment = StylingGarment(id: "proposal-unknown-01", name: "未分类配饰", role: .accessory)
         let result = AccessoryInventoryClassifier.classify(
@@ -250,6 +281,10 @@ struct AccessoryInventoryClassifierTests {
         #expect(projected.metal == "silver")
         #expect(projected.hatStyle == "baseball")
         #expect(projected.glassesStyle == "round")
+        for key in ["jewelrySubtype", "metal", "hatStyle", "glassesStyle"] {
+            #expect(projected.fieldEvidence?[key]?.attribute == key)
+            #expect(projected.fieldEvidence?[key]?.confidence == 1)
+        }
     }
 
     @Test

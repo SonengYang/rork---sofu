@@ -30,7 +30,8 @@ enum LegacyItemAdapter {
             ([field] + aliases).contains { unresolved.contains($0) }
         }
         func knownAccessoryAttribute(_ value: String?, field: String, aliases: [String] = []) -> String? {
-            isFieldUnconfirmed(field, aliases: aliases) ? nil : nonEmpty(value)
+            guard item.slot == .acc else { return nil }
+            return isFieldUnconfirmed(field, aliases: aliases) ? nil : nonEmpty(value)
         }
         // Recognition UI uses "color"; older data may use "colorName".
         // Either unresolved marker protects the complete colour fact.
@@ -103,10 +104,10 @@ enum LegacyItemAdapter {
             case "kind": hasValue = item.kind != nil
             case "name": hasValue = item.slot == .acc && !item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             case "tags": hasValue = !item.tags.isEmpty
-            case "jewelrySubtype": hasValue = item.slot == .acc && nonEmpty(item.jewelrySub) != nil
-            case "metal": hasValue = item.slot == .acc && nonEmpty(item.metal) != nil
-            case "hatStyle": hasValue = item.slot == .acc && nonEmpty(item.hatStyle) != nil
-            case "glassesStyle": hasValue = item.slot == .acc && nonEmpty(item.glassesStyle) != nil
+            case "jewelrySubtype": hasValue = item.slot == .acc && (nonEmpty(item.jewelrySub) != nil || isUnconfirmed)
+            case "metal": hasValue = item.slot == .acc && (nonEmpty(item.metal) != nil || isUnconfirmed)
+            case "hatStyle": hasValue = item.slot == .acc && (nonEmpty(item.hatStyle) != nil || isUnconfirmed)
+            case "glassesStyle": hasValue = item.slot == .acc && (nonEmpty(item.glassesStyle) != nil || isUnconfirmed)
             case "formality": hasValue = true
             case "warmth": hasValue = item.warmth != nil
             case "seasons": hasValue = item.seasons != nil
