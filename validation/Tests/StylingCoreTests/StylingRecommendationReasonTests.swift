@@ -93,7 +93,9 @@ struct StylingRecommendationReasonTests {
             dimension: .personalStyle, scene: "通勤", occurredAt: Date(),
             confidence: 0.75, scoreDelta: 0.5, explanation: "反馈学习证据")
         let reasons = StylingRecommendationReasonGenerator.generate(candidate: candidate(),
-            evaluation: evaluation(feedback: [item]), request: StylingRequest())
+            evaluation: evaluation(feedback: [item], scores: [
+                StylingDimensionScore(dimension: .personalStyle, score: 82, confidence: 0.8, explanation: "个人风格维度评价")
+            ]), request: StylingRequest())
         let reason = reasons.first { $0.reasonKind == .feedbackPreference }
         #expect(reason != nil)
         #expect(reason?.sourceLabel == "用户反馈（独立偏好证据）")
@@ -109,7 +111,9 @@ struct StylingRecommendationReasonTests {
             dimension: .personalStyle, scene: "通勤", occurredAt: Date(),
             confidence: 0.9, scoreDelta: 0.03, explanation: "正负反馈接近抵消")
         let weakReasons = StylingRecommendationReasonGenerator.generate(candidate: candidate(),
-            evaluation: evaluation(feedback: [weak]), request: StylingRequest())
+            evaluation: evaluation(feedback: [weak], scores: [
+                StylingDimensionScore(dimension: .personalStyle, score: 80, confidence: 0.8, explanation: "个人风格维度评价")
+            ]), request: StylingRequest())
         #expect(!weakReasons.contains { $0.reasonKind == .feedbackPreference })
 
         let negative = StylingFeedbackEvaluationEvidence(id: "negative",
@@ -118,7 +122,9 @@ struct StylingRecommendationReasonTests {
             dimension: .personalStyle, scene: "通勤", occurredAt: Date(),
             confidence: 0.9, scoreDelta: -0.6, explanation: "负向反馈")
         let negativeReasons = StylingRecommendationReasonGenerator.generate(candidate: candidate(),
-            evaluation: evaluation(feedback: [negative]), request: StylingRequest())
+            evaluation: evaluation(feedback: [negative], scores: [
+                StylingDimensionScore(dimension: .personalStyle, score: 80, confidence: 0.8, explanation: "个人风格维度评价")
+            ]), request: StylingRequest())
         let reason = negativeReasons.first { $0.reasonKind == .feedbackPreference }
         #expect(reason?.detail?.contains("负向倾向") == true)
         #expect(reason?.detail?.contains("喜欢") == false)
