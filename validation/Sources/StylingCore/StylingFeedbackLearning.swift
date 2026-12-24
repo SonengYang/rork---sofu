@@ -64,7 +64,7 @@ enum StylingFeedbackLearner {
             if $0.occurredAt != $1.occurredAt { return $0.occurredAt < $1.occurredAt }
             return $0.feedbackID < $1.feedbackID
         }
-        var accepted: [StylingFeedbackEvent] = []
+        var deduplicator = StylingFeedbackDeduplicator()
         for event in sorted {
             guard event.hasValidIdentity, event.userID == userID, !event.isReverted,
                   event.context.occasion == scene, event.isEligibleForPreferenceLearning,
@@ -78,14 +78,10 @@ enum StylingFeedbackLearner {
                 result.ignoredEventCount += 1
                 continue
             }
-            guard !accepted.contains(where: {
-                $0.feedbackID == event.feedbackID ||
-                $0.isRepeatedSubmission(of: event, within: configuration.duplicateWindow)
-            }) else {
+            guard deduplicator.insertIfUnique(event, within: configuration.duplicateWindow) else {
                 result.ignoredEventCount += 1
                 continue
             }
-            accepted.append(event)
             guard let signal = event.interpretation.preferenceSignal, signal.isFinite, signal != 0 else {
                 result.ignoredEventCount += 1
                 continue

@@ -105,4 +105,37 @@ struct StylingFeedbackLearningTests {
         #expect(unknownScene.records.isEmpty)
         #expect(noScene.positiveStyles.isEmpty)
     }
+    @Test func indexedFeedbackDeduplicationPreservesExactSemanticRetryBoundaries() {
+        let original = event("original")
+        var sameRetry = event("retry")
+        sameRetry.occurredAt = original.occurredAt.addingTimeInterval(3)
+        var outsideWindow = event("outside")
+        outsideWindow.occurredAt = original.occurredAt.addingTimeInterval(3.001)
+        let differentTarget = event("different-target", target: StylingFeedbackTarget(level: .style, identifier: "休闲"))
+        var revertedRetry = event("reverted-retry").reverted(at: now)
+        revertedRetry.occurredAt = original.occurredAt.addingTimeInterval(1)
+
+        var deduplicator = StylingFeedbackDeduplicator()
+        #expect(deduplicator.insertIfUnique(original))
+        #expect(!deduplicator.insertIfUnique(sameRetry))
+        #expect(deduplicator.insertIfUnique(outsideWindow))
+        #expect(deduplicator.insertIfUnique(differentTarget))
+        #expect(deduplicator.insertIfUnique(revertedRetry))
+        #expect(!deduplicator.insertIfUnique(original))
+    }
+
+    @Test func indexedFeedbackDeduplicationHandlesOutOfOrderEventsAndInclusiveWindow() {
+        var later = event("later")
+        later.occurredAt = now.addingTimeInterval(2)
+        var earlierRetry = event("earlier")
+        earlierRetry.occurredAt = now.addingTimeInterval(-1)
+
+        var deduplicator = StylingFeedbackDeduplicator()
+        #expect(deduplicator.insertIfUnique(later))
+        #expect(!deduplicator.insertIfUnique(earlierRetry))
+
+        let ledger = StylingFeedbackLedger(events: [later, earlierRetry])
+        #expect(ledger.events.map(\.feedbackID) == ["later"])
+    }
+
 }

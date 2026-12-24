@@ -267,16 +267,83 @@ enum StylingFeedbackAppendResult: Equatable, Sendable {
 
 /// In-memory validation-layer ledger only. It defines deterministic identity/deduplication and
 /// undo semantics; it is deliberately not a production persistence implementation.
+/// Exact semantic identity used by the existing retry rule. Keep this list aligned
+/// with StylingFeedbackEvent.isRepeatedSubmission(of:within:).
+private struct StylingFeedbackDuplicateKey: Hashable {
+    let userID: String
+    let candidateID: String
+    let outfitSignature: String
+    let garmentIDs: [String]
+    let action: StylingFeedbackAction
+    let target: StylingFeedbackTarget
+    let context: StylingFeedbackContext
+    let rating: Int?
+
+    init(_ event: StylingFeedbackEvent) {
+        userID = event.userID
+        candidateID = event.candidateID
+        outfitSignature = event.outfitSignature
+        garmentIDs = event.garmentIDs
+        action = event.action
+        target = event.target
+        context = event.context
+        rating = event.rating
+    }
+}
+
+/// Incremental exact-equivalence deduplicator. It retains the original rule:
+/// feedback IDs always deduplicate; semantic retries deduplicate only when both
+/// events are not reverted and their timestamps are within the inclusive window.
+struct StylingFeedbackDeduplicator {
+    private var acceptedFeedbackIDs = Set<String>()
+    private var acceptedDatesByKey: [StylingFeedbackDuplicateKey: [Date]] = [:]
+
+    mutating func insertIfUnique(
+        _ event: StylingFeedbackEvent,
+        within window: TimeInterval = 3
+    ) -> Bool {
+        guard !acceptedFeedbackIDs.contains(event.feedbackID) else { return false }
+
+        if !event.isReverted {
+            let key = StylingFeedbackDuplicateKey(event)
+            let dates = acceptedDatesByKey[key] ?? []
+            let tolerance = max(0, window)
+            let lower = event.occurredAt.timeIntervalSinceReferenceDate - tolerance
+            var low = 0
+            var high = dates.count
+            while low < high {
+                let middle = low + (high - low) / 2
+                if dates[middle].timeIntervalSinceReferenceDate < lower {
+                    low = middle + 1
+                } else {
+                    high = middle
+                }
+            }
+            if low < dates.count,
+               abs(dates[low].timeIntervalSince(event.occurredAt)) <= tolerance {
+                return false
+            }
+
+            var updatedDates = dates
+            updatedDates.insert(event.occurredAt, at: low)
+            acceptedDatesByKey[key] = updatedDates
+        }
+
+        acceptedFeedbackIDs.insert(event.feedbackID)
+        return true
+    }
+}
+
 struct StylingFeedbackLedger: Codable, Hashable, Sendable {
     private(set) var events: [StylingFeedbackEvent]
 
     init(events: [StylingFeedbackEvent] = []) {
         var accepted: [StylingFeedbackEvent] = []
+        var deduplicator = StylingFeedbackDeduplicator()
         for event in events where event.hasValidIdentity {
-            let isDuplicate = accepted.contains(where: {
-                $0.feedbackID == event.feedbackID || $0.isRepeatedSubmission(of: event)
-            })
-            if !isDuplicate { accepted.append(event) }
+            if deduplicator.insertIfUnique(event) {
+                accepted.append(event)
+            }
         }
         self.events = accepted
     }
