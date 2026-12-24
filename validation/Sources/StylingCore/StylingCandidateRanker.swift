@@ -78,7 +78,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
                     let bonus = diversityBonus(candidate, selected: selected)
                     return "\(candidate.id):base=\(base),div=\(bonus)"
                 }.joined(separator: ";")
-                print("RANK_STEP_DEBUG \(request.requestID) selected=\(selected.map(\\.id)): \(detail)")
+                print("RANK_STEP_DEBUG \(request.requestID) selected=\(selected.map { $0.id }): \(detail)")
             }
             let next = scored.sorted { lhs, rhs in
                 if lhs.score != rhs.score { return lhs.score > rhs.score }
