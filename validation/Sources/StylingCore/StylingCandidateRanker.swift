@@ -21,6 +21,12 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         var audit: StylingRankingAudit
     }
 
+    private struct RankedCandidate {
+        let candidate: StylingCandidate
+        let ruleBaseScore: Double
+        let feedbackPenalty: Double
+    }
+
     func rank(
         _ candidates: [StylingCandidate],
         evaluations: [StylingEvaluation],
@@ -40,48 +46,74 @@ struct StylingCandidateRanker: StylingCandidateRanking {
             evaluations.map { ($0.candidateID, $0) },
             uniquingKeysWith: { first, _ in first }
         )
-        // Eligibility and explicit exclusions are applied before any diversity logic.
-        let eligible = candidates.filter {
-            guard let evaluation = evaluationByID[$0.id] else { return false }
-            return evaluation.isEligible &&
-                !request.excludedOutfitSignatures.contains($0.signature)
+
+        // Eligibility remains the first gate. Cache only candidate-invariant rule
+        // and feedback components; selected-look diversity is intentionally recomputed.
+        var eligible: [RankedCandidate] = []
+        eligible.reserveCapacity(candidates.count)
+        for candidate in candidates {
+            guard let evaluation = evaluationByID[candidate.id],
+                  evaluation.isEligible,
+                  !request.excludedOutfitSignatures.contains(candidate.signature) else {
+                continue
+            }
+            eligible.append(RankedCandidate(
+                candidate: candidate,
+                ruleBaseScore: ruleBaseScore(for: evaluation, weights: weights),
+                feedbackPenalty: feedbackPreferencePenalty(for: evaluation, weights: weights)
+            ))
         }
-        var remaining = eligible
+
         var selected: [StylingCandidate] = []
+        selected.reserveCapacity(min(request.requestedLookCount, eligible.count))
+        var selectedIDs = Set<String>()
         var adjustments: [StylingRankingAdjustment] = []
 
-        // Preserve the existing requested-count cap and bounded one-pass candidate pool.
-        while !remaining.isEmpty && selected.count < request.requestedLookCount {
-            let bestRuleScores: [Double] = remaining.compactMap { candidate -> Double? in
-                guard let evaluation = evaluationByID[candidate.id] else { return nil }
-                return ruleBaseScore(for: evaluation, weights: weights)
+        // A candidate's diversity score changes after every greedy selection, so a
+        // persistent heap would become stale. Use a bounded Top-1 scan per requested
+        // result instead of sorting the complete remaining pool on every iteration.
+        // This preserves the exact greedy objective while reducing each round from
+        // O(n log n) ordering to O(n) selection.
+        while selected.count < request.requestedLookCount && selected.count < eligible.count {
+            var bestRuleScore: Double?
+            for entry in eligible where !selectedIDs.contains(entry.candidate.id) {
+                if bestRuleScore == nil || entry.ruleBaseScore > bestRuleScore! {
+                    bestRuleScore = entry.ruleBaseScore
+                }
             }
-            let bestRuleScore = bestRuleScores.max()
             guard let bestRuleScore else { break }
 
-            // Keep the complete eligible pool and original candidate set. Coverage
-            // adjustment is enabled only for candidates inside the narrow rule-quality
-            // band around the best remaining canonical score.
-            let scored = remaining.map { candidate in
-                (
-                    candidate: candidate,
-                    score: selectionScore(
-                        candidate,
-                        bestRuleScore: bestRuleScore,
-                        selected: selected,
-                        evaluationByID: evaluationByID,
-                        request: request,
-                        weights: weights
-                    )
+            var bestEntry: RankedCandidate?
+            var bestSelectionScore = -Double.infinity
+            for entry in eligible where !selectedIDs.contains(entry.candidate.id) {
+                let score = selectionScore(
+                    entry.candidate,
+                    ruleBaseScore: entry.ruleBaseScore,
+                    feedbackPenalty: entry.feedbackPenalty,
+                    bestRuleScore: bestRuleScore,
+                    selected: selected,
+                    request: request
                 )
-            }
-            let next = scored.sorted { lhs, rhs in
-                if lhs.score != rhs.score { return lhs.score > rhs.score }
-                // Stable ID tie-breaker makes identical inputs reproducible.
-                return lhs.candidate.id < rhs.candidate.id
-            }.first?.candidate
-            guard let next else { break }
 
+                guard let currentBest = bestEntry else {
+                    bestEntry = entry
+                    bestSelectionScore = score
+                    continue
+                }
+
+                if score != bestSelectionScore {
+                    if score > bestSelectionScore {
+                        bestEntry = entry
+                        bestSelectionScore = score
+                    }
+                } else if entry.candidate.id < currentBest.candidate.id {
+                    bestEntry = entry
+                    bestSelectionScore = score
+                }
+            }
+
+            guard let nextEntry = bestEntry else { break }
+            let next = nextEntry.candidate
             appendAudit(
                 for: next,
                 selected: selected,
@@ -92,7 +124,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
                 into: &adjustments
             )
             selected.append(next)
-            remaining.removeAll { $0.id == next.id }
+            selectedIDs.insert(next.id)
         }
 
         return Selection(
@@ -106,15 +138,12 @@ struct StylingCandidateRanker: StylingCandidateRanking {
 
     private func selectionScore(
         _ candidate: StylingCandidate,
+        ruleBaseScore base: Double,
+        feedbackPenalty: Double,
         bestRuleScore: Double,
         selected: [StylingCandidate],
-        evaluationByID: [String: StylingEvaluation],
-        request: StylingRequest,
-        weights: StylingWeights
+        request: StylingRequest
     ) -> Double {
-        guard let evaluation = evaluationByID[candidate.id] else { return -.infinity }
-        let base = ruleBaseScore(for: evaluation, weights: weights)
-        let feedbackPenalty = feedbackPreferencePenalty(for: evaluation, weights: weights)
         let isQualityQualified = base >= bestRuleScore - max(0, qualityProtectionWindow)
         let boundedFeedbackPenalty = isQualityQualified ? feedbackPenalty : 0
         let overlap = selected.map { overlapRatio(candidate.garmentIDs, $0.garmentIDs) }.max() ?? 0

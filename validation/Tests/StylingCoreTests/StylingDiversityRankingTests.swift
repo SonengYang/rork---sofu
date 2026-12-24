@@ -370,4 +370,38 @@ struct StylingDiversityRankingTests {
         })
     }
 
+    @Test func boundedTopKScanPreservesStableGreedyOrderAcrossLargeCandidatePools() {
+        let candidates = (0..<64).map { index in
+            StylingCandidate(
+                id: String(format: "look-%02d", index),
+                garmentIDs: ["top-\\(index)", "bottom-\\(index)"],
+                styleDirection: "方向\\(index)"
+            )
+        }
+        let evaluations = candidates.enumerated().map { index, item in
+            evaluation(item.id, score: 100 - Double(index / 2))
+        }
+        let request = StylingRequest(requestedLookCount: 5)
+        let ranker = StylingCandidateRanker()
+
+        let forward = ranker.rank(
+            candidates,
+            evaluations: evaluations,
+            request: request,
+            weights: StylingWeights()
+        )
+        let reversed = ranker.rank(
+            candidates.reversed(),
+            evaluations: evaluations.reversed(),
+            request: request,
+            weights: StylingWeights()
+        )
+
+        #expect(forward.map(\.id) == ["look-00", "look-01", "look-02", "look-03", "look-04"])
+        #expect(reversed.map(\.id) == forward.map(\.id))
+        #expect(forward.count == 5)
+        #expect(Set(forward.map(\.id)).count == 5)
+    }
+
+
 }
