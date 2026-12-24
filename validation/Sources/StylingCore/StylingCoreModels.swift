@@ -794,7 +794,10 @@ struct StylingWeights: Codable, Hashable, Sendable {
         .diversity: 0.02
     ]) {
         let positive = values.mapValues { max(0, $0) }
-        let total = positive.values.reduce(0, +)
+        // Dictionary iteration order is not stable. Sum weights in canonical
+        // dimension order so repeated evaluations normalize to bit-identical values.
+        let total = positive.keys.sorted { $0.rawValue < $1.rawValue }
+            .reduce(0.0) { $0 + (positive[$1] ?? 0) }
         self.values = total > 0 ? positive.mapValues { $0 / total } : [:]
     }
 }
