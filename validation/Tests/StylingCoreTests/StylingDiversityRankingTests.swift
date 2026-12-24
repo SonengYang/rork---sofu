@@ -103,8 +103,8 @@ struct StylingDiversityRankingTests {
             [first, nearDuplicate, distinct],
             evaluations: [
                 evaluation("first", score: 90),
-                evaluation("near", score: 89.8),
-                evaluation("distinct", score: 89.8)
+                evaluation("a-near", score: 89.8),
+                evaluation("z-distinct", score: 89.8)
             ],
             request: StylingRequest(requestedLookCount: 3),
             weights: StylingWeights()
