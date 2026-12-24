@@ -1,0 +1,155 @@
+import Foundation
+import Testing
+@testable import StylingCore
+
+struct StylingDiversityRankingTests {
+    private func evidence(
+        _ dimension: StylingDiversityDimension,
+        _ value: String,
+        id: String,
+        attribute: String
+    ) -> StylingDiversityEvidence {
+        StylingDiversityEvidence(
+            id: "\(dimension.rawValue):\(id):\(attribute)",
+            dimension: dimension,
+            value: value,
+            garmentID: id,
+            attribute: attribute,
+            source: "manual",
+            confirmationState: "manually_confirmed",
+            confidence: 1,
+            originalItemID: id
+        )
+    }
+
+    private func candidate(
+        _ id: String,
+        garments: [String],
+        color: String? = nil
+    ) -> StylingCandidate {
+        var rows: [StylingDiversityEvidence] = []
+        for (index, garmentID) in garments.enumerated() {
+            let role: StylingGarmentRole = index == 0 ? .top : .bottom
+            rows.append(evidence(.coreGarments, role.rawValue, id: garmentID, attribute: "identity"))
+            rows.append(evidence(.layering, role.rawValue, id: garmentID, attribute: "role"))
+            if index == 0, let color {
+                rows.append(evidence(.color, color, id: garmentID, attribute: "color"))
+            }
+        }
+        let profile = StylingDiversityProfile(
+            coreGarmentIDs: Set(garments),
+            silhouette: "",
+            palette: "",
+            materials: "",
+            layering: "",
+            styleDirection: "极简",
+            evidence: rows
+        )
+        return StylingCandidate(
+            id: id,
+            garmentIDs: garments,
+            styleDirection: "极简",
+            diversityProfile: profile
+        )
+    }
+
+    private func evaluation(_ id: String, score: Double, eligible: Bool = true) -> StylingEvaluation {
+        StylingEvaluation(
+            candidateID: id,
+            findings: eligible ? [] : [StylingFinding(
+                code: "hard-block",
+                severity: .hard,
+                message: "不满足硬约束"
+            )],
+            dimensionScores: [],
+            weightedScore: score,
+            confidence: 1,
+            revisionSuggestions: []
+        )
+    }
+
+    @Test func hardIneligibleCandidateNeverEntersDiversitySelection() {
+        let good = candidate("good", garments: ["top-a", "bottom-a"], color: "#FFFFFF")
+        let blocked = candidate("blocked", garments: ["top-b", "bottom-b"], color: "#000000")
+        let result = StylingCandidateRanker().rank(
+            [good, blocked],
+            evaluations: [evaluation("good", score: 80), evaluation("blocked", score: 100, eligible: false)],
+            request: StylingRequest(requestedLookCount: 2),
+            weights: StylingWeights()
+        )
+        #expect(result.map(\.id) == ["good"])
+    }
+
+    @Test func diversityCannotPromoteCandidateOutsideQualityProtectionWindow() {
+        let best = candidate("best", garments: ["top-a", "bottom-a"], color: "#FFFFFF")
+        let novelButWeak = candidate("novel", garments: ["top-b", "bottom-b"], color: "#000000")
+        let result = StylingCandidateRanker().rank(
+            [novelButWeak, best],
+            evaluations: [evaluation("novel", score: 78), evaluation("best", score: 80)],
+            request: StylingRequest(requestedLookCount: 2),
+            weights: StylingWeights()
+        )
+        #expect(result.first?.id == "best")
+    }
+
+    @Test func evidenceBackedDiversityCanArbitrateWithinNarrowQualityWindow() {
+        let first = candidate("first", garments: ["top-a", "bottom-a"], color: "#FFFFFF")
+        let nearDuplicate = candidate("near", garments: ["top-b", "bottom-b"], color: "#FDFDFD")
+        let distinct = candidate("distinct", garments: ["top-c", "bottom-c"], color: "#000000")
+        let result = StylingCandidateRanker().rank(
+            [first, nearDuplicate, distinct],
+            evaluations: [
+                evaluation("first", score: 90),
+                evaluation("near", score: 89.8),
+                evaluation("distinct", score: 89.8)
+            ],
+            request: StylingRequest(requestedLookCount: 3),
+            weights: StylingWeights()
+        )
+        #expect(result.map(\.id).first == "first")
+        #expect(result.count == 3)
+        #expect(result[1].id == "distinct")
+    }
+
+    @Test func insufficientOrUnknownDiversityEvidenceDoesNotStopSelection() {
+        let one = StylingCandidate(id: "one", garmentIDs: ["same-top", "same-bottom"])
+        let two = StylingCandidate(id: "two", garmentIDs: ["same-top", "same-bottom"])
+        let three = StylingCandidate(id: "three", garmentIDs: ["same-top", "same-bottom"])
+        let result = StylingCandidateRanker().rank(
+            [one, two, three],
+            evaluations: [evaluation("one", score: 90), evaluation("two", score: 90), evaluation("three", score: 90)],
+            request: StylingRequest(requestedLookCount: 3),
+            weights: StylingWeights()
+        )
+        #expect(result.count == 3)
+        #expect(result.map(\.id) == ["one", "three", "two"])
+    }
+
+    @Test func identicalInputsProduceStableOrderAndRespectRequestedCount() {
+        let items = [
+            candidate("z", garments: ["top-z", "bottom-z"], color: "#333333"),
+            candidate("a", garments: ["top-a", "bottom-a"], color: "#FFFFFF"),
+            candidate("m", garments: ["top-m", "bottom-m"], color: "#777777")
+        ]
+        let evaluations = items.map { evaluation($0.id, score: 90) }
+        let request = StylingRequest(requestedLookCount: 2)
+        let ranker = StylingCandidateRanker()
+        let first = ranker.rank(items, evaluations: evaluations, request: request, weights: StylingWeights())
+        let second = ranker.rank(items, evaluations: evaluations, request: request, weights: StylingWeights())
+        #expect(first.map(\.id) == second.map(\.id))
+        #expect(first.count == 2)
+    }
+
+    @Test func auditUsesSameSelectedOrderAndRecordsContinuousDiversityAdjustment() {
+        let first = candidate("first", garments: ["top-a", "bottom-a"], color: "#FFFFFF")
+        let second = candidate("second", garments: ["top-b", "bottom-b"], color: "#000000")
+        let result = StylingCandidateRanker().rankWithAudit(
+            [first, second],
+            evaluations: [evaluation("first", score: 90), evaluation("second", score: 90)],
+            request: StylingRequest(requestedLookCount: 2),
+            weights: StylingWeights()
+        )
+        #expect(result.audit.orderedCandidateIDs == result.candidates.map(\.id))
+        #expect(result.audit.adjustments.contains { $0.kind == .diversity && $0.candidateID == "second" })
+    }
+}

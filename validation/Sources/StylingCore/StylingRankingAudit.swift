@@ -4,6 +4,7 @@ enum StylingRankingAdjustmentKind: String, Codable, Sendable {
     case recentRepeat
     case similarity
     case repeatedStyleDirection
+    case diversity
 }
 
 /// A transparent record of a ranking adjustment applied to a selected recommendation.
