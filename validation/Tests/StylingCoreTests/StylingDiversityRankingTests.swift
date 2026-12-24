@@ -56,10 +56,13 @@ struct StylingDiversityRankingTests {
     private func evaluation(_ id: String, score: Double, eligible: Bool = true) -> StylingEvaluation {
         StylingEvaluation(
             candidateID: id,
-            findings: eligible ? [] : [StylingFinding(
-                code: "hard-block",
+            findings: eligible ? [] : [StylingConstraintFinding(
+                id: "hard-block",
                 severity: .hard,
-                message: "不满足硬约束"
+                code: "hard-block",
+                message: "不满足硬约束",
+                affectedGarmentIDs: [],
+                canBeResolvedByTransformation: false
             )],
             dimensionScores: [],
             weightedScore: score,
@@ -112,9 +115,9 @@ struct StylingDiversityRankingTests {
     }
 
     @Test func insufficientOrUnknownDiversityEvidenceDoesNotStopSelection() {
-        let one = StylingCandidate(id: "one", garmentIDs: ["same-top", "same-bottom"])
-        let two = StylingCandidate(id: "two", garmentIDs: ["same-top", "same-bottom"])
-        let three = StylingCandidate(id: "three", garmentIDs: ["same-top", "same-bottom"])
+        let one = StylingCandidate(id: "one", garmentIDs: ["same-top", "same-bottom"], styleDirection: "极简")
+        let two = StylingCandidate(id: "two", garmentIDs: ["same-top", "same-bottom"], styleDirection: "极简")
+        let three = StylingCandidate(id: "three", garmentIDs: ["same-top", "same-bottom"], styleDirection: "极简")
         let result = StylingCandidateRanker().rank(
             [one, two, three],
             evaluations: [evaluation("one", score: 90), evaluation("two", score: 90), evaluation("three", score: 90)],
