@@ -11,7 +11,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
     var qualityProtectionWindow: Double = 2.5
     /// Maximum subtractive coverage adjustment, applied only inside the
     /// rule-quality band and only when the existing evidence calculator can compare.
-    var maximumCoveragePenalty: Double = 1.0
+    var maximumCoveragePenalty: Double = 0.25
 
     private struct Selection {
         var candidates: [StylingCandidate]
@@ -51,18 +51,19 @@ struct StylingCandidateRanker: StylingCandidateRanking {
             let bestRuleScore = remaining.compactMap { evaluationByID[$0.id]?.weightedScore }.max()
             guard let bestRuleScore else { break }
 
-            // Coverage may arbitrate only among candidates close to the best remaining
-            // canonical rule score. The pool is not filtered from final eligibility:
-            // candidates outside this band remain available for later positions.
-            let qualityPool = remaining.filter { candidate in
-                guard let score = evaluationByID[candidate.id]?.weightedScore else { return false }
-                return score >= bestRuleScore - max(0, qualityProtectionWindow)
-            }
-            guard !qualityPool.isEmpty else { break }
-            let scored = qualityPool.map { candidate in
+            // Keep the complete eligible pool and original candidate set. Coverage
+            // adjustment is enabled only for candidates inside the narrow rule-quality
+            // band around the best remaining canonical score.
+            let scored = remaining.map { candidate in
                 (
                     candidate: candidate,
-                    score: selectionScore(candidate, selected: selected, evaluationByID: evaluationByID, request: request)
+                    score: selectionScore(
+                        candidate,
+                        bestRuleScore: bestRuleScore,
+                        selected: selected,
+                        evaluationByID: evaluationByID,
+                        request: request
+                    )
                 )
             }
             let next = scored.sorted { lhs, rhs in
@@ -94,6 +95,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
 
     private func selectionScore(
         _ candidate: StylingCandidate,
+        bestRuleScore: Double,
         selected: [StylingCandidate],
         evaluationByID: [String: StylingEvaluation],
         request: StylingRequest
@@ -107,10 +109,11 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         let styleAdjustment = selected.contains {
             normalized($0.styleDirection) == normalized(candidate.styleDirection)
         } ? 4.0 : 0.0
-        let coveragePenalty = coveragePenalty(candidate, selected: selected)
-        // Coverage is strictly subtractive and bounded. It can reorder only the
-        // qualityPool above; it cannot make an ineligible or out-of-band candidate win.
-        return base - overlapAdjustment - repeatAdjustment - styleAdjustment - coveragePenalty
+        let isQualityQualified = base >= bestRuleScore - max(0, qualityProtectionWindow)
+        let coverageAdjustment = isQualityQualified ? coveragePenalty(candidate, selected: selected) : 0
+        // Coverage is strictly subtractive, bounded to 0.25 score points, and neutral
+        // outside the quality band. No candidate is removed or made newly eligible.
+        return base - overlapAdjustment - repeatAdjustment - styleAdjustment - coverageAdjustment
     }
 
     /// Reuse the 08-01/08-02 evidence and similarity model. Similarity to the
