@@ -116,12 +116,18 @@ struct StylingFeedbackLearningTests {
         revertedRetry.occurredAt = original.occurredAt.addingTimeInterval(1)
 
         var deduplicator = StylingFeedbackDeduplicator()
-        #expect(deduplicator.insertIfUnique(original))
-        #expect(!deduplicator.insertIfUnique(sameRetry))
-        #expect(deduplicator.insertIfUnique(outsideWindow))
-        #expect(deduplicator.insertIfUnique(differentTarget))
-        #expect(deduplicator.insertIfUnique(revertedRetry))
-        #expect(!deduplicator.insertIfUnique(original))
+        let acceptedOriginal = deduplicator.insertIfUnique(original)
+        #expect(acceptedOriginal)
+        let rejectedSameRetry = deduplicator.insertIfUnique(sameRetry)
+        #expect(!rejectedSameRetry)
+        let acceptedOutsideWindow = deduplicator.insertIfUnique(outsideWindow)
+        #expect(acceptedOutsideWindow)
+        let acceptedDifferentTarget = deduplicator.insertIfUnique(differentTarget)
+        #expect(acceptedDifferentTarget)
+        let acceptedRevertedRetry = deduplicator.insertIfUnique(revertedRetry)
+        #expect(acceptedRevertedRetry)
+        let rejectedRepeatedID = deduplicator.insertIfUnique(original)
+        #expect(!rejectedRepeatedID)
     }
 
     @Test func indexedFeedbackDeduplicationHandlesOutOfOrderEventsAndInclusiveWindow() {
@@ -131,8 +137,10 @@ struct StylingFeedbackLearningTests {
         earlierRetry.occurredAt = now.addingTimeInterval(-1)
 
         var deduplicator = StylingFeedbackDeduplicator()
-        #expect(deduplicator.insertIfUnique(later))
-        #expect(!deduplicator.insertIfUnique(earlierRetry))
+        let acceptedLater = deduplicator.insertIfUnique(later)
+        #expect(acceptedLater)
+        let rejectedEarlierRetry = deduplicator.insertIfUnique(earlierRetry)
+        #expect(!rejectedEarlierRetry)
 
         let ledger = StylingFeedbackLedger(events: [later, earlierRetry])
         #expect(ledger.events.map(\.feedbackID) == ["later"])
