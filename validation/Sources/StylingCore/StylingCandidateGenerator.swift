@@ -247,11 +247,16 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
 
     /// Deterministic diagonal enumeration spreads a bounded search budget across
     /// all index dimensions instead of exhausting the first nested-loop category.
-    private func fairIndexCombinations(counts: [Int], limit: Int) -> [[Int]] {
+    private func fairIndexCombinations(
+        counts: [Int],
+        limit: Int,
+        startingDiagonal: Int = 0
+    ) -> [[Int]] {
         guard !counts.isEmpty, counts.allSatisfy({ $0 > 0 }), limit > 0 else { return [] }
         let maximumDiagonal = counts.reduce(0) { $0 + $1 - 1 }
+        guard startingDiagonal <= maximumDiagonal else { return [] }
         var output: [[Int]] = []
-        for diagonal in 0...maximumDiagonal {
+        for diagonal in startingDiagonal...maximumDiagonal {
             var current = Array(repeating: 0, count: counts.count)
             func visit(_ dimension: Int, _ remaining: Int) {
                 guard output.count < limit else { return }
@@ -298,15 +303,18 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
             indices[dimension] = 1
             if !output.contains(indices) { output.append(indices) }
         }
-        var diagonal = 2
-        let maximumDiagonal = counts.reduce(0) { $0 + $1 - 1 }
-        while output.count < limit && diagonal <= maximumDiagonal {
-            let remaining = fairIndexCombinations(counts: counts, limit: limit + output.count)
-                .filter { $0.reduce(0, +) == diagonal }
-            for item in remaining where output.count < limit {
-                if !output.contains(item) { output.append(item) }
-            }
-            diagonal += 1
+        // Enumerate the remaining diagonal combinations once. The previous
+        // implementation regenerated the entire prefix for every diagonal,
+        // repeatedly visiting combinations already considered in earlier rounds.
+        // Starting at diagonal 2 preserves the existing zero/first-choice prefix
+        // and the exact deterministic order of all later combinations.
+        let remainingCount = limit - output.count
+        if remainingCount > 0 {
+            output.append(contentsOf: fairIndexCombinations(
+                counts: counts,
+                limit: remainingCount,
+                startingDiagonal: 2
+            ))
         }
         return output
     }
