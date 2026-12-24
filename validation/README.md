@@ -11,4 +11,4 @@ swift test
 swift build -c release
 ```
 
-Expected current result: 23 tests pass; release build succeeds.
+Expected current result: the deterministic unit/integration tests pass; release build succeeds.
