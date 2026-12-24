@@ -123,7 +123,7 @@ struct StylingDiversityRankingTests {
             request: StylingRequest(requestedLookCount: 2),
             weights: StylingWeights()
         )
-        #expect(result.candidates.map(\\.id) == ["first", "second"])
+        #expect(result.candidates.map(\.id) == ["first", "second"])
         #expect(!result.audit.adjustments.contains { $0.kind == .diversity })
     }
 
@@ -140,7 +140,7 @@ struct StylingDiversityRankingTests {
         #expect(adjustment != nil)
         #expect((adjustment?.amount ?? 0) > 0)
         #expect((adjustment?.amount ?? 0) <= 1.0)
-        #expect(result.audit.orderedCandidateIDs == result.candidates.map(\\.id))
+        #expect(result.audit.orderedCandidateIDs == result.candidates.map(\.id))
     }
 
     @Test func insufficientOrUnknownDiversityEvidenceDoesNotStopSelection() {
