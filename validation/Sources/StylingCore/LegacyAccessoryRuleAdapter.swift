@@ -9,11 +9,11 @@ enum LegacyAccessoryRuleAdapterError: Error, Equatable, Sendable {
 }
 
 /// The legacy trigger dictionary is retained verbatim in AccessoryKnowledgeRule.
-/// Matching semantics are exposed separately: dictionary keys are AND; comma-separated
+/// Matching semantics are exposed separately: dictionary keys are AND; comma- and pipe-separated
 /// alternatives within one value are OR. Comparisons remain exact after whitespace trimming.
 enum LegacyAccessoryConditionParser {
     static func alternatives(for rawValue: String, field: String) throws -> [String] {
-        let values = rawValue.split(separator: ",", omittingEmptySubsequences: false)
+        let values = rawValue.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "," || $0 == "|" })
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         guard !values.isEmpty else {
             throw LegacyAccessoryRuleAdapterError.emptyConditionValue(field: field)

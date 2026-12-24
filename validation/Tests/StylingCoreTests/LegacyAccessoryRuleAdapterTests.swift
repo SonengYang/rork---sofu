@@ -77,4 +77,93 @@ struct LegacyAccessoryRuleAdapterTests {
             try LegacyAccessoryRuleAdapter.adapt(invalid, schemaVersion: 1, dataVersion: "1.0.0")
         }
     }
+
+
+    @Test func purePipeORAlternativesMatchBothValues() throws {
+        let raw = "高领|半高领"
+        #expect(try LegacyAccessoryConditionParser.alternatives(for: raw, field: "neckline") == ["高领", "半高领"])
+        #expect(try LegacyAccessoryConditionParser.matches(triggerCondition: ["neckline": raw], observedValues: ["neckline": "高领"]))
+        #expect(try LegacyAccessoryConditionParser.matches(triggerCondition: ["neckline": raw], observedValues: ["neckline": "半高领"]))
+    }
+
+    @Test func pureCommaORAlternativesMatchBothValues() throws {
+        let raw = "高领,半高领"
+        #expect(try LegacyAccessoryConditionParser.alternatives(for: raw, field: "neckline") == ["高领", "半高领"])
+        #expect(try LegacyAccessoryConditionParser.matches(triggerCondition: ["neckline": raw], observedValues: ["neckline": "高领"]))
+        #expect(try LegacyAccessoryConditionParser.matches(triggerCondition: ["neckline": raw], observedValues: ["neckline": "半高领"]))
+    }
+
+    @Test func mixedPipeAndCommaAlternativesMatchAllValues() throws {
+        let raw = "高领,半高领|圆领"
+        #expect(try LegacyAccessoryConditionParser.alternatives(for: raw, field: "neckline") == ["高领", "半高领", "圆领"])
+        for value in ["高领", "半高领", "圆领"] {
+            #expect(try LegacyAccessoryConditionParser.matches(triggerCondition: ["neckline": raw], observedValues: ["neckline": value]))
+        }
+    }
+
+    @Test func multipleConditionKeysRemainAND() throws {
+        let conditions = ["neckline": "高领|半高领", "scene": "通勤,商务"]
+        #expect(try LegacyAccessoryConditionParser.matches(triggerCondition: conditions, observedValues: ["neckline": "半高领", "scene": "商务"]))
+        #expect(!(try LegacyAccessoryConditionParser.matches(triggerCondition: conditions, observedValues: ["neckline": "半高领", "scene": "约会"])))
+        #expect(!(try LegacyAccessoryConditionParser.matches(triggerCondition: conditions, observedValues: ["neckline": "圆领", "scene": "通勤"])))
+    }
+
+    @Test func legacyPipeAndNewCommaProduceEquivalentMatches() throws {
+        let pipe = ["neckline": "高领|半高领", "scene": "通勤"]
+        let comma = ["neckline": "高领,半高领", "scene": "通勤"]
+        let observations = [
+            ["neckline": "高领", "scene": "通勤"],
+            ["neckline": "半高领", "scene": "通勤"],
+            ["neckline": "圆领", "scene": "通勤"],
+            ["neckline": "高领", "scene": "约会"]
+        ]
+        for observed in observations {
+            #expect(try LegacyAccessoryConditionParser.matches(triggerCondition: pipe, observedValues: observed)
+                == LegacyAccessoryConditionParser.matches(triggerCondition: comma, observedValues: observed))
+        }
+    }
+
+    @Test func trimsWhitespaceAroundAlternatives() throws {
+        #expect(try LegacyAccessoryConditionParser.alternatives(for: "  高领  | 半高领 , 圆领 ", field: "neckline") == ["高领", "半高领", "圆领"])
+        #expect(try LegacyAccessoryConditionParser.matches(triggerCondition: [" neckline ": " 高领 | 半高领 "], observedValues: ["neckline": "半高领"]))
+    }
+
+    @Test func rejectsEmptyConditionValue() {
+        for raw in ["", " ", "\t\n"] {
+            #expect(throws: LegacyAccessoryRuleAdapterError.emptyConditionValue(field: "neckline")) {
+                try LegacyAccessoryConditionParser.alternatives(for: raw, field: "neckline")
+            }
+        }
+    }
+
+    @Test func rejectsLeadingOrTrailingSeparators() {
+        for raw in [",高领", "高领,", "|高领", "高领|"] {
+            #expect(throws: LegacyAccessoryRuleAdapterError.emptyConditionValue(field: "neckline")) {
+                try LegacyAccessoryConditionParser.alternatives(for: raw, field: "neckline")
+            }
+        }
+    }
+
+    @Test func rejectsRepeatedSeparators() {
+        for raw in ["高领||半高领", "高领,,半高领", "高领,|半高领", "高领|,半高领"] {
+            #expect(throws: LegacyAccessoryRuleAdapterError.emptyConditionValue(field: "neckline")) {
+                try LegacyAccessoryConditionParser.alternatives(for: raw, field: "neckline")
+            }
+        }
+    }
+
+    @Test func missingObservedFieldDoesNotMatch() throws {
+        #expect(!(try LegacyAccessoryConditionParser.matches(
+            triggerCondition: ["neckline": "高领|半高领"],
+            observedValues: ["scene": "通勤"]
+        )))
+    }
+
+    @Test func unknownObservedValueDoesNotMatch() throws {
+        #expect(!(try LegacyAccessoryConditionParser.matches(
+            triggerCondition: ["neckline": "高领|半高领"],
+            observedValues: ["neckline": "unknown"]
+        )))
+    }
+
 }
