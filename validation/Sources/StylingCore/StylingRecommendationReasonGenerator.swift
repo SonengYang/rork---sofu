@@ -84,9 +84,7 @@ enum StylingRecommendationReasonGenerator {
             guard let sourceScore = score(.proportion) else { continue }
             let confidence = min(sourceScore.confidence, item.confidence)
             guard confidence >= 0.5 else { continue }
-            var linked = sourceScore
-            linked.confidence = confidence
-            add(.personalFit, linked, .bodyProfile, "身材与版型依据",
+            add(.personalFit, sourceScore, .bodyProfile, "身材与版型依据",
                 "\(item.suggestion)；身体事实：\(item.bodyFacts.joined(separator: "、"))；衣物事实：\(item.garmentFacts.joined(separator: "、"))。",
                 ["personal-fit:\(item.id)"], confidence, item.garmentIDs)
         }
@@ -97,11 +95,10 @@ enum StylingRecommendationReasonGenerator {
                let sourceScore = score(.occasionFit), sourceScore.score >= 70,
                sourceScore.confidence >= 0.5,
                !scene.occasion.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                var linked = sourceScore
-                linked.confidence = min(sourceScore.confidence, evidence.confidence)
-                add(.sceneFit, linked, .sceneEnvironment, "场景契合",
+                let confidence = min(sourceScore.confidence, evidence.confidence)
+                add(.sceneFit, sourceScore, .sceneEnvironment, "场景契合",
                     "场景评价参考了已确认的场合「\(scene.occasion.name)」；场合来源：\(evidence.source.rawValue)。未提供的天气或地点条件不视为已验证。",
-                    ["scene:occasion:\(evidence.source.rawValue)"], linked.confidence)
+                    ["scene:occasion:\(evidence.source.rawValue)"], confidence)
             }
             if let weather = scene.weather {
                 let fields = weather.freshFieldEvidence(at: date)
@@ -118,11 +115,10 @@ enum StylingRecommendationReasonGenerator {
                 }
                 if !usable.isEmpty, let sourceScore = score(.practicality),
                    sourceScore.score >= 70, sourceScore.confidence >= 0.5 {
-                    var linked = sourceScore
-                    linked.confidence = min(sourceScore.confidence, usable.compactMap { fields[$0]?.confidence }.min() ?? 0)
-                    add(.sceneFit, linked, .sceneEnvironment, "天气与实用性评价",
+                    let confidence = min(sourceScore.confidence, usable.compactMap { fields[$0]?.confidence }.min() ?? 0)
+                    add(.sceneFit, sourceScore, .sceneEnvironment, "天气与实用性评价",
                         "实用性评价参考了有来源且仍在有效期内的天气字段：\(usable.joined(separator: "、"))。未提供或已过期的信息不作为依据。",
-                        usable.map { "scene:weather:\($0):\(fields[$0]!.source.rawValue)" }, linked.confidence)
+                        usable.map { "scene:weather:\($0):\(fields[$0]!.source.rawValue)" }, confidence)
                 }
             }
         }
@@ -131,10 +127,8 @@ enum StylingRecommendationReasonGenerator {
             guard let sourceScore = score(item.dimension) else { continue }
             let confidence = min(item.confidence, sourceScore.confidence)
             guard confidence >= 0.5 else { continue }
-            var linked = sourceScore
-            linked.confidence = confidence
             let direction = item.scoreDelta > 0 ? "正向" : "负向"
-            add(.feedbackPreference, linked, .personalPreference, "用户反馈（独立偏好证据）",
+            add(.feedbackPreference, sourceScore, .personalPreference, "用户反馈（独立偏好证据）",
                 "与本套相关的用户反馈在「\(item.dimension.rawValue)」维度呈\(direction)倾向；这是独立软偏好信号，不是硬性要求，也不代表仅凭行为次数认定喜好。",
                 item.feedbackIDs.map { "feedback:\($0)" }, confidence)
         }
