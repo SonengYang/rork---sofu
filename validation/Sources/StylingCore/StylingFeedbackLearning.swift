@@ -209,28 +209,59 @@ extension StylingFeedbackLearner {
             }
         }
         let grouped = Dictionary(grouping: matched, by: { $0.1 })
-        return grouped.keys.sorted(by: { $0.rawValue < $1.rawValue }).compactMap { dimension in
-            guard let items = grouped[dimension], !items.isEmpty else { return nil }
-            let totalWeight = items.reduce(0.0) { $0 + $1.0.decay * $1.0.confidence }
-            guard totalWeight > 0 else { return nil }
-            let mean = items.reduce(0.0) { $0 + $1.0.effectiveSignal * $1.0.confidence } / totalWeight
-            guard mean.isFinite, abs(mean) >= 0.05 else { return nil }
-            let delta = min(1.5, max(-1.5, mean * 1.5))
-            let newest = items.map { $0.0.occurredAt }.max() ?? .distantPast
-            let confidence = min(1, max(0, items.map { $0.0.confidence * $0.0.decay }.reduce(0, +) / Double(items.count)))
-            let targets = Array(Set(items.map { $0.0.target })).sorted {
-                ($0.level.rawValue + ($0.identifier ?? "") + ($0.attribute ?? "")) <
-                ($1.level.rawValue + ($1.identifier ?? "") + ($1.attribute ?? ""))
+        let dimensions: [StylingScoreDimension] = grouped.keys.sorted {
+            $0.rawValue < $1.rawValue
+        }
+        var evidence: [StylingFeedbackEvaluationEvidence] = []
+
+        for dimension in dimensions {
+            guard let items = grouped[dimension], !items.isEmpty else { continue }
+
+            var totalWeight = 0.0
+            var weightedSignal = 0.0
+            var confidenceTotal = 0.0
+            var newest = Date.distantPast
+            var feedbackIDs: [String] = []
+            var targetByKey: [String: StylingFeedbackTarget] = [:]
+
+            for (record, _) in items {
+                let weight = record.decay * record.confidence
+                totalWeight += weight
+                weightedSignal += record.effectiveSignal * record.confidence
+                confidenceTotal += weight
+                if record.occurredAt > newest { newest = record.occurredAt }
+                feedbackIDs.append(record.feedbackID)
+                let targetKey = record.target.level.rawValue + "|" +
+                    (record.target.identifier ?? "") + "|" + (record.target.attribute ?? "")
+                targetByKey[targetKey] = record.target
             }
-            guard let target = targets.first else { return nil }
-            let ids = items.map { $0.0.feedbackID }.sorted()
-            return StylingFeedbackEvaluationEvidence(
+
+            guard totalWeight > 0 else { continue }
+            let mean = weightedSignal / totalWeight
+            guard mean.isFinite, abs(mean) >= 0.05 else { continue }
+
+            let delta = min(1.5, max(-1.5, mean * 1.5))
+            let confidence = min(1, max(0, confidenceTotal / Double(items.count)))
+            let sortedTargetKeys = targetByKey.keys.sorted()
+            guard let firstTargetKey = sortedTargetKeys.first,
+                  let target = targetByKey[firstTargetKey] else { continue }
+            let ids = feedbackIDs.sorted()
+
+            let item = StylingFeedbackEvaluationEvidence(
                 id: "feedback-\(dimension.rawValue)-" + ids.joined(separator: "-"),
-                feedbackIDs: ids, target: target, dimension: dimension, scene: scene,
-                occurredAt: newest, confidence: confidence, scoreDelta: delta,
+                feedbackIDs: ids,
+                target: target,
+                dimension: dimension,
+                scene: scene,
+                occurredAt: newest,
+                confidence: confidence,
+                scoreDelta: delta,
                 explanation: "用户反馈作为独立软证据参与\(dimension.rawValue)评价（\(ids.count)条有效、去重且经时间衰减的记录）；不覆盖规则或硬约束。"
             )
+            evidence.append(item)
         }
+
+        return evidence
     }
 }
 
