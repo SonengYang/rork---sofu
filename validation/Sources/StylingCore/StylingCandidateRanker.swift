@@ -44,14 +44,6 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         var remaining = eligible
         var selected: [StylingCandidate] = []
         var adjustments: [StylingRankingAdjustment] = []
-        if request.requestID == "e2e-rainy-business" || request.requestID == "e2e-other-profile" {
-            let details = eligible.map { candidate -> String in
-                let evaluation = evaluationByID[candidate.id]!
-                let proportion = evaluation.dimensionScores.first(where: { $0.dimension == .proportion })?.score ?? -1
-                return "\(candidate.id):score=\(evaluation.weightedScore),proportion=\(proportion)"
-            }.joined(separator: ";")
-            print("RANK_DEBUG \(request.requestID): \(details)")
-        }
 
         // Preserve the existing requested-count cap and bounded one-pass candidate pool.
         while !remaining.isEmpty && selected.count < request.requestedLookCount {
@@ -71,14 +63,6 @@ struct StylingCandidateRanker: StylingCandidateRanking {
                     candidate: candidate,
                     score: selectionScore(candidate, selected: selected, evaluationByID: evaluationByID, request: request)
                 )
-            }
-            if !selected.isEmpty && (request.requestID == "e2e-rainy-business" || request.requestID == "e2e-other-profile") {
-                let detail = qualityPool.map { candidate -> String in
-                    let base = evaluationByID[candidate.id]?.weightedScore ?? -1
-                    let bonus = diversityBonus(candidate, selected: selected)
-                    return "\(candidate.id):base=\(base),div=\(bonus)"
-                }.joined(separator: ";")
-                print("RANK_STEP_DEBUG \(request.requestID) selected=\(selected.map { $0.id }): \(detail)")
             }
             let next = scored.sorted { lhs, rhs in
                 if lhs.score != rhs.score { return lhs.score > rhs.score }
