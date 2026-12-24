@@ -137,7 +137,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
                 candidateID: candidate.id,
                 kind: .recentRepeat,
                 amount: recentRepeatPenalty,
-                reason: "该组合出现在近期搭配记录中；近期重复信号已限制为轻量软调整。"
+                reason: "该组合出现在近期搭配记录中；按 08-02 基线应用近期重复软惩罚。"
             ))
         }
         if let mostSimilar = selected.map({ prior in
@@ -148,7 +148,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
                 candidateID: candidate.id,
                 kind: .similarity,
                 amount: amount,
-                reason: "与已选搭配存在核心单品重合；重合惩罚已封顶，避免压过规则质量。",
+                reason: "与已选搭配存在核心单品重合；按 08-02 基线应用重合软惩罚。",
                 comparedCandidateID: mostSimilar.0.id
             ))
         }
@@ -175,8 +175,8 @@ struct StylingCandidateRanker: StylingCandidateRanking {
                     adjustments.append(StylingRankingAdjustment(
                         candidateID: candidate.id,
                         kind: .diversity,
-                        amount: bonus,
-                        reason: "基于已确认的多维差异给予有限软奖励；规则质量保护窗口仍优先生效。",
+                        amount: 0,
+                        reason: "记录已确认的多维差异供审计；正向多样性奖励不参与排序。",
                         comparedCandidateID: nearest.0.id
                     ))
                 }
