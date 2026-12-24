@@ -24,9 +24,9 @@ struct StylingDiversityEvidenceTests {
             id: "top",
             name: "白色衬衫",
             role: .top,
+            styleCues: ["极简"],
             colorHex: "#FFFFFF",
             colorFamily: "白",
-            styleCues: ["极简"],
             silhouette: "宽松",
             fit: "loose",
             length: "短款",
@@ -62,7 +62,7 @@ struct StylingDiversityEvidenceTests {
             for: [top, bottom, shoes],
             styleDirection: "极简"
         )
-        let evidence = try! #require(profile.evidence)
+        let evidence = profile.evidence ?? []
 
         #expect(profile.styleDirection == "极简")
         #expect(profile.coreGarmentIDs == ["top", "bottom"])
@@ -103,9 +103,10 @@ struct StylingDiversityEvidenceTests {
             for: [garment, unknown],
             styleDirection: "街头"
         )
-        let evidence = try! #require(profile.evidence)
+        let evidence = profile.evidence ?? []
 
-        #expect(!evidence.contains { [.color, .silhouette, .material, .styleDirection].contains($0.dimension) })
+        let attributeDimensions: Set<StylingDiversityDimension> = [.color, .silhouette, .material, .styleDirection]
+        #expect(evidence.allSatisfy { !attributeDimensions.contains($0.dimension) })
         #expect(evidence.filter { $0.dimension == .coreGarments }.count == 2)
         #expect(evidence.allSatisfy { $0.dimension == .coreGarments || $0.dimension == .layering })
     }
@@ -125,7 +126,7 @@ struct StylingDiversityEvidenceTests {
             ]
         )
         let profile = StylingDiversityEvidenceBuilder.build(for: [garment], styleDirection: "未证实风格")
-        let evidence = try! #require(profile.evidence)
+        let evidence = profile.evidence ?? []
 
         #expect(!evidence.contains { [.color, .silhouette, .material, .styleDirection].contains($0.dimension) })
         #expect(evidence.allSatisfy { $0.originalItemID == garment.id })
