@@ -25,7 +25,9 @@ struct KnowledgeRegistry: KnowledgeProviding, Sendable {
         guard snapshot.manifest.manifestVersion > 0,
               !snapshot.manifest.releaseID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !snapshot.manifest.publishedAt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        else { throw KnowledgeRegistryError.invalidManifest }
+        else {
+            throw KnowledgeRegistryError.invalidManifest
+        }
 
         var allIDs = Set<String>()
         var techniques: [String: TechniqueKnowledge] = [:]
@@ -46,32 +48,45 @@ struct KnowledgeRegistry: KnowledgeProviding, Sendable {
         }
 
         try KnowledgeValidator.validateRelations(snapshot: snapshot)
+
         self.manifest = snapshot.manifest
         self.techniqueIndex = techniques
         self.accessoryIndex = accessories
         self.anchorIndex = anchors
     }
 
-    func techniques() -> [TechniqueKnowledge] { techniqueIndex.values.sorted { $0.id < $1.id } }
+    func techniques() -> [TechniqueKnowledge] {
+        techniqueIndex.values.sorted { $0.id < $1.id }
+    }
 
-    /// Existing legacy ordering: priority descending, then stable ID ascending.
+    /// Legacy accessory ordering is retained: priority descending, then stable ID ascending.
     func accessories() -> [AccessoryKnowledgeRule] {
         accessoryIndex.values.sorted {
-            if $0.priorityLevel != $1.priorityLevel { return $0.priorityLevel > $1.priorityLevel }
+            if $0.priorityLevel != $1.priorityLevel {
+                return $0.priorityLevel > $1.priorityLevel
+            }
             return $0.id < $1.id
         }
     }
 
-    func anchors() -> [StyleAnchorKnowledge] { anchorIndex.values.sorted { $0.id < $1.id } }
+    func anchors() -> [StyleAnchorKnowledge] {
+        anchorIndex.values.sorted { $0.id < $1.id }
+    }
+
     func technique(id: String) -> TechniqueKnowledge? { techniqueIndex[id] }
     func accessory(id: String) -> AccessoryKnowledgeRule? { accessoryIndex[id] }
     func anchor(id: String) -> StyleAnchorKnowledge? { anchorIndex[id] }
 
-    // Every record remains in the result. Scene/body/garment and style context are ranking signals only.
+    // MARK: - Additive open retrieval
+
+    /// Context changes ranking only. Every technique remains searchable.
     func searchTechniques(context: KnowledgeRetrievalContext) -> [KnowledgeSearchResult<TechniqueKnowledge>] {
-        techniques().map {
-            KnowledgeSearchResult(item: $0, preferenceScore: Self.preferenceScore($0.metadata, context),
-                                  applicabilityScore: Self.applicabilityScore($0.metadata, context))
+        techniques().map { item in
+            KnowledgeSearchResult(
+                item: item,
+                preferenceScore: Self.preferenceScore(item.metadata, context: context),
+                applicabilityScore: Self.applicabilityScore(item.metadata, context: context)
+            )
         }.sorted {
             if $0.applicabilityScore != $1.applicabilityScore { return $0.applicabilityScore > $1.applicabilityScore }
             if $0.preferenceScore != $1.preferenceScore { return $0.preferenceScore > $1.preferenceScore }
@@ -79,18 +94,25 @@ struct KnowledgeRegistry: KnowledgeProviding, Sendable {
         }
     }
 
-    /// Context scores are metadata only; they cannot override priority/ID ordering.
+    /// Preference signals are metadata only; legacy priority/ID order remains authoritative.
     func searchAccessories(context: KnowledgeRetrievalContext) -> [KnowledgeSearchResult<AccessoryKnowledgeRule>] {
-        accessories().map {
-            KnowledgeSearchResult(item: $0, preferenceScore: Self.preferenceScore($0.metadata, context),
-                                  applicabilityScore: Self.applicabilityScore($0.metadata, context))
+        accessories().map { item in
+            KnowledgeSearchResult(
+                item: item,
+                preferenceScore: Self.preferenceScore(item.metadata, context: context),
+                applicabilityScore: Self.applicabilityScore(item.metadata, context: context)
+            )
         }
     }
 
+    /// Context changes ranking only. Every anchor remains searchable, including other styles.
     func searchAnchors(context: KnowledgeRetrievalContext) -> [KnowledgeSearchResult<StyleAnchorKnowledge>] {
-        anchors().map {
-            KnowledgeSearchResult(item: $0, preferenceScore: Self.preferenceScore($0.metadata, context),
-                                  applicabilityScore: Self.applicabilityScore($0.metadata, context))
+        anchors().map { item in
+            KnowledgeSearchResult(
+                item: item,
+                preferenceScore: Self.preferenceScore(item.metadata, context: context),
+                applicabilityScore: Self.applicabilityScore(item.metadata, context: context)
+            )
         }.sorted {
             if $0.applicabilityScore != $1.applicabilityScore { return $0.applicabilityScore > $1.applicabilityScore }
             if $0.preferenceScore != $1.preferenceScore { return $0.preferenceScore > $1.preferenceScore }
@@ -108,7 +130,9 @@ struct KnowledgeRegistry: KnowledgeProviding, Sendable {
                 return $0.targetLibrary.rawValue < $1.targetLibrary.rawValue
             }
             return $0.targetID < $1.targetID
-        }.compactMap { hit(id: $0.targetID, in: $0.targetLibrary) }
+        }.compactMap { relation in
+            hit(id: relation.targetID, in: relation.targetLibrary)
+        }
     }
 
     private func metadata(id: String, in library: KnowledgeLibrary) -> KnowledgeEntryMetadata? {
@@ -127,17 +151,17 @@ struct KnowledgeRegistry: KnowledgeProviding, Sendable {
         }
     }
 
-    private static func preferenceScore(_ metadata: KnowledgeEntryMetadata, _ context: KnowledgeRetrievalContext) -> Int {
+    private static func preferenceScore(_ metadata: KnowledgeEntryMetadata, context: KnowledgeRetrievalContext) -> Int {
         Set(metadata.applicability.styleExpressions).intersection(context.preferredStyleExpressions).count
     }
 
-    private static func applicabilityScore(_ metadata: KnowledgeEntryMetadata, _ context: KnowledgeRetrievalContext) -> Int {
-        let a = metadata.applicability
-        return Set(a.scenes).intersection(context.scenes).count * 8
-            + Set(a.garmentRoles).intersection(context.garmentRoles).count * 4
-            + Set(a.bodyConditions).intersection(context.bodyConditions).count * 2
-            + Set(a.materialConditions).intersection(context.materials).count
-            + Set(a.colorConditions).intersection(context.colors).count
+    private static func applicabilityScore(_ metadata: KnowledgeEntryMetadata, context: KnowledgeRetrievalContext) -> Int {
+        let applicability = metadata.applicability
+        return Set(applicability.scenes).intersection(context.scenes).count * 8
+            + Set(applicability.garmentRoles).intersection(context.garmentRoles).count * 4
+            + Set(applicability.bodyConditions).intersection(context.bodyConditions).count * 2
+            + Set(applicability.materialConditions).intersection(context.materials).count
+            + Set(applicability.colorConditions).intersection(context.colors).count
     }
 
     private static func validate(
@@ -151,20 +175,32 @@ struct KnowledgeRegistry: KnowledgeProviding, Sendable {
         guard metadata.library == expectedLibrary else {
             throw KnowledgeRegistryError.wrongLibrary(id: metadata.id, expected: expectedLibrary, actual: metadata.library)
         }
-        guard allIDs.insert(id).inserted else { throw KnowledgeRegistryError.duplicateID(id) }
+        guard allIDs.insert(id).inserted else {
+            throw KnowledgeRegistryError.duplicateID(id)
+        }
         guard metadata.schemaVersion > 0,
               !metadata.dataVersion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !metadata.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !metadata.category.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !metadata.provenance.source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        else { throw KnowledgeRegistryError.invalidMetadata(id: metadata.id) }
-
-        let expected = manifest.libraries.version(for: expectedLibrary)
-        guard metadata.schemaVersion == expected.schemaVersion else {
-            throw KnowledgeRegistryError.unsupportedSchemaVersion(id: metadata.id, expected: expected.schemaVersion, actual: metadata.schemaVersion)
+        else {
+            throw KnowledgeRegistryError.invalidMetadata(id: metadata.id)
         }
-        guard metadata.dataVersion == expected.dataVersion else {
-            throw KnowledgeRegistryError.dataVersionMismatch(id: metadata.id, expected: expected.dataVersion, actual: metadata.dataVersion)
+
+        let expectedVersion = manifest.libraries.version(for: expectedLibrary)
+        guard metadata.schemaVersion == expectedVersion.schemaVersion else {
+            throw KnowledgeRegistryError.unsupportedSchemaVersion(
+                id: metadata.id,
+                expected: expectedVersion.schemaVersion,
+                actual: metadata.schemaVersion
+            )
+        }
+        guard metadata.dataVersion == expectedVersion.dataVersion else {
+            throw KnowledgeRegistryError.dataVersionMismatch(
+                id: metadata.id,
+                expected: expectedVersion.dataVersion,
+                actual: metadata.dataVersion
+            )
         }
     }
 }
