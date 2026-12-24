@@ -342,6 +342,30 @@ extension StylingIntegrationTests {
         })
     }
 
+    @Test func endToEndSceneAndProfileCandidateOrderIsReproducible() async throws {
+        let items = endToEndWardrobeItems().filter(\\.owned)
+        let profile = Profile(
+            height: 170, legLengthCm: 96, shoulder: 42, hips: 96,
+            measured: ["shoulder", "hips"]
+        )
+        let scene = endToEndScene(isRainy: true, category: .businessMeeting)
+        let first = try await runEndToEnd(
+            items: items, profile: profile, scene: scene,
+            requestID: "e2e-regression-repeatable"
+        ).0
+        let second = try await runEndToEnd(
+            items: items, profile: profile, scene: scene,
+            requestID: "e2e-regression-repeatable"
+        ).0
+
+        #expect(first.candidates.map(\\.id) == second.candidates.map(\\.id))
+        #expect(first.candidates.map(\\.signature) == second.candidates.map(\\.signature))
+        #expect(first.evaluations.map(\\.candidateID) == second.evaluations.map(\\.candidateID))
+        #expect(first.rankingAudit?.orderedCandidateIDs == second.rankingAudit?.orderedCandidateIDs)
+        #expect(first.candidates.count <= 5)
+        #expect(second.candidates.count <= 5)
+    }
+
     @Test func endToEndWardrobeScaleAndMissingCategoryRemainGroundedAndNeutral() async throws {
         let completeItems = endToEndWardrobeItems().filter(\.owned)
         let smallWardrobe = Array(completeItems.prefix(3))

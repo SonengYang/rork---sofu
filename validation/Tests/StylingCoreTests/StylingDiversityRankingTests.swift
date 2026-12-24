@@ -172,6 +172,57 @@ struct StylingDiversityRankingTests {
         #expect(first.count == 2)
     }
 
+    @Test func emptyCandidatePoolReturnsEmptySelectionAndAudit() {
+        let result = StylingCandidateRanker().rankWithAudit(
+            [],
+            evaluations: [],
+            request: StylingRequest(requestedLookCount: 5),
+            weights: StylingWeights()
+        )
+        #expect(result.candidates.isEmpty)
+        #expect(result.audit.orderedCandidateIDs.isEmpty)
+        #expect(result.audit.adjustments.isEmpty)
+    }
+
+    @Test func equalScoresUseStableCandidateIDTieBreakWithoutDiversityEvidence() {
+        let candidates = [
+            StylingCandidate(id: "z-look", garmentIDs: ["top-z", "bottom-z"], styleDirection: "方向Z"),
+            StylingCandidate(id: "a-look", garmentIDs: ["top-a", "bottom-a"], styleDirection: "方向A"),
+            StylingCandidate(id: "m-look", garmentIDs: ["top-m", "bottom-m"], styleDirection: "方向M")
+        ]
+        let evaluations = candidates.map { evaluation($0.id, score: 80) }
+        let ranker = StylingCandidateRanker()
+        let first = ranker.rank(
+            candidates, evaluations: evaluations,
+            request: StylingRequest(requestedLookCount: 3), weights: StylingWeights()
+        )
+        let second = ranker.rank(
+            candidates.reversed(), evaluations: evaluations.reversed(),
+            request: StylingRequest(requestedLookCount: 3), weights: StylingWeights()
+        )
+        #expect(first.map(\\.id) == ["a-look", "m-look", "z-look"])
+        #expect(second.map(\\.id) == first.map(\\.id))
+    }
+
+    @Test func rankingNeverExceedsExistingFiveLookRequestCap() {
+        let candidates = (0..<8).map { index in
+            StylingCandidate(
+                id: "look-\\(index)",
+                garmentIDs: ["top-\\(index)", "bottom-\\(index)"],
+                styleDirection: "方向\\(index)"
+            )
+        }
+        let evaluations = candidates.map { evaluation($0.id, score: 80) }
+        let result = StylingCandidateRanker().rank(
+            candidates,
+            evaluations: evaluations,
+            request: StylingRequest(requestedLookCount: 99),
+            weights: StylingWeights()
+        )
+        #expect(result.count == 5)
+        #expect(Set(result.map(\\.id)).count == result.count)
+    }
+
     @Test func auditUsesSameSelectedOrderAndRecordsContinuousDiversityAdjustment() {
         let first = candidate("first", garments: ["top-a", "bottom-a"], color: "#FFFFFF")
         let second = candidate("second", garments: ["top-b", "bottom-b"], color: "#000000")
