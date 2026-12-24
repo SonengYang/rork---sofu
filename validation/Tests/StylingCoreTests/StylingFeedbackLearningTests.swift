@@ -1,0 +1,108 @@
+import Foundation
+import Testing
+@testable import StylingCore
+
+struct StylingFeedbackLearningTests {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func event(
+        _ id: String,
+        action: StylingFeedbackAction = .liked,
+        target: StylingFeedbackTarget = StylingFeedbackTarget(level: .style, identifier: "干练"),
+        ageDays: Double = 0,
+        user: String = "user-1",
+        scene: String = "通勤",
+        confidence: Double = 1
+    ) -> StylingFeedbackEvent {
+        StylingFeedbackEvent(
+            feedbackID: id, userID: user, candidateID: "candidate-\(id)",
+            outfitSignature: "shirt|trousers", garmentIDs: ["shirt", "trousers"],
+            action: action, target: target,
+            context: StylingFeedbackContext(lifestyle: StylingLifestyleContext(occasion: scene)),
+            occurredAt: now.addingTimeInterval(-ageDays * 86_400), confidence: confidence
+        )
+    }
+
+    @Test func newerFeedbackHasMoreWeightAndRetainsSceneTimeAndConfidence() {
+        let recent = event("recent", ageDays: 0, confidence: 0.8)
+        let old = event("old", ageDays: 90)
+        let result = StylingFeedbackLearner.learn(events: [old, recent], userID: "user-1", scene: "通勤", asOf: now)
+        let recentRecord = result.records.first { $0.feedbackID == "recent" }
+        let oldRecord = result.records.first { $0.feedbackID == "old" }
+        #expect(recentRecord?.decay == 1)
+        #expect(oldRecord?.decay == 0.5)
+        #expect(recentRecord?.scene == "通勤")
+        #expect(recentRecord?.occurredAt == recent.occurredAt)
+        #expect(recentRecord?.confidence == 0.8)
+        #expect((recentRecord?.effectiveSignal ?? 0) > (oldRecord?.effectiveSignal ?? 0))
+    }
+
+    @Test func skipAndWornNeverBecomePreferenceAndRevertedEventsLeaveNoLearning() {
+        let skipped = event("skip", action: .skipped)
+        let worn = event("worn", action: .worn)
+        let reverted = event("reverted").reverted(at: now)
+        let result = StylingFeedbackLearner.learn(events: [skipped, worn, reverted], userID: "user-1", scene: "通勤", asOf: now)
+        #expect(result.records.isEmpty)
+        #expect(result.positiveStyles.isEmpty)
+        #expect(result.negativeStyles.isEmpty)
+    }
+
+    @Test func duplicateRetriesDoNotIncreasePreferenceMagnitude() {
+        let first = event("first")
+        var retry = event("retry")
+        retry.occurredAt = first.occurredAt.addingTimeInterval(1)
+        let one = StylingFeedbackLearner.learn(events: [first], userID: "user-1", scene: "通勤", asOf: now)
+        let two = StylingFeedbackLearner.learn(events: [first, retry], userID: "user-1", scene: "通勤", asOf: now)
+        #expect(two.records.count == 1)
+        #expect(two.positiveStyles["干练"] == one.positiveStyles["干练"])
+    }
+
+    @Test func expiredFutureOtherUserAndOtherSceneEventsAreNeutral() {
+        let expired = event("expired", ageDays: 366)
+        let future = event("future", ageDays: -1)
+        let otherUser = event("other-user", user: "user-2")
+        let otherScene = event("other-scene", scene: "周末")
+        let result = StylingFeedbackLearner.learn(events: [expired, future, otherUser, otherScene], userID: "user-1", scene: "通勤", asOf: now)
+        #expect(result.records.isEmpty)
+        #expect(result.positiveStyles.isEmpty)
+        #expect(result.ignoredEventCount == 4)
+    }
+
+    @Test func wholeOutfitAndGarmentTargetsDoNotLeakIntoStyleOrColorWeights() {
+        let outfit = event("outfit", target: StylingFeedbackTarget(level: .outfit))
+        let garment = event("garment", target: StylingFeedbackTarget(level: .garment, identifier: "shirt"))
+        let style = event("style")
+        let result = StylingFeedbackLearner.learn(events: [outfit, garment, style], userID: "user-1", scene: "通勤", asOf: now)
+        #expect(result.records.count == 3)
+        #expect(result.positiveStyles["干练"] != nil)
+        #expect(result.positiveColors.isEmpty)
+    }
+
+    @Test func explicitDetailAttributionFeedsExistingColorAndTasteProfileFields() {
+        let color = event("color", target: StylingFeedbackTarget(level: .detail, identifier: "黑", attribute: "color"))
+        let texture = event("texture", target: StylingFeedbackTarget(level: .detail, identifier: "挺括", attribute: "texture"))
+        let dislike = event("color-dislike", action: .disliked, target: StylingFeedbackTarget(level: .detail, identifier: "白", attribute: "color"))
+        let result = StylingFeedbackLearner.learn(events: [color, texture, dislike], userID: "user-1", scene: "通勤", asOf: now)
+        #expect(result.positiveColors["黑"] != nil)
+        #expect(result.negativeColors["白"] != nil)
+        #expect(result.tasteCategories["texture"]?["挺括"] != nil)
+    }
+
+    @Test func adapterFeedsFeedbackIntoExistingSoftPreferenceStructure() {
+        let feedback = event("style-feedback")
+        let preferences = LegacyStylingInputAdapter.preferences(
+            profile: Profile(), feedbackEvents: [feedback], feedbackUserID: "user-1",
+            feedbackScene: "通勤", feedbackAsOf: now
+        )
+        #expect(preferences.styleTrackStyleWeights?["干练"] != nil)
+    }
+
+    @Test func missingSceneOrUnknownEvidenceProducesNoGlobalPreference() {
+        let feedback = event("scene-feedback")
+        let noScene = StylingFeedbackLearner.learn(events: [feedback], userID: "user-1", scene: nil, asOf: now)
+        let unknownScene = StylingFeedbackLearner.learn(events: [feedback], userID: "user-1", scene: "未提供", asOf: now)
+        #expect(noScene.records.isEmpty)
+        #expect(unknownScene.records.isEmpty)
+        #expect(noScene.positiveStyles.isEmpty)
+    }
+}

@@ -74,7 +74,11 @@ enum LegacyStylingInputAdapter {
         track: StyleTrack? = nil,
         dna: StyleDNA? = nil,
         taste: TasteProfile? = nil,
-        explicitlyAvoidedGarmentIDs: Set<String> = []
+        explicitlyAvoidedGarmentIDs: Set<String> = [],
+        feedbackEvents: [StylingFeedbackEvent] = [],
+        feedbackUserID: String? = nil,
+        feedbackScene: String? = nil,
+        feedbackAsOf: Date = Date()
     ) -> StylingPreferenceProfile {
         let trackStyles = track.map { StyleTrack.top($0.styles, 5) } ?? []
         let trackColors = track.map { StyleTrack.top($0.colors, 5) } ?? []
@@ -95,12 +99,27 @@ enum LegacyStylingInputAdapter {
             let accepted = (values ?? [:]).filter { !$0.key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.value.isFinite && $0.value >= 0.2 }
             return accepted.isEmpty ? nil : accepted
         }
+        let feedback = StylingFeedbackLearner.learn(
+            events: feedbackEvents, userID: feedbackUserID ?? "", scene: feedbackScene, asOf: feedbackAsOf
+        )
+        func merged(_ base: [String: Double]?, _ learned: [String: Double]) -> [String: Double]? {
+            var values = base ?? [:]
+            for (key, weight) in learned {
+                values[key] = max(values[key] ?? 0, weight)
+            }
+            return stable(values)
+        }
+        let learnedTaste = feedback.tasteCategories.reduce(into: taste?.cats ?? [:]) { result, entry in
+            var category = result[entry.key] ?? [:]
+            for (key, value) in entry.value { category[key] = value }
+            result[entry.key] = category
+        }
 
         return StylingPreferenceProfile(
             preferredStyleFamilies: uniquePreservingOrder(styleFamilies + dnaFamilies),
-            dislikedStyleFamilies: [],
-            likedColors: uniquePreservingOrder(likedColors + (hasStableOwnPhotoProfile ? (dna?.palette ?? []) : [])),
-            dislikedColors: [],
+            dislikedStyleFamilies: uniquePreservingOrder(feedback.negativeStyles.keys.sorted()),
+            likedColors: uniquePreservingOrder(likedColors + (hasStableOwnPhotoProfile ? (dna?.palette ?? []) : []) + feedback.positiveColors.keys.sorted()),
+            dislikedColors: feedback.negativeColors.keys.sorted(),
             preferredSilhouettes: silhouettes,
             comfortNotes: (profile.bodyPains ?? []).compactMap { concern in
                 switch concern {
@@ -121,13 +140,13 @@ enum LegacyStylingInputAdapter {
             styleDNAGrowth: dna?.growth,
             styleDNASummary: hasStableOwnPhotoProfile ? dna?.summary : nil,
             styleFamilyWeights: dnaFamilies.isEmpty ? nil : (dna?.families ?? []).filter { $0.weight >= 0.2 && $0.weight.isFinite },
-            styleTrackStyleWeights: stable(track?.styles),
-            styleTrackColorWeights: stable(track?.colors),
+            styleTrackStyleWeights: merged(track?.styles, feedback.positiveStyles),
+            styleTrackColorWeights: merged(track?.colors, feedback.positiveColors),
             styleTrackMaterialWeights: stable(track?.materials),
             styleTrackFitWeights: stable(track?.fits),
             preferredMaterials: materials,
             tasteScalars: taste?.scalars,
-            tasteCategories: taste?.cats,
+            tasteCategories: learnedTaste.isEmpty ? nil : learnedTaste,
             tasteSignals: taste?.signals,
             defaultExpression: .understated
         )
