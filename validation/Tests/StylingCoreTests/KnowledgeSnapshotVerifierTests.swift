@@ -76,7 +76,7 @@ struct KnowledgeSnapshotVerifierTests {
     }
 
     @Test func legacyManifestPayloadStillDecodesButCannotUseVerifiedPath() throws {
-        let (value, _) = try preparedSnapshot()
+        let (value, descriptors) = try preparedSnapshot()
         var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(value)) as? [String: Any])
         var libraries = try #require(object["manifest"] as? [String: Any])
         var versions = try #require(libraries["libraries"] as? [String: Any])
@@ -92,7 +92,7 @@ struct KnowledgeSnapshotVerifierTests {
         let legacyData = try JSONSerialization.data(withJSONObject: object)
         #expect(throws: Never.self) { _ = try KnowledgeLoader.decodeSnapshot(from: legacyData) }
         #expect(throws: KnowledgeSnapshotVerificationError.manifestMetadataMissing(.technique)) {
-            try KnowledgeLoader.loadVerified(from: legacyData, descriptors: [])
+            try KnowledgeLoader.loadVerified(from: legacyData, descriptors: descriptors)
         }
     }
 
@@ -104,6 +104,7 @@ struct KnowledgeSnapshotVerifierTests {
         proposed.contentDigest = String(repeating: "b", count: 64)
         #expect(try KnowledgeVersionPolicy.evaluate(current: current, proposed: proposed, supportedSchemaVersion: 1) == .install)
         proposed.dataVersion = "1.2.0"
+        proposed.contentDigest = String(repeating: "a", count: 64)
         #expect(try KnowledgeVersionPolicy.evaluate(current: current, proposed: proposed, supportedSchemaVersion: 1) == .unchanged)
         proposed.contentDigest = String(repeating: "c", count: 64)
         #expect(throws: KnowledgeVersionPolicyError.sameVersionContentConflict(version: "1.2.0")) {
