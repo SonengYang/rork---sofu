@@ -52,7 +52,7 @@ enum KnowledgeVersionPolicy {
 
     private static func validateVersion(_ value: String) throws {
         let parts = value.split(separator: ".", omittingEmptySubsequences: false)
-        guard !parts.isEmpty, parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(.isNumber) }),
+        guard !parts.isEmpty, parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0.isNumber } }),
               parts.allSatisfy({ UInt64($0) != nil }) else {
             throw KnowledgeVersionPolicyError.invalidVersion(value)
         }
@@ -60,8 +60,8 @@ enum KnowledgeVersionPolicy {
 
     /// Numeric dotted versions; missing trailing components are treated as zero.
     private static func compare(_ lhs: String, _ rhs: String) -> Int {
-        let a = lhs.split(separator: ".").compactMap(UInt64.init)
-        let b = rhs.split(separator: ".").compactMap(UInt64.init)
+        let a = lhs.split(separator: ".").compactMap { UInt64($0) }
+        let b = rhs.split(separator: ".").compactMap { UInt64($0) }
         for index in 0..<max(a.count, b.count) {
             let av = index < a.count ? a[index] : 0
             let bv = index < b.count ? b[index] : 0
