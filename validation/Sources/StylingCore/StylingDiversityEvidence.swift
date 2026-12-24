@@ -32,7 +32,7 @@ struct StylingDiversityEvidence: Codable, Hashable, Sendable, Identifiable {
         let state = confirmationState.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return [
             "manually_confirmed", "user_confirmed", "confirmed", "verified",
-            "source_unverified"
+            "source_unverified", "owned_candidate_item", "confirmed_category"
         ].contains(state)
     }
 }
