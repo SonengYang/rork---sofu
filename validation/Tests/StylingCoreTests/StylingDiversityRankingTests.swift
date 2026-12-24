@@ -374,8 +374,8 @@ struct StylingDiversityRankingTests {
         let candidates = (0..<64).map { index in
             StylingCandidate(
                 id: String(format: "look-%02d", index),
-                garmentIDs: ["top-\\(index)", "bottom-\\(index)"],
-                styleDirection: "方向\\(index)"
+                garmentIDs: ["top-" + String(index), "bottom-" + String(index)],
+                styleDirection: "方向" + String(index)
             )
         }
         let evaluations = candidates.enumerated().map { index, item in
