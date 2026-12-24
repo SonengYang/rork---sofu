@@ -98,7 +98,7 @@ struct StylingFeedbackModelTests {
         let worn = event(action: .worn)
         let ratedHigh = StylingFeedbackEvent(
             userID: "user-1", candidateID: "candidate-1", outfitSignature: "shirt|trousers",
-            garmentIDs: ["shirt", "trousers"], action: .rated, rating: 5, confidence: 0.8
+            garmentIDs: ["shirt", "trousers"], action: .rated, confidence: 0.8, rating: 5
         )
         let ratedNeutral = StylingFeedbackEvent(
             userID: "user-1", candidateID: "candidate-1", outfitSignature: "shirt|trousers",
