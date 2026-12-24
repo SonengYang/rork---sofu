@@ -164,7 +164,50 @@ enum StylingDiversitySimilarityCalculator {
         }
 
         guard weight > 0 else { return WeightedDimension(difference: 0, coverage: 0) }
-        return WeightedDimension(difference: total / weight, coverage: min(1, weight))
+        var difference = total / weight
+        if dimension == .color,
+           let relation = colorRelationshipDifference(left: left, right: right) {
+            // Direct shade changes and palette contrast/relationship both matter.
+            difference = difference * 0.65 + relation * 0.35
+        }
+        return WeightedDimension(difference: min(1, max(0, difference)), coverage: min(1, weight))
+    }
+
+    private static func colorRelationshipDifference(
+        left: [StylingGarmentRole: [StylingDiversityEvidence]],
+        right: [StylingGarmentRole: [StylingDiversityEvidence]]
+    ) -> Double? {
+        let roles = Array(Set(left.keys).intersection(right.keys)).sorted { $0.rawValue < $1.rawValue }
+        guard roles.count >= 2 else { return nil }
+
+        func hexByRole(_ facts: [StylingGarmentRole: [StylingDiversityEvidence]]) -> [StylingGarmentRole: String] {
+            var result: [StylingGarmentRole: String] = [:]
+            for role in roles {
+                if let value = facts[role]?.first(where: { $0.attribute == "color" })?.value,
+                   rgb(value) != nil {
+                    result[role] = value
+                }
+            }
+            return result
+        }
+
+        let leftColors = hexByRole(left)
+        let rightColors = hexByRole(right)
+        let comparable = roles.filter { leftColors[$0] != nil && rightColors[$0] != nil }
+        guard comparable.count >= 2 else { return nil }
+
+        var differences: [Double] = []
+        for first in 0..<(comparable.count - 1) {
+            for second in (first + 1)..<comparable.count {
+                guard let la = leftColors[comparable[first]], let lb = leftColors[comparable[second]],
+                      let ra = rightColors[comparable[first]], let rb = rightColors[comparable[second]] else { continue }
+                let leftRelation = colorDistance(la, lb)
+                let rightRelation = colorDistance(ra, rb)
+                differences.append(abs(leftRelation - rightRelation))
+            }
+        }
+        guard !differences.isEmpty else { return nil }
+        return differences.reduce(0, +) / Double(differences.count)
     }
 
     private static func groupedEvidenceByRole(

@@ -92,6 +92,20 @@ struct StylingDiversitySimilarityTests {
         #expect(small < large)
     }
 
+    @Test func paletteRelationshipChangesAreMeasuredAcrossEquivalentRolesEvenWithDifferentItems() {
+        let first = profile(
+            ids: [("white-top", .top), ("black-bottom", .bottom)],
+            colors: [("white-top", "color", "#FFFFFF"), ("black-bottom", "color", "#000000")]
+        )
+        let second = profile(
+            ids: [("cream-top", .top), ("grey-bottom", .bottom)],
+            colors: [("cream-top", "color", "#F5F5F5"), ("grey-bottom", "color", "#EEEEEE")]
+        )
+        let result = StylingDiversitySimilarityCalculator.compare(first, second)
+        #expect(result.colorDifference > 0)
+        #expect(result.evidenceCoverage > 0)
+    }
+
     @Test func unknownOrUnmatchedEvidenceDoesNotCreateArtificialDifference() {
         let unknown = StylingDiversityProfile(
             coreGarmentIDs: [],
