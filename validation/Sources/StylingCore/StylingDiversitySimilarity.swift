@@ -154,8 +154,8 @@ enum StylingDiversitySimilarityCalculator {
                   !leftFacts.isEmpty, !rightFacts.isEmpty else { continue }
             let localDifference = attributeSetDifference(leftFacts, rightFacts, dimension: dimension)
             let confidence = min(
-                leftFacts.map(\\.confidence).max() ?? 0,
-                rightFacts.map(\\.confidence).max() ?? 0
+                leftFacts.map(\.confidence).max() ?? 0,
+                rightFacts.map(\.confidence).max() ?? 0
             )
             let combinedWeight = confidence * roleWeight(role)
             guard combinedWeight > 0 else { continue }
@@ -186,7 +186,7 @@ enum StylingDiversitySimilarityCalculator {
         return Dictionary(grouping: facts.compactMap { item -> (StylingGarmentRole, StylingDiversityEvidence)? in
             guard let id = item.garmentID, let role = roleByID[id] else { return nil }
             return (role, item)
-        }, by: \\.0).mapValues { $0.map(\\.1) }
+        }, by: \.0).mapValues { $0.map(\.1) }
     }
 
     private static func attributeSetDifference(
