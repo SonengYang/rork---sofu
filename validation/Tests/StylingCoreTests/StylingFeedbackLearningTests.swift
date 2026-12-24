@@ -108,11 +108,16 @@ struct StylingFeedbackLearningTests {
     @Test func indexedFeedbackDeduplicationPreservesExactSemanticRetryBoundaries() {
         let original = event("original")
         var sameRetry = event("retry")
+        sameRetry.candidateID = original.candidateID
         sameRetry.occurredAt = original.occurredAt.addingTimeInterval(3)
         var outsideWindow = event("outside")
+        outsideWindow.candidateID = original.candidateID
         outsideWindow.occurredAt = original.occurredAt.addingTimeInterval(3.001)
-        let differentTarget = event("different-target", target: StylingFeedbackTarget(level: .style, identifier: "休闲"))
+        var differentTarget = event("different-target", target: StylingFeedbackTarget(level: .style, identifier: "休闲"))
+        differentTarget.candidateID = original.candidateID
+        differentTarget.occurredAt = original.occurredAt.addingTimeInterval(1)
         var revertedRetry = event("reverted-retry").reverted(at: now)
+        revertedRetry.candidateID = original.candidateID
         revertedRetry.occurredAt = original.occurredAt.addingTimeInterval(1)
 
         var deduplicator = StylingFeedbackDeduplicator()
@@ -134,6 +139,7 @@ struct StylingFeedbackLearningTests {
         var later = event("later")
         later.occurredAt = now.addingTimeInterval(2)
         var earlierRetry = event("earlier")
+        earlierRetry.candidateID = later.candidateID
         earlierRetry.occurredAt = now.addingTimeInterval(-1)
 
         var deduplicator = StylingFeedbackDeduplicator()
