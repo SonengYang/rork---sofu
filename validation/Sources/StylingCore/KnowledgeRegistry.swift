@@ -55,6 +55,16 @@ struct KnowledgeRegistry: KnowledgeProviding, Sendable {
         self.anchorIndex = anchors
     }
 
+    /// Returns the currently registered snapshot without changing registry state.
+    func knowledgeSnapshot() -> KnowledgeSnapshot {
+        KnowledgeSnapshot(
+            manifest: manifest,
+            techniques: techniques(),
+            accessories: accessories(),
+            anchors: anchors()
+        )
+    }
+
     func techniques() -> [TechniqueKnowledge] {
         techniqueIndex.values.sorted { $0.id < $1.id }
     }

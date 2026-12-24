@@ -259,11 +259,25 @@ struct KnowledgeLibraryVersion: Codable, Hashable, Sendable {
     var schemaVersion: Int
     var dataVersion: String
     var contentHash: String
+    /// B5 verified-release metadata. Optional to preserve decoding of B1-B4 payloads.
+    var recordCount: Int?
+    var contentDigest: String?
+    var updatedAt: String?
 
-    init(schemaVersion: Int, dataVersion: String, contentHash: String) {
+    init(
+        schemaVersion: Int,
+        dataVersion: String,
+        contentHash: String,
+        recordCount: Int? = nil,
+        contentDigest: String? = nil,
+        updatedAt: String? = nil
+    ) {
         self.schemaVersion = schemaVersion
         self.dataVersion = dataVersion
         self.contentHash = contentHash
+        self.recordCount = recordCount
+        self.contentDigest = contentDigest
+        self.updatedAt = updatedAt
     }
 }
 

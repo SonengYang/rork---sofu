@@ -17,4 +17,14 @@ enum KnowledgeLoader {
     static func load(from data: Data) throws -> KnowledgeRegistry {
         try KnowledgeRegistry(snapshot: decodeSnapshot(from: data))
     }
+
+    /// Explicit opt-in verified path. The legacy load(from:) path remains unchanged.
+    static func loadVerified(
+        from data: Data,
+        descriptors: [KnowledgeSourceDescriptor]
+    ) throws -> KnowledgeRegistry {
+        let snapshot = try decodeSnapshot(from: data)
+        try KnowledgeSnapshotVerifier.verify(snapshot: snapshot, descriptors: descriptors)
+        return try KnowledgeRegistry(snapshot: snapshot)
+    }
 }

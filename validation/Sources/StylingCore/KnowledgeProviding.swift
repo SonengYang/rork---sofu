@@ -70,3 +70,17 @@ enum KnowledgeSearchHit: Sendable {
         }
     }
 }
+
+
+extension KnowledgeProviding {
+    /// Additive snapshot view. Existing providers inherit this implementation;
+    /// it does not change their normal loading or retrieval path.
+    func knowledgeSnapshot() -> KnowledgeSnapshot {
+        KnowledgeSnapshot(
+            manifest: manifest,
+            techniques: techniques(),
+            accessories: accessories(),
+            anchors: anchors()
+        )
+    }
+}
