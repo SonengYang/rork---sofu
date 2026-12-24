@@ -116,7 +116,7 @@ enum StylingDiversitySimilarityCalculator {
         guard let left = groundedStyle(lhs), let right = groundedStyle(rhs) else {
             return WeightedDimension(difference: 0, coverage: 0)
         }
-        let difference = normalized(left.value) == normalized(right.value) ? 0 : 1
+        let difference: Double = normalized(left.value) == normalized(right.value) ? 0.0 : 1.0
         return WeightedDimension(
             difference: difference,
             coverage: min(left.confidence, right.confidence)
