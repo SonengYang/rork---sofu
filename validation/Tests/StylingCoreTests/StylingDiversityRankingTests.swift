@@ -59,7 +59,13 @@ struct StylingDiversityRankingTests {
         eligible: Bool = true,
         feedbackEvidence: [StylingFeedbackEvaluationEvidence]? = nil
     ) -> StylingEvaluation {
-        StylingEvaluation(
+        let weights = StylingWeights()
+        let totalWeight = weights.values.values.reduce(0, +)
+        let feedbackContribution = (feedbackEvidence ?? []).reduce(0.0) { total, item in
+            total + item.scoreDelta * (weights.values[item.dimension] ?? 0)
+        }
+        let weightedScore = totalWeight > 0 ? score + feedbackContribution / totalWeight : score
+        return StylingEvaluation(
             candidateID: id,
             findings: eligible ? [] : [StylingConstraintFinding(
                 id: "hard-block",
@@ -70,7 +76,7 @@ struct StylingDiversityRankingTests {
                 canBeResolvedByTransformation: false
             )],
             dimensionScores: [],
-            weightedScore: score,
+            weightedScore: weightedScore,
             confidence: 1,
             revisionSuggestions: [],
             feedbackEvidence: feedbackEvidence
@@ -262,7 +268,7 @@ struct StylingDiversityRankingTests {
         let result = StylingCandidateRanker().rankWithAudit(
             [disliked, liked],
             evaluations: [
-                evaluation("a-liked", score: 90),
+                evaluation("a-liked", score: 90, feedbackEvidence: [feedbackEvidence("positive", delta: 1.5)]),
                 evaluation("b-disliked", score: 90, feedbackEvidence: [feedbackEvidence("negative", delta: -1.5)])
             ],
             request: StylingRequest(requestedLookCount: 2),
