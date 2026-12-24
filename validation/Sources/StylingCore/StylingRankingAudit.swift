@@ -38,8 +38,13 @@ enum StylingEvidenceDomain: String, Codable, Sendable {
     case recommendationHistory
 }
 
-/// A recommendation reason is emitted only when it has a concrete evaluation score
-/// and sufficient evidence confidence. Garment IDs preserve traceability to wardrobe facts.
+enum StylingReasonKind: String, Codable, CaseIterable, Hashable, Sendable {
+    case hardConstraintPass, ruleEvaluation, styleKnowledgeMatch, styleAnchorMatch
+    case personalProfileMatch, personalFit, sceneFit, feedbackPreference, diversityTradeoff
+}
+
+/// A reason links its wording to the exact evaluation, knowledge, scene, feedback,
+/// or ranking records that support it. Optional fields keep older snapshots decodable.
 struct StylingReasonEvidence: Codable, Hashable, Sendable {
     var dimension: StylingScoreDimension
     var score: Double
@@ -47,4 +52,7 @@ struct StylingReasonEvidence: Codable, Hashable, Sendable {
     var explanation: String
     var evidenceDomain: StylingEvidenceDomain
     var supportingGarmentIDs: [String]
+    var reasonKind: StylingReasonKind? = nil
+    var sourceLabel: String? = nil
+    var sourceEvidenceIDs: [String]? = nil
 }

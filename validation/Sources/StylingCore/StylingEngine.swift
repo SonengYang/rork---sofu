@@ -130,27 +130,11 @@ struct StylingEngine: Sendable {
             rankingAudit: rankingResult.audit,
             recommendationReasons: Dictionary(uniqueKeysWithValues: ranked.compactMap { candidate in
                 guard let evaluation = evaluations.first(where: { $0.candidateID == candidate.id }) else { return nil }
-                let reasons = evaluation.dimensionScores.compactMap { dimensionScore -> StylingReasonEvidence? in
-                    guard dimensionScore.confidence >= 0.5,
-                          !dimensionScore.explanation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-                    let domain: StylingEvidenceDomain
-                    switch dimensionScore.dimension {
-                    case .personalStyle: domain = .personalPreference
-                    case .proportion: domain = .bodyProfile
-                    case .lifestyleFit, .occasionFit, .practicality: domain = .sceneEnvironment
-                    case .diversity: domain = .recommendationHistory
-                    case .visualHarmony, .materialHarmony, .wardrobeDiscovery, .simplicity: domain = .wardrobeFacts
-                    }
-                    return StylingReasonEvidence(
-                        dimension: dimensionScore.dimension,
-                        score: dimensionScore.score,
-                        confidence: dimensionScore.confidence,
-                        explanation: dimensionScore.explanation,
-                        evidenceDomain: domain,
-                        supportingGarmentIDs: candidate.garmentIDs
-                    )
-                }
-                return (candidate.id, reasons)
+                let adjustments = rankingResult.audit.adjustments.filter { $0.candidateID == candidate.id }
+                return (candidate.id, StylingRecommendationReasonGenerator.generate(
+                    candidate: candidate, evaluation: evaluation,
+                    rankingAdjustments: adjustments, request: evaluationRequest
+                ))
             })
         )
     }
