@@ -40,6 +40,19 @@ enum AccessoryInventoryClassifier {
         (.tie, ["领带", "领结"])
     ]
 
+    /// Maps a legacy Chinese suggested accessory label through the same vocabulary used for wardrobe classification.
+    /// Ambiguous labels spanning multiple kinds are deliberately not guessed.
+    static func kind(forSuggestedType rawValue: String) -> StylingAccessoryKind? {
+        let value = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else { return nil }
+        let matches = nameKeywords.compactMap { kind, keywords in
+            keywords.contains(where: { value.contains($0) }) ? kind : nil
+        }
+        let unique = Set(matches)
+        guard unique.count == 1 else { return nil }
+        return unique.first
+    }
+
     static func classify(
         _ garment: StylingGarment,
         aiInference: AccessoryRecognitionInference? = nil

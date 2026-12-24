@@ -83,7 +83,11 @@ enum LegacyItemAdapter {
         var cues = unresolved.contains("style") ? [] : item.style
         if let styleName = known(nonEmpty(item.styleName), "styleName") { cues.append(styleName) }
         if let kind = known(nonEmpty(item.kind), "kind") { cues.append(kind) }
-        let source = nonEmpty(item.source) ?? "unknown"
+        let rawSource = nonEmpty(item.source)
+        let source = rawSource ?? "unknown"
+        // PortedCoreTests contract: a wish-list entry is explicitly unowned and sourced from a product link.
+        // Missing source on an unowned legacy item remains unknown rather than being guessed.
+        let isWishlistEntry: Bool? = item.owned ? false : rawSource.map { $0 == "商品链接" }
         let normalizedSource = source.lowercased()
         let isManualSource = ["manual", "user", "user_confirmed", "manual_entry", "手动", "手动录入"].contains(normalizedSource)
         let evidenceKeys = ["color", "colorName", "fit", "fabric", "materialFeel", "silhouette", "length", "style", "styleName", "kind", "name", "tags", "formality", "warmth", "seasons", "occasions", "collar", "neckline", "structure", "sheen", "knit", "waistRise", "legLength", "coatLength", "jewelrySubtype", "metal", "hatStyle", "glassesStyle"]
@@ -127,6 +131,15 @@ enum LegacyItemAdapter {
             let confidence = isUnconfirmed ? 0.0 : (isManualSource ? 1.0 : 0.5)
             return (key, StylingAttributeEvidence(attribute: key, source: source, confirmationState: state, confidence: confidence, originalItemID: item.id))
         })
+        if let isWishlistEntry {
+            fieldEvidence["wishlistEntry"] = StylingAttributeEvidence(
+                attribute: "wishlistEntry",
+                source: rawSource ?? "owned-item-contract",
+                confirmationState: "legacy_item_contract",
+                confidence: 1,
+                originalItemID: item.id
+            )
+        }
         if item.slot == .acc && (isFieldUnconfirmed("accessoryKind", aliases: ["accKind"]) || unresolved.contains("slot")) {
             fieldEvidence["accessoryKind"] = StylingAttributeEvidence(
                 attribute: "accessoryKind",
@@ -186,6 +199,7 @@ enum LegacyItemAdapter {
             availability: availability,
             isOwned: item.owned,
             isMutedByUser: item.userDisliked == true,
+            isWishlistEntry: isWishlistEntry,
             // Only explicitly unresolved recognition fields receive zero confidence.
             // Unmarked legacy values remain unscored for confidence rather than being called certain.
             fieldConfidence: Dictionary(uniqueKeysWithValues: unresolved.map { ($0, 0.0) }),

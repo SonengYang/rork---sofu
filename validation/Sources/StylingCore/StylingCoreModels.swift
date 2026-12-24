@@ -131,6 +131,8 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
     var availability: GarmentAvailability
     var isOwned: Bool
     var isMutedByUser: Bool
+    /// Derived from the legacy Item ownership/source contract. Nil means the source signal was absent in an older payload or is ambiguous.
+    var isWishlistEntry: Bool?
     /// Confidence is field-specific (0...1); unknown facts stay nil rather than being guessed.
     var fieldConfidence: [String: Double]
     var fieldEvidence: [String: StylingAttributeEvidence]?
@@ -185,6 +187,7 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
         availability: GarmentAvailability = .available,
         isOwned: Bool = true,
         isMutedByUser: Bool = false,
+        isWishlistEntry: Bool? = false,
         fieldConfidence: [String: Double] = [:],
         fieldEvidence: [String: StylingAttributeEvidence]? = nil
     ) {
@@ -237,6 +240,7 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
         self.availability = availability
         self.isOwned = isOwned
         self.isMutedByUser = isMutedByUser
+        self.isWishlistEntry = isWishlistEntry
         self.fieldConfidence = fieldConfidence.mapValues { min(1, max(0, $0)) }
         self.fieldEvidence = fieldEvidence
     }
