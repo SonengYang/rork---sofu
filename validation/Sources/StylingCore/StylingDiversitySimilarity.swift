@@ -1,0 +1,284 @@
+import Foundation
+
+/// Continuous, evidence-aware difference between two generated candidates.
+/// Every score is in 0...1. A dimension with insufficient comparable evidence has
+/// coverage 0 and contributes no artificial difference to the aggregate.
+struct StylingDiversitySimilarity: Codable, Hashable, Sendable {
+    var coreItemDifference: Double
+    var styleDifference: Double
+    var colorDifference: Double
+    var silhouetteDifference: Double
+    var materialDifference: Double
+    var layeringDifference: Double
+    var evidenceCoverage: Double
+    var overallDifference: Double
+
+    var hasComparableEvidence: Bool { evidenceCoverage > 0 }
+}
+
+enum StylingDiversitySimilarityCalculator {
+    private struct WeightedDimension {
+        var difference: Double
+        var coverage: Double
+    }
+
+    private static let dimensionWeights: [(StylingDiversityDimension, Double)] = [
+        (.coreGarments, 0.34),
+        (.styleDirection, 0.20),
+        (.color, 0.16),
+        (.silhouette, 0.15),
+        (.material, 0.10),
+        (.layering, 0.05)
+    ]
+
+    /// Role importance is intentionally unequal: changing foundation garments or
+    /// outfit structure matters more than swapping shoes or a small accessory.
+    private static func roleWeight(_ role: StylingGarmentRole) -> Double {
+        switch role {
+        case .top, .bottom, .onePiece, .outerwear: 1.0
+        case .shoes: 0.22
+        case .bag: 0.16
+        case .accessory: 0.08
+        }
+    }
+
+    static func compare(
+        _ lhs: StylingDiversityProfile,
+        _ rhs: StylingDiversityProfile
+    ) -> StylingDiversitySimilarity {
+        let dimensions: [StylingDiversityDimension: WeightedDimension] = [
+            .coreGarments: compareCore(lhs, rhs),
+            .styleDirection: compareStyle(lhs, rhs),
+            .color: compareAttributes(lhs, rhs, dimension: .color),
+            .silhouette: compareAttributes(lhs, rhs, dimension: .silhouette),
+            .material: compareAttributes(lhs, rhs, dimension: .material),
+            .layering: compareLayering(lhs, rhs)
+        ]
+
+        let availableWeight = dimensionWeights.reduce(0.0) { partial, item in
+            partial + (dimensions[item.0]?.coverage ?? 0) * item.1
+        }
+        let weightedDifference = dimensionWeights.reduce(0.0) { partial, item in
+            partial + (dimensions[item.0]?.difference ?? 0) *
+                (dimensions[item.0]?.coverage ?? 0) * item.1
+        }
+        let overall = availableWeight > 0 ? weightedDifference / availableWeight : 0
+        let coverage = min(1, max(0, availableWeight))
+
+        return StylingDiversitySimilarity(
+            coreItemDifference: dimensions[.coreGarments]?.difference ?? 0,
+            styleDifference: dimensions[.styleDirection]?.difference ?? 0,
+            colorDifference: dimensions[.color]?.difference ?? 0,
+            silhouetteDifference: dimensions[.silhouette]?.difference ?? 0,
+            materialDifference: dimensions[.material]?.difference ?? 0,
+            layeringDifference: dimensions[.layering]?.difference ?? 0,
+            evidenceCoverage: coverage,
+            overallDifference: min(1, max(0, overall))
+        )
+    }
+
+    private static func compareCore(
+        _ lhs: StylingDiversityProfile,
+        _ rhs: StylingDiversityProfile
+    ) -> WeightedDimension {
+        let left = coreWeights(lhs)
+        let right = coreWeights(rhs)
+        let union = Set(left.keys).union(right.keys)
+        guard !union.isEmpty else { return WeightedDimension(difference: 0, coverage: 0) }
+        let intersectionWeight = union.reduce(0.0) { total, id in
+            total + min(left[id] ?? 0, right[id] ?? 0)
+        }
+        let unionWeight = union.reduce(0.0) { total, id in
+            total + max(left[id] ?? 0, right[id] ?? 0)
+        }
+        guard unionWeight > 0 else { return WeightedDimension(difference: 0, coverage: 0) }
+        return WeightedDimension(difference: 1 - intersectionWeight / unionWeight, coverage: 1)
+    }
+
+    private static func coreWeights(_ profile: StylingDiversityProfile) -> [String: Double] {
+        let evidence = (profile.evidence ?? []).filter {
+            $0.dimension == .coreGarments && $0.isGrounded &&
+            $0.garmentID != nil && $0.garmentID == $0.originalItemID
+        }
+        var result: [String: Double] = [:]
+        for item in evidence {
+            guard let id = item.garmentID,
+                  let role = StylingGarmentRole(rawValue: item.value) else { continue }
+            result[id] = max(result[id] ?? 0, roleWeight(role))
+        }
+        return result
+    }
+
+    private static func compareStyle(
+        _ lhs: StylingDiversityProfile,
+        _ rhs: StylingDiversityProfile
+    ) -> WeightedDimension {
+        guard let left = groundedStyle(lhs), let right = groundedStyle(rhs) else {
+            return WeightedDimension(difference: 0, coverage: 0)
+        }
+        let difference = normalized(left.value) == normalized(right.value) ? 0 : 1
+        return WeightedDimension(
+            difference: difference,
+            coverage: min(left.confidence, right.confidence)
+        )
+    }
+
+    private static func groundedStyle(_ profile: StylingDiversityProfile) -> (value: String, confidence: Double)? {
+        guard let value = profile.styleDirection,
+              let item = (profile.evidence ?? []).first(where: {
+                  $0.dimension == .styleDirection && $0.value == value && $0.isGrounded &&
+                  $0.garmentID != nil && $0.garmentID == $0.originalItemID
+              }) else { return nil }
+        return (value, item.confidence)
+    }
+
+    private static func compareAttributes(
+        _ lhs: StylingDiversityProfile,
+        _ rhs: StylingDiversityProfile,
+        dimension: StylingDiversityDimension
+    ) -> WeightedDimension {
+        let left = groupedEvidence(lhs, dimension: dimension)
+        let right = groupedEvidence(rhs, dimension: dimension)
+        let commonIDs = Set(left.keys).intersection(right.keys)
+        var total = 0.0
+        var weight = 0.0
+
+        for id in commonIDs {
+            guard let leftFacts = left[id], let rightFacts = right[id],
+                  !leftFacts.isEmpty, !rightFacts.isEmpty else { continue }
+            let localDifference = attributeSetDifference(leftFacts, rightFacts, dimension: dimension)
+            let confidence = min(
+                leftFacts.map(\.confidence).max() ?? 0,
+                rightFacts.map(\.confidence).max() ?? 0
+            )
+            let role = roleFor(id: id, lhs: lhs, rhs: rhs)
+            let itemWeight = role.map(roleWeight) ?? 0.5
+            let combinedWeight = confidence * itemWeight
+            guard combinedWeight > 0 else { continue }
+            total += localDifference * combinedWeight
+            weight += combinedWeight
+        }
+
+        guard weight > 0 else { return WeightedDimension(difference: 0, coverage: 0) }
+        return WeightedDimension(difference: total / weight, coverage: min(1, weight))
+    }
+
+    private static func groupedEvidence(
+        _ profile: StylingDiversityProfile,
+        dimension: StylingDiversityDimension
+    ) -> [String: [StylingDiversityEvidence]] {
+        Dictionary(grouping: (profile.evidence ?? []).filter {
+            $0.dimension == dimension && $0.isGrounded &&
+            $0.garmentID != nil && $0.garmentID == $0.originalItemID
+        }, by: { $0.garmentID! })
+    }
+
+    private static func attributeSetDifference(
+        _ lhs: [StylingDiversityEvidence],
+        _ rhs: [StylingDiversityEvidence],
+        dimension: StylingDiversityDimension
+    ) -> Double {
+        // Compare each attribute independently; one changed descriptor cannot be
+        // counted repeatedly just because the item has several related evidence rows.
+        let left = Dictionary(grouping: lhs, by: \.attribute)
+        let right = Dictionary(grouping: rhs, by: \.attribute)
+        let commonAttributes = Set(left.keys).intersection(right.keys)
+        guard !commonAttributes.isEmpty else { return 0 }
+        let differences = commonAttributes.map { attribute -> Double in
+            let a = Set((left[attribute] ?? []).map { normalized($0.value) })
+            let b = Set((right[attribute] ?? []).map { normalized($0.value) })
+            if dimension == .color, attribute == "color" {
+                return colorSetDifference(a, b)
+            }
+            return a == b ? 0 : 1
+        }
+        return differences.reduce(0, +) / Double(differences.count)
+    }
+
+    private static func colorSetDifference(_ lhs: Set<String>, _ rhs: Set<String>) -> Double {
+        guard !lhs.isEmpty, !rhs.isEmpty else { return 0 }
+        var best = 1.0
+        for a in lhs {
+            for b in rhs {
+                best = min(best, colorDistance(a, b))
+            }
+        }
+        return best
+    }
+
+    /// Approximate normalized RGB distance for hexadecimal colors. Small shade shifts
+    /// remain small; large hue/value changes produce larger differences.
+    private static func colorDistance(_ lhs: String, _ rhs: String) -> Double {
+        guard let a = rgb(lhs), let b = rgb(rhs) else {
+            return lhs == rhs ? 0 : 0.65
+        }
+        let dr = a.0 - b.0, dg = a.1 - b.1, db = a.2 - b.2
+        return min(1, sqrt(dr * dr + dg * dg + db * db) / sqrt(3))
+    }
+
+    private static func rgb(_ value: String) -> (Double, Double, Double)? {
+        var hex = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if hex.hasPrefix("#") { hex.removeFirst() }
+        if hex.count == 3 {
+            hex = hex.map { "\($0)\($0)" }.joined()
+        }
+        guard hex.count == 6, let number = UInt32(hex, radix: 16) else { return nil }
+        return (
+            Double((number >> 16) & 0xFF) / 255,
+            Double((number >> 8) & 0xFF) / 255,
+            Double(number & 0xFF) / 255
+        )
+    }
+
+    private static func compareLayering(
+        _ lhs: StylingDiversityProfile,
+        _ rhs: StylingDiversityProfile
+    ) -> WeightedDimension {
+        let left = roleCounts(lhs)
+        let right = roleCounts(rhs)
+        guard !left.isEmpty, !right.isEmpty else {
+            return WeightedDimension(difference: 0, coverage: 0)
+        }
+        let roles = Set(left.keys).union(right.keys)
+        let total = roles.reduce(0.0) { sum, role in
+            let a = Double(left[role] ?? 0)
+            let b = Double(right[role] ?? 0)
+            return sum + abs(a - b) * roleWeight(role)
+        }
+        let scale = roles.reduce(0.0) { $0 + max(Double(left[$1] ?? 0), Double(right[$1] ?? 0)) * roleWeight($1) }
+        guard scale > 0 else { return WeightedDimension(difference: 0, coverage: 0) }
+        return WeightedDimension(difference: min(1, total / scale), coverage: 1)
+    }
+
+    private static func roleCounts(_ profile: StylingDiversityProfile) -> [StylingGarmentRole: Int] {
+        let records = (profile.evidence ?? []).filter {
+            $0.dimension == .layering && $0.isGrounded &&
+            $0.garmentID != nil && $0.garmentID == $0.originalItemID
+        }
+        var result: [StylingGarmentRole: Int] = [:]
+        for record in records {
+            guard let role = StylingGarmentRole(rawValue: record.value) else { continue }
+            result[role, default: 0] += 1
+        }
+        return result
+    }
+
+    private static func roleFor(
+        id: String,
+        lhs: StylingDiversityProfile,
+        rhs: StylingDiversityProfile
+    ) -> StylingGarmentRole? {
+        for profile in [lhs, rhs] {
+            if let record = (profile.evidence ?? []).first(where: {
+                $0.dimension == .layering && $0.garmentID == id && $0.isGrounded
+            }), let role = StylingGarmentRole(rawValue: record.value) {
+                return role
+            }
+        }
+        return nil
+    }
+
+    private static func normalized(_ value: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+}

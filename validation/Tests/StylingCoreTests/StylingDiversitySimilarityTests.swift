@@ -1,0 +1,156 @@
+import Foundation
+import Testing
+@testable import StylingCore
+
+struct StylingDiversitySimilarityTests {
+    private func evidence(
+        _ dimension: StylingDiversityDimension,
+        _ value: String,
+        id: String,
+        attribute: String,
+        confidence: Double = 1
+    ) -> StylingDiversityEvidence {
+        StylingDiversityEvidence(
+            id: "\(dimension.rawValue):\(id):\(attribute):\(value)",
+            dimension: dimension,
+            value: value,
+            garmentID: id,
+            attribute: attribute,
+            source: "manual",
+            confirmationState: "manually_confirmed",
+            confidence: confidence,
+            originalItemID: id
+        )
+    }
+
+    private func profile(
+        ids: [(String, StylingGarmentRole)],
+        style: String? = nil,
+        colors: [(String, String, String)] = [],
+        silhouettes: [(String, String)] = [],
+        materials: [(String, String)] = [],
+        includeStyleEvidence: Bool = true
+    ) -> StylingDiversityProfile {
+        var rows: [StylingDiversityEvidence] = []
+        for (id, role) in ids {
+            rows.append(evidence(.coreGarments, role.rawValue, id: id, attribute: "identity"))
+            rows.append(evidence(.layering, role.rawValue, id: id, attribute: "role"))
+        }
+        if let style, includeStyleEvidence, let item = ids.first(where: { [.top, .bottom, .onePiece, .outerwear].contains($0.1) }) {
+            rows.append(evidence(.styleDirection, style, id: item.0, attribute: "style"))
+        }
+        for (id, attribute, value) in colors {
+            rows.append(evidence(.color, value, id: id, attribute: attribute))
+        }
+        for (id, value) in silhouettes {
+            rows.append(evidence(.silhouette, value, id: id, attribute: "silhouette"))
+        }
+        for (id, value) in materials {
+            rows.append(evidence(.material, value, id: id, attribute: "fabric"))
+        }
+        return StylingDiversityProfile(
+            coreGarmentIDs: Set(ids.map(\.0)),
+            silhouette: "",
+            palette: "",
+            materials: "",
+            layering: "",
+            styleDirection: style,
+            evidence: rows
+        )
+    }
+
+    @Test func identicalCandidatesHaveZeroDifference() {
+        let candidate = profile(
+            ids: [("top", .top), ("bottom", .bottom), ("shoes", .shoes)],
+            style: "极简",
+            colors: [("top", "color", "#FFFFFF"), ("bottom", "color", "#222222")],
+            silhouettes: [("top", "relaxed"), ("bottom", "straight")],
+            materials: [("top", "cotton"), ("bottom", "denim")]
+        )
+        let result = StylingDiversitySimilarityCalculator.compare(candidate, candidate)
+        #expect(result.overallDifference == 0)
+        #expect(result.evidenceCoverage > 0)
+        #expect(result.hasComparableEvidence)
+    }
+
+    @Test func foundationGarmentChangesMatterMoreThanShoeChanges() {
+        let base = profile(ids: [("top", .top), ("bottom", .bottom), ("shoes-a", .shoes)])
+        let changedShoe = profile(ids: [("top", .top), ("bottom", .bottom), ("shoes-b", .shoes)])
+        let changedTopAndBottom = profile(ids: [("top-b", .top), ("bottom-b", .bottom), ("shoes-a", .shoes)])
+        let shoeDifference = StylingDiversitySimilarityCalculator.compare(base, changedShoe).coreItemDifference
+        let foundationDifference = StylingDiversitySimilarityCalculator.compare(base, changedTopAndBottom).coreItemDifference
+        #expect(foundationDifference > shoeDifference)
+    }
+
+    @Test func smallColorShiftIsSmallerThanDifferentPalette() {
+        let white = profile(ids: [("top", .top)], colors: [("top", "color", "#FFFFFF")])
+        let nearWhite = profile(ids: [("top", .top)], colors: [("top", "color", "#F5F5F5")])
+        let black = profile(ids: [("top", .top)], colors: [("top", "color", "#000000")])
+        let small = StylingDiversitySimilarityCalculator.compare(white, nearWhite).colorDifference
+        let large = StylingDiversitySimilarityCalculator.compare(white, black).colorDifference
+        #expect(small > 0)
+        #expect(small < large)
+    }
+
+    @Test func unknownOrUnmatchedEvidenceDoesNotCreateArtificialDifference() {
+        let unknown = StylingDiversityProfile(
+            coreGarmentIDs: [],
+            silhouette: "",
+            palette: "",
+            materials: "",
+            layering: "",
+            styleDirection: "unverified",
+            evidence: nil
+        )
+        let known = profile(
+            ids: [("top", .top)],
+            style: "极简",
+            colors: [("top", "color", "#FFFFFF")]
+        )
+        let result = StylingDiversitySimilarityCalculator.compare(unknown, known)
+        #expect(result.overallDifference == 0)
+        #expect(result.evidenceCoverage == 0)
+        #expect(!result.hasComparableEvidence)
+    }
+
+    @Test func styleDifferenceRequiresGroundedStyleEvidence() {
+        let one = profile(ids: [("top", .top)], style: "极简")
+        let two = profile(ids: [("top", .top)], style: "街头")
+        let unsupported = profile(ids: [("top", .top)], style: "街头", includeStyleEvidence: false)
+        #expect(StylingDiversitySimilarityCalculator.compare(one, two).styleDifference == 1)
+        #expect(StylingDiversitySimilarityCalculator.compare(one, unsupported).styleDifference == 0)
+    }
+
+    @Test func colorAndMaterialDifferencesAreEvidenceBoundToSameGarment() {
+        let first = profile(
+            ids: [("top", .top)],
+            colors: [("top", "color", "#FFFFFF")],
+            materials: [("top", "cotton")]
+        )
+        let wrongIdentity = StylingDiversityProfile(
+            coreGarmentIDs: ["top"],
+            silhouette: "",
+            palette: "",
+            materials: "",
+            layering: "",
+            evidence: [
+                evidence(.coreGarments, "top", id: "top", attribute: "identity"),
+                evidence(.layering, "top", id: "top", attribute: "role"),
+                StylingDiversityEvidence(
+                    id: "bad",
+                    dimension: .color,
+                    value: "#000000",
+                    garmentID: "top",
+                    attribute: "color",
+                    source: "manual",
+                    confirmationState: "manually_confirmed",
+                    confidence: 1,
+                    originalItemID: "different-item"
+                )
+            ]
+        )
+        let result = StylingDiversitySimilarityCalculator.compare(first, wrongIdentity)
+        #expect(result.colorDifference == 0)
+        #expect(result.materialDifference == 0)
+    }
+}
