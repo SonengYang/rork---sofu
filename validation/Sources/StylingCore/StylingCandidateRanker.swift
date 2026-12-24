@@ -50,15 +50,11 @@ struct StylingCandidateRanker: StylingCandidateRanking {
             let bestRuleScore = remaining.compactMap { evaluationByID[$0.id]?.weightedScore }.max()
             guard let bestRuleScore else { break }
 
-            // Diversity is allowed to arbitrate only among near-equal rule-quality
-            // candidates. It cannot rescue a low-scoring candidate from outside this band.
-            let qualityPool = remaining.filter { candidate in
-                guard let score = evaluationByID[candidate.id]?.weightedScore else { return false }
-                return score >= bestRuleScore - max(0, qualityProtectionWindow)
-            }
-            guard !qualityPool.isEmpty else { break }
-
-            let scored = qualityPool.map { candidate in
+            // Match the 08-02 arbitration contract: every eligible candidate remains
+            // in the pool, and diversity signals are subtractive soft penalties only.
+            // This preserves scene/profile score differences instead of replacing them
+            // with a near-best pool plus a positive novelty reward.
+            let scored = remaining.map { candidate in
                 (
                     candidate: candidate,
                     score: selectionScore(candidate, selected: selected, evaluationByID: evaluationByID, request: request)
@@ -99,20 +95,16 @@ struct StylingCandidateRanker: StylingCandidateRanking {
     ) -> Double {
         guard let evaluation = evaluationByID[candidate.id] else { return -.infinity }
         let base = evaluation.weightedScore
-        let diversity = diversityBonus(candidate, selected: selected)
         let overlap = selected.map { overlapRatio(candidate.garmentIDs, $0.garmentIDs) }.max() ?? 0
-        // Preserve the original overlap signal's score scale, but cap its influence
-        // at the same bounded quality-protection window. This is a soft penalty,
-        // not a duplicate-rejection gate.
-        let overlapAdjustment = min(
-            max(0, qualityProtectionWindow),
-            max(0, overlap * overlapPenalty * 100)
-        )
-        let repeatAdjustment = request.recentOutfitSignatures.contains(candidate.signature) ? min(0.25, max(0, recentRepeatPenalty)) : 0
+        let overlapAdjustment = max(0, overlap * overlapPenalty * 100)
+        let repeatAdjustment = request.recentOutfitSignatures.contains(candidate.signature)
+            ? max(0, recentRepeatPenalty) : 0
         let styleAdjustment = selected.contains {
             normalized($0.styleDirection) == normalized(candidate.styleDirection)
-        } ? 0.25 : 0
-        return base + diversity - overlapAdjustment - repeatAdjustment - styleAdjustment
+        } ? 4.0 : 0.0
+        // Diversity is strictly subtractive: it can discourage repetition but can
+        // never promote a lower rule-quality candidate with a novelty bonus.
+        return base - overlapAdjustment - repeatAdjustment - styleAdjustment
     }
 
     /// Use 08-02's evidence-aware continuous difference. Missing/unknown evidence
@@ -151,7 +143,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         if let mostSimilar = selected.map({ prior in
             (prior, overlapRatio(candidate.garmentIDs, prior.garmentIDs))
         }).max(by: { $0.1 < $1.1 }), mostSimilar.1 > 0 {
-            let amount = min(max(0, qualityProtectionWindow), max(0, mostSimilar.1 * overlapPenalty * 100))
+            let amount = max(0, mostSimilar.1 * overlapPenalty * 100)
             adjustments.append(StylingRankingAdjustment(
                 candidateID: candidate.id,
                 kind: .similarity,
@@ -183,7 +175,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
                     adjustments.append(StylingRankingAdjustment(
                         candidateID: candidate.id,
                         kind: .diversity,
-                        amount: min(0.25, bonus),
+                        amount: bonus,
                         reason: "基于已确认的多维差异给予有限软奖励；规则质量保护窗口仍优先生效。",
                         comparedCandidateID: nearest.0.id
                     ))
