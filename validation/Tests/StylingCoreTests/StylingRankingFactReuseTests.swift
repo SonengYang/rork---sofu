@@ -16,14 +16,14 @@ struct StylingRankingFactReuseTests {
 
     @Test func nineHundredCandidatesFiveLooksPreserveStableLexicalOrder() {
         let candidates = (0..<900).map { index in
-            rankingCandidate(String(format: "look-%04d", index), garments: ["top-\\(index)", "bottom-\\(index)"])
+            rankingCandidate(String(format: "look-%04d", index), garments: ["top-\(index)", "bottom-\(index)"])
         }
         let evaluations = candidates.map { rankingEvaluation($0.id) }
         let result = StylingCandidateRanker().rank(
             candidates, evaluations: evaluations,
             request: StylingRequest(requestedLookCount: 5), weights: StylingWeights()
         )
-        #expect(result.map(\\.id) == ["look-0000", "look-0001", "look-0002", "look-0003", "look-0004"])
+        #expect(result.map(\.id) == ["look-0000", "look-0001", "look-0002", "look-0003", "look-0004"])
         #expect(result.count == 5)
     }
 
@@ -92,7 +92,7 @@ struct StylingRankingFactReuseTests {
         let ranker = StylingCandidateRanker()
         let left = ranker.rankWithAudit([first, second], evaluations: evaluations, request: request, weights: StylingWeights())
         let right = ranker.rankWithAudit([first, second], evaluations: evaluations, request: request, weights: StylingWeights())
-        #expect(left.candidates.map(\\.id) == right.candidates.map(\\.id))
+        #expect(left.candidates.map(\.id) == right.candidates.map(\.id))
         #expect(left.audit.orderedCandidateIDs == right.audit.orderedCandidateIDs)
         #expect(left.audit.adjustments == right.audit.adjustments)
     }
@@ -109,9 +109,9 @@ struct StylingRankingFactReuseTests {
         let runs = (0..<5).map { _ in
             ranker.rankWithAudit(candidates, evaluations: evaluations, request: request, weights: StylingWeights())
         }
-        let expectedIDs = runs[0].candidates.map(\\.id)
+        let expectedIDs = runs[0].candidates.map(\.id)
         for result in runs.dropFirst() {
-            #expect(result.candidates.map(\\.id) == expectedIDs)
+            #expect(result.candidates.map(\.id) == expectedIDs)
             #expect(result.audit.orderedCandidateIDs == runs[0].audit.orderedCandidateIDs)
             #expect(result.audit.adjustments == runs[0].audit.adjustments)
         }
