@@ -26,6 +26,12 @@ enum LegacyItemAdapter {
     static func project(_ item: Item) -> StylingGarment {
         let unresolved = Set(item.unconfirmedAttributes ?? [])
         func known<T>(_ value: T?, _ field: String) -> T? { unresolved.contains(field) ? nil : value }
+        func isFieldUnconfirmed(_ field: String, aliases: [String] = []) -> Bool {
+            ([field] + aliases).contains { unresolved.contains($0) }
+        }
+        func knownAccessoryAttribute(_ value: String?, field: String, aliases: [String] = []) -> String? {
+            isFieldUnconfirmed(field, aliases: aliases) ? nil : nonEmpty(value)
+        }
         // Recognition UI uses "color"; older data may use "colorName".
         // Either unresolved marker protects the complete colour fact.
         let colorIsConfirmed = !unresolved.contains("color") && !unresolved.contains("colorName")
@@ -78,10 +84,11 @@ enum LegacyItemAdapter {
         if let kind = known(nonEmpty(item.kind), "kind") { cues.append(kind) }
         let source = nonEmpty(item.source) ?? "unknown"
         let normalizedSource = source.lowercased()
-        let isManualSource = ["manual", "user", "user_confirmed", "manual_entry"].contains(normalizedSource)
-        let evidenceKeys = ["color", "colorName", "fit", "fabric", "materialFeel", "silhouette", "length", "style", "styleName", "kind", "tags", "formality", "warmth", "seasons", "occasions", "collar", "neckline", "structure", "sheen", "knit", "waistRise", "legLength", "coatLength"]
-        let fieldEvidence = Dictionary(uniqueKeysWithValues: evidenceKeys.compactMap { key -> (String, StylingAttributeEvidence)? in
-            let isUnconfirmed = unresolved.contains(key) || (key == "color" && unresolved.contains("colorName"))
+        let isManualSource = ["manual", "user", "user_confirmed", "manual_entry", "手动", "手动录入"].contains(normalizedSource)
+        let evidenceKeys = ["color", "colorName", "fit", "fabric", "materialFeel", "silhouette", "length", "style", "styleName", "kind", "name", "tags", "formality", "warmth", "seasons", "occasions", "collar", "neckline", "structure", "sheen", "knit", "waistRise", "legLength", "coatLength", "jewelrySubtype", "metal", "hatStyle", "glassesStyle"]
+        var fieldEvidence = Dictionary(uniqueKeysWithValues: evidenceKeys.compactMap { key -> (String, StylingAttributeEvidence)? in
+            let aliases: [String] = key == "jewelrySubtype" ? ["jewelrySub"] : []
+            let isUnconfirmed = isFieldUnconfirmed(key, aliases: aliases) || (key == "color" && unresolved.contains("colorName"))
             let hasValue: Bool
             switch key {
             case "color": hasValue = !item.color.isEmpty
@@ -94,7 +101,12 @@ enum LegacyItemAdapter {
             case "style": hasValue = !item.style.isEmpty
             case "styleName": hasValue = item.styleName != nil
             case "kind": hasValue = item.kind != nil
+            case "name": hasValue = item.slot == .acc && !item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             case "tags": hasValue = !item.tags.isEmpty
+            case "jewelrySubtype": hasValue = item.slot == .acc && nonEmpty(item.jewelrySub) != nil
+            case "metal": hasValue = item.slot == .acc && nonEmpty(item.metal) != nil
+            case "hatStyle": hasValue = item.slot == .acc && nonEmpty(item.hatStyle) != nil
+            case "glassesStyle": hasValue = item.slot == .acc && nonEmpty(item.glassesStyle) != nil
             case "formality": hasValue = true
             case "warmth": hasValue = item.warmth != nil
             case "seasons": hasValue = item.seasons != nil
@@ -114,8 +126,17 @@ enum LegacyItemAdapter {
             let confidence = isUnconfirmed ? 0.0 : (isManualSource ? 1.0 : 0.5)
             return (key, StylingAttributeEvidence(attribute: key, source: source, confirmationState: state, confidence: confidence, originalItemID: item.id))
         })
+        if item.slot == .acc && (isFieldUnconfirmed("accessoryKind", aliases: ["accKind"]) || unresolved.contains("slot")) {
+            fieldEvidence["accessoryKind"] = StylingAttributeEvidence(
+                attribute: "accessoryKind",
+                source: source,
+                confirmationState: "ai_unconfirmed",
+                confidence: 0,
+                originalItemID: item.id
+            )
+        }
 
-        return StylingGarment(
+        let projected = StylingGarment(
             id: item.id,
             name: item.name,
             role: role,
@@ -149,10 +170,10 @@ enum LegacyItemAdapter {
             sheen: known(nonEmpty(item.sheen), "sheen"),
             knit: known(nonEmpty(item.knit), "knit"),
             ripped: known(item.ripped, "ripped"),
-            jewelrySubtype: known(nonEmpty(item.jewelrySub), "jewelrySub"),
-            metal: known(nonEmpty(item.metal), "metal"),
-            hatStyle: item.hatStyle,
-            glassesStyle: item.glassesStyle,
+            jewelrySubtype: knownAccessoryAttribute(item.jewelrySub, field: "jewelrySubtype", aliases: ["jewelrySub"]),
+            metal: knownAccessoryAttribute(item.metal, field: "metal"),
+            hatStyle: knownAccessoryAttribute(item.hatStyle, field: "hatStyle"),
+            glassesStyle: knownAccessoryAttribute(item.glassesStyle, field: "glassesStyle"),
             fitExtreme: known(nonEmpty(item.fitExtreme), "fit"),
             fitFeedback: item.fitFeedback,
             formality: known(item.formality, "formality"),
@@ -169,6 +190,7 @@ enum LegacyItemAdapter {
             fieldConfidence: Dictionary(uniqueKeysWithValues: unresolved.map { ($0, 0.0) }),
             fieldEvidence: fieldEvidence
         )
+        return AccessoryInventoryClassifier.classify(projected)
     }
 
     static func project(_ items: [Item]) -> [StylingGarment] {

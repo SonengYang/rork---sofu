@@ -13,6 +13,17 @@ enum StylingGarmentRole: String, Codable, CaseIterable, Sendable {
     case accessory
 }
 
+/// Stable accessory vocabulary projected from the legacy wardrobe without changing its single accessory role.
+enum StylingAccessoryKind: String, Codable, CaseIterable, Hashable, Sendable {
+    case scarf
+    case belt
+    case watch
+    case hat
+    case jewelry
+    case glasses
+    case tie
+}
+
 enum GarmentAvailability: String, Codable, Sendable {
     case available
     case dirty
@@ -71,6 +82,8 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
     var id: String
     var name: String
     var role: StylingGarmentRole
+    /// Optional subtype for accessory-role garments; nil means the specific kind is not established.
+    var accessoryKind: StylingAccessoryKind?
     var isCategoryKnown: Bool
     var colorHex: String?
     var secondaryColorHex: String?
@@ -126,6 +139,7 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
         id: String,
         name: String,
         role: StylingGarmentRole,
+        accessoryKind: StylingAccessoryKind? = nil,
         isCategoryKnown: Bool = true,
         colorHex: String? = nil,
         secondaryColorHex: String? = nil,
@@ -177,6 +191,7 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
         self.id = id
         self.name = name
         self.role = role
+        self.accessoryKind = accessoryKind
         self.isCategoryKnown = isCategoryKnown
         self.colorHex = colorHex
         self.secondaryColorHex = secondaryColorHex
