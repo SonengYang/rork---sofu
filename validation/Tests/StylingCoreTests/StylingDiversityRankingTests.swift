@@ -244,7 +244,7 @@ struct StylingDiversityRankingTests {
 
     private func feedbackEvidence(_ id: String, delta: Double) -> StylingFeedbackEvaluationEvidence {
         StylingFeedbackEvaluationEvidence(
-            id: "feedback-\\(id)",
+            id: "feedback-\(id)",
             feedbackIDs: [id],
             target: StylingFeedbackTarget(level: .style, identifier: "极简"),
             dimension: .personalStyle,
@@ -268,7 +268,7 @@ struct StylingDiversityRankingTests {
             request: StylingRequest(requestedLookCount: 2),
             weights: StylingWeights()
         )
-        #expect(result.candidates.map(\\.id).first == "a-liked")
+        #expect(result.candidates.map(\.id).first == "a-liked")
         let adjustment = result.audit.adjustments.first {
             $0.kind == .feedbackPreference && $0.candidateID == "b-disliked"
         }
@@ -290,7 +290,7 @@ struct StylingDiversityRankingTests {
             request: StylingRequest(requestedLookCount: 2),
             weights: StylingWeights()
         )
-        #expect(result.candidates.map(\\.id) == ["a-first", "b-preferred"])
+        #expect(result.candidates.map(\.id) == ["a-first", "b-preferred"])
         #expect(!result.audit.adjustments.contains {
             $0.kind == .feedbackPreference && $0.candidateID == "b-preferred"
         })
@@ -335,7 +335,7 @@ struct StylingDiversityRankingTests {
             request: StylingRequest(requestedLookCount: 2),
             weights: StylingWeights()
         )
-        #expect(result.candidates.map(\\.id) == ["a-best", "b-middle"])
+        #expect(result.candidates.map(\.id) == ["a-best", "b-middle"])
         #expect(!result.audit.adjustments.contains {
             $0.candidateID == "c-weak" && $0.kind == .feedbackPreference
         })
@@ -358,7 +358,7 @@ struct StylingDiversityRankingTests {
             request: StylingRequest(requestedLookCount: 2),
             weights: StylingWeights()
         )
-        #expect(result.candidates.map(\\.id) == ["legal"])
+        #expect(result.candidates.map(\.id) == ["legal"])
         #expect(!result.audit.adjustments.contains {
             $0.candidateID == "blocked-by-hard-rule" && $0.kind == .feedbackPreference
         })
