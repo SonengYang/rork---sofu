@@ -44,6 +44,14 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         var remaining = eligible
         var selected: [StylingCandidate] = []
         var adjustments: [StylingRankingAdjustment] = []
+        if request.requestID == "e2e-rainy-business" || request.requestID == "e2e-other-profile" {
+            let details = eligible.map { candidate -> String in
+                let evaluation = evaluationByID[candidate.id]!
+                let proportion = evaluation.dimensionScores.first(where: { $0.dimension == .proportion })?.score ?? -1
+                return "\(candidate.id):score=\(evaluation.weightedScore),proportion=\(proportion)"
+            }.joined(separator: ";")
+            print("RANK_DEBUG \(request.requestID): \(details)")
+        }
 
         // Preserve the existing requested-count cap and bounded one-pass candidate pool.
         while !remaining.isEmpty && selected.count < request.requestedLookCount {
