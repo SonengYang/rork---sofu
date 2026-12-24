@@ -21,6 +21,22 @@ enum StylingFeedbackTargetLevel: String, Codable, CaseIterable, Sendable {
     case scene
 }
 
+/// Distinguishes preference evidence from passive or usage observations.
+enum StylingFeedbackSignalKind: String, Codable, Sendable {
+    case positivePreference
+    case negativePreference
+    case neutralObservation
+    case usageObservation
+    case ratingPreference
+}
+
+struct StylingFeedbackInterpretation: Equatable, Sendable {
+    let kind: StylingFeedbackSignalKind
+    let preferenceSignal: Double?
+    let target: StylingFeedbackTarget
+    let scene: String
+}
+
 /// Identifies exactly what the user reacted to. A whole-outfit reaction stays at .outfit
 /// unless the user explicitly selects a narrower target.
 struct StylingFeedbackTarget: Codable, Hashable, Sendable {
@@ -126,6 +142,62 @@ struct StylingFeedbackEvent: Codable, Hashable, Sendable, Identifiable {
         !outfitSignature.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
         !garmentIDs.isEmpty &&
         garmentIDs.allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
+
+    /// Converts an action into a target-scoped soft signal. Skip and worn are observations,
+    /// never inferred likes or dislikes. Confidence scales preference magnitude only.
+    var interpretation: StylingFeedbackInterpretation {
+        let kind: StylingFeedbackSignalKind
+        let rawSignal: Double?
+        switch action {
+        case .liked:
+            kind = .positivePreference
+            rawSignal = 0.6
+        case .disliked:
+            kind = .negativePreference
+            rawSignal = -0.7
+        case .favorited:
+            kind = .positivePreference
+            rawSignal = 0.8
+        case .skipped:
+            kind = .neutralObservation
+            rawSignal = nil
+        case .worn:
+            kind = .usageObservation
+            rawSignal = nil
+        case .rated:
+            let ratingSignal = rating.map { Double($0 - 3) / 2 }
+            kind = .ratingPreference
+            rawSignal = ratingSignal == 0 ? nil : ratingSignal
+        }
+        return StylingFeedbackInterpretation(
+            kind: kind,
+            preferenceSignal: rawSignal.map { $0 * confidence },
+            target: target,
+            scene: context.occasion
+        )
+    }
+
+    /// Reverted events stay auditable but cannot contribute to preference learning.
+    var isEligibleForPreferenceLearning: Bool {
+        !isReverted && interpretation.preferenceSignal != nil
+    }
+
+    /// Deduplicates click retries only when the full semantic target and context match.
+    /// Different target levels and later intentional actions remain distinct.
+    func isRepeatedSubmission(of other: StylingFeedbackEvent, within window: TimeInterval = 3) -> Bool {
+        guard userID == other.userID,
+              candidateID == other.candidateID,
+              outfitSignature == other.outfitSignature,
+              garmentIDs == other.garmentIDs,
+              action == other.action,
+              target == other.target,
+              context == other.context,
+              rating == other.rating,
+              !isReverted,
+              !other.isReverted else { return false }
+        return abs(occurredAt.timeIntervalSince(other.occurredAt)) <= max(0, window)
     }
 
     private enum CodingKeys: String, CodingKey {
