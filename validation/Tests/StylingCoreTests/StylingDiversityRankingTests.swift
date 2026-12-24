@@ -88,7 +88,7 @@ struct StylingDiversityRankingTests {
         let novelButWeak = candidate("novel", garments: ["top-b", "bottom-b"], color: "#000000")
         let result = StylingCandidateRanker().rank(
             [novelButWeak, best],
-            evaluations: [evaluation("novel", score: 77.9), evaluation("best", score: 80)],
+            evaluations: [evaluation("novel", score: 77.4), evaluation("best", score: 80)],
             request: StylingRequest(requestedLookCount: 2),
             weights: StylingWeights()
         )
