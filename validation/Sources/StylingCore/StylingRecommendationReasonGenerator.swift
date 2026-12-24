@@ -31,7 +31,7 @@ enum StylingRecommendationReasonGenerator {
 
         // Eligibility comes from the existing hard-constraint prefilter/checker.
         add(.hardConstraintPass, .practicality, .wardrobeFacts, 100,
-            max(0.5, evaluation.confidence), "硬性约束检查",
+            1.0, "硬性约束检查",
             "该搭配已通过当前硬性约束检查；这表示满足已知边界，不代表额外审美加分。",
             ["hard-constraint-checker"])
 
@@ -46,8 +46,8 @@ enum StylingRecommendationReasonGenerator {
             case .visualHarmony, .materialHarmony, .wardrobeDiscovery, .simplicity: domain = .wardrobeFacts
             }
             add(.ruleEvaluation, item.dimension, domain, item.score, item.confidence,
-                "规则评价",
-                "规则评价在「\(item.dimension.rawValue)」维度得到 \(Int(item.score.rounded())) 分：\(item.explanation)",
+                "评价维度结果",
+                "评价在「\(item.dimension.rawValue)」维度得到 \(Int(item.score.rounded())) 分：\(item.explanation)",
                 ["dimension-score:\(item.dimension.rawValue)"])
         }
 
@@ -65,14 +65,18 @@ enum StylingRecommendationReasonGenerator {
                 "风格锚点「\(item.anchorID)」的 \(item.parameterKey) 与已记录衣物事实相符：\(item.observedValues.joined(separator: "、"))。",
                 ["anchor:\(item.anchorID):\(item.parameterKey)"])
         }
+        let personalStyleScore = evaluation.dimensionScores.first { $0.dimension == .personalStyle }
         for item in evaluation.styleProfileEvidence ?? [] where item.scoreDelta > 0 && !item.matchedFacts.isEmpty {
+            guard let score = personalStyleScore else { continue }
             add(.personalProfileMatch, .personalStyle, .personalPreference,
-                70 + min(20, item.scoreDelta), item.confidence, "个人风格档案",
+                score.score, min(score.confidence, item.confidence), "个人风格档案",
                 "个人风格档案匹配：\(item.explanation)；匹配事实：\(item.matchedFacts.joined(separator: "、"))。这是档案匹配信号，不等同于本次明确表达的喜欢。",
                 ["style-profile:\(item.id)"])
         }
+        let proportionScore = evaluation.dimensionScores.first { $0.dimension == .proportion }
         for item in evaluation.personalFitEvidence ?? [] where !item.bodyFacts.isEmpty && !item.garmentFacts.isEmpty && !item.suggestion.isEmpty {
-            add(.personalFit, .proportion, .bodyProfile, 75, item.confidence, "身材与版型依据",
+            guard let score = proportionScore else { continue }
+            add(.personalFit, .proportion, .bodyProfile, score.score, min(score.confidence, item.confidence), "身材与版型依据",
                 "\(item.suggestion)；身体事实：\(item.bodyFacts.joined(separator: "、"))；衣物事实：\(item.garmentFacts.joined(separator: "、"))。",
                 ["personal-fit:\(item.id)"], item.garmentIDs)
         }
@@ -90,7 +94,17 @@ enum StylingRecommendationReasonGenerator {
             }
             if let weather = scene.weather {
                 let fields = weather.freshFieldEvidence(at: date)
-                let usable = fields.keys.sorted().filter { fields[$0]!.confidence >= 0.5 }
+                let usable = fields.keys.sorted().filter { key in
+                    guard let evidence = fields[key], evidence.confidence >= 0.5 else { return false }
+                    switch key {
+                    case "temperatureRange": return weather.temperatureRange?.isValid == true
+                    case "feelsLikeRange": return weather.feelsLikeRange?.isValid == true
+                    case "humidityPercent": return weather.humidityPercent != nil
+                    case "precipitation": return weather.precipitation != nil
+                    case "wind": return weather.wind != nil
+                    default: return false
+                    }
+                }
                 if !usable.isEmpty, let score = evaluation.dimensionScores.first(where: { $0.dimension == .practicality }),
                    score.score >= 70, score.confidence >= 0.5 {
                     add(.sceneFit, .practicality, .sceneEnvironment, score.score,
@@ -103,9 +117,10 @@ enum StylingRecommendationReasonGenerator {
         }
 
         for item in evaluation.feedbackEvidence ?? [] where abs(item.scoreDelta) >= 0.15 {
+            guard let score = evaluation.dimensionScores.first(where: { $0.dimension == item.dimension }) else { continue }
             let direction = item.scoreDelta > 0 ? "正向" : "负向"
-            add(.feedbackPreference, item.dimension, .personalPreference, 70, item.confidence,
-                "用户反馈（独立偏好证据）",
+            add(.feedbackPreference, item.dimension, .personalPreference, score.score,
+                min(item.confidence, score.confidence), "用户反馈（独立偏好证据）",
                 "与本套相关的用户反馈在「\(item.dimension.rawValue)」维度呈\(direction)倾向；这是独立软偏好信号，不是硬性要求，也不代表仅凭行为次数认定喜好。",
                 item.feedbackIDs.map { "feedback:\($0)" })
         }
@@ -117,8 +132,9 @@ enum StylingRecommendationReasonGenerator {
             let text = feedback
                 ? "排序阶段根据已记录的负向反馈应用软惩罚：\(item.reason)"
                 : "多样性排序取舍：\(item.reason)"
+            let rankingScore = evaluation.dimensionScores.first { $0.dimension == .diversity }?.score ?? evaluation.weightedScore
             add(kind, .diversity, feedback ? .personalPreference : .recommendationHistory,
-                70, 0.7, label, text,
+                rankingScore, 0.7, label, text,
                 ["ranking:\(item.kind.rawValue):\(item.candidateID):\(item.comparedCandidateID ?? "none")"])
         }
         return output
