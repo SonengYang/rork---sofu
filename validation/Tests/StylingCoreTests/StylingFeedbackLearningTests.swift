@@ -152,4 +152,25 @@ struct StylingFeedbackLearningTests {
         #expect(ledger.events.map(\.feedbackID) == ["later"])
     }
 
+    @Test func duplicateFeedbackRetriesIncrementIgnoredEventCountExactlyOnce() {
+        let original = event("retry-original")
+        var sameCandidateRetry = event("retry-attempt")
+        sameCandidateRetry.candidateID = original.candidateID
+        sameCandidateRetry.occurredAt = original.occurredAt.addingTimeInterval(1)
+
+        let retryResult = StylingFeedbackLearner.learn(
+            events: [original, sameCandidateRetry],
+            userID: "user-1", scene: "通勤", asOf: now
+        )
+        #expect(retryResult.records.count == 1)
+        #expect(retryResult.ignoredEventCount == 1)
+
+        let repeatedOriginalResult = StylingFeedbackLearner.learn(
+            events: [original, original],
+            userID: "user-1", scene: "通勤", asOf: now
+        )
+        #expect(repeatedOriginalResult.records.count == 1)
+        #expect(repeatedOriginalResult.ignoredEventCount == 1)
+    }
+
 }
