@@ -68,7 +68,7 @@ struct KnowledgeLoaderTests {
         #expect(throws: KnowledgeRegistryError.relationLibraryMismatch(
             sourceID: "accessory-load-1", targetID: "anchor-load-1", expected: .technique, actual: .anchor
         )) {
-            try KnowledgeRegistry.loadFixture(value)
+            try KnowledgeRegistry(snapshot: value)
         }
     }
 
