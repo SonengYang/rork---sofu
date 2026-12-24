@@ -168,6 +168,14 @@ struct StylingRankingAuditTests {
         #expect(dimensions.contains(StylingScoreDimension.lifestyleFit))
         #expect(dimensions.contains(StylingScoreDimension.occasionFit))
         #expect(dimensions.contains(StylingScoreDimension.materialHarmony))
+        for reason in reasons {
+            let matched = evaluation.dimensionScores.first { $0.dimension == reason.dimension }
+            if matched == nil || reason.score != matched!.score || reason.confidence != matched!.confidence
+                || reason.explanation != matched!.explanation || reason.confidence < 0.5
+                || reason.supportingGarmentIDs != candidate.garmentIDs {
+                print("TASK10_REASON_DIAGNOSTIC kind=\(String(describing: reason.reasonKind)) dimension=\(reason.dimension.rawValue) score=\(reason.score) expectedScore=\(String(describing: matched?.score)) confidence=\(reason.confidence) expectedConfidence=\(String(describing: matched?.confidence)) explanationMatches=\(reason.explanation == matched?.explanation) garmentIDsMatch=\(reason.supportingGarmentIDs == candidate.garmentIDs) reasonGarments=\(reason.supportingGarmentIDs) candidateGarments=\(candidate.garmentIDs)")
+            }
+        }
         #expect(reasons.allSatisfy { reason in
             guard let score = evaluation.dimensionScores.first(where: { $0.dimension == reason.dimension }) else { return false }
             return reason.score == score.score
