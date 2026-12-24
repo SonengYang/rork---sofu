@@ -42,17 +42,50 @@ enum StylingDiversitySimilarityCalculator {
         }
     }
 
+    struct FeatureSnapshot: Sendable {
+        let coreWeights: [String: Double]
+        let styleValue: String?
+        let styleConfidence: Double?
+        let colorByRole: [StylingGarmentRole: [StylingDiversityEvidence]]
+        let silhouetteByRole: [StylingGarmentRole: [StylingDiversityEvidence]]
+        let materialByRole: [StylingGarmentRole: [StylingDiversityEvidence]]
+        let layeringRoleCounts: [StylingGarmentRole: Int]
+    }
+
+    static func makeSnapshot(_ profile: StylingDiversityProfile) -> FeatureSnapshot {
+        let style = groundedStyle(profile)
+        return FeatureSnapshot(
+            coreWeights: coreWeights(profile),
+            styleValue: style?.value,
+            styleConfidence: style?.confidence,
+            colorByRole: groupedEvidenceByRole(profile, dimension: .color),
+            silhouetteByRole: groupedEvidenceByRole(profile, dimension: .silhouette),
+            materialByRole: groupedEvidenceByRole(profile, dimension: .material),
+            layeringRoleCounts: roleCounts(profile)
+        )
+    }
+
     static func compare(
         _ lhs: StylingDiversityProfile,
         _ rhs: StylingDiversityProfile
     ) -> StylingDiversitySimilarity {
+        compare(makeSnapshot(lhs), makeSnapshot(rhs))
+    }
+
+    static func compare(
+        _ lhs: FeatureSnapshot,
+        _ rhs: FeatureSnapshot
+    ) -> StylingDiversitySimilarity {
         let dimensions: [StylingDiversityDimension: WeightedDimension] = [
-            .coreGarments: compareCore(lhs, rhs),
-            .styleDirection: compareStyle(lhs, rhs),
-            .color: compareAttributes(lhs, rhs, dimension: .color),
-            .silhouette: compareAttributes(lhs, rhs, dimension: .silhouette),
-            .material: compareAttributes(lhs, rhs, dimension: .material),
-            .layering: compareLayering(lhs, rhs)
+            .coreGarments: compareCore(lhs.coreWeights, rhs.coreWeights),
+            .styleDirection: compareStyle(
+                lhs.styleValue, lhs.styleConfidence,
+                rhs.styleValue, rhs.styleConfidence
+            ),
+            .color: compareAttributes(lhs.colorByRole, rhs.colorByRole, dimension: .color),
+            .silhouette: compareAttributes(lhs.silhouetteByRole, rhs.silhouetteByRole, dimension: .silhouette),
+            .material: compareAttributes(lhs.materialByRole, rhs.materialByRole, dimension: .material),
+            .layering: compareLayering(lhs.layeringRoleCounts, rhs.layeringRoleCounts)
         ]
 
         let availableWeight = dimensionWeights.reduce(0.0) { partial, item in
@@ -78,11 +111,9 @@ enum StylingDiversitySimilarityCalculator {
     }
 
     private static func compareCore(
-        _ lhs: StylingDiversityProfile,
-        _ rhs: StylingDiversityProfile
+        _ left: [String: Double],
+        _ right: [String: Double]
     ) -> WeightedDimension {
-        let left = coreWeights(lhs)
-        let right = coreWeights(rhs)
         // A missing profile is not evidence that every garment differs.
         guard !left.isEmpty, !right.isEmpty else {
             return WeightedDimension(difference: 0, coverage: 0)
@@ -114,16 +145,19 @@ enum StylingDiversitySimilarityCalculator {
     }
 
     private static func compareStyle(
-        _ lhs: StylingDiversityProfile,
-        _ rhs: StylingDiversityProfile
+        _ leftValue: String?,
+        _ leftConfidence: Double?,
+        _ rightValue: String?,
+        _ rightConfidence: Double?
     ) -> WeightedDimension {
-        guard let left = groundedStyle(lhs), let right = groundedStyle(rhs) else {
+        guard let leftValue, let leftConfidence,
+              let rightValue, let rightConfidence else {
             return WeightedDimension(difference: 0, coverage: 0)
         }
-        let difference: Double = normalized(left.value) == normalized(right.value) ? 0.0 : 1.0
+        let difference: Double = normalized(leftValue) == normalized(rightValue) ? 0.0 : 1.0
         return WeightedDimension(
             difference: difference,
-            coverage: min(left.confidence, right.confidence)
+            coverage: min(leftConfidence, rightConfidence)
         )
     }
 
@@ -137,14 +171,12 @@ enum StylingDiversitySimilarityCalculator {
     }
 
     private static func compareAttributes(
-        _ lhs: StylingDiversityProfile,
-        _ rhs: StylingDiversityProfile,
+        _ left: [StylingGarmentRole: [StylingDiversityEvidence]],
+        _ right: [StylingGarmentRole: [StylingDiversityEvidence]],
         dimension: StylingDiversityDimension
     ) -> WeightedDimension {
         // Garments need not share IDs between candidates. Compare confirmed facts by
         // equivalent wardrobe role (top-to-top, bottom-to-bottom, etc.), not by identity.
-        let left = groupedEvidenceByRole(lhs, dimension: dimension)
-        let right = groupedEvidenceByRole(rhs, dimension: dimension)
         let commonRoles = Set(left.keys).intersection(right.keys)
         var total = 0.0
         var weight = 0.0
@@ -290,11 +322,9 @@ enum StylingDiversitySimilarityCalculator {
     }
 
     private static func compareLayering(
-        _ lhs: StylingDiversityProfile,
-        _ rhs: StylingDiversityProfile
+        _ left: [StylingGarmentRole: Int],
+        _ right: [StylingGarmentRole: Int]
     ) -> WeightedDimension {
-        let left = roleCounts(lhs)
-        let right = roleCounts(rhs)
         guard !left.isEmpty, !right.isEmpty else {
             return WeightedDimension(difference: 0, coverage: 0)
         }

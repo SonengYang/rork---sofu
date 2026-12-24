@@ -114,9 +114,15 @@ struct StylingEngine: Sendable {
         }
         let ranked = rankingResult.candidates
         let selectedIDs = Set(ranked.map(\.id))
-        let rankedEvaluations = ranked.compactMap { candidate in
-            evaluations.first { $0.candidateID == candidate.id }
-        }
+        let evaluationByID = Dictionary(
+            evaluations.map { ($0.candidateID, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let adjustmentsByCandidateID = Dictionary(
+            grouping: rankingResult.audit.adjustments,
+            by: \.candidateID
+        )
+        let rankedEvaluations = ranked.compactMap { evaluationByID[$0.id] }
 
         var diagnostics: [String] = []
         if !request.preferredGarmentIDs.isEmpty {
@@ -145,8 +151,8 @@ struct StylingEngine: Sendable {
             usedFallback: false,
             rankingAudit: rankingResult.audit,
             recommendationReasons: Dictionary(uniqueKeysWithValues: ranked.compactMap { candidate in
-                guard let evaluation = evaluations.first(where: { $0.candidateID == candidate.id }) else { return nil }
-                let adjustments = rankingResult.audit.adjustments.filter { $0.candidateID == candidate.id }
+                guard let evaluation = evaluationByID[candidate.id] else { return nil }
+                let adjustments = adjustmentsByCandidateID[candidate.id] ?? []
                 return (candidate.id, StylingRecommendationReasonGenerator.generate(
                     candidate: candidate, evaluation: evaluation,
                     rankingAdjustments: adjustments, request: evaluationRequest

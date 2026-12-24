@@ -25,6 +25,9 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         let candidate: StylingCandidate
         let ruleBaseScore: Double
         let feedbackPenalty: Double
+        let diversitySnapshot: StylingDiversitySimilarityCalculator.FeatureSnapshot?
+        let nonReusableGarmentIDs: Set<String>
+        let normalizedStyleDirection: String
     }
 
     func rank(
@@ -57,14 +60,21 @@ struct StylingCandidateRanker: StylingCandidateRanking {
                   !request.excludedOutfitSignatures.contains(candidate.signature) else {
                 continue
             }
+            let nonReusableIDs = Set(candidate.garmentIDs).subtracting(reusableGarmentIDs)
+            let diversitySnapshot = candidate.diversityProfile.map {
+                StylingDiversitySimilarityCalculator.makeSnapshot($0)
+            }
             eligible.append(RankedCandidate(
                 candidate: candidate,
                 ruleBaseScore: ruleBaseScore(for: evaluation, weights: weights),
-                feedbackPenalty: feedbackPreferencePenalty(for: evaluation, weights: weights)
+                feedbackPenalty: feedbackPreferencePenalty(for: evaluation, weights: weights),
+                diversitySnapshot: diversitySnapshot,
+                nonReusableGarmentIDs: nonReusableIDs,
+                normalizedStyleDirection: normalized(candidate.styleDirection)
             ))
         }
 
-        var selected: [StylingCandidate] = []
+        var selected: [RankedCandidate] = []
         selected.reserveCapacity(min(request.requestedLookCount, eligible.count))
         var selectedIDs = Set<String>()
         var adjustments: [StylingRankingAdjustment] = []
@@ -87,9 +97,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
             var bestSelectionScore = -Double.infinity
             for entry in eligible where !selectedIDs.contains(entry.candidate.id) {
                 let score = selectionScore(
-                    entry.candidate,
-                    ruleBaseScore: entry.ruleBaseScore,
-                    feedbackPenalty: entry.feedbackPenalty,
+                    entry,
                     bestRuleScore: bestRuleScore,
                     selected: selected,
                     request: request
@@ -115,45 +123,45 @@ struct StylingCandidateRanker: StylingCandidateRanking {
             guard let nextEntry = bestEntry else { break }
             let next = nextEntry.candidate
             appendAudit(
-                for: next,
+                for: nextEntry,
                 selected: selected,
-                evaluationByID: evaluationByID,
                 request: request,
-                weights: weights,
                 bestRuleScore: bestRuleScore,
                 into: &adjustments
             )
-            selected.append(next)
+            selected.append(nextEntry)
             selectedIDs.insert(next.id)
         }
 
         return Selection(
-            candidates: selected,
+            candidates: selected.map(\.candidate),
             audit: StylingRankingAudit(
-                orderedCandidateIDs: selected.map(\.id),
+                orderedCandidateIDs: selected.map { $0.candidate.id },
                 adjustments: adjustments
             )
         )
     }
 
     private func selectionScore(
-        _ candidate: StylingCandidate,
-        ruleBaseScore base: Double,
-        feedbackPenalty: Double,
+        _ entry: RankedCandidate,
         bestRuleScore: Double,
-        selected: [StylingCandidate],
+        selected: [RankedCandidate],
         request: StylingRequest
     ) -> Double {
+        let candidate = entry.candidate
+        let base = entry.ruleBaseScore
         let isQualityQualified = base >= bestRuleScore - max(0, qualityProtectionWindow)
-        let boundedFeedbackPenalty = isQualityQualified ? feedbackPenalty : 0
-        let overlap = selected.map { overlapRatio(candidate.garmentIDs, $0.garmentIDs) }.max() ?? 0
+        let boundedFeedbackPenalty = isQualityQualified ? entry.feedbackPenalty : 0
+        let overlap = selected.map {
+            overlapRatio(entry.nonReusableGarmentIDs, $0.nonReusableGarmentIDs)
+        }.max() ?? 0
         let overlapAdjustment = max(0, overlap * overlapPenalty * 100)
         let repeatAdjustment = request.recentOutfitSignatures.contains(candidate.signature)
             ? max(0, recentRepeatPenalty) : 0
         let styleAdjustment = selected.contains {
-            normalized($0.styleDirection) == normalized(candidate.styleDirection)
+            $0.normalizedStyleDirection == entry.normalizedStyleDirection
         } ? 4.0 : 0.0
-        let coverageAdjustment = isQualityQualified ? coveragePenalty(candidate, selected: selected) : 0
+        let coverageAdjustment = isQualityQualified ? coveragePenalty(entry, selected: selected) : 0
         // Feedback is applied first, then the existing diversity adjustments. Both are
         // subtractive only; feedback is capped and neither channel changes eligibility.
         return base - boundedFeedbackPenalty - overlapAdjustment - repeatAdjustment - styleAdjustment - coverageAdjustment
@@ -195,13 +203,13 @@ struct StylingCandidateRanker: StylingCandidateRanking {
     /// Reuse the 08-01/08-02 evidence and similarity model. Similarity to the
     /// nearest selected look incurs a small penalty; unknown evidence is neutral.
     private func coveragePenalty(
-        _ candidate: StylingCandidate,
-        selected: [StylingCandidate]
+        _ entry: RankedCandidate,
+        selected: [RankedCandidate]
     ) -> Double {
-        guard !selected.isEmpty, let profile = candidate.diversityProfile else { return 0 }
+        guard !selected.isEmpty, let snapshot = entry.diversitySnapshot else { return 0 }
         let comparisons = selected.compactMap { prior -> StylingDiversitySimilarity? in
-            guard let priorProfile = prior.diversityProfile else { return nil }
-            let result = StylingDiversitySimilarityCalculator.compare(profile, priorProfile)
+            guard let priorSnapshot = prior.diversitySnapshot else { return nil }
+            let result = StylingDiversitySimilarityCalculator.compare(snapshot, priorSnapshot)
             return result.hasComparableEvidence ? result : nil
         }
         guard let nearest = comparisons.min(by: { $0.overallDifference < $1.overallDifference }) else { return 0 }
@@ -211,19 +219,16 @@ struct StylingCandidateRanker: StylingCandidateRanking {
     }
 
     private func appendAudit(
-        for candidate: StylingCandidate,
-        selected: [StylingCandidate],
-        evaluationByID: [String: StylingEvaluation],
+        for entry: RankedCandidate,
+        selected: [RankedCandidate],
         request: StylingRequest,
-        weights: StylingWeights,
         bestRuleScore: Double,
         into adjustments: inout [StylingRankingAdjustment]
     ) {
-        guard let evaluation = evaluationByID[candidate.id] else { return }
-        let ruleScore = ruleBaseScore(for: evaluation, weights: weights)
+        let candidate = entry.candidate
+        let ruleScore = entry.ruleBaseScore
         let isQualityQualified = ruleScore >= bestRuleScore - max(0, qualityProtectionWindow)
-        let feedbackPenalty = isQualityQualified
-            ? feedbackPreferencePenalty(for: evaluation, weights: weights) : 0
+        let feedbackPenalty = isQualityQualified ? entry.feedbackPenalty : 0
         if feedbackPenalty > 0 {
             adjustments.append(StylingRankingAdjustment(
                 candidateID: candidate.id,
@@ -241,7 +246,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
             ))
         }
         if let mostSimilar = selected.map({ prior in
-            (prior, overlapRatio(candidate.garmentIDs, prior.garmentIDs))
+            (prior, overlapRatio(entry.nonReusableGarmentIDs, prior.nonReusableGarmentIDs))
         }).max(by: { $0.1 < $1.1 }), mostSimilar.1 > 0 {
             let amount = max(0, mostSimilar.1 * overlapPenalty * 100)
             adjustments.append(StylingRankingAdjustment(
@@ -249,24 +254,24 @@ struct StylingCandidateRanker: StylingCandidateRanking {
                 kind: .similarity,
                 amount: amount,
                 reason: "与已选搭配存在核心单品重合；按 08-02 基线应用重合软惩罚。",
-                comparedCandidateID: mostSimilar.0.id
+                comparedCandidateID: mostSimilar.0.candidate.id
             ))
         }
         if let sameDirection = selected.first(where: {
-            normalized($0.styleDirection) == normalized(candidate.styleDirection)
+            $0.normalizedStyleDirection == entry.normalizedStyleDirection
         }) {
             adjustments.append(StylingRankingAdjustment(
                 candidateID: candidate.id,
                 kind: .repeatedStyleDirection,
                 amount: 4,
                 reason: "记录相同风格方向信号；实际排序仅采用轻量软调整。",
-                comparedCandidateID: sameDirection.id
+                comparedCandidateID: sameDirection.candidate.id
             ))
         }
-        if let profile = candidate.diversityProfile {
-            let comparisons = selected.compactMap { prior -> (StylingCandidate, StylingDiversitySimilarity)? in
-                guard let priorProfile = prior.diversityProfile else { return nil }
-                let result = StylingDiversitySimilarityCalculator.compare(profile, priorProfile)
+        if let snapshot = entry.diversitySnapshot {
+            let comparisons = selected.compactMap { prior -> (RankedCandidate, StylingDiversitySimilarity)? in
+                guard let priorSnapshot = prior.diversitySnapshot else { return nil }
+                let result = StylingDiversitySimilarityCalculator.compare(snapshot, priorSnapshot)
                 return result.hasComparableEvidence ? (prior, result) : nil
             }
             if let nearest = comparisons.min(by: { $0.1.overallDifference < $1.1.overallDifference }) {
@@ -279,16 +284,14 @@ struct StylingCandidateRanker: StylingCandidateRanking {
                         kind: .diversity,
                         amount: amount,
                         reason: "与已选搭配的已确认风格及造型特征相似；在规则质量窗口内应用有限覆盖惩罚。",
-                        comparedCandidateID: nearest.0.id
+                        comparedCandidateID: nearest.0.candidate.id
                     ))
                 }
             }
         }
     }
 
-    private func overlapRatio(_ lhs: [String], _ rhs: [String]) -> Double {
-        let a = Set(lhs).subtracting(reusableGarmentIDs)
-        let b = Set(rhs).subtracting(reusableGarmentIDs)
+    private func overlapRatio(_ a: Set<String>, _ b: Set<String>) -> Double {
         guard !a.isEmpty || !b.isEmpty else { return 0 }
         return Double(a.intersection(b).count) / Double(max(1, a.union(b).count))
     }
