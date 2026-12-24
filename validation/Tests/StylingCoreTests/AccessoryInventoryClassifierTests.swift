@@ -243,7 +243,7 @@ struct AccessoryInventoryClassifierTests {
         ))
         for key in ["jewelrySubtype", "metal", "hatStyle", "glassesStyle"] {
             #expect(projected.fieldEvidence?[key]?.confirmationState == "manually_confirmed")
-            #expect(projected.fieldEvidence?[key]?.source == "manual")
+            #expect(projected.fieldEvidence?[key]?.source == "手动")
             #expect(projected.fieldEvidence?[key]?.originalItemID == "manual-details-01")
         }
         #expect(projected.jewelrySubtype == "chain_fine")
