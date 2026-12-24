@@ -594,10 +594,17 @@ struct StylingTransformation: Codable, Hashable, Sendable, Identifiable {
 struct StylingDiversityProfile: Codable, Hashable, Sendable {
     /// Foundation pieces only; shoes, bags and accessories may be reused.
     var coreGarmentIDs: Set<String>
+    /// Legacy summaries retained for backward compatibility. New diversity comparisons
+    /// must use evidence, not infer certainty from these display/search strings.
     var silhouette: String
     var palette: String
     var materials: String
     var layering: String
+    /// Candidate direction is descriptive; supporting evidence is stored separately.
+    var styleDirection: String? = nil
+    /// Only source-attributed, item-linked facts suitable for evidence-aware comparison.
+    /// Optional to keep previously encoded candidate profiles decodable.
+    var evidence: [StylingDiversityEvidence]? = nil
 }
 
 enum StylingOutfitCompleteness: String, Codable, Sendable {

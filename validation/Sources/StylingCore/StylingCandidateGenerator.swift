@@ -235,7 +235,7 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
                         return "部分搭配：衣橱当前缺少\(missingNames.joined(separator: "、"))。\(baseReason)"
                     }(),
                     generationSource: "wardrobe_search",
-                    diversityProfile: diversityProfile(for: selected),
+                    diversityProfile: StylingDiversityEvidenceBuilder.build(for: selected, styleDirection: styleDirection),
                     completeness: completeness,
                     missingRoles: candidateMissingRoles
                 )
@@ -322,17 +322,6 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
             }
         }
         return result
-    }
-
-    private func diversityProfile(for garments: [StylingGarment]) -> StylingDiversityProfile {
-        let core = Set(garments.filter { [.top, .bottom, .onePiece, .outerwear].contains($0.role) }.map(\.id))
-        let silhouette = garments.filter { [.top, .bottom, .onePiece, .outerwear].contains($0.role) }
-            .map { "\(String(describing: $0.role)):\($0.silhouette ?? $0.fit ?? $0.length ?? "-")" }
-            .sorted().joined(separator: "|")
-        let palette = garments.compactMap { $0.colorFamily ?? $0.colorHex }.sorted().joined(separator: "|")
-        let materials = garments.compactMap { $0.materialFeel ?? $0.fabric ?? $0.structure }.sorted().joined(separator: "|")
-        let layering = "tops:\(garments.filter { $0.role == .top }.count)|outer:\(garments.filter { $0.role == .outerwear }.count)|onepiece:\(garments.filter { $0.role == .onePiece }.count)"
-        return StylingDiversityProfile(coreGarmentIDs: core, silhouette: silhouette, palette: palette, materials: materials, layering: layering)
     }
 
     private func styleDirections(
