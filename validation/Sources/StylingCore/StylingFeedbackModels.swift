@@ -1,0 +1,225 @@
+import Foundation
+
+// MARK: - User feedback event model (09-01)
+
+// Feedback events are immutable observations except for the explicit reversible state.
+// They do not mutate wardrobe eligibility, hard constraints, or user-profile weights.
+enum StylingFeedbackAction: String, Codable, CaseIterable, Sendable {
+    case liked
+    case disliked
+    case favorited
+    case skipped
+    case worn
+    case rated
+}
+
+enum StylingFeedbackTargetLevel: String, Codable, CaseIterable, Sendable {
+    case outfit
+    case garment
+    case style
+    case detail
+    case scene
+}
+
+/// Identifies exactly what the user reacted to. A whole-outfit reaction stays at .outfit
+/// unless the user explicitly selects a narrower target.
+struct StylingFeedbackTarget: Codable, Hashable, Sendable {
+    var level: StylingFeedbackTargetLevel
+    var identifier: String?
+    var attribute: String?
+
+    init(level: StylingFeedbackTargetLevel = .outfit, identifier: String? = nil, attribute: String? = nil) {
+        self.level = level
+        self.identifier = Self.nonEmpty(identifier)
+        self.attribute = Self.nonEmpty(attribute)
+    }
+
+    private static func nonEmpty(_ value: String?) -> String? {
+        guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+        return value
+    }
+}
+
+/// A versioned snapshot of the recommendation context. This is evidence provenance,
+/// not a new source of truth for the current user's profile.
+struct StylingFeedbackContext: Codable, Hashable, Sendable {
+    var occasion: String
+    var venue: String?
+    var commuteMode: CommuteMode
+    var activityLevel: ActivityLevel
+    var feelsLikeCelsius: Double?
+    var humidityPercent: Double?
+    var isRaining: Bool?
+    var profileVersion: String?
+
+    init(lifestyle: StylingLifestyleContext = StylingLifestyleContext(), profileVersion: String? = nil) {
+        occasion = lifestyle.occasion
+        venue = lifestyle.venue
+        commuteMode = lifestyle.commuteMode
+        activityLevel = lifestyle.activityLevel
+        feelsLikeCelsius = lifestyle.weather.feelsLikeCelsius
+        humidityPercent = lifestyle.weather.humidityPercent
+        isRaining = lifestyle.weather.isRaining
+        self.profileVersion = profileVersion
+    }
+}
+
+/// One user action on one recommendation or an explicitly selected part of it.
+struct StylingFeedbackEvent: Codable, Hashable, Sendable, Identifiable {
+    var feedbackID: String
+    var userID: String
+    var candidateID: String
+    var outfitSignature: String
+    var garmentIDs: [String]
+    var action: StylingFeedbackAction
+    var target: StylingFeedbackTarget
+    var context: StylingFeedbackContext
+    var occurredAt: Date
+    var confidence: Double
+    var rating: Int?
+    var reason: String?
+    var source: String
+    var isReverted: Bool
+    var revertedAt: Date?
+
+    var id: String { feedbackID }
+
+    init(
+        feedbackID: String = UUID().uuidString,
+        userID: String,
+        candidateID: String,
+        outfitSignature: String,
+        garmentIDs: [String],
+        action: StylingFeedbackAction,
+        target: StylingFeedbackTarget = StylingFeedbackTarget(),
+        context: StylingFeedbackContext = StylingFeedbackContext(),
+        occurredAt: Date = Date(),
+        confidence: Double = 1,
+        rating: Int? = nil,
+        reason: String? = nil,
+        source: String = "user",
+        isReverted: Bool = false,
+        revertedAt: Date? = nil
+    ) {
+        self.feedbackID = feedbackID
+        self.userID = userID
+        self.candidateID = candidateID
+        self.outfitSignature = outfitSignature
+        self.garmentIDs = Array(Set(garmentIDs)).sorted()
+        self.action = action
+        self.target = target
+        self.context = context
+        self.occurredAt = occurredAt
+        self.confidence = confidence.isFinite ? min(1, max(0, confidence)) : 0
+        self.rating = rating.map { min(5, max(1, $0)) }
+        self.reason = reason
+        self.source = source
+        self.isReverted = isReverted
+        self.revertedAt = revertedAt
+    }
+
+    /// Stable semantic checks are explicit so malformed or historical records are harmless.
+    var hasValidIdentity: Bool {
+        !feedbackID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        !userID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        !candidateID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        !outfitSignature.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        !garmentIDs.isEmpty &&
+        garmentIDs.allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case feedbackID, userID, candidateID, outfitSignature, garmentIDs, action, target
+        case context, occurredAt, confidence, rating, reason, source, isReverted, revertedAt
+    }
+
+    /// Missing optional fields in older snapshots receive neutral defaults. Invalid enum
+    /// values still fail decoding rather than silently changing the meaning of an action.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            feedbackID: try values.decodeIfPresent(String.self, forKey: .feedbackID) ?? UUID().uuidString,
+            userID: try values.decodeIfPresent(String.self, forKey: .userID) ?? "",
+            candidateID: try values.decodeIfPresent(String.self, forKey: .candidateID) ?? "",
+            outfitSignature: try values.decodeIfPresent(String.self, forKey: .outfitSignature) ?? "",
+            garmentIDs: try values.decodeIfPresent([String].self, forKey: .garmentIDs) ?? [],
+            action: try values.decodeIfPresent(StylingFeedbackAction.self, forKey: .action) ?? .skipped,
+            target: try values.decodeIfPresent(StylingFeedbackTarget.self, forKey: .target) ?? StylingFeedbackTarget(),
+            context: try values.decodeIfPresent(StylingFeedbackContext.self, forKey: .context) ?? StylingFeedbackContext(),
+            occurredAt: try values.decodeIfPresent(Date.self, forKey: .occurredAt) ?? .distantPast,
+            confidence: try values.decodeIfPresent(Double.self, forKey: .confidence) ?? 0,
+            rating: try values.decodeIfPresent(Int.self, forKey: .rating),
+            reason: try values.decodeIfPresent(String.self, forKey: .reason),
+            source: try values.decodeIfPresent(String.self, forKey: .source) ?? "legacy_unknown",
+            isReverted: try values.decodeIfPresent(Bool.self, forKey: .isReverted) ?? false,
+            revertedAt: try values.decodeIfPresent(Date.self, forKey: .revertedAt)
+        )
+    }
+
+    func resolvingCandidate(in candidates: [StylingCandidate]) -> StylingCandidate? {
+        guard hasValidIdentity else { return nil }
+        let matches = candidates.filter {
+            $0.id == candidateID &&
+            $0.signature == outfitSignature &&
+            $0.garmentIDs == garmentIDs
+        }
+        return matches.count == 1 ? matches[0] : nil
+    }
+
+    /// Resolves only to the exact original owned Item records. Duplicate, missing, unavailable,
+    /// muted, or malformed IDs fail closed; no normalized projection is substituted.
+    func resolvingOriginalItems(from items: [Item]) -> [Item]? {
+        guard hasValidIdentity, Set(garmentIDs).count == garmentIDs.count else { return nil }
+        let grouped = Dictionary(grouping: items, by: \.id)
+        guard garmentIDs.allSatisfy({ grouped[$0]?.count == 1 }) else { return nil }
+        let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+        let resolved = garmentIDs.compactMap { byID[$0] }
+        guard resolved.count == garmentIDs.count,
+              resolved.allSatisfy({ $0.owned && $0.status == .clean && $0.userDisliked != true }) else { return nil }
+        return resolved
+    }
+
+    func reverted(at date: Date = Date()) -> StylingFeedbackEvent {
+        var copy = self
+        copy.isReverted = true
+        copy.revertedAt = date
+        return copy
+    }
+}
+
+enum StylingFeedbackAppendResult: Equatable, Sendable {
+    case inserted
+    case duplicate
+    case invalid
+}
+
+/// In-memory validation-layer ledger only. It defines deterministic identity/deduplication and
+/// undo semantics; it is deliberately not a production persistence implementation.
+struct StylingFeedbackLedger: Codable, Hashable, Sendable {
+    private(set) var events: [StylingFeedbackEvent]
+
+    init(events: [StylingFeedbackEvent] = []) {
+        var seen = Set<String>()
+        self.events = events.filter { $0.hasValidIdentity && seen.insert($0.feedbackID).inserted }
+    }
+
+    @discardableResult
+    mutating func append(_ event: StylingFeedbackEvent) -> StylingFeedbackAppendResult {
+        guard event.hasValidIdentity else { return .invalid }
+        guard !events.contains(where: { $0.feedbackID == event.feedbackID }) else { return .duplicate }
+        events.append(event)
+        return .inserted
+    }
+
+    @discardableResult
+    mutating func revert(feedbackID: String, at date: Date = Date()) -> Bool {
+        guard let index = events.firstIndex(where: { $0.feedbackID == feedbackID }) else { return false }
+        guard !events[index].isReverted else { return false }
+        events[index] = events[index].reverted(at: date)
+        return true
+    }
+
+    func activeEvents(for userID: String) -> [StylingFeedbackEvent] {
+        events.filter { $0.userID == userID && !$0.isReverted }
+    }
+}
