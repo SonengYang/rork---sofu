@@ -70,7 +70,6 @@ struct LegacyStylingShadowRunner: Sendable {
             explicitStyleBoundaries: explicitStyleBoundaries,
             feedbackEvents: feedbackEvents,
             feedbackUserID: feedbackUserID,
-            feedbackScene: input.occasion.rawValue,
             feedbackAsOf: feedbackAsOf,
             commuteMode: commuteMode,
             commuteLength: commuteLength,
