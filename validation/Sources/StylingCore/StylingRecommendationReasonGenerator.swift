@@ -20,7 +20,7 @@ enum StylingRecommendationReasonGenerator {
         func add(_ kind: StylingReasonKind, _ dimensionScore: StylingDimensionScore,
                  _ domain: StylingEvidenceDomain, _ label: String, _ detail: String,
                  _ sourceIDs: [String], _ sourceConfidence: Double? = nil,
-                 _ garments: [String]? = nil) {
+                 _ evidenceGarments: [String]? = nil) {
             let groundedConfidence = sourceConfidence ?? dimensionScore.confidence
             guard dimensionScore.confidence.isFinite, dimensionScore.confidence >= 0.5,
                   groundedConfidence.isFinite, groundedConfidence >= 0.5,
@@ -29,10 +29,11 @@ enum StylingRecommendationReasonGenerator {
             output.append(StylingReasonEvidence(
                 dimension: dimensionScore.dimension, score: dimensionScore.score,
                 confidence: dimensionScore.confidence, explanation: dimensionScore.explanation,
-                evidenceDomain: domain, supportingGarmentIDs: garments ?? garmentIDs,
+                evidenceDomain: domain, supportingGarmentIDs: garmentIDs,
                 reasonKind: kind, sourceLabel: label,
                 sourceEvidenceIDs: Array(Set(sourceIDs)).sorted(),
-                evidenceConfidence: min(1, groundedConfidence), detail: detail
+                evidenceConfidence: min(1, groundedConfidence),
+                evidenceGarmentIDs: evidenceGarments ?? garmentIDs, detail: detail
             ))
         }
 

@@ -57,6 +57,8 @@ struct StylingReasonEvidence: Codable, Hashable, Sendable {
     var sourceEvidenceIDs: [String]? = nil
     /// Confidence of the supporting source itself, distinct from the dimension score confidence.
     var evidenceConfidence: Double? = nil
+    /// Narrow garment subset directly used by the supporting source, separate from the full candidate wardrobe link.
+    var evidenceGarmentIDs: [String]? = nil
     /// Category-specific display text; explanation remains the original dimension explanation for compatibility.
     var detail: String? = nil
 }
