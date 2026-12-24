@@ -1,0 +1,48 @@
+import Foundation
+import Testing
+@testable import StylingCore
+
+struct StylingKnowledgeEvidenceBuilderTests {
+    private func metadata(roles: [String] = ["top"]) -> KnowledgeEntryMetadata {
+        KnowledgeEntryMetadata(id: "technique-42", library: .technique, schemaVersion: 1,
+            dataVersion: "v3", name: "层次技巧", category: "layering",
+            applicability: KnowledgeApplicability(garmentRoles: roles),
+            provenance: KnowledgeProvenance(source: "test"))
+    }
+
+    @Test func buildsTraceableEvidenceFromExplicitObservedLinks() throws {
+        let garment = StylingGarment(id: "top-1", name: "衬衫", role: .top)
+        let evidence = try StylingKnowledgeEvidenceBuilder.build(metadata: metadata(),
+            relatedGarmentIDs: ["top-1"], garments: [garment], observedFacts: ["top-1:role=top"],
+            dimension: .visualHarmony, explanation: "适用角色与单品事实一致")
+        #expect(evidence.reference.knowledgeID == "technique-42")
+        #expect(evidence.reference.dataVersion == "v3")
+        #expect(evidence.reference.relatedGarmentIDs == ["top-1"])
+        #expect(evidence.reference.library == .technique)
+    }
+
+    @Test func missingEvidenceAndUnknownOrUnavailableItemsFailExplicitly() throws {
+        let garment = StylingGarment(id: "top-1", name: "衬衫", role: .top)
+        #expect(throws: StylingKnowledgeEvidenceBuilderError.emptyGarmentIDs) {
+            try StylingKnowledgeEvidenceBuilder.build(metadata: metadata(), relatedGarmentIDs: [],
+                garments: [garment], observedFacts: ["top-1:role=top"], explanation: "有证据")
+        }
+        #expect(throws: StylingKnowledgeEvidenceBuilderError.unknownGarment("missing")) {
+            try StylingKnowledgeEvidenceBuilder.build(metadata: metadata(), relatedGarmentIDs: ["missing"],
+                garments: [garment], observedFacts: ["missing:role=top"], explanation: "有证据")
+        }
+        let dirty = StylingGarment(id: "dirty", name: "脏衬衫", role: .top, availability: .dirty)
+        #expect(throws: StylingKnowledgeEvidenceBuilderError.garmentNotEligible("dirty")) {
+            try StylingKnowledgeEvidenceBuilder.build(metadata: metadata(), relatedGarmentIDs: ["dirty"],
+                garments: [dirty], observedFacts: ["dirty:role=top"], explanation: "有证据")
+        }
+    }
+
+    @Test func declaredRoleMismatchCannotCreateEvidence() {
+        let garment = StylingGarment(id: "bottom-1", name: "裤子", role: .bottom)
+        #expect(throws: StylingKnowledgeEvidenceBuilderError.applicabilityMismatch("bottom-1")) {
+            try StylingKnowledgeEvidenceBuilder.build(metadata: metadata(), relatedGarmentIDs: ["bottom-1"],
+                garments: [garment], observedFacts: ["bottom-1:role=bottom"], explanation: "不适用")
+        }
+    }
+}

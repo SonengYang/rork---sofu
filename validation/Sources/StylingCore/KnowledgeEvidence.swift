@@ -24,3 +24,30 @@ struct KnowledgeEvidenceReference: Codable, Hashable, Sendable {
         self.observationIDs = observationIDs
     }
 }
+
+
+/// A knowledge match is descriptive evidence, not a score or eligibility decision.
+struct StylingKnowledgeMatchEvidence: Codable, Hashable, Sendable, Identifiable {
+    var id: String
+    var reference: KnowledgeEvidenceReference
+    var dimension: StylingScoreDimension?
+    var confidence: Double
+    var observedFacts: [String]
+    var explanation: String
+
+    init(
+        id: String,
+        reference: KnowledgeEvidenceReference,
+        dimension: StylingScoreDimension? = nil,
+        confidence: Double,
+        observedFacts: [String],
+        explanation: String
+    ) {
+        self.id = id
+        self.reference = reference
+        self.dimension = dimension
+        self.confidence = confidence.isFinite ? min(1, max(0, confidence)) : 0
+        self.observedFacts = observedFacts
+        self.explanation = explanation
+    }
+}

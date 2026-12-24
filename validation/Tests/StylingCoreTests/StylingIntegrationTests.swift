@@ -414,3 +414,20 @@ extension StylingIntegrationTests {
         })
     }
 }
+
+
+extension StylingIntegrationTests {
+    @Test func optionalKnowledgeEvidenceDoesNotChangeEligibilityOrWeightedScore() {
+        let before = StylingEvaluation(candidateID: "knowledge-neutral", findings: [],
+            dimensionScores: [StylingDimensionScore(dimension: .visualHarmony, score: 77, confidence: 0.8)],
+            weightedScore: 73, confidence: 0.8, revisionSuggestions: [])
+        var after = before
+        let reference = KnowledgeEvidenceReference(knowledgeID: "tip-1", library: .technique,
+            dataVersion: "v1", relatedGarmentIDs: ["top"])
+        after.knowledgeEvidence = [StylingKnowledgeMatchEvidence(id: "tip-1", reference: reference,
+            dimension: .visualHarmony, confidence: 0.7, observedFacts: ["top:role=top"], explanation: "适用关系")]
+        #expect(after.weightedScore == before.weightedScore)
+        #expect(after.isEligible == before.isEligible)
+        #expect(after.dimensionScores == before.dimensionScores)
+    }
+}

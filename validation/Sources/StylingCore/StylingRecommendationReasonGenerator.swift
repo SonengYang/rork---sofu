@@ -57,6 +57,21 @@ enum StylingRecommendationReasonGenerator {
                 [item.dimension == .practicality ? "hard-constraint-checker" : "dimension-score:\(item.dimension.rawValue)"])
         }
 
+        for item in evaluation.knowledgeEvidence ?? [] {
+            guard !item.reference.knowledgeID.isEmpty,
+                  !item.reference.dataVersion.isEmpty,
+                  !item.reference.relatedGarmentIDs.isEmpty,
+                  Set(item.reference.relatedGarmentIDs).isSubset(of: Set(garmentIDs)),
+                  !item.observedFacts.isEmpty,
+                  !item.explanation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  let dimension = item.dimension,
+                  let sourceScore = score(dimension) else { continue }
+            add(.styleKnowledgeMatch, sourceScore, .wardrobeFacts, "知识库关联证据",
+                item.explanation + "；观察事实：" + item.observedFacts.joined(separator: "、") + "。",
+                ["knowledge:\(item.reference.library.rawValue):\(item.reference.knowledgeID):\(item.reference.dataVersion)"],
+                min(sourceScore.confidence, item.confidence), item.reference.relatedGarmentIDs)
+        }
+
         for item in evaluation.styleBookEvidence ?? [] {
             guard let sourceScore = score(item.dimension ?? .visualHarmony),
                   let knowledgeScore = item.score, knowledgeScore >= 70,

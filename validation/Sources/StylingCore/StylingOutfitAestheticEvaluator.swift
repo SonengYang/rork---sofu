@@ -254,3 +254,17 @@ enum StylingOutfitAestheticEvaluator {
 
     private static func format(_ value: Double) -> String { String(format: "%.2f", value) }
 }
+
+
+extension StylingOutfitAestheticEvidence {
+    /// Returns a copy with explicitly linked knowledge; aesthetic scores remain untouched.
+    func attachingKnowledge(_ matches: [StylingKnowledgeMatchEvidence]) -> StylingOutfitAestheticEvidence? {
+        guard matches.allSatisfy({ match in
+            !match.reference.relatedGarmentIDs.isEmpty
+                && Set(match.reference.relatedGarmentIDs).isSubset(of: Set(garmentIDs))
+        }) else { return nil }
+        var copy = self
+        copy.knowledgeEvidence = matches.isEmpty ? nil : matches
+        return copy
+    }
+}

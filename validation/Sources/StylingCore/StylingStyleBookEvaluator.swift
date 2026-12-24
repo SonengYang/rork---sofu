@@ -375,3 +375,17 @@ enum StylingStyleBookEvaluator {
         return out
     }
 }
+
+
+extension StylingStyleBookEvidence {
+    /// Returns a copy with explicitly linked knowledge; no rule score or observed fact is changed.
+    func attachingKnowledge(_ matches: [StylingKnowledgeMatchEvidence]) -> StylingStyleBookEvidence? {
+        guard matches.allSatisfy({ match in
+            !match.reference.relatedGarmentIDs.isEmpty
+                && Set(match.reference.relatedGarmentIDs).isSubset(of: Set(garmentIDs))
+        }) else { return nil }
+        var copy = self
+        copy.knowledgeEvidence = matches.isEmpty ? nil : matches
+        return copy
+    }
+}

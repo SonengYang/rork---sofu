@@ -252,3 +252,10 @@ private struct ThrowingStyleCriticAssessor: StyleCriticAssessing {
 private enum StyleCriticTestError: Error {
     case unavailable
 }
+
+
+extension StyleCriticTests {
+    @Test func knowledgeEvidenceSourceIsDistinctFromVisualReference() {
+        #expect(StyleCriticEvidenceSource.knowledge != .visualReference)
+    }
+}

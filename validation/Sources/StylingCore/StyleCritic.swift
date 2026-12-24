@@ -22,6 +22,8 @@ enum StyleCriticEvidenceSource: String, Codable, Sendable {
     case feedback
     case garmentFact
     case visualReference
+    /// Knowledge references are context only and are never visual observations.
+    case knowledge
 }
 
 /// An opaque reference to an image or visual payload held by the calling application.

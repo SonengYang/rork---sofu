@@ -351,3 +351,18 @@ struct StylingStyleBookTests {
     }
 
 }
+
+
+extension StylingStyleBookTests {
+    @Test func knowledgeEvidenceCanBeAttachedWithoutChangingStyleBookScore() throws {
+        let original = StylingStyleBookEvidence(id: "rule", domain: "color", dimension: .visualHarmony,
+            score: 82, confidence: 0.8, garmentIDs: ["top"], observedFacts: ["top:white"], guidance: "色彩关系")
+        let reference = KnowledgeEvidenceReference(knowledgeID: "anchor-1", library: .anchor,
+            dataVersion: "v3", relatedGarmentIDs: ["top"])
+        let match = StylingKnowledgeMatchEvidence(id: "anchor:anchor-1:v3", reference: reference,
+            dimension: .visualHarmony, confidence: 0.7, observedFacts: ["top:role=top"], explanation: "适用角色命中")
+        let attached = try #require(original.attachingKnowledge([match]))
+        #expect(attached.score == original.score)
+        #expect(attached.knowledgeEvidence?.first?.reference.knowledgeID == "anchor-1")
+    }
+}

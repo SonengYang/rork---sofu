@@ -140,3 +140,20 @@ struct StylingRecommendationReasonTests {
         #expect(reasons.isEmpty)
     }
 }
+
+
+extension StylingRecommendationReasonTests {
+    @Test func knowledgeReasonRetainsLibraryIDVersionAndGarmentTrace() {
+        let reference = KnowledgeEvidenceReference(knowledgeID: "tech-42", library: .technique,
+            dataVersion: "2026.12", relatedGarmentIDs: ["top-1"])
+        let match = StylingKnowledgeMatchEvidence(id: "technique:tech-42:2026.12", reference: reference,
+            dimension: .visualHarmony, confidence: 0.85, observedFacts: ["top-1:role=top"],
+            explanation: "该技巧适用于这件上衣")
+        var report = evaluation(scores: [StylingDimensionScore(dimension: .visualHarmony, score: 84, confidence: 0.9)])
+        report.knowledgeEvidence = [match]
+        let reasons = StylingRecommendationReasonGenerator.generate(candidate: candidate(), evaluation: report,
+            request: StylingRequest())
+        let reason = reasons.first { $0.sourceIDs.contains("knowledge:technique:tech-42:2026.12") }
+        #expect(reason != nil)
+    }
+}

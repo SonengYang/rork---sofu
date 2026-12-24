@@ -715,6 +715,8 @@ struct StylingStyleBookEvidence: Codable, Hashable, Sendable, Identifiable {
     var garmentIDs: [String]
     var observedFacts: [String]
     var guidance: String
+    /// Optional linked knowledge; legacy payloads decode with no knowledge evidence.
+    var knowledgeEvidence: [StylingKnowledgeMatchEvidence]? = nil
 }
 
 struct StylingProfileEvidence: Codable, Hashable, Sendable, Identifiable {
@@ -736,6 +738,8 @@ struct StylingOutfitAestheticEvidence: Codable, Hashable, Sendable, Identifiable
     var garmentIDs: [String]
     var observedFacts: [String]
     var explanation: String
+    /// Optional linked knowledge; this does not change the structural assessment.
+    var knowledgeEvidence: [StylingKnowledgeMatchEvidence]? = nil
 }
 
 /// Personal fit guidance is advisory only. Each suggestion links to confirmed body and garment facts;
@@ -770,6 +774,8 @@ struct StylingEvaluation: Codable, Hashable, Sendable {
     var personalFitEvidence: [StylingPersonalFitEvidence]? = nil
     /// User-feedback evidence is separate from profile, rule, anchor and knowledge evidence.
     var feedbackEvidence: [StylingFeedbackEvaluationEvidence]? = nil
+    /// Optional, traceable knowledge references; never consumed as score deltas.
+    var knowledgeEvidence: [StylingKnowledgeMatchEvidence]? = nil
 
     var hasHardViolation: Bool {
         findings.contains { $0.severity == .hard }
