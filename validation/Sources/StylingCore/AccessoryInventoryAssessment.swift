@@ -16,6 +16,7 @@ enum AccessoryInventoryCoverageState: String, Codable, CaseIterable, Sendable {
 
 /// A coverage fact is retained with its source, confirmation state and the inventory records it covers.
 struct AccessoryInventoryCoverageEvidence: Codable, Hashable, Sendable {
+    var id: String?
     var source: String
     var statement: String
     var confirmationState: String
@@ -25,8 +26,10 @@ struct AccessoryInventoryCoverageEvidence: Codable, Hashable, Sendable {
         source: String,
         statement: String,
         confirmationState: String,
-        garmentIDs: [String] = []
+        garmentIDs: [String] = [],
+        id: String? = nil
     ) {
+        self.id = id
         self.source = source
         self.statement = statement
         self.confirmationState = confirmationState
