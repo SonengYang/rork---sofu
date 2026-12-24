@@ -153,7 +153,7 @@ extension StylingRecommendationReasonTests {
         report.knowledgeEvidence = [match]
         let reasons = StylingRecommendationReasonGenerator.generate(candidate: candidate(), evaluation: report,
             request: StylingRequest())
-        let reason = reasons.first { $0.sourceIDs.contains("knowledge:technique:tech-42:2026.12") }
+        let reason = reasons.first { $0.sourceEvidenceIDs.contains("knowledge:technique:tech-42:2026.12") }
         #expect(reason != nil)
     }
 }
