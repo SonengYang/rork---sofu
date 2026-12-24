@@ -1,0 +1,203 @@
+import Foundation
+import Testing
+@testable import StylingCore
+
+struct KnowledgeRegistryTests {
+    private func manifest(
+        techniqueVersion: String = "1.0.0",
+        accessoryVersion: String = "1.0.0",
+        anchorVersion: String = "1.0.0"
+    ) -> KnowledgeManifest {
+        KnowledgeManifest(
+            manifestVersion: 1,
+            releaseID: "knowledge-test-release",
+            publishedAt: "2026-12-24T00:00:00Z",
+            libraries: KnowledgeLibraryVersions(
+                techniques: KnowledgeLibraryVersion(schemaVersion: 1, dataVersion: techniqueVersion, contentHash: "sha256:techniques"),
+                accessories: KnowledgeLibraryVersion(schemaVersion: 1, dataVersion: accessoryVersion, contentHash: "sha256:accessories"),
+                anchors: KnowledgeLibraryVersion(schemaVersion: 1, dataVersion: anchorVersion, contentHash: "sha256:anchors")
+            )
+        )
+    }
+
+    private func metadata(
+        id: String,
+        library: KnowledgeLibrary,
+        dataVersion: String = "1.0.0",
+        schemaVersion: Int = 1
+    ) -> KnowledgeEntryMetadata {
+        KnowledgeEntryMetadata(
+            id: id,
+            library: library,
+            schemaVersion: schemaVersion,
+            dataVersion: dataVersion,
+            name: "知识 \(id)",
+            category: "测试分类",
+            provenance: KnowledgeProvenance(source: "unit-test")
+        )
+    }
+
+    private func snapshot() -> KnowledgeSnapshot {
+        KnowledgeSnapshot(
+            manifest: manifest(),
+            techniques: [
+                TechniqueKnowledge(
+                    metadata: metadata(id: "technique-color-001", library: .technique),
+                    techniqueGroup: "颜色",
+                    how: "使用鞋包呼应上衣颜色。",
+                    visualObservations: ["鞋包与上衣的颜色关系"]
+                )
+            ],
+            accessories: [
+                AccessoryKnowledgeRule(
+                    metadata: metadata(id: "accessory-rule-002", library: .accessory),
+                    triggerCondition: ["neckline": "高领,半高领", "scene": "通勤"],
+                    suggestedType: "短项链",
+                    priorityLevel: 2
+                ),
+                AccessoryKnowledgeRule(
+                    metadata: metadata(id: "accessory-rule-001", library: .accessory),
+                    triggerCondition: ["neckline": "高领"],
+                    suggestedType: "耳饰",
+                    priorityLevel: 2
+                ),
+                AccessoryKnowledgeRule(
+                    metadata: metadata(id: "accessory-rule-003", library: .accessory),
+                    triggerCondition: ["scene": "周末"],
+                    suggestedType: "休闲包",
+                    priorityLevel: 5
+                )
+            ],
+            anchors: [
+                StyleAnchorKnowledge(
+                    metadata: metadata(id: "anchor-open-style-001", library: .anchor),
+                    tips: "仅作为风格表达参考。"
+                )
+            ]
+        )
+    }
+
+    @Test func registryProvidesAllThreeLibrariesAndStableIDLookups() throws {
+        let registry = try KnowledgeRegistry(snapshot: snapshot())
+
+        #expect(registry.techniques().map(\.id) == ["technique-color-001"])
+        #expect(registry.accessories().map(\.id) == ["accessory-rule-003", "accessory-rule-001", "accessory-rule-002"])
+        #expect(registry.anchors().map(\.id) == ["anchor-open-style-001"])
+        #expect(registry.technique(id: "technique-color-001")?.how == "使用鞋包呼应上衣颜色。")
+        #expect(registry.accessory(id: "accessory-rule-002")?.triggerCondition["neckline"] == "高领,半高领")
+        #expect(registry.anchor(id: "anchor-open-style-001")?.tips == "仅作为风格表达参考。")
+        #expect(registry.technique(id: "missing") == nil)
+    }
+
+    @Test func duplicateKnowledgeIDAcrossLibrariesIsRejected() throws {
+        var value = snapshot()
+        value.anchors[0].metadata.id = "technique-color-001"
+
+        #expect(throws: KnowledgeRegistryError.duplicateID("technique-color-001")) {
+            try KnowledgeRegistry(snapshot: value)
+        }
+    }
+
+    @Test func wrongLibraryDeclarationIsRejected() throws {
+        var value = snapshot()
+        value.techniques[0].metadata.library = .anchor
+
+        #expect(throws: KnowledgeRegistryError.wrongLibrary(
+            id: "technique-color-001", expected: .technique, actual: .anchor
+        )) {
+            try KnowledgeRegistry(snapshot: value)
+        }
+    }
+
+    @Test func schemaVersionMismatchIsRejected() throws {
+        var value = snapshot()
+        value.techniques[0].metadata.schemaVersion = 2
+
+        #expect(throws: KnowledgeRegistryError.unsupportedSchemaVersion(
+            id: "technique-color-001", expected: 1, actual: 2
+        )) {
+            try KnowledgeRegistry(snapshot: value)
+        }
+    }
+
+    @Test func dataVersionMismatchIsRejected() throws {
+        var value = snapshot()
+        value.techniques[0].metadata.dataVersion = "1.1.0"
+
+        #expect(throws: KnowledgeRegistryError.dataVersionMismatch(
+            id: "technique-color-001", expected: "1.0.0", actual: "1.1.0"
+        )) {
+            try KnowledgeRegistry(snapshot: value)
+        }
+    }
+
+    @Test func invalidManifestIsRejected() throws {
+        var value = snapshot()
+        value.manifest.releaseID = "  "
+
+        #expect(throws: KnowledgeRegistryError.invalidManifest) {
+            try KnowledgeRegistry(snapshot: value)
+        }
+    }
+
+    @Test func emptyKnowledgeIDIsRejected() throws {
+        var value = snapshot()
+        value.techniques[0].metadata.id = "   "
+
+        #expect(throws: KnowledgeRegistryError.emptyID(library: .technique)) {
+            try KnowledgeRegistry(snapshot: value)
+        }
+    }
+
+    @Test func accessoryTriggerTextIsPreservedWithoutReinterpretingLegacySeparators() throws {
+        let registry = try KnowledgeRegistry(snapshot: snapshot())
+        let rule = try #require(registry.accessory(id: "accessory-rule-002"))
+
+        #expect(rule.triggerCondition["neckline"] == "高领,半高领")
+        #expect(rule.triggerCondition["scene"] == "通勤")
+        #expect(rule.priorityLevel == 2)
+    }
+
+    @Test func legacyStyleAndItemsStringPayloadIsNotSilentlyDecodedAsStructuredAnchor() {
+        let legacy = """
+        {
+          "id": "legacy-anchor",
+          "style": "旧风格",
+          "items": "白衬衫+黑裤子",
+          "tips": "旧格式"
+        }
+        """
+
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode(StyleAnchorKnowledge.self, from: Data(legacy.utf8))
+        }
+    }
+
+    @Test func knowledgeSnapshotCodableRoundTripPreservesLibraryRecords() throws {
+        let original = snapshot()
+        let data = try JSONEncoder().encode(original)
+        let decoded = try JSONDecoder().decode(KnowledgeSnapshot.self, from: data)
+        let registry = try KnowledgeRegistry(snapshot: decoded)
+
+        #expect(registry.techniques().count == 1)
+        #expect(registry.accessories().count == 3)
+        #expect(registry.anchors().count == 1)
+        #expect(registry.accessory(id: "accessory-rule-002")?.triggerCondition["neckline"] == "高领,半高领")
+    }
+
+    @Test func knowledgeEvidenceRetainsEntryVersionAndActualGarmentIDs() {
+        let evidence = KnowledgeEvidenceReference(
+            knowledgeID: "technique-color-001",
+            library: .technique,
+            dataVersion: "1.0.0",
+            relatedGarmentIDs: ["owned-top-17", "owned-shoes-08"],
+            observationIDs: ["photo-observation-03"]
+        )
+
+        #expect(evidence.knowledgeID == "technique-color-001")
+        #expect(evidence.library == .technique)
+        #expect(evidence.dataVersion == "1.0.0")
+        #expect(evidence.relatedGarmentIDs == ["owned-top-17", "owned-shoes-08"])
+        #expect(evidence.observationIDs == ["photo-observation-03"])
+    }
+}
