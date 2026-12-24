@@ -24,9 +24,9 @@ struct StylingDiversityEvidenceTests {
             id: "top",
             name: "白色衬衫",
             role: .top,
-            styleCues: ["极简"],
             colorHex: "#FFFFFF",
             colorFamily: "白",
+            styleCues: ["极简"],
             silhouette: "宽松",
             fit: "loose",
             length: "短款",
@@ -66,9 +66,10 @@ struct StylingDiversityEvidenceTests {
 
         #expect(profile.styleDirection == "极简")
         #expect(profile.coreGarmentIDs == ["top", "bottom"])
-        #expect(Set(evidence.map(\.dimension)).isSuperset(of: [
+        let expectedDimensions: Set<StylingDiversityDimension> = [
             .coreGarments, .styleDirection, .color, .silhouette, .material, .layering
-        ]))
+        ]
+        #expect(Set(evidence.map(\.dimension)).isSuperset(of: expectedDimensions))
         #expect(evidence.contains { $0.dimension == .styleDirection && $0.value == "极简" && $0.garmentID == "top" })
         #expect(evidence.contains { $0.dimension == .color && $0.value == "白" && $0.originalItemID == "top" })
         #expect(evidence.contains { $0.dimension == .silhouette && $0.value == "宽松" && $0.originalItemID == "top" })
@@ -83,9 +84,9 @@ struct StylingDiversityEvidenceTests {
             name: "AI待确认上衣",
             role: .top,
             colorFamily: "红",
+            styleCues: ["街头"],
             silhouette: "修身",
             fabric: "皮革",
-            styleCues: ["街头"],
             fieldEvidence: [
                 "colorName": field("colorName", source: "vision_ai", state: "ai_unconfirmed", confidence: 0),
                 "silhouette": field("silhouette", source: "vision_ai", state: "ai_unconfirmed", confidence: 0),
