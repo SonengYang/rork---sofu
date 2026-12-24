@@ -80,11 +80,14 @@ struct StylingFeedbackModelTests {
         #expect(ledger.append(feedback) == .inserted)
         #expect(ledger.append(feedback) == .duplicate)
         #expect(ledger.activeEvents(for: "user-1").count == 1)
-        #expect(ledger.revert(feedbackID: "feedback-1", at: Date(timeIntervalSince1970: 1_800_000_100)))
+        let firstRevert = ledger.revert(feedbackID: "feedback-1", at: Date(timeIntervalSince1970: 1_800_000_100))
+        #expect(firstRevert)
         #expect(ledger.activeEvents(for: "user-1").isEmpty)
         #expect(ledger.events.first?.isReverted == true)
-        #expect(!ledger.revert(feedbackID: "feedback-1"))
-        #expect(!ledger.revert(feedbackID: "missing"))
+        let repeatedRevert = ledger.revert(feedbackID: "feedback-1")
+        let missingRevert = ledger.revert(feedbackID: "missing")
+        #expect(!repeatedRevert)
+        #expect(!missingRevert)
     }
 
     @Test func malformedEventsAreRejectedAndDuplicateHistoricalIDsAreCollapsed() {
