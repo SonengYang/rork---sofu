@@ -53,7 +53,12 @@ struct StylingDiversityRankingTests {
         )
     }
 
-    private func evaluation(_ id: String, score: Double, eligible: Bool = true) -> StylingEvaluation {
+    private func evaluation(
+        _ id: String,
+        score: Double,
+        eligible: Bool = true,
+        feedbackEvidence: [StylingFeedbackEvaluationEvidence]? = nil
+    ) -> StylingEvaluation {
         StylingEvaluation(
             candidateID: id,
             findings: eligible ? [] : [StylingConstraintFinding(
@@ -67,7 +72,8 @@ struct StylingDiversityRankingTests {
             dimensionScores: [],
             weightedScore: score,
             confidence: 1,
-            revisionSuggestions: []
+            revisionSuggestions: [],
+            feedbackEvidence: feedbackEvidence
         )
     }
 
@@ -235,4 +241,127 @@ struct StylingDiversityRankingTests {
         #expect(result.audit.orderedCandidateIDs == result.candidates.map(\.id))
         #expect(result.audit.adjustments.contains { $0.kind == .diversity && $0.candidateID == "second" })
     }
+
+    private func feedbackEvidence(_ id: String, delta: Double) -> StylingFeedbackEvaluationEvidence {
+        StylingFeedbackEvaluationEvidence(
+            id: "feedback-\\(id)",
+            feedbackIDs: [id],
+            target: StylingFeedbackTarget(level: .style, identifier: "极简"),
+            dimension: .personalStyle,
+            scene: "通勤",
+            occurredAt: Date(timeIntervalSince1970: 1_800_000_000),
+            confidence: 1,
+            scoreDelta: delta,
+            explanation: "测试用独立反馈证据"
+        )
+    }
+
+    @Test func negativePreferenceAppliesOnlyABoundedSoftPenaltyInsideQualityBand() {
+        let liked = candidate("a-liked", garments: ["top-a", "bottom-a"], color: "#FFFFFF")
+        let disliked = candidate("b-disliked", garments: ["top-b", "bottom-b"], color: "#000000")
+        let result = StylingCandidateRanker().rankWithAudit(
+            [disliked, liked],
+            evaluations: [
+                evaluation("a-liked", score: 90),
+                evaluation("b-disliked", score: 90, feedbackEvidence: [feedbackEvidence("negative", delta: -1.5)])
+            ],
+            request: StylingRequest(requestedLookCount: 2),
+            weights: StylingWeights()
+        )
+        #expect(result.candidates.map(\\.id).first == "a-liked")
+        let adjustment = result.audit.adjustments.first {
+            $0.kind == .feedbackPreference && $0.candidateID == "b-disliked"
+        }
+        #expect(adjustment != nil)
+        #expect((adjustment?.amount ?? 0) > 0)
+        #expect((adjustment?.amount ?? 0) <= 0.25)
+        #expect(adjustment?.reason.contains("正向偏好不产生排序奖励") == true)
+    }
+
+    @Test func positivePreferenceDoesNotCreateAnAdditiveRankingReward() {
+        let first = candidate("a-first", garments: ["top-a", "bottom-a"], color: "#FFFFFF")
+        let positivelyPreferred = candidate("b-preferred", garments: ["top-b", "bottom-b"], color: "#000000")
+        let result = StylingCandidateRanker().rankWithAudit(
+            [positivelyPreferred, first],
+            evaluations: [
+                evaluation("a-first", score: 90),
+                evaluation("b-preferred", score: 90, feedbackEvidence: [feedbackEvidence("positive", delta: 1.5)])
+            ],
+            request: StylingRequest(requestedLookCount: 2),
+            weights: StylingWeights()
+        )
+        #expect(result.candidates.map(\\.id) == ["a-first", "b-preferred"])
+        #expect(!result.audit.adjustments.contains {
+            $0.kind == .feedbackPreference && $0.candidateID == "b-preferred"
+        })
+    }
+
+    @Test func feedbackAndDiversityRemainSeparateAndFeedbackIsAppliedFirst() {
+        let first = candidate("a-first", garments: ["top-a", "bottom-a"], color: "#FFFFFF")
+        let second = candidate("b-second", garments: ["top-b", "bottom-b"], color: "#FDFDFD")
+        let result = StylingCandidateRanker().rankWithAudit(
+            [first, second],
+            evaluations: [
+                evaluation("a-first", score: 90),
+                evaluation("b-second", score: 90, feedbackEvidence: [feedbackEvidence("negative", delta: -1.5)])
+            ],
+            request: StylingRequest(requestedLookCount: 2),
+            weights: StylingWeights()
+        )
+        let feedbackIndex = result.audit.adjustments.firstIndex {
+            $0.candidateID == "b-second" && $0.kind == .feedbackPreference
+        }
+        let diversityIndex = result.audit.adjustments.firstIndex {
+            $0.candidateID == "b-second" && $0.kind == .diversity
+        }
+        #expect(feedbackIndex != nil)
+        #expect(diversityIndex != nil)
+        #expect((feedbackIndex ?? Int.max) < (diversityIndex ?? Int.min))
+        #expect(result.audit.adjustments[feedbackIndex ?? 0].amount <= 0.25)
+        #expect(result.audit.adjustments[diversityIndex ?? 0].amount <= 0.25)
+    }
+
+    @Test func feedbackCannotPromoteACandidateOutsideRuleQualityBand() {
+        let best = candidate("a-best", garments: ["top-a", "bottom-a"], color: "#FFFFFF")
+        let middle = candidate("b-middle", garments: ["top-b", "bottom-b"], color: "#777777")
+        let weak = candidate("c-weak", garments: ["top-c", "bottom-c"], color: "#000000")
+        let result = StylingCandidateRanker().rankWithAudit(
+            [weak, middle, best],
+            evaluations: [
+                evaluation("a-best", score: 90),
+                evaluation("b-middle", score: 87.5),
+                evaluation("c-weak", score: 84.9, feedbackEvidence: [feedbackEvidence("negative", delta: -1.5)])
+            ],
+            request: StylingRequest(requestedLookCount: 2),
+            weights: StylingWeights()
+        )
+        #expect(result.candidates.map(\\.id) == ["a-best", "b-middle"])
+        #expect(!result.audit.adjustments.contains {
+            $0.candidateID == "c-weak" && $0.kind == .feedbackPreference
+        })
+    }
+
+    @Test func hardConstraintCannotBeOverriddenByPositiveOrNegativeFeedback() {
+        let legal = candidate("legal", garments: ["top-a", "bottom-a"], color: "#FFFFFF")
+        let blocked = candidate("blocked-by-hard-rule", garments: ["top-b", "bottom-b"], color: "#000000")
+        let result = StylingCandidateRanker().rankWithAudit(
+            [blocked, legal],
+            evaluations: [
+                evaluation("legal", score: 80),
+                evaluation(
+                    "blocked-by-hard-rule",
+                    score: 100,
+                    eligible: false,
+                    feedbackEvidence: [feedbackEvidence("positive", delta: 1.5), feedbackEvidence("negative", delta: -1.5)]
+                )
+            ],
+            request: StylingRequest(requestedLookCount: 2),
+            weights: StylingWeights()
+        )
+        #expect(result.candidates.map(\\.id) == ["legal"])
+        #expect(!result.audit.adjustments.contains {
+            $0.candidateID == "blocked-by-hard-rule" && $0.kind == .feedbackPreference
+        })
+    }
+
 }

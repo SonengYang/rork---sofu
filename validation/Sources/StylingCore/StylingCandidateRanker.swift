@@ -12,6 +12,9 @@ struct StylingCandidateRanker: StylingCandidateRanking {
     /// Maximum subtractive coverage adjustment, applied only inside the
     /// rule-quality band and only when the existing evidence calculator can compare.
     var maximumCoveragePenalty: Double = 0.25
+    /// Maximum feedback-only ranking penalty, in the same score units as weightedScore.
+    /// Kept separate from the diversity cap and applied only inside the rule-quality band.
+    var maximumFeedbackPenalty: Double = 0.25
 
     private struct Selection {
         var candidates: [StylingCandidate]
@@ -24,13 +27,14 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         request: StylingRequest,
         weights: StylingWeights
     ) -> [StylingCandidate] {
-        select(candidates, evaluations: evaluations, request: request).candidates
+        select(candidates, evaluations: evaluations, request: request, weights: weights).candidates
     }
 
     private func select(
         _ candidates: [StylingCandidate],
         evaluations: [StylingEvaluation],
-        request: StylingRequest
+        request: StylingRequest,
+        weights: StylingWeights
     ) -> Selection {
         let evaluationByID = Dictionary(
             evaluations.map { ($0.candidateID, $0) },
@@ -48,7 +52,10 @@ struct StylingCandidateRanker: StylingCandidateRanking {
 
         // Preserve the existing requested-count cap and bounded one-pass candidate pool.
         while !remaining.isEmpty && selected.count < request.requestedLookCount {
-            let bestRuleScore = remaining.compactMap { evaluationByID[$0.id]?.weightedScore }.max()
+            let bestRuleScore = remaining.compactMap { candidate in
+                guard let evaluation = evaluationByID[candidate.id] else { return nil }
+                return ruleBaseScore(for: evaluation, weights: weights)
+            }.max()
             guard let bestRuleScore else { break }
 
             // Keep the complete eligible pool and original candidate set. Coverage
@@ -62,7 +69,8 @@ struct StylingCandidateRanker: StylingCandidateRanking {
                         bestRuleScore: bestRuleScore,
                         selected: selected,
                         evaluationByID: evaluationByID,
-                        request: request
+                        request: request,
+                        weights: weights
                     )
                 )
             }
@@ -78,6 +86,8 @@ struct StylingCandidateRanker: StylingCandidateRanking {
                 selected: selected,
                 evaluationByID: evaluationByID,
                 request: request,
+                weights: weights,
+                bestRuleScore: bestRuleScore,
                 into: &adjustments
             )
             selected.append(next)
@@ -98,10 +108,14 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         bestRuleScore: Double,
         selected: [StylingCandidate],
         evaluationByID: [String: StylingEvaluation],
-        request: StylingRequest
+        request: StylingRequest,
+        weights: StylingWeights
     ) -> Double {
         guard let evaluation = evaluationByID[candidate.id] else { return -.infinity }
-        let base = evaluation.weightedScore
+        let base = ruleBaseScore(for: evaluation, weights: weights)
+        let feedbackPenalty = feedbackPreferencePenalty(for: evaluation, weights: weights)
+        let isQualityQualified = base >= bestRuleScore - max(0, qualityProtectionWindow)
+        let boundedFeedbackPenalty = isQualityQualified ? feedbackPenalty : 0
         let overlap = selected.map { overlapRatio(candidate.garmentIDs, $0.garmentIDs) }.max() ?? 0
         let overlapAdjustment = max(0, overlap * overlapPenalty * 100)
         let repeatAdjustment = request.recentOutfitSignatures.contains(candidate.signature)
@@ -109,11 +123,43 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         let styleAdjustment = selected.contains {
             normalized($0.styleDirection) == normalized(candidate.styleDirection)
         } ? 4.0 : 0.0
-        let isQualityQualified = base >= bestRuleScore - max(0, qualityProtectionWindow)
         let coverageAdjustment = isQualityQualified ? coveragePenalty(candidate, selected: selected) : 0
-        // Coverage is strictly subtractive, bounded to 0.25 score points, and neutral
-        // outside the quality band. No candidate is removed or made newly eligible.
-        return base - overlapAdjustment - repeatAdjustment - styleAdjustment - coverageAdjustment
+        // Feedback is applied first, then the existing diversity adjustments. Both are
+        // subtractive only; feedback is capped and neither channel changes eligibility.
+        return base - boundedFeedbackPenalty - overlapAdjustment - repeatAdjustment - styleAdjustment - coverageAdjustment
+    }
+
+    /// Reconstructs the rule-only score by removing the feedback contribution that
+    /// 09-04 already blended into weightedScore. This prevents double counting.
+    private func ruleBaseScore(
+        for evaluation: StylingEvaluation,
+        weights: StylingWeights
+    ) -> Double {
+        let totalWeight = weights.values.values.reduce(0, +)
+        guard totalWeight > 0, let evidence = evaluation.feedbackEvidence, !evidence.isEmpty else {
+            return evaluation.weightedScore
+        }
+        let feedbackContribution = evidence.reduce(0.0) { total, item in
+            total + item.scoreDelta * (weights.values[item.dimension] ?? 0)
+        } / totalWeight
+        guard feedbackContribution.isFinite else { return evaluation.weightedScore }
+        return evaluation.weightedScore - feedbackContribution
+    }
+
+    /// Negative feedback is a bounded subtractive preference signal. Positive feedback
+    /// never adds a ranking reward; it only means no negative penalty is applied.
+    private func feedbackPreferencePenalty(
+        for evaluation: StylingEvaluation,
+        weights: StylingWeights
+    ) -> Double {
+        let totalWeight = weights.values.values.reduce(0, +)
+        guard totalWeight > 0, let evidence = evaluation.feedbackEvidence else { return 0 }
+        let weightedNegative = evidence.reduce(0.0) { total, item in
+            guard item.scoreDelta.isFinite, item.scoreDelta < 0 else { return total }
+            return total + (-item.scoreDelta) * (weights.values[item.dimension] ?? 0)
+        } / totalWeight
+        guard weightedNegative.isFinite else { return 0 }
+        return min(max(0, maximumFeedbackPenalty), max(0, weightedNegative))
     }
 
     /// Reuse the 08-01/08-02 evidence and similarity model. Similarity to the
@@ -139,9 +185,23 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         selected: [StylingCandidate],
         evaluationByID: [String: StylingEvaluation],
         request: StylingRequest,
+        weights: StylingWeights,
+        bestRuleScore: Double,
         into adjustments: inout [StylingRankingAdjustment]
     ) {
-        guard evaluationByID[candidate.id] != nil else { return }
+        guard let evaluation = evaluationByID[candidate.id] else { return }
+        let ruleScore = ruleBaseScore(for: evaluation, weights: weights)
+        let isQualityQualified = ruleScore >= bestRuleScore - max(0, qualityProtectionWindow)
+        let feedbackPenalty = isQualityQualified
+            ? feedbackPreferencePenalty(for: evaluation, weights: weights) : 0
+        if feedbackPenalty > 0 {
+            adjustments.append(StylingRankingAdjustment(
+                candidateID: candidate.id,
+                kind: .feedbackPreference,
+                amount: feedbackPenalty,
+                reason: "负向用户偏好作为独立软证据先于多样性调整应用；仅在规则质量带宽内生效，惩罚上限为 \\(maximumFeedbackPenalty) 分；正向偏好不产生排序奖励。"
+            ))
+        }
         if request.recentOutfitSignatures.contains(candidate.signature) {
             adjustments.append(StylingRankingAdjustment(
                 candidateID: candidate.id,
@@ -215,7 +275,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         request: StylingRequest,
         weights: StylingWeights
     ) -> StylingRankingResult {
-        let result = select(candidates, evaluations: evaluations, request: request)
+        let result = select(candidates, evaluations: evaluations, request: request, weights: weights)
         return StylingRankingResult(candidates: result.candidates, audit: result.audit)
     }
 }

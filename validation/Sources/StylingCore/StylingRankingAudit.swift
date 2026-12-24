@@ -4,6 +4,7 @@ enum StylingRankingAdjustmentKind: String, Codable, Sendable {
     case recentRepeat
     case similarity
     case repeatedStyleDirection
+    case feedbackPreference
     case diversity
 }
 
