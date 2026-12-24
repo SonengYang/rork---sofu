@@ -83,6 +83,10 @@ enum StylingDiversitySimilarityCalculator {
     ) -> WeightedDimension {
         let left = coreWeights(lhs)
         let right = coreWeights(rhs)
+        // A missing profile is not evidence that every garment differs.
+        guard !left.isEmpty, !right.isEmpty else {
+            return WeightedDimension(difference: 0, coverage: 0)
+        }
         let union = Set(left.keys).union(right.keys)
         guard !union.isEmpty else { return WeightedDimension(difference: 0, coverage: 0) }
         let intersectionWeight = union.reduce(0.0) { total, id in
@@ -137,23 +141,23 @@ enum StylingDiversitySimilarityCalculator {
         _ rhs: StylingDiversityProfile,
         dimension: StylingDiversityDimension
     ) -> WeightedDimension {
-        let left = groupedEvidence(lhs, dimension: dimension)
-        let right = groupedEvidence(rhs, dimension: dimension)
-        let commonIDs = Set(left.keys).intersection(right.keys)
+        // Garments need not share IDs between candidates. Compare confirmed facts by
+        // equivalent wardrobe role (top-to-top, bottom-to-bottom, etc.), not by identity.
+        let left = groupedEvidenceByRole(lhs, dimension: dimension)
+        let right = groupedEvidenceByRole(rhs, dimension: dimension)
+        let commonRoles = Set(left.keys).intersection(right.keys)
         var total = 0.0
         var weight = 0.0
 
-        for id in commonIDs {
-            guard let leftFacts = left[id], let rightFacts = right[id],
+        for role in commonRoles {
+            guard let leftFacts = left[role], let rightFacts = right[role],
                   !leftFacts.isEmpty, !rightFacts.isEmpty else { continue }
             let localDifference = attributeSetDifference(leftFacts, rightFacts, dimension: dimension)
             let confidence = min(
-                leftFacts.map(\.confidence).max() ?? 0,
-                rightFacts.map(\.confidence).max() ?? 0
+                leftFacts.map(\\.confidence).max() ?? 0,
+                rightFacts.map(\\.confidence).max() ?? 0
             )
-            let role = roleFor(id: id, lhs: lhs, rhs: rhs)
-            let itemWeight = role.map(roleWeight) ?? 0.5
-            let combinedWeight = confidence * itemWeight
+            let combinedWeight = confidence * roleWeight(role)
             guard combinedWeight > 0 else { continue }
             total += localDifference * combinedWeight
             weight += combinedWeight
@@ -163,14 +167,26 @@ enum StylingDiversitySimilarityCalculator {
         return WeightedDimension(difference: total / weight, coverage: min(1, weight))
     }
 
-    private static func groupedEvidence(
+    private static func groupedEvidenceByRole(
         _ profile: StylingDiversityProfile,
         dimension: StylingDiversityDimension
-    ) -> [String: [StylingDiversityEvidence]] {
-        Dictionary(grouping: (profile.evidence ?? []).filter {
+    ) -> [StylingGarmentRole: [StylingDiversityEvidence]] {
+        let roleByID = Dictionary(
+            uniqueKeysWithValues: (profile.evidence ?? []).compactMap { item -> (String, StylingGarmentRole)? in
+                guard item.dimension == .layering, item.isGrounded,
+                      let id = item.garmentID, id == item.originalItemID,
+                      let role = StylingGarmentRole(rawValue: item.value) else { return nil }
+                return (id, role)
+            }
+        )
+        let facts = (profile.evidence ?? []).filter {
             $0.dimension == dimension && $0.isGrounded &&
             $0.garmentID != nil && $0.garmentID == $0.originalItemID
-        }, by: { $0.garmentID! })
+        }
+        return Dictionary(grouping: facts.compactMap { item -> (StylingGarmentRole, StylingDiversityEvidence)? in
+            guard let id = item.garmentID, let role = roleByID[id] else { return nil }
+            return (role, item)
+        }, by: \\.0).mapValues { $0.map(\\.1) }
     }
 
     private static func attributeSetDifference(
