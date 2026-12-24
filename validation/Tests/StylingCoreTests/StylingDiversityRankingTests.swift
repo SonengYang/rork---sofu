@@ -207,9 +207,9 @@ struct StylingDiversityRankingTests {
     @Test func rankingNeverExceedsExistingFiveLookRequestCap() {
         let candidates = (0..<8).map { index in
             StylingCandidate(
-                id: "look-\\(index)",
-                garmentIDs: ["top-\\(index)", "bottom-\\(index)"],
-                styleDirection: "方向\\(index)"
+                id: "look-\(index)",
+                garmentIDs: ["top-\(index)", "bottom-\(index)"],
+                styleDirection: "方向\(index)"
             )
         }
         let evaluations = candidates.map { evaluation($0.id, score: 80) }
