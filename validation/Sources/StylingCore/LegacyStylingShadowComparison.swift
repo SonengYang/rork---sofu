@@ -19,6 +19,9 @@ struct LegacyShadowOwnershipSignal: Codable, Hashable, Sendable {
     var isClean: Bool
     var categoryConfirmed: Bool
     var eligibleUnderLegacyModel: Bool
+    /// Number of returned candidates that use this wardrobe item. Nil preserves decoding
+    /// compatibility with shadow records written before utilization was recorded.
+    var candidateUseCount: Int? = nil
 }
 
 struct LegacyShadowProfileSignal: Codable, Hashable, Sendable {
@@ -36,6 +39,8 @@ struct LegacyShadowHardConstraintComparison: Codable, Hashable, Sendable {
     var legacyModelEligible: Bool
     var newEngineHasHardViolation: Bool
     var mismatch: Bool
+    /// Populated only when the two eligibility signals disagree.
+    var mismatchExplanation: String? = nil
 }
 
 struct LegacyShadowComparisonRecord: Codable, Hashable, Sendable {
@@ -71,7 +76,8 @@ extension LegacyStylingShadowRunner {
         styleTracks: StyleTracks? = nil,
         dna: StyleDNA? = nil,
         taste: TasteProfile? = nil,
-        requestedLookCount: Int = 3
+        requestedLookCount: Int = 3,
+        sceneEnvironment: StylingSceneEnvironment? = nil
     ) async -> LegacyShadowComparisonRecord {
         let comparable = [
             "legacy model input projection",
@@ -108,7 +114,18 @@ extension LegacyStylingShadowRunner {
                 explicitlyAvoidedGarmentIDs: preferences.explicitlyAvoidedGarmentIDs.sorted()
             )
             let body = LegacyStylingInputAdapter.bodyProfile(from: profile)
-            let request = LegacyStylingInputAdapter.request(from: input, requestedLookCount: requestedLookCount)
+            var request = LegacyStylingInputAdapter.request(from: input, requestedLookCount: requestedLookCount)
+            if let sceneEnvironment {
+                request = StylingSceneEnvironmentAdapter.applying(sceneEnvironment, to: request)
+            }
+            // The offline harness must be reproducible: the generator uses requestID when
+            // exploring combinations, so derive it from fixed synthetic input rather than
+            // allowing the request initializer's random UUID to change candidate order.
+            let sceneKey = sceneEnvironment?.occasion.category?.rawValue ?? "legacy"
+            let itemKey = input.items.map(\.id).sorted().joined(separator: ",")
+            request.requestID = [
+                "offline-shadow", input.dateKey, String(describing: input.occasion), sceneKey, itemKey
+            ].joined(separator: ":")
             let principles = LegacyStylingInputAdapter.principles(from: input.anchors)
             let result = try await engine.recommend(
                 garments: wardrobe.garments,
@@ -119,18 +136,26 @@ extension LegacyStylingShadowRunner {
             )
 
             let sourceGroups = Dictionary(grouping: input.items, by: \.id)
-            let candidateGarmentIDs = Set(result.candidates.flatMap(\.garmentIDs))
-            let ownership = candidateGarmentIDs.sorted().map { id -> LegacyShadowOwnershipSignal in
+            let candidateUseCounts = Dictionary(
+                grouping: result.candidates.flatMap(\.garmentIDs),
+                by: { $0 }
+            ).mapValues(\.count)
+            // Record every source wardrobe identity, not only pieces that happened to
+            // appear in the returned top-K. This makes utilization denominators auditable.
+            let ownership = sourceGroups.keys.sorted().map { id -> LegacyShadowOwnershipSignal in
                 let records = sourceGroups[id] ?? []
                 let unique = records.count == 1 ? records.first : nil
                 let owned = unique?.owned == true
                 let clean = unique?.status == .clean
-                let categoryConfirmed = unique?.unconfirmedAttributes?.contains("slot") != true
+                let categoryConfirmed = unique.map {
+                    $0.unconfirmedAttributes?.contains("slot") != true
+                } ?? false
                 return LegacyShadowOwnershipSignal(
                     garmentID: id, sourceRecordCount: records.count,
                     isOwned: owned, isClean: clean, categoryConfirmed: categoryConfirmed,
                     eligibleUnderLegacyModel: unique != nil && owned && clean && categoryConfirmed
-                        && unique?.userDisliked != true
+                        && unique?.userDisliked != true,
+                    candidateUseCount: candidateUseCounts[id] ?? 0
                 )
             }
 
@@ -148,17 +173,21 @@ extension LegacyStylingShadowRunner {
                     ownershipByID[$0]?.eligibleUnderLegacyModel == true
                 }
                 let newHasHardViolation = evaluationByID[candidate.id]?.hasHardViolation ?? false
+                let mismatch = legacyEligible != !newHasHardViolation
+                let explanation = mismatch
+                    ? "legacyModelEligible=\(legacyEligible), newEngineEligible=\(!newHasHardViolation); the two eligibility signals disagree."
+                    : nil
                 return LegacyShadowHardConstraintComparison(
                     candidateID: candidate.id,
                     legacyModelEligible: legacyEligible,
                     newEngineHasHardViolation: newHasHardViolation,
-                    mismatch: !legacyEligible || newHasHardViolation
+                    mismatch: mismatch,
+                    mismatchExplanation: explanation
                 )
             }
             let ownershipMismatches = ownership.filter { !$0.eligibleUnderLegacyModel }
-                .map { "Candidate garment \($0.garmentID) does not resolve to one owned, clean, category-confirmed legacy Item." }
-            let hardMismatches = hardComparisons.filter(\.mismatch)
-                .map { "Candidate \($0.candidateID) differs on legacy-model/new-engine hard-constraint eligibility." }
+                .map { "Wardrobe garment \($0.garmentID) is not one uniquely owned, clean, category-confirmed legacy Item." }
+            let hardMismatches = hardComparisons.compactMap(\.mismatchExplanation)
 
             return LegacyShadowComparisonRecord(
                 status: .completed, requestID: result.requestID,
