@@ -9,8 +9,9 @@ struct StylingCandidateRanker: StylingCandidateRanking {
     /// Only candidates within this narrow canonical-score window can compete on
     /// diversity. A materially lower-quality candidate is never promoted by novelty.
     var qualityProtectionWindow: Double = 2.5
-    /// Maximum diversity reward in canonical weighted-score units.
-    var maximumDiversityBonus: Double = 0.25
+    /// Maximum subtractive coverage adjustment, applied only inside the
+    /// rule-quality band and only when the existing evidence calculator can compare.
+    var maximumCoveragePenalty: Double = 1.0
 
     private struct Selection {
         var candidates: [StylingCandidate]
@@ -50,11 +51,15 @@ struct StylingCandidateRanker: StylingCandidateRanking {
             let bestRuleScore = remaining.compactMap { evaluationByID[$0.id]?.weightedScore }.max()
             guard let bestRuleScore else { break }
 
-            // Match the 08-02 arbitration contract: every eligible candidate remains
-            // in the pool, and diversity signals are subtractive soft penalties only.
-            // This preserves scene/profile score differences instead of replacing them
-            // with a near-best pool plus a positive novelty reward.
-            let scored = remaining.map { candidate in
+            // Coverage may arbitrate only among candidates close to the best remaining
+            // canonical rule score. The pool is not filtered from final eligibility:
+            // candidates outside this band remain available for later positions.
+            let qualityPool = remaining.filter { candidate in
+                guard let score = evaluationByID[candidate.id]?.weightedScore else { return false }
+                return score >= bestRuleScore - max(0, qualityProtectionWindow)
+            }
+            guard !qualityPool.isEmpty else { break }
+            let scored = qualityPool.map { candidate in
                 (
                     candidate: candidate,
                     score: selectionScore(candidate, selected: selected, evaluationByID: evaluationByID, request: request)
@@ -102,26 +107,28 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         let styleAdjustment = selected.contains {
             normalized($0.styleDirection) == normalized(candidate.styleDirection)
         } ? 4.0 : 0.0
-        // Diversity is strictly subtractive: it can discourage repetition but can
-        // never promote a lower rule-quality candidate with a novelty bonus.
-        return base - overlapAdjustment - repeatAdjustment - styleAdjustment
+        let coveragePenalty = coveragePenalty(candidate, selected: selected)
+        // Coverage is strictly subtractive and bounded. It can reorder only the
+        // qualityPool above; it cannot make an ineligible or out-of-band candidate win.
+        return base - overlapAdjustment - repeatAdjustment - styleAdjustment - coveragePenalty
     }
 
-    /// Use 08-02's evidence-aware continuous difference. Missing/unknown evidence
-    /// contributes no bonus and is never inferred from legacy display strings.
-    private func diversityBonus(
+    /// Reuse the 08-01/08-02 evidence and similarity model. Similarity to the
+    /// nearest selected look incurs a small penalty; unknown evidence is neutral.
+    private func coveragePenalty(
         _ candidate: StylingCandidate,
         selected: [StylingCandidate]
     ) -> Double {
         guard !selected.isEmpty, let profile = candidate.diversityProfile else { return 0 }
-        let comparableDifferences = selected.compactMap { prior -> Double? in
+        let comparisons = selected.compactMap { prior -> StylingDiversitySimilarity? in
             guard let priorProfile = prior.diversityProfile else { return nil }
-            let comparison = StylingDiversitySimilarityCalculator.compare(profile, priorProfile)
-            guard comparison.hasComparableEvidence else { return nil }
-            return comparison.overallDifference
+            let result = StylingDiversitySimilarityCalculator.compare(profile, priorProfile)
+            return result.hasComparableEvidence ? result : nil
         }
-        guard let nearestDifference = comparableDifferences.min() else { return 0 }
-        return min(maximumDiversityBonus, max(0, nearestDifference) * maximumDiversityBonus)
+        guard let nearest = comparisons.min(by: { $0.overallDifference < $1.overallDifference }) else { return 0 }
+        let groundedSimilarity = (1 - min(1, max(0, nearest.overallDifference)))
+            * min(1, max(0, nearest.evidenceCoverage))
+        return min(max(0, maximumCoveragePenalty), groundedSimilarity * max(0, maximumCoveragePenalty))
     }
 
     private func appendAudit(
@@ -170,13 +177,15 @@ struct StylingCandidateRanker: StylingCandidateRanking {
                 return result.hasComparableEvidence ? (prior, result) : nil
             }
             if let nearest = comparisons.min(by: { $0.1.overallDifference < $1.1.overallDifference }) {
-                let bonus = min(maximumDiversityBonus, max(0, nearest.1.overallDifference) * maximumDiversityBonus)
-                if bonus > 0 {
+                let similarity = (1 - min(1, max(0, nearest.1.overallDifference)))
+                    * min(1, max(0, nearest.1.evidenceCoverage))
+                let amount = min(max(0, maximumCoveragePenalty), similarity * max(0, maximumCoveragePenalty))
+                if amount > 0 {
                     adjustments.append(StylingRankingAdjustment(
                         candidateID: candidate.id,
                         kind: .diversity,
-                        amount: 0,
-                        reason: "记录已确认的多维差异供审计；正向多样性奖励不参与排序。",
+                        amount: amount,
+                        reason: "与已选搭配的已确认风格及造型特征相似；在规则质量窗口内应用有限覆盖惩罚。",
                         comparedCandidateID: nearest.0.id
                     ))
                 }

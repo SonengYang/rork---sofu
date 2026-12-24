@@ -97,8 +97,8 @@ struct StylingDiversityRankingTests {
 
     @Test func evidenceBackedDiversityCanArbitrateWithinNarrowQualityWindow() {
         let first = candidate("first", garments: ["top-a", "bottom-a"], color: "#FFFFFF")
-        let nearDuplicate = candidate("near", garments: ["top-b", "bottom-b"], color: "#FDFDFD")
-        let distinct = candidate("distinct", garments: ["top-c", "bottom-c"], color: "#000000")
+        let nearDuplicate = candidate("a-near", garments: ["top-b", "bottom-b"], color: "#FDFDFD")
+        let distinct = candidate("z-distinct", garments: ["top-c", "bottom-c"], color: "#000000")
         let result = StylingCandidateRanker().rank(
             [first, nearDuplicate, distinct],
             evaluations: [
@@ -111,7 +111,36 @@ struct StylingDiversityRankingTests {
         )
         #expect(result.map(\.id).first == "first")
         #expect(result.count == 3)
-        #expect(result[1].id == "distinct")
+        #expect(result[1].id == "z-distinct")
+    }
+
+    @Test func unknownDiversityEvidenceDoesNotApplyCoveragePenalty() {
+        let first = StylingCandidate(id: "first", garmentIDs: ["top-a", "bottom-a"], styleDirection: "极简")
+        let second = StylingCandidate(id: "second", garmentIDs: ["top-b", "bottom-b"], styleDirection: "街头")
+        let result = StylingCandidateRanker().rankWithAudit(
+            [first, second],
+            evaluations: [evaluation("first", score: 90), evaluation("second", score: 90)],
+            request: StylingRequest(requestedLookCount: 2),
+            weights: StylingWeights()
+        )
+        #expect(result.candidates.map(\\.id) == ["first", "second"])
+        #expect(!result.audit.adjustments.contains { $0.kind == .diversity })
+    }
+
+    @Test func coverageAdjustmentIsBoundedAndAuditable() {
+        let first = candidate("first", garments: ["top-a", "bottom-a"], color: "#FFFFFF")
+        let second = candidate("second", garments: ["top-b", "bottom-b"], color: "#FDFDFD")
+        let result = StylingCandidateRanker().rankWithAudit(
+            [first, second],
+            evaluations: [evaluation("first", score: 90), evaluation("second", score: 90)],
+            request: StylingRequest(requestedLookCount: 2),
+            weights: StylingWeights()
+        )
+        let adjustment = result.audit.adjustments.first { $0.kind == .diversity && $0.candidateID == "second" }
+        #expect(adjustment != nil)
+        #expect((adjustment?.amount ?? 0) > 0)
+        #expect((adjustment?.amount ?? 0) <= 1.0)
+        #expect(result.audit.orderedCandidateIDs == result.candidates.map(\\.id))
     }
 
     @Test func insufficientOrUnknownDiversityEvidenceDoesNotStopSelection() {
