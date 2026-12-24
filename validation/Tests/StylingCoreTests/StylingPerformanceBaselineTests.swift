@@ -118,6 +118,7 @@ struct StylingPerformanceBaselineTests {
                 )
 
                 var evaluations: [StylingEvaluation] = []
+                let evaluationContext = StylingRuleEvaluationContext(garments: garments)
                 let evaluationTiming = try await measure(repetitions: repetitions) {
                     var current: [StylingEvaluation] = []
                     current.reserveCapacity(generatedCandidates.count)
@@ -127,7 +128,8 @@ struct StylingPerformanceBaselineTests {
                             garments: garments,
                             preferences: preferences,
                             body: body,
-                            request: requestBase
+                            request: requestBase,
+                            context: evaluationContext
                         ))
                     }
                     evaluations = current
@@ -203,4 +205,50 @@ struct StylingPerformanceBaselineTests {
 
         print("PERF_BASELINE_END")
     }
+    @Test func sharedEvaluationContextProducesExactlyIdenticalRuleEvaluation() async throws {
+        let garments = wardrobe(count: 50)
+        let preferences = StylingPreferenceProfile(
+            preferredStyleFamilies: ["日常", "Cityboy", "Cleanfit"]
+        )
+        let request = StylingRequest()
+        let generator = StylingCandidateGenerator(maximumCandidates: 120)
+        let candidates = try await generator.generate(
+            garments: garments,
+            preferences: preferences,
+            body: nil,
+            request: request,
+            principles: []
+        )
+        #expect(!candidates.isEmpty)
+
+        let evaluator = StylingRuleEvaluator()
+        let candidate = candidates[0]
+        let uncached = try await evaluator.evaluate(
+            candidate,
+            garments: garments,
+            preferences: preferences,
+            body: nil,
+            request: request
+        )
+        let context = StylingRuleEvaluationContext(garments: garments)
+        let cached = try await evaluator.evaluate(
+            candidate,
+            garments: garments,
+            preferences: preferences,
+            body: nil,
+            request: request,
+            context: context
+        )
+
+        #expect(cached == uncached)
+        #expect(cached.findings == uncached.findings)
+        #expect(cached.dimensionScores == uncached.dimensionScores)
+        #expect(cached.anchorEvidence == uncached.anchorEvidence)
+        #expect(cached.styleBookEvidence == uncached.styleBookEvidence)
+        #expect(cached.styleProfileEvidence == uncached.styleProfileEvidence)
+        #expect(cached.outfitAestheticEvidence == uncached.outfitAestheticEvidence)
+        #expect(cached.personalFitEvidence == uncached.personalFitEvidence)
+        #expect(cached.feedbackEvidence == uncached.feedbackEvidence)
+    }
+
 }

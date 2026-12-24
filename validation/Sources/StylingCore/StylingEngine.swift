@@ -52,14 +52,30 @@ struct StylingEngine: Sendable {
         var evaluations: [StylingEvaluation] = []
         evaluations.reserveCapacity(eligibleCandidates.count)
         var explainedCandidates = eligibleCandidates
+        let ruleEvaluationContext = evaluator is StylingRuleEvaluator
+            ? StylingRuleEvaluationContext(garments: garments)
+            : nil
         for (index, candidate) in eligibleCandidates.enumerated() {
-            var evaluation = try await evaluator.evaluate(
-                candidate,
-                garments: garments,
-                preferences: preferences,
-                body: body,
-                request: evaluationRequest
-            )
+            var evaluation: StylingEvaluation
+            if let ruleEvaluator = evaluator as? StylingRuleEvaluator,
+               let ruleEvaluationContext {
+                evaluation = try await ruleEvaluator.evaluate(
+                    candidate,
+                    garments: garments,
+                    preferences: preferences,
+                    body: body,
+                    request: evaluationRequest,
+                    context: ruleEvaluationContext
+                )
+            } else {
+                evaluation = try await evaluator.evaluate(
+                    candidate,
+                    garments: garments,
+                    preferences: preferences,
+                    body: body,
+                    request: evaluationRequest
+                )
+            }
             let totalWeight = weights.values.values.reduce(0, +)
             if totalWeight > 0 {
                 evaluation.weightedScore = evaluation.hasHardViolation ? 0 : evaluation.dimensionScores.reduce(0) {

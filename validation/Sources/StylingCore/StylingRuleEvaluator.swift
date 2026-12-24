@@ -1,5 +1,45 @@
 import Foundation
 
+
+/// Request-scoped immutable facts shared by every candidate evaluation.
+/// It caches only wardrobe-invariant lookup/feature data; candidate scores,
+/// constraints, evidence, and selected-look adjustments are always recomputed.
+struct StylingRuleEvaluationContext: Sendable {
+    let garmentsByID: [String: StylingGarment]
+    let rawFactsByGarmentID: [String: String]
+    let normalizedIdentityFactsByGarmentID: [String: String]
+
+    init(garments: [StylingGarment]) {
+        garmentsByID = Dictionary(garments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        rawFactsByGarmentID = Dictionary(garments.map { garment in
+            let facts = ([garment.name, garment.garmentKind, garment.styleName, garment.silhouette,
+                          garment.fit, garment.fabric, garment.materialFeel, garment.colorFamily]
+                .compactMap { $0 } + garment.styleCues + (garment.legacyTags ?? [])).joined(separator: " ")
+            return (garment.id, facts)
+        }, uniquingKeysWith: { first, _ in first })
+        normalizedIdentityFactsByGarmentID = Dictionary(garments.map { garment in
+            let facts = ([garment.name, garment.garmentKind, garment.styleName, garment.silhouette,
+                          garment.fit, garment.fabric, garment.materialFeel, garment.colorFamily]
+                .compactMap { $0 } + garment.styleCues + (garment.legacyTags ?? [])).map {
+                    $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                }.joined(separator: " ")
+            return (garment.id, facts)
+        }, uniquingKeysWith: { first, _ in first })
+    }
+
+    func selectedGarments(for candidate: StylingCandidate) -> [StylingGarment] {
+        candidate.garmentIDs.compactMap { garmentsByID[$0] }
+    }
+
+    func rawFacts(for garment: StylingGarment) -> String {
+        rawFactsByGarmentID[garment.id] ?? ""
+    }
+
+    func normalizedIdentityFacts(for garment: StylingGarment) -> String {
+        normalizedIdentityFactsByGarmentID[garment.id] ?? ""
+    }
+}
+
 /// A transparent, deterministic first-pass evaluator. Scores are decision support,
 /// not claims of objective beauty. Unknown facts receive neutral treatment.
 struct StylingRuleEvaluator: StylingCandidateEvaluating {
@@ -10,17 +50,36 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         body: BodyProportionProfile?,
         request: StylingRequest
     ) async throws -> StylingEvaluation {
-        let byID = Dictionary(garments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let selected = candidate.garmentIDs.compactMap { byID[$0] }
+        try await evaluate(
+            candidate,
+            garments: garments,
+            preferences: preferences,
+            body: body,
+            request: request,
+            context: StylingRuleEvaluationContext(garments: garments)
+        )
+    }
+
+    func evaluate(
+        _ candidate: StylingCandidate,
+        garments: [StylingGarment],
+        preferences: StylingPreferenceProfile,
+        body: BodyProportionProfile?,
+        request: StylingRequest,
+        context: StylingRuleEvaluationContext
+    ) async throws -> StylingEvaluation {
+        let byID = context.garmentsByID
+        let selected = context.selectedGarments(for: candidate)
         let findings = StylingHardConstraintChecker.inspect(
             candidate,
             garments: garments,
+            garmentByID: byID,
             preferences: preferences,
             request: request
         )
 
         var scores: [StylingDimensionScore] = [
-            score(.personalStyle, personalStyle(candidate, garments: selected, preferences: preferences, request: request)),
+            score(.personalStyle, personalStyle(candidate, garments: selected, preferences: preferences, request: request, context: context)),
             score(.visualHarmony, visualHarmony(selected, candidate: candidate, request: request)),
             score(.materialHarmony, materialHarmony(selected, candidate: candidate, request: request)),
             score(.proportion, proportion(candidate, garments: selected, body: body, request: request)),
@@ -90,7 +149,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         }
 
         let styleProfileEvidence = personalProfileEvidence(
-            candidate, garments: selected, preferences: preferences
+            candidate, garments: selected, preferences: preferences, context: context
         )
         if !styleProfileEvidence.isEmpty,
            let index = scores.firstIndex(where: { $0.dimension == .personalStyle }) {
@@ -218,7 +277,8 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         _ candidate: StylingCandidate,
         garments: [StylingGarment],
         preferences: StylingPreferenceProfile,
-        request: StylingRequest
+        request: StylingRequest,
+        context: StylingRuleEvaluationContext
     ) -> (Double, String, Double) {
         let preferred = preferences.preferredStyleFamilies.map(normalized)
         let disliked = preferences.dislikedStyleFamilies.map(normalized)
@@ -240,9 +300,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         }
         let identityTerms = (preferences.styleDNAKeep ?? []) + (preferences.styleDNASignatures ?? [])
         let identityMatches = garments.filter { garment in
-            let facts = ([garment.name, garment.garmentKind, garment.styleName, garment.silhouette,
-                          garment.fit, garment.fabric, garment.materialFeel, garment.colorFamily]
-                .compactMap { $0 } + garment.styleCues + (garment.legacyTags ?? [])).map(normalized).joined(separator: " ")
+            let facts = context.normalizedIdentityFacts(for: garment)
             return identityTerms.contains { term in let key = normalized(term); return !key.isEmpty && facts.contains(key) }
         }.count
         if identityMatches > 0 { score += min(10, Double(identityMatches) * 3); reasons.append("保留了个人风格档案中的标志性穿法或元素"); confidence = max(confidence, 0.7) }
@@ -277,7 +335,8 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
     private func personalProfileEvidence(
         _ candidate: StylingCandidate,
         garments: [StylingGarment],
-        preferences: StylingPreferenceProfile
+        preferences: StylingPreferenceProfile,
+        context: StylingRuleEvaluationContext
     ) -> [StylingProfileEvidence] {
         guard !garments.isEmpty else { return [] }
         var evidence: [StylingProfileEvidence] = []
@@ -292,9 +351,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             return !key.isEmpty && normalized(haystack).contains(key)
         }
         let garmentFacts = garments.map { garment in
-            (garment, ([garment.name, garment.garmentKind, garment.styleName, garment.silhouette,
-                        garment.fit, garment.fabric, garment.materialFeel, garment.colorFamily]
-                .compactMap { $0 } + garment.styleCues + (garment.legacyTags ?? [])).joined(separator: " "))
+            (garment, context.rawFacts(for: garment))
         }
         if let weights = preferences.styleTrackStyleWeights {
             let direction = normalized(candidate.styleDirection)
