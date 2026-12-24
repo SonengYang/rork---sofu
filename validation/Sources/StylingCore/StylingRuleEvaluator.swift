@@ -146,6 +146,20 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             )
         }
 
+        let feedbackEvidence = StylingFeedbackLearner.evaluationEvidence(
+            from: request.feedbackLearningResult, candidate: candidate,
+            garments: selected, scene: request.lifestyle.occasion
+        )
+        for evidence in feedbackEvidence {
+            guard let index = scores.firstIndex(where: { $0.dimension == evidence.dimension }) else { continue }
+            let current = scores[index]
+            scores[index] = StylingDimensionScore(
+                dimension: current.dimension, score: clamp(current.score + evidence.scoreDelta),
+                confidence: max(current.confidence, evidence.confidence),
+                explanation: current.explanation + "；独立用户反馈证据：" + evidence.explanation
+            )
+        }
+
         let personalFitEvidence = StylingPersonalFitEvaluator.evaluate(
             garments: selected,
             body: body,
@@ -186,7 +200,8 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             styleBookEvidence: styleBookEvidence,
             styleProfileEvidence: styleProfileEvidence,
             outfitAestheticEvidence: outfitAestheticEvidence,
-            personalFitEvidence: personalFitEvidence
+            personalFitEvidence: personalFitEvidence,
+            feedbackEvidence: feedbackEvidence
         )
     }
 

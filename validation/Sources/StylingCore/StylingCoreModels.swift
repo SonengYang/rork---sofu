@@ -426,6 +426,8 @@ struct StylingRequest: Codable, Hashable, Sendable {
     /// Transient anchor principles used by evaluation; not persisted user data.
     var stylePrinciples: [StylePrinciple]
     var appearance: StylingAppearanceProfile?
+    /// Explicit, independently traceable feedback projection; nil preserves legacy behavior.
+    var feedbackLearningResult: StylingFeedbackLearningResult? = nil
 
     init(
         requestID: String = UUID().uuidString,
@@ -439,7 +441,8 @@ struct StylingRequest: Codable, Hashable, Sendable {
         requestedLookCount: Int = 3,
         sceneEnvironment: StylingSceneEnvironment? = nil,
         stylePrinciples: [StylePrinciple] = [],
-        appearance: StylingAppearanceProfile? = nil
+        appearance: StylingAppearanceProfile? = nil,
+        feedbackLearningResult: StylingFeedbackLearningResult? = nil
     ) {
         self.requestID = requestID
         self.userIntent = userIntent
@@ -453,11 +456,12 @@ struct StylingRequest: Codable, Hashable, Sendable {
         self.sceneEnvironment = sceneEnvironment
         self.stylePrinciples = stylePrinciples
         self.appearance = appearance
+        self.feedbackLearningResult = feedbackLearningResult
     }
 
     private enum CodingKeys: String, CodingKey {
         case requestID, userIntent, lifestyle, expression, preferredGarmentIDs
-        case excludedGarmentIDs, recentOutfitSignatures, excludedOutfitSignatures, requestedLookCount, sceneEnvironment, stylePrinciples, appearance
+        case excludedGarmentIDs, recentOutfitSignatures, excludedOutfitSignatures, requestedLookCount, sceneEnvironment, stylePrinciples, appearance, feedbackLearningResult
     }
 
     /// Requests are transient today, but tolerant decoding keeps future cached/API payloads
@@ -476,7 +480,8 @@ struct StylingRequest: Codable, Hashable, Sendable {
             requestedLookCount: try container.decodeIfPresent(Int.self, forKey: .requestedLookCount) ?? 3,
             sceneEnvironment: try container.decodeIfPresent(StylingSceneEnvironment.self, forKey: .sceneEnvironment),
             stylePrinciples: try container.decodeIfPresent([StylePrinciple].self, forKey: .stylePrinciples) ?? [],
-            appearance: try container.decodeIfPresent(StylingAppearanceProfile.self, forKey: .appearance)
+            appearance: try container.decodeIfPresent(StylingAppearanceProfile.self, forKey: .appearance),
+            feedbackLearningResult: try container.decodeIfPresent(StylingFeedbackLearningResult.self, forKey: .feedbackLearningResult)
         )
     }
 }
@@ -763,6 +768,8 @@ struct StylingEvaluation: Codable, Hashable, Sendable {
     var outfitAestheticEvidence: [StylingOutfitAestheticEvidence]? = nil
     /// Optional, evidence-linked personal fit guidance; advisory only.
     var personalFitEvidence: [StylingPersonalFitEvidence]? = nil
+    /// User-feedback evidence is separate from profile, rule, anchor and knowledge evidence.
+    var feedbackEvidence: [StylingFeedbackEvaluationEvidence]? = nil
 
     var hasHardViolation: Bool {
         findings.contains { $0.severity == .hard }

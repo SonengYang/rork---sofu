@@ -1,0 +1,122 @@
+import Foundation
+import Testing
+@testable import StylingCore
+
+struct StylingFeedbackEvaluationTests {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func learning(_ action: StylingFeedbackAction, target: StylingFeedbackTarget,
+                          candidate: StylingCandidate? = nil, garments: [StylingGarment] = []) -> StylingFeedbackLearningResult {
+        let outfit = candidate ?? StylingCandidate(id: "look-1", garmentIDs: ["top", "bottom"], styleDirection: "干练")
+        let event = StylingFeedbackEvent(
+            feedbackID: "feedback-1", userID: "user-1", candidateID: outfit.id,
+            outfitSignature: outfit.signature, garmentIDs: outfit.garmentIDs,
+            action: action, target: target,
+            context: StylingFeedbackContext(lifestyle: StylingLifestyleContext(occasion: "通勤")),
+            occurredAt: now, confidence: 1
+        )
+        return StylingFeedbackLearner.learn(events: [event], userID: "user-1", scene: "通勤", asOf: now)
+    }
+
+    private func candidate() -> StylingCandidate {
+        StylingCandidate(id: "look-1", garmentIDs: ["top", "bottom"], styleDirection: "干练")
+    }
+
+    private func garments() -> [StylingGarment] {
+        [
+            StylingGarment(id: "top", name: "挺括衬衫", role: .top, colorFamily: "黑", fabric: "棉", materialFeel: "挺括"),
+            StylingGarment(id: "bottom", name: "长裤", role: .bottom, colorFamily: "灰")
+        ]
+    }
+
+    private func evaluate(_ result: StylingFeedbackLearningResult?) async throws -> StylingEvaluation {
+        try await StylingRuleEvaluator().evaluate(
+            candidate(), garments: garments(), preferences: StylingPreferenceProfile(),
+            body: nil, request: StylingRequest(
+                lifestyle: StylingLifestyleContext(occasion: "通勤"),
+                feedbackLearningResult: result
+            )
+        )
+    }
+
+    @Test func positiveFeedbackIsAnIndependentBoundedEvidenceChannel() async throws {
+        let result = learning(.liked, target: StylingFeedbackTarget(level: .style, identifier: "干练"))
+        let baseline = try await evaluate(nil)
+        let actual = try await evaluate(result)
+        let baseScore = baseline.dimensionScores.first { $0.dimension == .personalStyle }!.score
+        let feedbackScore = actual.dimensionScores.first { $0.dimension == .personalStyle }!.score
+        #expect(feedbackScore > baseScore)
+        #expect(feedbackScore - baseScore <= 1.5)
+        #expect(actual.feedbackEvidence?.first?.feedbackIDs == ["feedback-1"])
+        #expect(actual.feedbackEvidence?.first?.dimension == .personalStyle)
+    }
+
+    @Test func negativeFeedbackOnlyAdjustsItsExplicitTarget() async throws {
+        let result = learning(.disliked, target: StylingFeedbackTarget(level: .garment, identifier: "top"))
+        let baseline = try await evaluate(nil)
+        let actual = try await evaluate(result)
+        let baseScore = baseline.dimensionScores.first { $0.dimension == .personalStyle }!.score
+        let feedbackScore = actual.dimensionScores.first { $0.dimension == .personalStyle }!.score
+        #expect(feedbackScore < baseScore)
+        #expect(actual.feedbackEvidence?.count == 1)
+        #expect(actual.feedbackEvidence?.first?.target.level == .garment)
+    }
+
+    @Test func noEvidenceIsExactlyNeutralAndDoesNotChangeScores() async throws {
+        let baseline = try await evaluate(nil)
+        let actual = try await evaluate(StylingFeedbackLearningResult())
+        #expect(actual.dimensionScores == baseline.dimensionScores)
+        #expect(actual.feedbackEvidence?.isEmpty == true)
+        #expect(actual.weightedScore == baseline.weightedScore)
+    }
+
+    @Test func conflictingFeedbackCancelsAndInsufficientOrUnconfirmedDetailIsIgnored() async throws {
+        let outfit = candidate()
+        func make(_ id: String, _ action: StylingFeedbackAction, _ target: StylingFeedbackTarget) -> StylingFeedbackEvent {
+            StylingFeedbackEvent(
+                feedbackID: id, userID: "user-1", candidateID: outfit.id,
+                outfitSignature: outfit.signature, garmentIDs: outfit.garmentIDs,
+                action: action, target: target,
+                context: StylingFeedbackContext(lifestyle: StylingLifestyleContext(occasion: "通勤")),
+                occurredAt: now, confidence: 1
+            )
+        }
+        let target = StylingFeedbackTarget(level: .style, identifier: "干练")
+        let conflict = StylingFeedbackLearner.learn(
+            events: [make("like", .liked, target), make("dislike", .disliked, target)],
+            userID: "user-1", scene: "通勤", asOf: now
+        )
+        let conflictEvidence = StylingFeedbackLearner.evaluationEvidence(
+            from: conflict, candidate: outfit, garments: garments(), scene: "通勤"
+        )
+        #expect(conflictEvidence.isEmpty)
+
+        var unconfirmed = garments()
+        unconfirmed[0].fieldConfidence = ["colorFamily": 0]
+        let detail = learning(.liked, target: StylingFeedbackTarget(level: .detail, identifier: "黑", attribute: "color"))
+        let detailEvidence = StylingFeedbackLearner.evaluationEvidence(
+            from: detail, candidate: outfit, garments: unconfirmed, scene: "通勤"
+        )
+        #expect(detailEvidence.isEmpty)
+    }
+
+    @Test func hardConstraintAndManualGarmentFactsRemainAuthoritative() async throws {
+        let result = learning(.liked, target: StylingFeedbackTarget(level: .style, identifier: "干练"))
+        let base = try await evaluate(result)
+        let blocked = StylingEvaluation(
+            candidateID: base.candidateID,
+            findings: [StylingConstraintFinding(
+                id: "hard-feedback-test", severity: .hard, code: "explicit_boundary",
+                message: "硬约束不可被反馈覆盖", affectedGarmentIDs: ["top"],
+                canBeResolvedByTransformation: false
+            )],
+            dimensionScores: base.dimensionScores, weightedScore: 0,
+            confidence: base.confidence, revisionSuggestions: [],
+            feedbackEvidence: base.feedbackEvidence
+        )
+        #expect(blocked.hasHardViolation)
+        #expect(!blocked.isEligible)
+        #expect(blocked.weightedScore == 0)
+        #expect(blocked.feedbackEvidence == base.feedbackEvidence)
+    }
+}

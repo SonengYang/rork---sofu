@@ -19,6 +19,7 @@ enum StyleCriticEvidenceSource: String, Codable, Sendable {
     case styleBook
     case anchor
     case personalProfile
+    case feedback
     case garmentFact
     case visualReference
 }
@@ -213,6 +214,14 @@ struct StyleCritic: Sendable {
                 source: .anchor, dimension: styleCriticDimension(item.dimension),
                 garmentIDs: candidate.garmentIDs,
                 statement: item.explanation + " 观察事实：" + item.observedValues.joined(separator: "、")
+            ))
+        }
+        for item in evaluation.feedbackEvidence ?? [] {
+            result.append(StyleCriticEvidence(
+                id: item.id, source: .feedback,
+                dimension: styleCriticDimension(item.dimension),
+                garmentIDs: candidate.garmentIDs,
+                statement: item.explanation + " 反馈记录：" + item.feedbackIDs.joined(separator: "、")
             ))
         }
         for item in evaluation.styleProfileEvidence ?? [] {
