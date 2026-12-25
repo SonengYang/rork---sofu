@@ -1477,7 +1477,7 @@ struct SceneEnvironmentTests {
         let evaluator = StylingRuleEvaluator()
         func score(_ shoes: StylingGarment) async throws -> Double {
             let scene = StylingSceneEnvironment(
-                occasion: StylingOccasionContext(name: "商务", formalityTarget: 4, requirements: [.polishedFootwear])
+                occasion: StylingOccasionContext(name: "商务", requirements: [.polishedFootwear], formalityTarget: 4)
             )
             let result = try await evaluator.evaluate(
                 candidate, garments: [top, shoes], preferences: StylingPreferenceProfile(), body: nil,
@@ -1494,7 +1494,7 @@ struct SceneEnvironmentTests {
 
     @Test func unconfirmedProportionFactsAndInvalidRatiosDoNotChangeProportionScore() async throws {
         let top = StylingGarment(
-            id: "ratio-top", name: "上衣", role: .top, length: "short", fit: "slim", structure: "soft", materialFeel: "drape",
+            id: "ratio-top", name: "上衣", role: .top, fit: "slim", length: "short", materialFeel: "drape", structure: "soft",
             fieldConfidence: ["structure": 0, "materialFeel": 0],
             fieldEvidence: [
                 "length": StylingAttributeEvidence(attribute: "length", source: "ai", confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "ratio-top"),
@@ -1502,7 +1502,7 @@ struct SceneEnvironmentTests {
             ]
         )
         let bottom = StylingGarment(
-            id: "ratio-bottom", name: "下装", role: .bottom, waistRise: "high", silhouette: "wide", fit: "loose",
+            id: "ratio-bottom", name: "下装", role: .bottom, silhouette: "wide", fit: "loose", waistRise: "high",
             fieldConfidence: ["silhouette": 0, "fit": 0],
             fieldEvidence: [
                 "waistRise": StylingAttributeEvidence(attribute: "waistRise", source: "ai", confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "ratio-bottom")
@@ -1533,23 +1533,23 @@ struct SceneEnvironmentTests {
 
     @Test func unconfirmedPracticalityFactsAreIgnoredButFitObservationRemains() async throws {
         let uncertain = StylingGarment(
-            id: "practical-bottom", name: "长裤", role: .bottom, fitObservation: .unknown,
-            length: "floor", fit: "tight",
+            id: "practical-bottom", name: "长裤", role: .bottom, fit: "tight", fitObservation: .unknown,
+            length: "floor",
+            fieldConfidence: ["fit": 0],
             fieldEvidence: [
                 "length": StylingAttributeEvidence(attribute: "length", source: "ai", confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "practical-bottom")
-            ],
-            fieldConfidence: ["fit": 0]
+            ]
         )
         let neutral = StylingGarment(id: uncertain.id, name: uncertain.name, role: .bottom)
         let observed = StylingGarment(
-            id: uncertain.id, name: uncertain.name, role: .bottom, fitObservation: .tooSmall,
-            length: "floor", fit: "tight", fieldConfidence: ["fit": 0], fieldEvidence: uncertain.fieldEvidence
+            id: uncertain.id, name: uncertain.name, role: .bottom, fit: "tight", fitObservation: .tooSmall,
+            length: "floor", fieldConfidence: ["fit": 0], fieldEvidence: uncertain.fieldEvidence
         )
         let candidate = StylingCandidate(id: "practical-gate", garmentIDs: [uncertain.id], styleDirection: "日常")
         let evaluator = StylingRuleEvaluator()
         func score(_ garment: StylingGarment) async throws -> Double {
             let request = StylingRequest(lifestyle: StylingLifestyleContext(
-                occasion: "骑行", commuteMode: .cycling, activityLevel: .extensiveWalking
+                occasion: "驾车", commuteMode: .driving, activityLevel: .lightMovement
             ))
             let result = try await evaluator.evaluate(
                 candidate, garments: [garment], preferences: StylingPreferenceProfile(), body: nil, request: request
@@ -1568,7 +1568,7 @@ struct SceneEnvironmentTests {
             id: "weather-bottom", name: "白色长裤", role: .bottom, colorFamily: "白", fieldConfidence: ["colorName": 0]
         )
         let shoes = StylingGarment(
-            id: "weather-shoes", name: "麂皮鞋", role: .shoes, fabric: "麂皮", legacyTags: ["麂皮"], styleCues: ["麂皮"],
+            id: "weather-shoes", name: "麂皮鞋", role: .shoes, styleCues: ["麂皮"], fabric: "麂皮", legacyTags: ["麂皮"],
             fieldConfidence: ["tags": 0, "style": 0],
             fieldEvidence: [
                 "fabric": StylingAttributeEvidence(attribute: "fabric", source: "ai", confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "weather-shoes")
@@ -1576,7 +1576,7 @@ struct SceneEnvironmentTests {
         )
         let outer = StylingGarment(
             id: "weather-outer", name: "厚外套", role: .outerwear,
-            minimumComfortTemperature: 15, maximumComfortTemperature: 10, warmthLevel: 5, thickness: "厚", seasonTags: ["winter"],
+            thickness: "厚", warmthLevel: 5, minimumComfortTemperature: 15, maximumComfortTemperature: 10, seasonTags: ["winter"],
             fieldConfidence: ["maxTemp": 0, "thickness": 0, "seasons": 0],
             fieldEvidence: [
                 "minTemp": StylingAttributeEvidence(attribute: "minTemp", source: "ai", confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "weather-outer"),
@@ -1591,9 +1591,9 @@ struct SceneEnvironmentTests {
         ]
         let legacy = [
             StylingGarment(id: bottom.id, name: bottom.name, role: .bottom, colorFamily: "白"),
-            StylingGarment(id: shoes.id, name: shoes.name, role: .shoes, fabric: "麂皮", legacyTags: ["麂皮"], styleCues: ["麂皮"]),
+            StylingGarment(id: shoes.id, name: shoes.name, role: .shoes, styleCues: ["麂皮"], fabric: "麂皮", legacyTags: ["麂皮"]),
             StylingGarment(id: outer.id, name: outer.name, role: .outerwear,
-                minimumComfortTemperature: 15, maximumComfortTemperature: 10, warmthLevel: 5, thickness: "厚", seasonTags: ["winter"])
+                thickness: "厚", warmthLevel: 5, minimumComfortTemperature: 15, maximumComfortTemperature: 10, seasonTags: ["winter"])
         ]
         let candidate = StylingCandidate(id: "weather-gate", garmentIDs: all.map(\.id), styleDirection: "日常")
         let environment = StylingSceneEnvironment(
