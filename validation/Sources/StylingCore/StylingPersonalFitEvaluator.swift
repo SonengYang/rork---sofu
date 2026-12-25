@@ -36,7 +36,10 @@ enum StylingPersonalFitEvaluator {
             let wants = body.preferredEmphasis.contains { term($0, ["腰线", "腰部", "waist"]) }
             let avoids = body.avoidEmphasis.contains { term($0, ["腰线", "腰部", "waist"]) }
             if wants || avoids {
-                let bodyFacts = body.torsoToLegs.map { ["torsoToLegs=\(format($0))"] } ?? []
+                let bodyFacts = body.torsoToLegs.flatMap { ratio -> [String]? in
+                    guard ratio.isFinite, (0.55...1.8).contains(ratio) else { return nil }
+                    return ["torsoToLegs=\(format(ratio))"]
+                } ?? []
                 let preferenceFacts = [wants ? "preferredEmphasis=waist" : "avoidEmphasis=waist"]
                 let direction = wants ? "突出" : "弱化"
                 add("personal-fit-waistline", "waistline", body.confidence,
@@ -50,6 +53,7 @@ enum StylingPersonalFitEvaluator {
         // Shoulder/hip relationship is described only when both the body measure and
         // relevant garment silhouette/fit facts are present. Never label a body type.
         if let body = trustedBody, let ratio = body.shoulderToHip,
+           ratio.isFinite, (0.65...1.45).contains(ratio),
            let top = garments.first(where: { $0.role == .top }),
            let bottom = garments.first(where: { $0.role == .bottom }),
            known(top, "fit"), let topFit = top.fit,
@@ -59,8 +63,8 @@ enum StylingPersonalFitEvaluator {
             || body.preferredEmphasis.contains(where: { term($0, ["下身", "臀", "腿"]) })
             || body.avoidEmphasis.contains(where: { term($0, ["下身", "臀", "腿"]) }) {
             let bodyFacts = ["shoulderToHip=\(format(ratio))"]
-                + (body.visualUpperBodyVolume.map { ["visualUpperBodyVolume=\(format($0))"] } ?? [])
-                + (body.visualLowerBodyVolume.map { ["visualLowerBodyVolume=\(format($0))"] } ?? [])
+                + (body.visualUpperBodyVolume.flatMap { $0.isFinite ? ["visualUpperBodyVolume=\(format($0))"] : nil } ?? [])
+                + (body.visualLowerBodyVolume.flatMap { $0.isFinite ? ["visualLowerBodyVolume=\(format($0))"] : nil } ?? [])
             let preferenceFacts = body.preferredEmphasis + body.avoidEmphasis
             add("personal-fit-volume-balance", "volumeBalance", body.confidence,
                 [top, bottom], bodyFacts,

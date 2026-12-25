@@ -11,7 +11,7 @@ enum StylingAttributeConfirmation {
         let keys = [attribute] + aliases
 
         if let evidence = keys.compactMap({ garment.fieldEvidence?[$0] }).first {
-            return evidence.confidence > 0 && evidence.confirmationState != "ai_unconfirmed"
+            return evidence.confidence.isFinite && evidence.confidence > 0 && evidence.confirmationState != "ai_unconfirmed"
         }
 
         if let confidence = keys.compactMap({ garment.fieldConfidence[$0] }).first {

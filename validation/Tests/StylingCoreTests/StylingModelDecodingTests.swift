@@ -114,3 +114,91 @@ struct StylingModelDecodingTests {
         #expect(decoded.precipitationProbability == nil)
     }
 }
+
+
+extension StylingModelDecodingTests {
+    @Test func stylingDimensionScoreUsesNeutralFallbackForNonFiniteValues() throws {
+        let decoder = JSONDecoder()
+        decoder.nonConformingFloatDecodingStrategy = .convertFromString(positiveInfinity: "Infinity", negativeInfinity: "-Infinity", nan: "NaN")
+        for invalid in ["NaN", "Infinity", "-Infinity"] {
+            let scoreJSON = "{\"dimension\":\"visualHarmony\",\"score\":\"\(invalid)\",\"confidence\":0.8,\"explanation\":\"invalid score\"}"
+            let a = try decoder.decode(StylingDimensionScore.self, from: Data(scoreJSON.utf8))
+            #expect(a.score == 50.0 && a.confidence == 0.8)
+            let confidenceJSON = "{\"dimension\":\"visualHarmony\",\"score\":80.0,\"confidence\":\"\(invalid)\",\"explanation\":\"invalid confidence\"}"
+            let b = try decoder.decode(StylingDimensionScore.self, from: Data(confidenceJSON.utf8))
+            #expect(b.score == 80.0 && b.confidence == 0.5)
+        }
+    }
+    @Test func sharedConfirmationGateRejectsNonFiniteEvidenceAndKeepsLegacyFallback() {
+        for invalid in [Double.nan, Double.infinity, -Double.infinity] {
+            let g = StylingGarment(id: "bad", name: "上衣", role: .top, silhouette: "relaxed", fieldEvidence: ["silhouette": StylingAttributeEvidence(attribute: "silhouette", source: "unverified", confirmationState: "source_unverified", confidence: invalid, originalItemID: "bad")])
+            #expect(!StylingAttributeConfirmation.isConfirmed("silhouette", for: g))
+        }
+        #expect(StylingAttributeConfirmation.isConfirmed("silhouette", for: StylingGarment(id: "legacy", name: "上衣", role: .top, silhouette: "relaxed")))
+        let manual = StylingGarment(id: "manual", name: "上衣", role: .top, silhouette: "relaxed", fieldEvidence: ["silhouette": StylingAttributeEvidence(attribute: "silhouette", source: "manual", confirmationState: "manually_confirmed", confidence: 1, originalItemID: "manual")])
+        #expect(StylingAttributeConfirmation.isConfirmed("silhouette", for: manual))
+    }
+    @Test func tasteAffinitySkipsNonFiniteItemTasteActualValues() async throws {
+        let candidate = StylingCandidate(garmentIDs: ["t", "b"], styleDirection: "日常")
+        let prefs = StylingPreferenceProfile(tasteScalars: ["silhouette": 0.5, "formality": 0.5, "ornament": 0.5, "energy": 0.5], tasteCategories: [:], tasteSignals: 1)
+        let plain = [StylingGarment(id: "t", name: "上衣", role: .top), StylingGarment(id: "b", name: "裤子", role: .bottom)]
+        let base = try await StylingRuleEvaluator().evaluate(candidate, garments: plain, preferences: prefs, body: nil, request: StylingRequest())
+        let expected = base.dimensionScores.first { $0.dimension == .personalStyle }?.score
+        for invalid in [Double.nan, Double.infinity, -Double.infinity] {
+            let gs = [StylingGarment(id: "t", name: "上衣", role: .top, taste: ItemTaste(silhouette: invalid, formality: invalid, ornament: invalid, energy: invalid, color: "", texture: "", culture: "", era: "")), StylingGarment(id: "b", name: "裤子", role: .bottom)]
+            let result = try await StylingRuleEvaluator().evaluate(candidate, garments: gs, preferences: prefs, body: nil, request: StylingRequest())
+            #expect(result.dimensionScores.first { $0.dimension == .personalStyle }?.score == expected)
+            #expect(result.weightedScore.isFinite)
+        }
+    }
+    @Test func nonFiniteWeatherTemperatureIsNeutralForFindingsAndConfidence() async throws {
+        let top = StylingGarment(id: "t", name: "上衣", role: .top, minimumComfortTemperature: 10)
+        let bottom = StylingGarment(id: "b", name: "裤子", role: .bottom, maximumComfortTemperature: 20)
+        let candidate = StylingCandidate(garmentIDs: [top.id, bottom.id], styleDirection: "日常")
+        for temp in [Double.nan, Double.infinity, -Double.infinity] {
+            let request = StylingRequest(lifestyle: StylingLifestyleContext(weather: StylingWeather(feelsLikeCelsius: temp)))
+            let findings = StylingHardConstraintChecker.inspect(candidate, garments: [top,bottom], preferences: StylingPreferenceProfile(), request: request)
+            #expect(!findings.contains { $0.code == "below_comfort_temperature" || $0.code == "above_comfort_temperature" })
+            let eval = try await StylingRuleEvaluator().evaluate(candidate, garments: [top,bottom], preferences: StylingPreferenceProfile(), body: nil, request: request)
+            #expect(eval.dimensionScores.first { $0.dimension == .lifestyleFit }?.confidence == 0.4)
+        }
+        let finite = try await StylingRuleEvaluator().evaluate(candidate, garments: [top,bottom], preferences: StylingPreferenceProfile(), body: nil, request: StylingRequest(lifestyle: StylingLifestyleContext(weather: StylingWeather(feelsLikeCelsius: 18))))
+        #expect(finite.dimensionScores.first { $0.dimension == .lifestyleFit }?.confidence == 0.75)
+    }
+    @Test func personalFitAndWholeOutfitEvidenceSkipNonFiniteBodyRatios() async throws {
+        let gs = [StylingGarment(id: "t", name: "短上衣", role: .top, fit: "regular", length: "cropped"), StylingGarment(id: "b", name: "高腰裤", role: .bottom, fit: "wide", waistRise: "high")]
+        let candidate = StylingCandidate(garmentIDs: ["t","b"], styleDirection: "日常")
+        for value in [Double.nan, Double.infinity, -Double.infinity] {
+            let p = StylingPersonalFitEvaluator.evaluate(garments: gs, body: BodyProportionProfile(torsoToLegs: value, shoulderToHip: 1, visualUpperBodyVolume: value, visualLowerBodyVolume: 0.4, preferredEmphasis: ["腰线","上身"], confidence: 0.9), preferences: StylingPreferenceProfile())
+            #expect(p.flatMap { $0.bodyFacts }.allSatisfy { !$0.contains("nan") && !$0.contains("inf") })
+            let q = StylingPersonalFitEvaluator.evaluate(garments: gs, body: BodyProportionProfile(torsoToLegs: 0.8, shoulderToHip: value, visualUpperBodyVolume: 0.4, visualLowerBodyVolume: value, preferredEmphasis: ["腰线","上身"], confidence: 0.9), preferences: StylingPreferenceProfile())
+            #expect(q.flatMap { $0.bodyFacts }.allSatisfy { !$0.contains("nan") && !$0.contains("inf") })
+            let e = try await StylingRuleEvaluator().evaluate(candidate, garments: gs, preferences: StylingPreferenceProfile(), body: BodyProportionProfile(torsoToLegs: value, preferredEmphasis: ["腰线"], confidence: 0.9), request: StylingRequest())
+            #expect(!(e.outfitAestheticEvidence ?? []).contains { $0.id == "outfit-profile-proportion-context" })
+        }
+        let range = StylingPersonalFitEvaluator.evaluate(garments: gs, body: BodyProportionProfile(torsoToLegs: 2, shoulderToHip: 2, preferredEmphasis: ["腰线","上身"], confidence: 0.9), preferences: StylingPreferenceProfile())
+        #expect(range.flatMap { $0.bodyFacts }.allSatisfy { !$0.contains("torsoToLegs=") && !$0.contains("shoulderToHip=") })
+    }
+    @Test func anchorBonusAndEvidenceIgnoreNonFiniteWeights() {
+        let principle = StylePrinciple(id: "anchor-bad", family: "极简", visualPrinciples: [], silhouetteRelationships: [], colorRelationships: [], materialRelationships: [], everydayTranslation: "简洁", expression: .understated, designProfile: StyleAnchorDesignProfile(category: "极简", styleID: "cleanfit"))
+        for value in [Double.nan, Double.infinity, -Double.infinity] {
+            let prefs = StylingPreferenceProfile(styleFamilyWeights: [FamilyWeight(id: "cleanfit", weight: value)])
+            #expect(StylingAnchorEvaluator.anchorBonus(for: principle, preferences: prefs) == 0)
+            let ev = StylingAnchorEvaluator.evidence(for: [principle], candidate: StylingCandidate(garmentIDs: ["t"], styleDirection: "极简"), garments: [StylingGarment(id: "t", name: "上衣", role: .top)], preferences: prefs)
+            #expect(!ev.contains { $0.parameterKey == "styleFamilyWeights" })
+        }
+        #expect(StylingAnchorEvaluator.anchorBonus(for: principle, preferences: StylingPreferenceProfile(styleFamilyWeights: [FamilyWeight(id: "cleanfit", weight: 0.8)])) == 0.96)
+    }
+    @Test func nonFiniteBodyVolumesDoNotChangeCandidateExplorationOrder() async throws {
+        let gs = [StylingGarment(id: "t", name: "上衣", role: .top), StylingGarment(id: "b1", name: "阔腿裤", role: .bottom, fit: "wide"), StylingGarment(id: "b2", name: "直筒裤", role: .bottom, fit: "straight")]
+        let generator = StylingCandidateGenerator(maximumCandidates: 100)
+        func signatures(_ body: BodyProportionProfile?) async throws -> [String] {
+            try await generator.generate(garments: gs, preferences: StylingPreferenceProfile(), body: body, request: StylingRequest(), principles: []).map { $0.signature }
+        }
+        let base = try await signatures(nil)
+        for value in [Double.nan, Double.infinity, -Double.infinity] {
+            #expect(try await signatures(BodyProportionProfile(visualUpperBodyVolume: value, visualLowerBodyVolume: 0.4, confidence: 0.9)) == base)
+        }
+        #expect(try await signatures(BodyProportionProfile(visualUpperBodyVolume: Double.greatestFiniteMagnitude, visualLowerBodyVolume: -Double.greatestFiniteMagnitude, confidence: 0.9)) == base)
+    }
+}

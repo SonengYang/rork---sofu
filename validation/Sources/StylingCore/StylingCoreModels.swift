@@ -816,8 +816,10 @@ struct StylingDimensionScore: Codable, Hashable, Sendable {
 
     init(dimension: StylingScoreDimension, score: Double, confidence: Double = 0.5, explanation: String = "") {
         self.dimension = dimension
-        self.score = min(100, max(0, score))
-        self.confidence = min(1, max(0, confidence))
+        let finiteScore = score.isFinite ? score : 50.0
+        let finiteConfidence = confidence.isFinite ? confidence : 0.5
+        self.score = min(100, max(0, finiteScore))
+        self.confidence = min(1, max(0, finiteConfidence))
         self.explanation = explanation
     }
 }

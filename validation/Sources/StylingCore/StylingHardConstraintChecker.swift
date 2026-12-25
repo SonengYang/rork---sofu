@@ -152,7 +152,7 @@ enum StylingHardConstraintChecker {
         weather: StylingWeather,
         to findings: inout [StylingConstraintFinding]
     ) {
-        guard let feelsLike = weather.feelsLikeCelsius else { return }
+        guard let feelsLike = weather.feelsLikeCelsius, feelsLike.isFinite else { return }
         if let minimum = confirmedTemperature(garment.minimumComfortTemperature, key: "minTemp", garment: garment),
            feelsLike < Double(minimum) {
             findings.append(finding(

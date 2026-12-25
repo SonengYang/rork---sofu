@@ -579,7 +579,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
                 }()
             ]
             for (key, actual) in observed {
-                guard let target = scalars[key], target.isFinite, let actual else { continue }
+                guard let target = scalars[key], target.isFinite, let actual, actual.isFinite else { continue }
                 values.append(1 - min(1, abs(target - actual) / 2))
             }
             let catValues: [String: String?] = [
@@ -1077,7 +1077,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         } else if hasStructuredWeather {
             confidence = 0.25
         } else {
-            confidence = legacyWeather.feelsLikeCelsius == nil ? 0.4 : 0.75
+            confidence = legacyWeather.feelsLikeCelsius.map { $0.isFinite ? 0.75 : 0.4 } ?? 0.4
         }
         return (clamp(result), notes.isEmpty ? "没有发现明显的天气适配问题；未知环境信息保持中性。" : notes.joined(separator: "；"), confidence)
     }

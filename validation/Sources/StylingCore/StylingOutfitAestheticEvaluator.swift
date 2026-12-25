@@ -78,7 +78,8 @@ enum StylingOutfitAestheticEvaluator {
                     explanation: "根据已记录的上下装版型与衣长差异观察廓形节奏；相近廓形可以简洁统一，差异廓形可以形成层次，两者都不自动优劣。"
                 ))
             }
-            if let body, body.confidence >= 0.45, let ratio = body.torsoToLegs {
+            if let body, body.confidence >= 0.45, let ratio = body.torsoToLegs,
+               ratio.isFinite, (0.55...1.8).contains(ratio) {
                 let emphasis = body.preferredEmphasis.map(normalized)
                 let avoid = body.avoidEmphasis.map(normalized)
                 let waistKnown = known(lower, "waistRise") && lower.waistRise != nil

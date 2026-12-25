@@ -11,7 +11,7 @@ enum StylingAnchorEvaluator {
 
         let key = normalized(styleID)
         let matched = weights
-            .filter { normalized($0.id) == key && $0.weight >= 0.2 }
+            .filter { normalized($0.id) == key && $0.weight.isFinite && $0.weight >= 0.2 }
             .map { min(1, max(0, $0.weight)) }
             .max() ?? 0
         return 1.2 * matched
@@ -31,7 +31,7 @@ enum StylingAnchorEvaluator {
             let bonus = anchorBonus(for: principle, preferences: preferences)
             if bonus > 0, let styleID = profile.styleID {
                 let weight = preferences.styleFamilyWeights?.first {
-                    normalized($0.id) == normalized(styleID) && $0.weight >= 0.2
+                    normalized($0.id) == normalized(styleID) && $0.weight.isFinite && $0.weight >= 0.2
                 }?.weight ?? 0
                 result.append(StylingAnchorEvidence(
                     anchorID: principle.id,

@@ -492,8 +492,8 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
                let lowerVolume = body.visualLowerBodyVolume,
                upperVolume.isFinite, lowerVolume.isFinite {
                 let difference = upperVolume - lowerVolume
-                if difference > 0.15 && containsAny([searchableText(observed)], ["阔腿", "a字", "宽松", "wide", "volume"]) { score += 0.65 }
-                if difference < -0.15 && containsAny([searchableText(observed)], ["直筒", "修身", "straight", "slim"]) { score += 0.45 }
+                if difference.isFinite && difference > 0.15 && containsAny([searchableText(observed)], ["阔腿", "a字", "宽松", "wide", "volume"]) { score += 0.65 }
+                if difference.isFinite && difference < -0.15 && containsAny([searchableText(observed)], ["直筒", "修身", "straight", "slim"]) { score += 0.45 }
             }
             let emphasis = body.preferredEmphasis + body.avoidEmphasis
             if !emphasis.isEmpty && containsAny([searchableText(observed)], emphasis) { score += 0.35 }
