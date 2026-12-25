@@ -242,7 +242,7 @@ struct StylingCoreTests {
         let projected = LegacyItemAdapter.project(item)
         #expect(projected.role == .onePiece)
         #expect(projected.isCategoryKnown)
-        #expect(LegacyItemAdapter.snapshot([item]).candidatePool.map(\\.id) == ["confirmed-onepiece-tag"])
+        #expect(LegacyItemAdapter.snapshot([item]).candidatePool.map(\.id) == ["confirmed-onepiece-tag"])
     }
 
     @Test func legacyItemAdapterPreservesPerItemTaste() {
