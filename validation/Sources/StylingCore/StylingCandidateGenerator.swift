@@ -58,9 +58,11 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         let onePieceBases = (requiredOnePieces.isEmpty ? onePieces : Array(requiredOnePieces.prefix(1)))
             .map { ([$0], [StylingGarmentRole]()) }
 
-        let baseTopPool = tops.filter { !isExplicitMiddleLayer($0) }
-        let middleTopPool = tops.filter(isExplicitMiddleLayer)
-        let topChoices = requiredTops.isEmpty ? baseTopPool : requiredTops.filter { !isExplicitMiddleLayer($0) }
+        let baseTopPool = tops.filter { !isExplicitMiddleLayer(confirmedExplorationFacts($0)) }
+        let middleTopPool = tops.filter { isExplicitMiddleLayer(confirmedExplorationFacts($0)) }
+        let topChoices = requiredTops.isEmpty
+            ? baseTopPool
+            : requiredTops.filter { !isExplicitMiddleLayer(confirmedExplorationFacts($0)) }
         let bottomChoices = requiredBottoms.isEmpty ? bottoms : requiredBottoms
 
         var separatesBases: [([StylingGarment], [StylingGarmentRole])] = []
@@ -92,7 +94,7 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         }
 
         // A locked middle-layer top cannot silently disappear.
-        if !requiredTops.isEmpty && requiredTops.allSatisfy(isExplicitMiddleLayer) {
+        if !requiredTops.isEmpty && requiredTops.allSatisfy({ isExplicitMiddleLayer(confirmedExplorationFacts($0)) }) {
             separatesBases.append(contentsOf: requiredTops.map { ([$0], [.top, .bottom]) })
         }
 
@@ -363,7 +365,7 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         }
         values.append(contentsOf: allowedPrinciples.map(\.family))
         if values.isEmpty {
-            values.append(contentsOf: garments.flatMap(\.styleCues).filter {
+            values.append(contentsOf: garments.flatMap { confirmedExplorationFacts($0).styleCues }.filter {
                 !disliked.contains(normalized($0))
             })
         }
@@ -414,11 +416,18 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         var precipitation = weather.precipitationProbability
 
         if let sceneWeather = request.sceneEnvironment?.weather, sceneWeather.isFresh() {
-            if sceneWeather.isFieldFresh("feelsLikeRange"), let midpoint = sceneWeather.feelsLikeRange?.midpointCelsius {
+            func hasUsableWeatherEvidence(_ field: String) -> Bool {
+                guard sceneWeather.isFieldFresh(field),
+                      let evidence = sceneWeather.fieldEvidence[field] else {
+                    return false
+                }
+                return evidence.confidence.isFinite && evidence.confidence >= 0.5
+            }
+            if hasUsableWeatherEvidence("feelsLikeRange"), let midpoint = sceneWeather.feelsLikeRange?.midpointCelsius {
                 temperature = midpoint
             }
-            if sceneWeather.isFieldFresh("humidityPercent"), let value = sceneWeather.humidityPercent { humidity = value }
-            if sceneWeather.isFieldFresh("precipitation") {
+            if hasUsableWeatherEvidence("humidityPercent"), let value = sceneWeather.humidityPercent { humidity = value }
+            if hasUsableWeatherEvidence("precipitation") {
                 if let value = sceneWeather.precipitation?.isRaining { raining = value }
                 if let value = sceneWeather.precipitation?.probabilityPercent { precipitation = value }
             }
