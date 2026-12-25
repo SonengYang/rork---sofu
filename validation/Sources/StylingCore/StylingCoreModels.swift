@@ -137,6 +137,50 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
     var fieldConfidence: [String: Double]
     var fieldEvidence: [String: StylingAttributeEvidence]?
 
+    private enum CodingKeys: String, CodingKey {
+        case id, name, role, accessoryKind, isCategoryKnown, colorHex, secondaryColorHex, colorFamily, colorTone
+        case garmentLine, taste, isAccent, styleCues, silhouette, fit, fitObservation, length, fabric, materialFeel
+        case garmentKind, styleName, legacyTags, collar, sleeve, sleeveType, neckline, thickness, waistRise, legLength
+        case coatLength, structure, sheen, knit, ripped, jewelrySubtype, metal, hatStyle, glassesStyle, fitExtreme, fitFeedback
+        case formality, warmthLevel, minimumComfortTemperature, maximumComfortTemperature, seasonTags, occasionTags
+        case availability, isOwned, isMutedByUser, isWishlistEntry, fieldConfidence, fieldEvidence
+    }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id); name = try c.decode(String.self, forKey: .name)
+        role = try c.decode(StylingGarmentRole.self, forKey: .role)
+        accessoryKind = try c.decodeIfPresent(StylingAccessoryKind.self, forKey: .accessoryKind)
+        isCategoryKnown = try c.decodeIfPresent(Bool.self, forKey: .isCategoryKnown) ?? true
+        colorHex = try c.decodeIfPresent(String.self, forKey: .colorHex); secondaryColorHex = try c.decodeIfPresent(String.self, forKey: .secondaryColorHex)
+        colorFamily = try c.decodeIfPresent(String.self, forKey: .colorFamily); colorTone = try c.decodeIfPresent(String.self, forKey: .colorTone)
+        garmentLine = try c.decodeIfPresent(String.self, forKey: .garmentLine); taste = try c.decodeIfPresent(ItemTaste.self, forKey: .taste)
+        isAccent = try c.decodeIfPresent(Bool.self, forKey: .isAccent) ?? false; styleCues = try c.decodeIfPresent([String].self, forKey: .styleCues) ?? []
+        silhouette = try c.decodeIfPresent(String.self, forKey: .silhouette); fit = try c.decodeIfPresent(String.self, forKey: .fit)
+        fitObservation = try c.decodeIfPresent(GarmentFitObservation.self, forKey: .fitObservation) ?? .unknown
+        length = try c.decodeIfPresent(String.self, forKey: .length); fabric = try c.decodeIfPresent(String.self, forKey: .fabric)
+        materialFeel = try c.decodeIfPresent(String.self, forKey: .materialFeel); garmentKind = try c.decodeIfPresent(String.self, forKey: .garmentKind)
+        styleName = try c.decodeIfPresent(String.self, forKey: .styleName); legacyTags = try c.decodeIfPresent([String].self, forKey: .legacyTags)
+        collar = try c.decodeIfPresent(String.self, forKey: .collar); sleeve = try c.decodeIfPresent(String.self, forKey: .sleeve)
+        sleeveType = try c.decodeIfPresent(String.self, forKey: .sleeveType); neckline = try c.decodeIfPresent(String.self, forKey: .neckline)
+        thickness = try c.decodeIfPresent(String.self, forKey: .thickness); waistRise = try c.decodeIfPresent(String.self, forKey: .waistRise)
+        legLength = try c.decodeIfPresent(String.self, forKey: .legLength); coatLength = try c.decodeIfPresent(String.self, forKey: .coatLength)
+        structure = try c.decodeIfPresent(String.self, forKey: .structure); sheen = try c.decodeIfPresent(String.self, forKey: .sheen)
+        knit = try c.decodeIfPresent(String.self, forKey: .knit); ripped = try c.decodeIfPresent(Bool.self, forKey: .ripped)
+        jewelrySubtype = try c.decodeIfPresent(String.self, forKey: .jewelrySubtype); metal = try c.decodeIfPresent(String.self, forKey: .metal)
+        hatStyle = try c.decodeIfPresent(String.self, forKey: .hatStyle); glassesStyle = try c.decodeIfPresent(String.self, forKey: .glassesStyle)
+        fitExtreme = try c.decodeIfPresent(String.self, forKey: .fitExtreme); fitFeedback = try c.decodeIfPresent(String.self, forKey: .fitFeedback)
+        formality = try c.decodeIfPresent(Int.self, forKey: .formality).map { min(5, max(1, $0)) }
+        warmthLevel = try c.decodeIfPresent(Int.self, forKey: .warmthLevel).map { min(5, max(1, $0)) }
+        minimumComfortTemperature = try c.decodeIfPresent(Int.self, forKey: .minimumComfortTemperature)
+        maximumComfortTemperature = try c.decodeIfPresent(Int.self, forKey: .maximumComfortTemperature)
+        seasonTags = try c.decodeIfPresent([String].self, forKey: .seasonTags) ?? []; occasionTags = try c.decodeIfPresent([String].self, forKey: .occasionTags) ?? []
+        availability = try c.decodeIfPresent(GarmentAvailability.self, forKey: .availability) ?? .available
+        isOwned = try c.decodeIfPresent(Bool.self, forKey: .isOwned) ?? true; isMutedByUser = try c.decodeIfPresent(Bool.self, forKey: .isMutedByUser) ?? false
+        isWishlistEntry = try c.decodeIfPresent(Bool.self, forKey: .isWishlistEntry) ?? false
+        let values = try c.decodeIfPresent([String: Double].self, forKey: .fieldConfidence) ?? [:]
+        fieldConfidence = values.mapValues { $0.isFinite ? min(1, max(0, $0)) : 0 }
+        fieldEvidence = try c.decodeIfPresent([String: StylingAttributeEvidence].self, forKey: .fieldEvidence)
+    }
     init(
         id: String,
         name: String,
