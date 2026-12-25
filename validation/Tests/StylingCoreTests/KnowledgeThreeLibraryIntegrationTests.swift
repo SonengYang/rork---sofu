@@ -335,4 +335,68 @@ struct KnowledgeThreeLibraryIntegrationTests {
         #expect(originalRegistry.technique(id: "b6-tech-layer-01") != nil)
         #expect(originalRegistry.techniques().count == 2)
     }
+
+    @Test
+    func accessoryAdvisorEvidenceRetainsVersionAndReachesRecommendationReason() throws {
+        let registry = try loadedRegistry(from: snapshot(from: fixtureSet()))
+        let rule = try #require(registry.accessory(id: "b6-accessory-rule-01"))
+        let bag = StylingGarment(
+            id: "b6-owned-bag", name: "小型单肩包", role: .accessory,
+            accessoryKind: .bag, isOwned: true,
+            fieldEvidence: [
+                "accessoryKind": StylingAttributeEvidence(
+                    attribute: "accessoryKind", source: "manual",
+                    confirmationState: "manually_confirmed", confidence: 1,
+                    originalItemID: "b6-owned-bag"
+                )
+            ]
+        )
+        let coverage = AccessoryInventoryCoverage(
+            state: .unknown, scope: "用户当前已录入衣橱"
+        )
+        let assessment = try #require(AccessoryInventoryAdvisor().assess(
+            registry: registry, garments: [bag],
+            observedValues: ["scene": "commute", "weather": "dry"],
+            coverage: coverage
+        ).first { $0.ruleID == rule.id })
+        #expect(assessment.state == .availableToTry)
+        #expect(assessment.matchedGarmentIDs == [bag.id])
+
+        let knowledgeEvidence = try StylingKnowledgeEvidenceBuilder.build(
+            metadata: rule.metadata,
+            relatedGarmentIDs: [bag.id],
+            garments: [bag],
+            observedFacts: ["b6-owned-bag:role=accessory"],
+            dimension: .visualHarmony,
+            explanation: "配饰知识规则与已确认衣物建立关联。"
+        )
+        #expect(knowledgeEvidence.reference.knowledgeID == rule.id)
+        #expect(knowledgeEvidence.reference.library == .accessory)
+        #expect(knowledgeEvidence.reference.dataVersion == rule.metadata.dataVersion)
+        #expect(knowledgeEvidence.reference.relatedGarmentIDs == [bag.id])
+        #expect(knowledgeEvidence.reference.observationIDs == ["b6-owned-bag:role=accessory"])
+
+        var evaluation = StylingEvaluation(
+            candidateID: "b6-accessory-look", findings: [],
+            dimensionScores: [StylingDimensionScore(
+                dimension: .visualHarmony, score: 80, confidence: 0.8,
+                explanation: "基于现有评价结果。"
+            )],
+            weightedScore: 80, confidence: 0.8, revisionSuggestions: []
+        )
+        evaluation.knowledgeEvidence = [knowledgeEvidence]
+        let candidate = StylingCandidate(
+            id: "b6-accessory-look", garmentIDs: [bag.id], styleDirection: "日常"
+        )
+        let reason = StylingRecommendationReasonGenerator.generate(
+            candidate: candidate, evaluation: evaluation, request: StylingRequest()
+        ).first {
+            $0.sourceEvidenceIDs?.contains(
+                "knowledge:accessory:b6-accessory-rule-01:b6-fixture-1.0"
+            ) == true
+        }
+        #expect(reason != nil)
+        #expect(reason?.evidenceGarmentIDs == [bag.id])
+    }
+
 }
