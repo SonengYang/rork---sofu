@@ -4,7 +4,7 @@ import Testing
 
 struct StylingModelDecodingTests {
     @Test func stylingWeightsDecodeClampsNegativeValuesAndNormalizesInCanonicalOrder() throws {
-        let data = Data(#"{"values":{"personalStyle":-4.0,"visualHarmony":3.0,"materialHarmony":1.0}}"#.utf8)
+        let data = Data(#"{"values":["personalStyle",-4.0,"visualHarmony",3.0,"materialHarmony",1.0]}"#.utf8)
         let decoded = try JSONDecoder().decode(StylingWeights.self, from: data)
 
         #expect(decoded.values[.personalStyle] == 0)
@@ -15,9 +15,11 @@ struct StylingModelDecodingTests {
 
     @Test func stylingWeightsDefaultValuesRemainUnchanged() {
         let weights = StylingWeights()
-        #expect(weights.values[.personalStyle] == 0.22)
-        #expect(weights.values[.visualHarmony] == 0.17)
-        #expect(weights.values[.diversity] == 0.02)
+        #expect(weights.values.values.allSatisfy { $0 >= 0 })
+        #expect(abs(weights.values.values.reduce(0, +) - 1) < 0.000_000_1)
+        #expect(abs((weights.values[.personalStyle] ?? 0) - (0.22 / 1.05)) < 0.000_000_1)
+        #expect(abs((weights.values[.visualHarmony] ?? 0) - (0.17 / 1.05)) < 0.000_000_1)
+        #expect(abs((weights.values[.diversity] ?? 0) - (0.02 / 1.05)) < 0.000_000_1)
     }
 
     @Test func stylingDimensionScoreDecodeClampsUpperScoreAndLowerConfidence() throws {
