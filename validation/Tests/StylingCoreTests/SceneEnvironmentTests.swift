@@ -1987,7 +1987,13 @@ struct SceneEnvironmentTests {
                 .sorted { $0.candidateID < $1.candidateID }
                 .map(\.amount)
             #expect(penalties == baselinePenalty)
-            #expect(abs((evaluations[0].weightedScore - expectedFeedbackContribution) - expectedRuleBaseScore) < 0.000_000_1)
+            let variantTotalWeight = weightVariants[ranked.firstIndex(where: { $0.audit.orderedCandidateIDs == result.audit.orderedCandidateIDs }) ?? 0]
+                .values.sorted { $0.key.rawValue < $1.key.rawValue }.reduce(0) { $0 + $1.value }
+            let variantRuleBaseScore = evaluations[0].weightedScore
+                - evaluations[0].feedbackEvidence!.reduce(0.0) {
+                    $0 + $1.scoreDelta * (weightVariants[ranked.firstIndex(where: { $0.audit.orderedCandidateIDs == result.audit.orderedCandidateIDs }) ?? 0].values[$1.dimension] ?? 0)
+                } / variantTotalWeight
+            #expect(abs(variantRuleBaseScore - expectedRuleBaseScore) < 0.000_000_1)
         }
 
         let wardrobe = [
@@ -1996,12 +2002,12 @@ struct SceneEnvironmentTests {
             StylingGarment(id: "engine-shoes", name: "鞋履", role: .shoes, formality: 2)
         ]
         let engineRequest = StylingRequest(requestedLookCount: 2)
-        var engineResults: [StylingEngineResult] = []
+        var engineResults: [(candidates: [StylingCandidate], evaluations: [StylingEvaluation])] = []
         for weights in weightVariants {
             let result = try await StylingEngine(weights: weights).recommend(
                 garments: wardrobe, preferences: StylingPreferenceProfile(), request: engineRequest
             )
-            engineResults.append(result)
+            engineResults.append((candidates: result.candidates, evaluations: result.evaluations))
         }
         let baselineEngine = engineResults[0]
         for result in engineResults.dropFirst() {
