@@ -200,7 +200,7 @@ struct TravelPackingPlanner: Sendable {
                 certainty: .confirmed,
                 dayNumbers: dayNumbers,
                 sourceCandidateIDs: candidateIDs,
-                sourceEvidenceIDs: candidateIDs.map { "candidate-missing-role:\($0):\(role.rawValue)" },
+                sourceEvidenceIDs: [],
                 message: "第\(dayLabel)天的首选搭配标记缺少\(roleDisplayName(role))；这是搭配结构提示，不是强制穿法。"
             )
         }

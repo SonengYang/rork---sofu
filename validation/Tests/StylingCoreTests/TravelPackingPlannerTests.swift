@@ -308,11 +308,13 @@ struct TravelPackingPlannerTests {
 
     @Test func explicitAvoidanceRemainsAnExistingHardBoundary() async throws {
         let preferences = StylingPreferenceProfile(explicitlyAvoidedGarmentIDs: ["top-a"])
+        let wardrobe = basicWardrobe() + [StylingGarment(id: "top-b", name: "备用上衣", role: .top)]
         let result = try await TravelPackingPlanner().plan(
-            garments: basicWardrobe(),
+            garments: wardrobe,
             preferences: preferences,
             request: TravelPackingRequest(tripDays: 1, dailyPlans: [day(1)])
         )
+        #expect(allItems(result).contains { $0.garmentID == "top-b" })
         #expect(allItems(result).allSatisfy { $0.garmentID != "top-a" })
     }
 
