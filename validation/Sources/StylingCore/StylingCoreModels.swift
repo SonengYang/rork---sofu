@@ -302,6 +302,25 @@ struct BodyProportionProfile: Codable, Hashable, Sendable {
     var avoidEmphasis: [String]
     var confidence: Double
 
+    private enum CodingKeys: String, CodingKey {
+        case torsoToLegs, shoulderToHip, visualUpperBodyVolume, visualLowerBodyVolume
+        case preferredEmphasis, avoidEmphasis, confidence
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let decodedConfidence = try container.decode(Double.self, forKey: .confidence)
+        self.init(
+            torsoToLegs: try container.decodeIfPresent(Double.self, forKey: .torsoToLegs),
+            shoulderToHip: try container.decodeIfPresent(Double.self, forKey: .shoulderToHip),
+            visualUpperBodyVolume: try container.decodeIfPresent(Double.self, forKey: .visualUpperBodyVolume),
+            visualLowerBodyVolume: try container.decodeIfPresent(Double.self, forKey: .visualLowerBodyVolume),
+            preferredEmphasis: try container.decodeIfPresent([String].self, forKey: .preferredEmphasis) ?? [],
+            avoidEmphasis: try container.decodeIfPresent([String].self, forKey: .avoidEmphasis) ?? [],
+            confidence: decodedConfidence.isFinite ? decodedConfidence : 0
+        )
+    }
+
     init(
         torsoToLegs: Double? = nil,
         shoulderToHip: Double? = nil,
@@ -408,6 +427,27 @@ struct StylingWeather: Codable, Hashable, Sendable {
     /// Preserve the legacy Beaufort value without pretending it is km/h.
     var windForceBeaufort: Int?
     var isRaining: Bool?
+
+    private enum CodingKeys: String, CodingKey {
+        case feelsLikeCelsius, humidityPercent, precipitationProbability
+        case windSpeedKPH, windForceBeaufort, isRaining
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let humidityPercent = try container.decodeIfPresent(Double.self, forKey: .humidityPercent)
+            .flatMap { $0.isFinite ? $0 : nil }
+        let precipitationProbability = try container.decodeIfPresent(Double.self, forKey: .precipitationProbability)
+            .flatMap { $0.isFinite ? $0 : nil }
+        self.init(
+            feelsLikeCelsius: try container.decodeIfPresent(Double.self, forKey: .feelsLikeCelsius),
+            humidityPercent: humidityPercent,
+            precipitationProbability: precipitationProbability,
+            windSpeedKPH: try container.decodeIfPresent(Double.self, forKey: .windSpeedKPH),
+            windForceBeaufort: try container.decodeIfPresent(Int.self, forKey: .windForceBeaufort),
+            isRaining: try container.decodeIfPresent(Bool.self, forKey: .isRaining)
+        )
+    }
 
     init(
         feelsLikeCelsius: Double? = nil,

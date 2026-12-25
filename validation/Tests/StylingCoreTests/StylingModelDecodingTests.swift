@@ -37,4 +37,46 @@ struct StylingModelDecodingTests {
         #expect(decoded.score == 0)
         #expect(decoded.confidence == 1)
     }
+
+
+    @Test func bodyProportionProfileDecodeClampsConfidenceAndPreservesObservations() throws {
+        let data = Data(#"{"torsoToLegs":0.82,"shoulderToHip":1.1,"preferredEmphasis":["腰线"],"confidence":2.0}"#.utf8)
+        let decoded = try JSONDecoder().decode(BodyProportionProfile.self, from: data)
+
+        #expect(decoded.confidence == 1)
+        #expect(decoded.torsoToLegs == 0.82)
+        #expect(decoded.shoulderToHip == 1.1)
+        #expect(decoded.preferredEmphasis == ["腰线"])
+    }
+
+    @Test func bodyProportionProfileDecodeClampsNegativeConfidenceAndDefaultsEmphasis() throws {
+        let data = Data(#"{"confidence":-0.4}"#.utf8)
+        let decoded = try JSONDecoder().decode(BodyProportionProfile.self, from: data)
+
+        #expect(decoded.confidence == 0)
+        #expect(decoded.preferredEmphasis.isEmpty)
+        #expect(decoded.avoidEmphasis.isEmpty)
+    }
+
+    @Test func stylingWeatherDecodeClampsPercentageBoundsAndPreservesInRangeValues() throws {
+        let lowerAndUpper = Data(#"{"humidityPercent":150,"precipitationProbability":-20}"#.utf8)
+        let decodedBounds = try JSONDecoder().decode(StylingWeather.self, from: lowerAndUpper)
+
+        #expect(decodedBounds.humidityPercent == 100)
+        #expect(decodedBounds.precipitationProbability == 0)
+
+        let inRange = Data(#"{"humidityPercent":63.5,"precipitationProbability":42.25}"#.utf8)
+        let decodedInRange = try JSONDecoder().decode(StylingWeather.self, from: inRange)
+
+        #expect(decodedInRange.humidityPercent == 63.5)
+        #expect(decodedInRange.precipitationProbability == 42.25)
+    }
+
+    @Test func stylingWeatherDecodeKeepsMissingPercentagesNil() throws {
+        let data = Data(#"{}"#.utf8)
+        let decoded = try JSONDecoder().decode(StylingWeather.self, from: data)
+
+        #expect(decoded.humidityPercent == nil)
+        #expect(decoded.precipitationProbability == nil)
+    }
 }
