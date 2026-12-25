@@ -434,19 +434,19 @@ extension StylingDiversityRankingTests {
 
         let lowerBound = 80.0 - 2.5
         let exactlyAtBoundary = result(subjectScore: lowerBound)
-        #expect(exactlyAtBoundary.candidates.map(\\.id) == ["boundary-subject"])
+        #expect(exactlyAtBoundary.candidates.map(\.id) == ["boundary-subject"])
         #expect(exactlyAtBoundary.audit.adjustments.contains {
             $0.candidateID == "boundary-subject" && $0.kind == .feedbackPreference && $0.amount == 0.25
         })
 
         let justBelowBoundary = result(subjectScore: lowerBound.nextDown)
-        #expect(justBelowBoundary.candidates.map(\\.id) == ["boundary-subject"])
+        #expect(justBelowBoundary.candidates.map(\.id) == ["boundary-subject"])
         #expect(!justBelowBoundary.audit.adjustments.contains {
             $0.candidateID == "boundary-subject" && $0.kind == .feedbackPreference
         })
 
         let justAboveBoundary = result(subjectScore: lowerBound.nextUp)
-        #expect(justAboveBoundary.candidates.map(\\.id) == ["boundary-subject"])
+        #expect(justAboveBoundary.candidates.map(\.id) == ["boundary-subject"])
         #expect(justAboveBoundary.audit.adjustments.contains {
             $0.candidateID == "boundary-subject" && $0.kind == .feedbackPreference && $0.amount == 0.25
         })

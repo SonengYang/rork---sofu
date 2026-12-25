@@ -406,12 +406,12 @@ extension StylingModelDecodingTests {
         #expect(StylingAttributeConfirmation.normalizedState(" MANUALLY_CONFIRMED ") == "manually_confirmed")
         #expect(StylingAttributeConfirmation.normalizedState(" Verified ") == "verified")
         #expect(StylingAttributeConfirmation.normalizedState(" AI_UNCONFIRMED ") == "ai_unconfirmed")
-        #expect(StylingAttributeConfirmation.normalizedState("   \\n  ") == nil)
+        #expect(StylingAttributeConfirmation.normalizedState("   \n  ") == nil)
         #expect(StylingAttributeConfirmation.normalizedState(nil) == nil)
 
         func garment(_ key: String, _ evidence: StylingAttributeEvidence) -> StylingGarment {
             StylingGarment(
-                id: "normalized-\\(key)", name: "上衣", role: .top, silhouette: "relaxed",
+                id: "normalized-item", name: "上衣", role: .top, silhouette: "relaxed",
                 fieldEvidence: [key: evidence]
             )
         }

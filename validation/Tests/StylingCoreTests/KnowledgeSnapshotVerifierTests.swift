@@ -165,7 +165,7 @@ extension KnowledgeSnapshotVerifierTests {
         for library in KnowledgeLibrary.allCases {
             let digest = try KnowledgeSnapshotVerifier.contentDigest(for: library, snapshot: complete)
             descriptors.append(KnowledgeSourceDescriptor(
-                sourceID: "fixture-\\(library.rawValue)", library: library,
+                sourceID: "fixture-\(library.rawValue)", library: library,
                 schemaVersion: 1, dataVersion: "1.0", recordCount: 1,
                 contentDigest: digest, updatedAt: updatedAt
             ))

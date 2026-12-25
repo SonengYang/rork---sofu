@@ -210,22 +210,22 @@ extension StylingFeedbackLearningTests {
             userID: "user-1", scene: "通勤", asOf: now, configuration: configuration
         )
 
-        #expect(result.records.map(\\.feedbackID) == ["at-boundary"])
+        #expect(result.records.map(\.feedbackID) == ["at-boundary"])
         #expect(result.ignoredEventCount == 2)
         #expect(result.records.allSatisfy {
             $0.decay.isFinite && $0.effectiveSignal.isFinite && $0.confidence.isFinite
         })
-        #expect(result.positiveStyles.values.allSatisfy(\\.isFinite))
-        #expect(result.negativeStyles.values.allSatisfy(\\.isFinite))
-        #expect(result.positiveColors.values.allSatisfy(\\.isFinite))
-        #expect(result.negativeColors.values.allSatisfy(\\.isFinite))
-        #expect(result.tasteCategories.values.allSatisfy { $0.values.allSatisfy(\\.isFinite) })
+        #expect(result.positiveStyles.values.allSatisfy(\.isFinite))
+        #expect(result.negativeStyles.values.allSatisfy(\.isFinite))
+        #expect(result.positiveColors.values.allSatisfy(\.isFinite))
+        #expect(result.negativeColors.values.allSatisfy(\.isFinite))
+        #expect(result.tasteCategories.values.allSatisfy { $0.values.allSatisfy(\.isFinite) })
     }
 
     @Test func nonFiniteFeedbackConfidenceCannotCreateLearningRecords() {
         let invalidConfidences: [Double] = [.nan, .infinity, -.infinity]
         let events = invalidConfidences.enumerated().map { index, confidence in
-            event("invalid-confidence-\\(index)", confidence: confidence)
+            event("invalid-confidence-\(index)", confidence: confidence)
         }
         let result = StylingFeedbackLearner.learn(
             events: events, userID: "user-1", scene: "通勤", asOf: now

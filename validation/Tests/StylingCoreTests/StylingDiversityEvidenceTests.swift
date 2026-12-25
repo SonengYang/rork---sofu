@@ -264,7 +264,7 @@ extension StylingDiversityEvidenceTests {
             id: "alias-conflict-top", name: "白色上衣", role: .top,
             colorFamily: "白",
             fieldEvidence: [
-                "color": field("color", state: "ai_unconfirmed", confidence: 0),
+                "color": field("color", state: "ai_unconfirmed", confidence: 0, originalItemID: "alias-conflict-top"),
                 "colorName": field("colorName", originalItemID: "alias-conflict-top")
             ]
         )

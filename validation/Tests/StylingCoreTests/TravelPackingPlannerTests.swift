@@ -502,7 +502,7 @@ extension TravelPackingPlannerTests {
         } catch let error as TravelPackingPlannerError {
             #expect(error == .candidateReferencesUnknownGarment("missing-top-id"))
         } catch {
-            Issue.record("Unexpected error: \\(error)")
+            Issue.record("Unexpected error: \(error)")
         }
     }
 }
