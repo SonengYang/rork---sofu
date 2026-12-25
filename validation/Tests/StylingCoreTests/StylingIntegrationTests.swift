@@ -51,6 +51,22 @@ struct StylingIntegrationTests {
             let layered = cards.first { $0.ids.sorted() == ids }
             #expect(!cards.isEmpty)
             #expect(cards.allSatisfy { $0.ids.contains(b.lockedItemId!) })
+            if mode == "complete" {
+                var contrast = input
+                contrast.items[3].color = "#882233"
+                contrast.items[3].colorName = "酒红"
+                let before = try await LegacyStylingShadowRunner.outfitPlanner.run(input: contrast, profile: Profile())
+                contrast.items[0].name = mid.name
+                let after = try await LegacyStylingShadowRunner.outfitPlanner.run(input: contrast, profile: Profile())
+                #expect(before.candidates.map(\.garmentIDs) == after.candidates.map(\.garmentIDs))
+                #expect(before.evaluations.map(\.weightedScore) == after.evaluations.map(\.weightedScore))
+                let visible = StylingPreviewResults.shadow(after, trip: (trip, contrast.items)).looks
+                let text = try #require(visible.first { $0.ids.sorted() == ids }).reasons.joined()
+                print("SAME", text)
+                #expect(text.contains("「上衣 A（中间层）」是主要色彩重点"))
+                #expect(text.contains("上衣 A（内搭）单穿可能偏薄"))
+                #expect(text.contains("上衣 A（内搭） → 上衣 A（中间层） → 外套"))
+            }
             if ["complete", "thinLegs", "pending", "cold"].contains(mode) {
                 let candidate = try #require(r.candidates.first { $0.garmentIDs.sorted() == ids })
                 let evaluation = try #require(r.evaluations.first { $0.candidateID == candidate.id })

@@ -291,7 +291,7 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
                     expression: request.expression,
                     transformations: transformations,
                     principleIDs: principleIDs,
-                    explanation: layered ? "由内到外：\(base[0].name) → \(base[1].name) → \(outer?.name ?? "")。" : transformations.isEmpty
+                    explanation: layered ? "由内到外：\(base[0].explanationName(in: selected)) → \(base[1].explanationName(in: selected)) → \(outer?.explanationName(in: selected) ?? "")。" : transformations.isEmpty
                         ? "以现有衣物建立自然、适合当前生活情境的搭配。"
                         : "尝试把原本偏大的单品转化为有意的宽松轮廓，同时保持日常可穿性。",
                     generationSource: layered ? "wardrobe_layered" : "wardrobe_search"

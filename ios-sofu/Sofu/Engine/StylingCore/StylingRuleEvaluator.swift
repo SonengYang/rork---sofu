@@ -1,6 +1,28 @@
 import Foundation
 
 extension StylingGarment {
+    // Keep the wardrobe name intact. Qualify collisions only inside this look.
+    func explanationName(in items: [StylingGarment]) -> String {
+        guard items.contains(where: { $0.id != id && $0.name == name }) else { return name }
+        let label: String
+        switch role {
+        case .top:
+            if items.contains(where: { $0.role == .top && $0.id != id }) {
+                if legacyTags?.contains("中间层") == true { return name + "（中间层）" }
+                if legacyTags?.contains("内搭") == true { return name + "（内搭）" }
+            }
+            label = "上装"
+        case .bottom: label = "下装"
+        case .onePiece: label = "连身装"
+        case .outerwear: label = "外套"
+        case .shoes: label = "鞋"
+        case .bag: label = "包"
+        case .accessory: label = "配饰"
+        }
+        return name + "（" + label + "）"
+    }
+
+
     // Ranking and evaluation must agree when a legacy structure supplies the only evidence.
     var materialStructureGroup: String? {
         // Soft and draping fabrics belong to the existing broad harmony group.
@@ -45,22 +67,10 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         request: StylingRequest,
         weights: StylingWeights
     ) -> StylingEvaluation {
-        var selected = candidate.garmentIDs.compactMap { byID[$0] }
-        // Qualify ambiguous names only within this look's dimension explanations.
-        let names = selected.map(\.name)
-        if Set(names).count < names.count {
-            for i in names.indices where names.firstIndex(of: names[i]) != names.lastIndex(of: names[i]) {
-                let role: String = switch selected[i].role {
-                case .top: "上装"
-                case .bottom: "下装"
-                case .outerwear: "外套"
-                case .onePiece: "连身装"
-                case .shoes: "鞋"
-                case .bag: "包"
-                case .accessory: "配饰"
-                }
-                selected[i].name += "（" + role + "）"
-            }
+        let items = candidate.garmentIDs.compactMap { byID[$0] }
+        var selected = items
+        if Set(items.map(\.name)).count < items.count {
+            for i in items.indices { selected[i].name = items[i].explanationName(in: items) }
         }
         let findings = StylingHardConstraintChecker.inspect(
             candidate,
