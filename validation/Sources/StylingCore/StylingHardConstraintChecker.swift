@@ -190,13 +190,34 @@ enum StylingHardConstraintChecker {
         ))
     }
 
-    /// Only enforce clear, item-level boundaries. Ambiguous prose stays preserved in StyleDNA
-    /// and is not guessed into a hard rule.
+    /// Only confirmed item facts may participate in an explicit StyleDNA prohibition.
+    /// Unconfirmed recognition output is omitted; missing legacy provenance stays compatible.
     private static func matchesStyleDNANever(_ rules: [String], garment: StylingGarment) -> Bool {
-        let text = ([garment.name, garment.garmentKind, garment.styleName, garment.fit,
-                     garment.fitExtreme, garment.collar, garment.sleeve, garment.neckline,
-                     garment.legacyTags?.joined(separator: " ")].compactMap { $0 })
-            .joined(separator: " ").lowercased()
+        func confirmed(_ value: String?, _ attribute: String, aliases: [String] = []) -> String? {
+            guard StylingAttributeConfirmation.isConfirmed(attribute, aliases: aliases, for: garment) else {
+                return nil
+            }
+            return value
+        }
+
+        let text = [
+            confirmed(garment.name, "name"),
+            confirmed(garment.garmentKind, "kind"),
+            confirmed(garment.styleName, "styleName"),
+            confirmed(garment.fit, "fit"),
+            confirmed(garment.fitExtreme, "fit"),
+            confirmed(garment.collar, "collar"),
+            confirmed(garment.sleeve, "sleeve"),
+            confirmed(garment.neckline, "neckline"),
+            confirmed(garment.colorHex, "color", aliases: ["colorName"]),
+            confirmed(garment.colorFamily, "colorName", aliases: ["color"]),
+            confirmed(garment.colorTone, "color", aliases: ["colorName"]),
+            confirmed(garment.legacyTags?.joined(separator: " "), "tags")
+        ]
+        .compactMap { $0 }
+        .joined(separator: " ")
+        .lowercased()
+
         return rules.contains { raw in
             let rule = raw.lowercased()
             // Every entry in styleDNANever is already an explicit hard boundary.
