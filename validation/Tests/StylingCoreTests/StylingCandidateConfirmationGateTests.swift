@@ -175,3 +175,38 @@ struct StylingCandidateConfirmationGateTests {
         #expect(missingEvidence.map(\.id) == legacy.map(\.id))
     }
 }
+
+
+extension StylingCandidateConfirmationGateTests {
+    @Test func colorFamilyOnlyUnconfirmedEvidenceIsNeutralInRuleAndOutfitEvaluators() async throws {
+        let top = StylingGarment(
+            id: "color-gate-top", name: "待确认红色上衣", role: .top,
+            colorHex: "#FF0000", colorFamily: "红",
+            fieldEvidence: ["colorFamily": StylingAttributeEvidence(
+                attribute: "colorFamily", source: "AI", confirmationState: "ai_unconfirmed",
+                confidence: 0, originalItemID: "color-gate-top"
+            )]
+        )
+        let bottom = StylingGarment(
+            id: "color-gate-bottom", name: "蓝色下装", role: .bottom,
+            colorHex: "#0000FF", colorFamily: "蓝"
+        )
+        let candidate = StylingCandidate(
+            id: "color-gate-look", garmentIDs: [top.id, bottom.id], styleDirection: "日常"
+        )
+        let preferences = StylingPreferenceProfile(likedColors: ["红"])
+        let evaluation = try await StylingRuleEvaluator().evaluate(
+            candidate, garments: [top, bottom], preferences: preferences,
+            body: nil, request: StylingRequest()
+        )
+        #expect(!(evaluation.styleProfileEvidence ?? []).contains {
+            $0.id == "profile-liked-colors" && $0.matchedFacts.contains { $0.contains(top.id) }
+        })
+
+        let outfitEvidence = StylingOutfitAestheticEvaluator.evaluate(
+            candidate: candidate, garments: [top, bottom], body: nil,
+            preferences: preferences, profileEvidence: []
+        )
+        #expect(!outfitEvidence.contains { $0.id == "outfit-color-hierarchy" })
+    }
+}
