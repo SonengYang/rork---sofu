@@ -130,3 +130,73 @@ struct KnowledgeSnapshotVerifierTests {
         }
     }
 }
+
+
+extension KnowledgeSnapshotVerifierTests {
+    @Test func actualRecordCountMismatchFailsClosedForEachKnowledgeLibrary() throws {
+        let baseSnapshot = try snapshot()
+        let updatedAt = "2026-12-24T00:00:00Z"
+
+        func metadata(_ library: KnowledgeLibrary, _ id: String) -> KnowledgeEntryMetadata {
+            KnowledgeEntryMetadata(
+                id: id, library: library, schemaVersion: 1, dataVersion: "1.0",
+                name: id, category: "fixture",
+                provenance: KnowledgeProvenance(source: "synthetic-test")
+            )
+        }
+
+        let complete = KnowledgeSnapshot(
+            manifest: baseSnapshot.manifest,
+            techniques: [
+                TechniqueKnowledge(metadata: metadata(.technique, "technique-1"),
+                    techniqueGroup: "layering", how: "fixture")
+            ],
+            accessories: [
+                AccessoryKnowledgeRule(metadata: metadata(.accessory, "accessory-1"),
+                    triggerCondition: [:], suggestedType: "scarf", priorityLevel: 1)
+            ],
+            anchors: [
+                StyleAnchorKnowledge(metadata: metadata(.anchor, "anchor-1"), tips: "fixture")
+            ]
+        )
+
+        var prepared = complete
+        var descriptors: [KnowledgeSourceDescriptor] = []
+        for library in KnowledgeLibrary.allCases {
+            let digest = try KnowledgeSnapshotVerifier.contentDigest(for: library, snapshot: complete)
+            descriptors.append(KnowledgeSourceDescriptor(
+                sourceID: "fixture-\\(library.rawValue)", library: library,
+                schemaVersion: 1, dataVersion: "1.0", recordCount: 1,
+                contentDigest: digest, updatedAt: updatedAt
+            ))
+            switch library {
+            case .technique:
+                prepared.manifest.libraries.techniques.recordCount = 1
+                prepared.manifest.libraries.techniques.contentDigest = digest
+                prepared.manifest.libraries.techniques.updatedAt = updatedAt
+            case .accessory:
+                prepared.manifest.libraries.accessories.recordCount = 1
+                prepared.manifest.libraries.accessories.contentDigest = digest
+                prepared.manifest.libraries.accessories.updatedAt = updatedAt
+            case .anchor:
+                prepared.manifest.libraries.anchors.recordCount = 1
+                prepared.manifest.libraries.anchors.contentDigest = digest
+                prepared.manifest.libraries.anchors.updatedAt = updatedAt
+            }
+        }
+
+        for library in KnowledgeLibrary.allCases {
+            var mismatched = prepared
+            switch library {
+            case .technique: mismatched.techniques = []
+            case .accessory: mismatched.accessories = []
+            case .anchor: mismatched.anchors = []
+            }
+            #expect(throws: KnowledgeSnapshotVerificationError.recordCountMismatch(
+                library, expected: 1, actual: 0
+            )) {
+                try KnowledgeSnapshotVerifier.verify(snapshot: mismatched, descriptors: descriptors)
+            }
+        }
+    }
+}

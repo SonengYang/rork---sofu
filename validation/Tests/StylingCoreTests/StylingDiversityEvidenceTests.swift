@@ -256,3 +256,19 @@ struct StylingDiversityEvidenceTests {
         #expect(!facts.contains { $0.attribute == "length" })
     }
 }
+
+
+extension StylingDiversityEvidenceTests {
+    @Test func explicitCanonicalColorRejectionIsNotRestoredByConfirmedAlias() {
+        let garment = StylingGarment(
+            id: "alias-conflict-top", name: "白色上衣", role: .top,
+            colorFamily: "白",
+            fieldEvidence: [
+                "color": field("color", state: "ai_unconfirmed", confidence: 0),
+                "colorName": field("colorName", originalItemID: "alias-conflict-top")
+            ]
+        )
+        let profile = StylingDiversityEvidenceBuilder.build(for: [garment], styleDirection: "日常")
+        #expect(!(profile.evidence ?? []).contains { $0.dimension == .color && $0.originalItemID == "alias-conflict-top" })
+    }
+}

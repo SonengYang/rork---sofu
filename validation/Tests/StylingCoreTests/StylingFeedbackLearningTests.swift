@@ -174,3 +174,66 @@ struct StylingFeedbackLearningTests {
     }
 
 }
+
+
+extension StylingFeedbackLearningTests {
+    @Test func invalidDecayConfigurationsReturnNeutralZero() {
+        let invalidHalfLives: [Double] = [0, -1, .nan, .infinity, -.infinity]
+        for halfLife in invalidHalfLives {
+            let configuration = StylingFeedbackLearningConfiguration(
+                halfLifeDays: halfLife, maximumAgeDays: 365
+            )
+            #expect(configuration.decay(ageDays: 0) == 0)
+        }
+
+        let invalidMaximumAges: [Double] = [-1, .nan, .infinity, -.infinity]
+        for maximumAge in invalidMaximumAges {
+            let configuration = StylingFeedbackLearningConfiguration(
+                halfLifeDays: 90, maximumAgeDays: maximumAge
+            )
+            #expect(configuration.decay(ageDays: 0) == 0)
+        }
+    }
+
+    @Test func retentionBoundaryIsInclusiveAndBeyondOrFutureEventsAreIgnored() {
+        let configuration = StylingFeedbackLearningConfiguration(
+            halfLifeDays: 10, maximumAgeDays: 10, minimumEvidenceWeight: 0.05
+        )
+        #expect(configuration.decay(ageDays: 10) == 0.5)
+        #expect(configuration.decay(ageDays: 10.nextUp) == 0)
+
+        let atBoundary = event("at-boundary", ageDays: 10)
+        let beyondBoundary = event("beyond-boundary", ageDays: 10.nextUp)
+        let future = event("future-boundary", ageDays: -1)
+        let result = StylingFeedbackLearner.learn(
+            events: [beyondBoundary, future, atBoundary],
+            userID: "user-1", scene: "通勤", asOf: now, configuration: configuration
+        )
+
+        #expect(result.records.map(\\.feedbackID) == ["at-boundary"])
+        #expect(result.ignoredEventCount == 2)
+        #expect(result.records.allSatisfy {
+            $0.decay.isFinite && $0.effectiveSignal.isFinite && $0.confidence.isFinite
+        })
+        #expect(result.positiveStyles.values.allSatisfy(\\.isFinite))
+        #expect(result.negativeStyles.values.allSatisfy(\\.isFinite))
+        #expect(result.positiveColors.values.allSatisfy(\\.isFinite))
+        #expect(result.negativeColors.values.allSatisfy(\\.isFinite))
+        #expect(result.tasteCategories.values.allSatisfy { $0.values.allSatisfy(\\.isFinite) })
+    }
+
+    @Test func nonFiniteFeedbackConfidenceCannotCreateLearningRecords() {
+        let invalidConfidences: [Double] = [.nan, .infinity, -.infinity]
+        let events = invalidConfidences.enumerated().map { index, confidence in
+            event("invalid-confidence-\\(index)", confidence: confidence)
+        }
+        let result = StylingFeedbackLearner.learn(
+            events: events, userID: "user-1", scene: "通勤", asOf: now
+        )
+
+        #expect(result.records.isEmpty)
+        #expect(result.ignoredEventCount == invalidConfidences.count)
+        #expect(result.positiveStyles.isEmpty)
+        #expect(result.negativeStyles.isEmpty)
+    }
+}

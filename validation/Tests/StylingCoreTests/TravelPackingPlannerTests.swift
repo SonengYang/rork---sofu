@@ -472,3 +472,37 @@ struct TravelPackingPlannerTests {
         #expect(cleanResult.missingHints.first { $0.id == "accessory-travel-scarf" }?.certainty == .confirmed)
     }
 }
+
+
+extension TravelPackingPlannerTests {
+    @Test func candidateReferenceToUnknownGarmentIsRejectedWithoutNameSubstitution() async {
+        let wardrobe = [
+            StylingGarment(id: "top-a", name: "上衣A", role: .top, formality: 2),
+            StylingGarment(id: "bottom-a", name: "下装A", role: .bottom, formality: 2),
+            StylingGarment(id: "shoes-a", name: "鞋履A", role: .shoes, formality: 2),
+            StylingGarment(id: "same-name-different-id", name: "上衣A", role: .top, formality: 2)
+        ]
+        let unknownCandidate = StylingCandidate(
+            id: "unknown-reference-look",
+            garmentIDs: ["top-a", "bottom-a", "shoes-a", "missing-top-id"],
+            styleDirection: "日常"
+        )
+        let engine = StylingEngine(
+            generator: FixedCandidateGenerator(candidates: [unknownCandidate]),
+            ranker: FixedCandidateRanker(orderedIDs: ["unknown-reference-look"])
+        )
+
+        do {
+            _ = try await TravelPackingPlanner(engine: engine).plan(
+                garments: wardrobe,
+                preferences: StylingPreferenceProfile(),
+                request: request(days: 1, plans: [day(1)])
+            )
+            Issue.record("Expected unknown candidate garment reference to be rejected")
+        } catch let error as TravelPackingPlannerError {
+            #expect(error == .candidateReferencesUnknownGarment("missing-top-id"))
+        } catch {
+            Issue.record("Unexpected error: \\(error)")
+        }
+    }
+}

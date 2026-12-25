@@ -405,3 +405,50 @@ struct StylingDiversityRankingTests {
 
 
 }
+
+
+extension StylingDiversityRankingTests {
+    @Test func feedbackPenaltyUsesInclusiveQualityProtectionWindowBoundary() {
+        func result(subjectScore: Double) -> StylingRankingResult {
+            let best = StylingCandidate(id: "best-quality", garmentIDs: ["best-top", "best-bottom"], styleDirection: "极简")
+            let subject = StylingCandidate(id: "boundary-subject", garmentIDs: ["subject-top", "subject-bottom"], styleDirection: "通勤")
+            let feedback = StylingFeedbackEvaluationEvidence(
+                id: "feedback-boundary", feedbackIDs: ["feedback-boundary"],
+                target: StylingFeedbackTarget(level: .style, identifier: "通勤"),
+                dimension: .personalStyle, scene: "通勤",
+                occurredAt: Date(timeIntervalSince1970: 1_800_000_000),
+                confidence: 1, scoreDelta: -10, explanation: "negative preference fixture"
+            )
+            let request = StylingRequest(requestedLookCount: 1,
+                recentOutfitSignatures: [best.signature])
+            return StylingCandidateRanker(recentRepeatPenalty: 100).rankWithAudit(
+                [best, subject],
+                evaluations: [
+                    evaluation("best-quality", score: 80),
+                    evaluation("boundary-subject", score: subjectScore, feedbackEvidence: [feedback])
+                ],
+                request: request,
+                weights: StylingWeights()
+            )
+        }
+
+        let lowerBound = 80.0 - 2.5
+        let exactlyAtBoundary = result(subjectScore: lowerBound)
+        #expect(exactlyAtBoundary.candidates.map(\\.id) == ["boundary-subject"])
+        #expect(exactlyAtBoundary.audit.adjustments.contains {
+            $0.candidateID == "boundary-subject" && $0.kind == .feedbackPreference && $0.amount == 0.25
+        })
+
+        let justBelowBoundary = result(subjectScore: lowerBound.nextDown)
+        #expect(justBelowBoundary.candidates.map(\\.id) == ["boundary-subject"])
+        #expect(!justBelowBoundary.audit.adjustments.contains {
+            $0.candidateID == "boundary-subject" && $0.kind == .feedbackPreference
+        })
+
+        let justAboveBoundary = result(subjectScore: lowerBound.nextUp)
+        #expect(justAboveBoundary.candidates.map(\\.id) == ["boundary-subject"])
+        #expect(justAboveBoundary.audit.adjustments.contains {
+            $0.candidateID == "boundary-subject" && $0.kind == .feedbackPreference && $0.amount == 0.25
+        })
+    }
+}

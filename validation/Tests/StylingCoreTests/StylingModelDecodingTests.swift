@@ -399,3 +399,81 @@ extension StylingModelDecodingTests {
         }
     }
 }
+
+
+extension StylingModelDecodingTests {
+    @Test func confirmationStateNormalizationAndMalformedEvidenceStayFailClosed() {
+        #expect(StylingAttributeConfirmation.normalizedState(" MANUALLY_CONFIRMED ") == "manually_confirmed")
+        #expect(StylingAttributeConfirmation.normalizedState(" Verified ") == "verified")
+        #expect(StylingAttributeConfirmation.normalizedState(" AI_UNCONFIRMED ") == "ai_unconfirmed")
+        #expect(StylingAttributeConfirmation.normalizedState("   \\n  ") == nil)
+        #expect(StylingAttributeConfirmation.normalizedState(nil) == nil)
+
+        func garment(_ key: String, _ evidence: StylingAttributeEvidence) -> StylingGarment {
+            StylingGarment(
+                id: "normalized-\\(key)", name: "上衣", role: .top, silhouette: "relaxed",
+                fieldEvidence: [key: evidence]
+            )
+        }
+        func evidence(
+            attribute: String = "silhouette",
+            source: String = "manual",
+            state: String = " VERIFIED ",
+            confidence: Double = 1
+        ) -> StylingAttributeEvidence {
+            StylingAttributeEvidence(
+                attribute: attribute, source: source, confirmationState: state,
+                confidence: confidence, originalItemID: "normalized-item"
+            )
+        }
+
+        #expect(StylingAttributeConfirmation.isConfirmed(
+            "silhouette", for: garment("silhouette", evidence())
+        ))
+        #expect(!StylingAttributeConfirmation.isConfirmed(
+            "silhouette", for: garment("silhouette", evidence(state: " AI_UNCONFIRMED "))
+        ))
+        #expect(!StylingAttributeConfirmation.isConfirmed(
+            "silhouette", for: garment("silhouette", evidence(state: "   "))
+        ))
+        #expect(!StylingAttributeConfirmation.isConfirmed(
+            "silhouette", for: garment("silhouette", evidence(source: "   "))
+        ))
+        #expect(!StylingAttributeConfirmation.isConfirmed(
+            "silhouette", for: garment("silhouette", evidence(attribute: "fit"))
+        ))
+        #expect(!StylingAttributeConfirmation.isConfirmed(
+            "silhouette", for: garment("silhouette", evidence(confidence: .nan))
+        ))
+        #expect(!StylingAttributeConfirmation.isConfirmed(
+            "silhouette", for: garment("silhouette", evidence(confidence: .infinity))
+        ))
+        #expect(!StylingAttributeConfirmation.isConfirmed(
+            "silhouette", for: garment("silhouette", evidence(confidence: 1.01))
+        ))
+    }
+
+    @Test func explicitlyUnconfirmedCanonicalColorCannotBeOverriddenByConfirmedAlias() {
+        let garment = StylingGarment(
+            id: "conflicting-color-evidence", name: "红色上衣", role: .top,
+            colorFamily: "红",
+            fieldEvidence: [
+                "color": StylingAttributeEvidence(
+                    attribute: "color", source: "AI",
+                    confirmationState: "ai_unconfirmed", confidence: 0,
+                    originalItemID: "conflicting-color-evidence"
+                ),
+                "colorName": StylingAttributeEvidence(
+                    attribute: "colorName", source: "manual",
+                    confirmationState: "manually_confirmed", confidence: 1,
+                    originalItemID: "conflicting-color-evidence"
+                )
+            ]
+        )
+        let aliases = StylingAttributeConfirmation.canonicalAliases(for: "color")
+        #expect(!StylingAttributeConfirmation.isConfirmed("color", aliases: aliases, for: garment))
+
+        let profile = StylingDiversityEvidenceBuilder.build(for: [garment], styleDirection: "日常")
+        #expect(!(profile.evidence ?? []).contains { $0.dimension == .color })
+    }
+}
