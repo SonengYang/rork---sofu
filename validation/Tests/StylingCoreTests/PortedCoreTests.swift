@@ -358,7 +358,7 @@ struct StylingCoreTests {
         }
         var top = StylingGarment(id: "legacy-anchor-top", name: "宽松棕色衬衫", role: .top,
             colorHex: "#D2691E", colorFamily: "棕", styleCues: ["日常"], fit: "loose",
-            fabric: "棉", structure: "crisp", legacyTags: ["棕"])
+            fabric: "棉", legacyTags: ["棕"], structure: "crisp")
         top.colorTone = "warm"
         top.length = "short"
         top.materialFeel = "soft"
