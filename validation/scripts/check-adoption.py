@@ -202,6 +202,14 @@ ui.append("""
     }
 """)
 fixture = (here / "AdoptionFixture.swift").read_text().replace("// REC_POOL", "var metal, jewelrySub, glassesStyle, structure: String?\n    // REC_POOL")
+layering = (app / "Engine/Layering.swift").read_text()
+stylist = (app / "Engine/Stylist.swift").read_text()
+warmth = (app / "Engine/Warmth.swift").read_text()
+fixture = fixture.replace("    // WEAR_ORDER", layering[layering.index("    enum Level"):layering.index("    static func isTrousers")] + decl(layering, "    static func wearOrder("))
+fixture = fixture.replace("struct Stylist {", "struct Stylist {\n" + stylist[stylist.index("    nonisolated static func isShirt("):stylist.index("    /// Whether `base`")])
+# No accessory warmth in this fixture. Use production upper-body layer and warmth logic.
+parts.append("enum ProbeAcc { case scarf, hat }\nextension Item { var accKind: ProbeAcc? { nil } }\n" +
+             warmth[warmth.index("enum Warmth {"):warmth.index("    /// Total warmth")] + "}")
 fixture = fixture.replace("    // TRY_ON_ROLE", decl((app / "Engine/Layering.swift").read_text(), "    static func tryOnRole("))
 fixture = fixture.replace("    // READY", next(line for line in store.splitlines() if line.startswith("    var tryOnReady:")))
 attrs = (app / "Engine/ItemAttrs.swift").read_text()

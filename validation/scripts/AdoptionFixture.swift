@@ -5,8 +5,7 @@ struct TripPlan: Codable, Hashable { var text: String }
 extension Data { func jpeg(maxEdge: CGFloat, quality: Double) -> Data { self } }
 enum Layering {
     // TRY_ON_ROLE
-    static func level(_ item: Item) -> Int { 0 }
-    static func wearOrder(_ items: [Item]) -> [Item] { items }
+    // WEAR_ORDER
 }
 enum Copywriter {
     static func suggestedLook(for occasion: Occasion) -> String? { nil }
@@ -411,7 +410,39 @@ struct Input {
         precondition(s.itemsById["shoe"]?.status == .washing && s.itemsById["shirt"] == nil)
         print("PASS: removed shirt, washing shoe, conflicting log, prior day and tomorrow preserved")
     }
+    static func layeredTryOn() {
+        let shirt = Item(kind: "shirt", name: "轻衬衫", warmth: 1, id: "shirt", slot: .top)
+        let coat = Item(name: "外套", fit: "loose", warmth: 4, id: "coat", slot: .outer)
+        let pants = Item(name: "直筒裤", id: "trousers", slot: .bottom)
+        let shoes = Item(name: "平底鞋", id: "shoes", slot: .shoes)
+        var mid = Item(name: "针织衫", warmth: 3, id: "knit", slot: .top)
+        let legacy = Layering.wearOrder([coat, mid, shirt])
+        precondition(legacy.map(\.id) == ["shirt", "knit", "coat"])
+        mid.name = "上衣 A"
+        // No recorded role: preserve the existing same-level opening order.
+        precondition(Layering.wearOrder([shirt, mid]).first?.id == mid.id)
+        for marker in ["kind", "中间层", " middle-layer ", "mid-layer"] {
+            mid.kind = marker == "kind" ? "knit" : nil
+            mid.tags = marker == "kind" ? [] : [marker]
+            let store = Store()
+            let selected = [coat, mid, shirt, shoes, pants]
+            store.state.items = selected
+            precondition(store.adoptInspiration(date: store.displayKey, expected: nil, occasion: .commute,
+                intent: nil, lock: shoes.id, pieces: selected, reasons: [], updateLock: true) == nil)
+            precondition(store.plan?.lockedItemId == shoes.id && store.plan?.baseItemIds == selected.map(\.id))
+            let ordered = Layering.wearOrder(store.items())
+            precondition(ordered.map(\.id) == ["shirt", "knit", "coat", "trousers", "shoes"], "wrong order for \(marker): \(ordered.map(\.id))")
+            precondition(Store.tryOnPiece(mid, in: ordered).line.contains("middle layer"))
+            precondition(Store.tryOnPiece(shirt, in: ordered).line.contains("innermost"))
+            precondition(Store.tryOnPiece(coat, in: ordered).line.contains("outermost"))
+            store.state.items[1].status = .washing
+            precondition(store.inspirationIssue(store.plan!, pieces: store.items()) != nil)
+        }
+        print("PASS: saved shirt, renamed middle and coat preserve try-on roles and locked shoes")
+    }
+
     static func main() async throws {
+        layeredTryOn()
         removedWear()
         eveningUndo()
         lateWear()

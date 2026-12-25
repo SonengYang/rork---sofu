@@ -81,11 +81,25 @@ nonisolated enum Layering {
 
     /// Clothes from the skin out, then shoes, bag, accessories. Used for the try-on and the critic.
     static func wearOrder(_ outfit: [Item]) -> [Item] {
+        // Only order pieces already selected together. Do not turn a stored
+        // kind or a layer marker into permission to generate a layered look.
+        func wearLevel(_ item: Item) -> Level? {
+            guard item.slot == .top, !item.isOnePiece else { return level(item) }
+            if item.tags.contains(where: {
+                let tag = $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                return tag == "中间层" || tag == "middle-layer" || tag == "mid-layer"
+            }) { return .mid }
+            switch item.kind.flatMap(GarmentKind.init(rawValue:)) {
+            case .knit, .sweater: return .mid
+            case .shirt: return .base
+            default: return level(item)
+            }
+        }
         func rank(_ i: Item) -> Double {
             switch i.slot {
             case .top, .outer:
                 // Within one layer, the piece that opens (shirt, cardigan, knit vest) goes over the other.
-                return Double(level(i)?.rawValue ?? 0) * 10 + (Stylist.opensOver(i) ? 5 : 0) + Warmth.value(i)
+                return Double(wearLevel(i)?.rawValue ?? 0) * 10 + (Stylist.opensOver(i) ? 5 : 0) + Warmth.value(i)
             case .bottom:
                 // Trousers first, a skirt over them.
                 return 100 + (Stylist.isSkirt(i) ? 1 : 0)
