@@ -246,6 +246,42 @@ struct SceneEnvironmentTests {
         #expect(environment.weather?.fieldEvidence["temperature"]?.confidence == 0)
     }
 
+
+    @Test func jsonDecoderNormalizesSceneEvidenceConfidenceIncludingNonFiniteValues() throws {
+        let d = JSONDecoder()
+        d.nonConformingFloatDecodingStrategy = .convertFromString(positiveInfinity: "Infinity", negativeInfinity: "-Infinity", nan: "NaN")
+        let data = Data(#"[{"source":"userSelected","confidence":1.7},{"source":"aiEstimated","confidence":-0.4},{"source":"legacy","confidence":"NaN"},{"source":"weatherAPI","confidence":"Infinity"}]"#.utf8)
+        let values = try d.decode([StylingSceneFieldEvidence].self, from: data)
+        #expect(values.map(\.confidence) == [1, 0, 0, 0])
+    }
+
+    @Test func jsonDecoderNormalizesPrecipitationWindAndWeatherValues() throws {
+        let d = JSONDecoder()
+        d.nonConformingFloatDecodingStrategy = .convertFromString(positiveInfinity: "Infinity", negativeInfinity: "-Infinity", nan: "NaN")
+        let p = try d.decode([StylingPrecipitation].self, from: Data(#"[{"probabilityPercent":140,"amountMillimeters":-3},{"probabilityPercent":"NaN","amountMillimeters":"Infinity"}]"#.utf8))
+        #expect(p[0].probabilityPercent == 100 && p[0].amountMillimeters == 0)
+        #expect(p[1].probabilityPercent == nil && p[1].amountMillimeters == nil)
+        let w = try d.decode([StylingWind].self, from: Data(#"[{"speedKPH":-8,"gustKPH":-2,"beaufortForce":18},{"speedKPH":"Infinity","gustKPH":"NaN","beaufortForce":-4}]"#.utf8))
+        #expect(w[0].speedKPH == 0 && w[0].gustKPH == 0 && w[0].beaufortForce == 12)
+        #expect(w[1].speedKPH == nil && w[1].gustKPH == nil && w[1].beaufortForce == 0)
+        let weather = try d.decode(StylingSceneWeather.self, from: Data(#"{"humidityPercent":125,"precipitation":{"probabilityPercent":-9,"amountMillimeters":-1},"wind":{"speedKPH":-4,"gustKPH":-7,"beaufortForce":20}}"#.utf8))
+        #expect(weather.humidityPercent == 100)
+        #expect(weather.precipitation?.probabilityPercent == 0 && weather.precipitation?.amountMillimeters == 0)
+        #expect(weather.wind?.speedKPH == 0 && weather.wind?.gustKPH == 0 && weather.wind?.beaufortForce == 12)
+        let nf = try d.decode(StylingSceneWeather.self, from: Data(#"{"humidityPercent":"-Infinity"}"#.utf8))
+        #expect(nf.humidityPercent == nil)
+    }
+
+    @Test func jsonDecoderNormalizesGarmentFormalityWarmthAndFieldConfidence() throws {
+        let d = JSONDecoder()
+        d.nonConformingFloatDecodingStrategy = .convertFromString(positiveInfinity: "Infinity", negativeInfinity: "-Infinity", nan: "NaN")
+        let data = Data(#"{"id":"decode-normalization","name":"测试衣物","role":"top","formality":9,"warmthLevel":-3,"fieldConfidence":{"color":1.8,"fabric":-0.5,"fit":"NaN","length":"Infinity"}}"#.utf8)
+        let g = try d.decode(StylingGarment.self, from: data)
+        #expect(g.formality == 5 && g.warmthLevel == 1)
+        #expect(g.fieldConfidence["color"] == 1 && g.fieldConfidence["fabric"] == 0)
+        #expect(g.fieldConfidence["fit"] == 0 && g.fieldConfidence["length"] == 0)
+    }
+
     @Test func destinationKeepsGeographySeparateFromVenueAndRejectsInvalidCoordinates() {
         let destination = StylingDestinationContext(
             city: "Tokyo",
