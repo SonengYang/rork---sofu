@@ -366,3 +366,146 @@ extension StylingStyleBookTests {
         #expect(attached.knowledgeEvidence?.first?.reference.knowledgeID == "anchor-1")
     }
 }
+
+
+extension StylingStyleBookTests {
+    @Test func styleBookIgnoresUnconfirmedColorMaterialThicknessAndSilhouetteFacts() async throws {
+        let garments = [
+            StylingGarment(
+                id: "top", name: "上衣", role: .top,
+                colorHex: "#FF0000", colorFamily: "红色", colorTone: "warm",
+                fit: "oversized", silhouette: "relaxed", length: "cropped",
+                fabric: "麂皮", materialFeel: "crisp", structure: "structured",
+                sheen: "glossy", knit: "chunky", thickness: "light",
+                fieldConfidence: [
+                    "color": 0, "fit": 0, "silhouette": 0, "length": 0,
+                    "fabric": 0, "materialFeel": 0, "structure": 0,
+                    "sheen": 0, "knit": 0, "thickness": 0
+                ],
+                fieldEvidence: [
+                    "color": StylingAttributeEvidence(attribute: "color", source: "ai_recognition",
+                        confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "top"),
+                    "fit": StylingAttributeEvidence(attribute: "fit", source: "ai_recognition",
+                        confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "top"),
+                    "silhouette": StylingAttributeEvidence(attribute: "silhouette", source: "ai_recognition",
+                        confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "top"),
+                    "length": StylingAttributeEvidence(attribute: "length", source: "ai_recognition",
+                        confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "top"),
+                    "fabric": StylingAttributeEvidence(attribute: "fabric", source: "ai_recognition",
+                        confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "top"),
+                    "materialFeel": StylingAttributeEvidence(attribute: "materialFeel", source: "ai_recognition",
+                        confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "top"),
+                    "structure": StylingAttributeEvidence(attribute: "structure", source: "ai_recognition",
+                        confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "top"),
+                    "sheen": StylingAttributeEvidence(attribute: "sheen", source: "ai_recognition",
+                        confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "top"),
+                    "knit": StylingAttributeEvidence(attribute: "knit", source: "ai_recognition",
+                        confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "top"),
+                    "thickness": StylingAttributeEvidence(attribute: "thickness", source: "ai_recognition",
+                        confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "top")
+                ]
+            ),
+            StylingGarment(
+                id: "bottom", name: "下装", role: .bottom,
+                colorHex: "#0000FF", colorFamily: "蓝色", colorTone: "cool",
+                fit: "slim", waistRise: "high",
+                materialFeel: "soft", thickness: "heavy",
+                fieldConfidence: ["color": 0, "fit": 0, "waistRise": 0, "materialFeel": 0, "thickness": 0],
+                fieldEvidence: [
+                    "color": StylingAttributeEvidence(attribute: "color", source: "ai_recognition",
+                        confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "bottom"),
+                    "fit": StylingAttributeEvidence(attribute: "fit", source: "ai_recognition",
+                        confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "bottom"),
+                    "waistRise": StylingAttributeEvidence(attribute: "waistRise", source: "ai_recognition",
+                        confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "bottom"),
+                    "materialFeel": StylingAttributeEvidence(attribute: "materialFeel", source: "ai_recognition",
+                        confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "bottom"),
+                    "thickness": StylingAttributeEvidence(attribute: "thickness", source: "ai_recognition",
+                        confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "bottom")
+                ]
+            ),
+            StylingGarment(
+                id: "coat", name: "外套", role: .outerwear,
+                thickness: "heavy", materialFeel: "structured",
+                fieldConfidence: ["thickness": 0, "materialFeel": 0],
+                fieldEvidence: [
+                    "thickness": StylingAttributeEvidence(attribute: "thickness", source: "ai_recognition",
+                        confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "coat"),
+                    "materialFeel": StylingAttributeEvidence(attribute: "materialFeel", source: "ai_recognition",
+                        confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "coat")
+                ]
+            )
+        ]
+        let result = try await StylingRuleEvaluator().evaluate(
+            StylingCandidate(garmentIDs: garments.map(\.id), styleDirection: "日常"),
+            garments: garments, preferences: StylingPreferenceProfile(),
+            body: nil, request: StylingRequest()
+        )
+        let evidence = result.styleBookEvidence ?? []
+        for id in [
+            "color.maximum-three-families", "color-value-contrast",
+            "silhouette-volume-balance", "silhouette-short-top-high-rise",
+            "silhouette-length-waistline", "layering-thickness-progression",
+            "material-structured-soft-pair", "material-single-gloss-focus"
+        ] {
+            #expect(!evidence.contains { $0.id == id })
+        }
+    }
+
+    @Test func styleBookSkipsPairedEvidenceWhenEitherGarmentFactIsUnconfirmed() async throws {
+        let garments = [
+            StylingGarment(
+                id: "shoe", name: "鞋", role: .shoes, colorTone: "warm",
+                fieldConfidence: ["color": 0],
+                fieldEvidence: ["color": StylingAttributeEvidence(
+                    attribute: "color", source: "ai_recognition",
+                    confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "shoe"
+                )]
+            ),
+            StylingGarment(id: "bag", name: "包", role: .bag, colorTone: "cool"),
+            StylingGarment(id: "top", name: "短上衣", role: .top, length: "cropped"),
+            StylingGarment(
+                id: "bottom", name: "高腰裤", role: .bottom, waistRise: "high",
+                fieldEvidence: ["waistRise": StylingAttributeEvidence(
+                    attribute: "waistRise", source: "ai_recognition",
+                    confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "bottom"
+                )]
+            )
+        ]
+        let result = try await StylingRuleEvaluator().evaluate(
+            StylingCandidate(garmentIDs: garments.map(\.id), styleDirection: "日常"),
+            garments: garments, preferences: StylingPreferenceProfile(),
+            body: nil, request: StylingRequest()
+        )
+        let evidence = result.styleBookEvidence ?? []
+        #expect(!evidence.contains { $0.id == "color-shoe-bag-tone" })
+        #expect(!evidence.contains { $0.id == "silhouette-length-waistline" })
+    }
+
+    @Test func styleBookKeepsManuallyConfirmedAndLegacyMetadataFreeFacts() async throws {
+        let garments = [
+            StylingGarment(
+                id: "top", name: "挺括上衣", role: .top,
+                colorFamily: "红色", materialFeel: "crisp",
+                fieldEvidence: [
+                    "colorName": StylingAttributeEvidence(attribute: "colorName", source: "manual",
+                        confirmationState: "manually_confirmed", confidence: 1, originalItemID: "top"),
+                    "materialFeel": StylingAttributeEvidence(attribute: "materialFeel", source: "manual",
+                        confirmationState: "manually_confirmed", confidence: 1, originalItemID: "top")
+                ]
+            ),
+            StylingGarment(
+                id: "bottom", name: "柔软下装", role: .bottom,
+                colorFamily: "蓝色", materialFeel: "soft"
+            )
+        ]
+        let result = try await StylingRuleEvaluator().evaluate(
+            StylingCandidate(garmentIDs: garments.map(\.id), styleDirection: "日常"),
+            garments: garments, preferences: StylingPreferenceProfile(),
+            body: nil, request: StylingRequest()
+        )
+        let evidence = result.styleBookEvidence ?? []
+        #expect(evidence.contains { $0.id == "color.maximum-three-families" })
+        #expect(evidence.contains { $0.id == "material-structured-soft-pair" })
+    }
+}

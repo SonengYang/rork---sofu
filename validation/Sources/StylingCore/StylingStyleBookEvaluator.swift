@@ -4,19 +4,75 @@ import Foundation
 /// create penalties, hard constraints, or invented personal attributes.
 enum StylingStyleBookEvaluator {
     static func evaluate(garments: [StylingGarment], body: BodyProportionProfile?, request: StylingRequest) -> [StylingStyleBookEvidence] {
+        // Project only confirmed garment-level facts into StyleBook evaluation.
+        // Request/body/weather/occasion inputs remain untouched and retain their existing paths.
+        let observedGarments = garments.map(confirmedGarmentFacts)
         var result: [StylingStyleBookEvidence] = []
-        result.append(contentsOf: color(garments))
-        result.append(contentsOf: colorMetrics(garments))
-        result.append(contentsOf: proportion(garments, body))
-        result.append(contentsOf: silhouetteLength(garments, body))
-        result.append(contentsOf: material(garments, request.lifestyle.weather))
-        result.append(contentsOf: layering(garments))
-        result.append(contentsOf: occasion(garments, request))
-        result.append(contentsOf: accessories(garments))
-        result.append(contentsOf: footwearAndBag(garments))
-        result.append(contentsOf: genderInclusive(garments, body))
-        result.append(contentsOf: appearance(request.appearance, garments, request.lifestyle.occasion))
+        result.append(contentsOf: color(observedGarments))
+        result.append(contentsOf: colorMetrics(observedGarments))
+        result.append(contentsOf: proportion(observedGarments, body))
+        result.append(contentsOf: silhouetteLength(observedGarments, body))
+        result.append(contentsOf: material(observedGarments, request.lifestyle.weather))
+        result.append(contentsOf: layering(observedGarments))
+        result.append(contentsOf: occasion(observedGarments, request))
+        result.append(contentsOf: accessories(observedGarments))
+        result.append(contentsOf: footwearAndBag(observedGarments))
+        result.append(contentsOf: genderInclusive(observedGarments, body))
+        result.append(contentsOf: appearance(request.appearance, observedGarments, request.lifestyle.occasion))
         return result
+    }
+
+    /// Copies the garment and removes only facts whose field-level confirmation gate fails.
+    /// Missing legacy provenance is treated as confirmed by the shared compatibility contract.
+    private static func confirmedGarmentFacts(_ source: StylingGarment) -> StylingGarment {
+        var garment = source
+        if !StylingAttributeConfirmation.isConfirmed("color", aliases: ["colorName"], for: source) {
+            garment.colorHex = nil
+            garment.secondaryColorHex = nil
+            garment.colorFamily = nil
+            garment.colorTone = nil
+        }
+        if !StylingAttributeConfirmation.isConfirmed("fit", for: source) {
+            garment.fit = nil
+            garment.fitExtreme = nil
+        }
+        if !StylingAttributeConfirmation.isConfirmed("silhouette", for: source) {
+            garment.silhouette = nil
+        }
+        if !StylingAttributeConfirmation.isConfirmed("length", for: source) {
+            garment.length = nil
+        }
+        if !StylingAttributeConfirmation.isConfirmed("coatLength", for: source) {
+            garment.coatLength = nil
+        }
+        if !StylingAttributeConfirmation.isConfirmed("waistRise", for: source) {
+            garment.waistRise = nil
+        }
+        if !StylingAttributeConfirmation.isConfirmed("thickness", for: source) {
+            garment.thickness = nil
+        }
+        if !StylingAttributeConfirmation.isConfirmed("fabric", for: source) {
+            garment.fabric = nil
+        }
+        if !StylingAttributeConfirmation.isConfirmed("materialFeel", for: source) {
+            garment.materialFeel = nil
+        }
+        if !StylingAttributeConfirmation.isConfirmed("structure", for: source) {
+            garment.structure = nil
+        }
+        if !StylingAttributeConfirmation.isConfirmed("sheen", for: source) {
+            garment.sheen = nil
+        }
+        if !StylingAttributeConfirmation.isConfirmed("knit", for: source) {
+            garment.knit = nil
+        }
+        if !StylingAttributeConfirmation.isConfirmed("metal", for: source) {
+            garment.metal = nil
+        }
+        if !StylingAttributeConfirmation.isConfirmed("name", for: source) {
+            garment.name = ""
+        }
+        return garment
     }
 
     private static func evidence(_ id: String, _ domain: String, _ dimension: StylingScoreDimension?,
@@ -36,7 +92,7 @@ enum StylingStyleBookEvaluator {
         let families = Set(known.map { norm($0.1) })
         if families.count >= 2 {
             out.append(evidence("color.maximum-three-families","color",.visualHarmony,
-                families.count <= 3 ? 92 : 58,0.72,g,known.map{"\($0.0.id):\($0.1)"},
+                families.count <= 3 ? 92 : 58,0.72,known.map{$0.0},known.map{"\($0.0.id):\($0.1)"},
                 families.count <= 3 ? "已知主色系不超过三类，符合 StyleBook 配色收敛原则。" : "已知主色系超过三类，可收敛色系；不作硬性禁用。"))
         }
         let accents = g.filter(\.isAccent)
