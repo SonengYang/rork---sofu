@@ -293,7 +293,9 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             suggestions.append("尝试减少非必要单品，让整体更自然。")
         }
 
-        let fieldConfidences = selected.flatMap { $0.fieldConfidence.values }
+        let fieldConfidences = selected.flatMap { garment in
+            garment.fieldConfidence.keys.sorted().compactMap { garment.fieldConfidence[$0] }
+        }
         let confidence = fieldConfidences.isEmpty
             ? 0.45
             : min(0.95, max(0.35, 0.35 + fieldConfidences.reduce(0, +) / Double(fieldConfidences.count) * 0.6))
