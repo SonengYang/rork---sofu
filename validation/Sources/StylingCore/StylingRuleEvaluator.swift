@@ -578,7 +578,8 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
                     return nil
                 }()
             ]
-            for (key, actual) in observed {
+            for key in observed.keys.sorted() {
+                guard let actual = observed[key] else { continue }
                 guard let target = scalars[key], target.isFinite, let actual, actual.isFinite else { continue }
                 values.append(1 - min(1, abs(target - actual) / 2))
             }
@@ -588,10 +589,12 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
                 "culture": itemTaste?.culture.isEmpty == false ? itemTaste?.culture : (garment.styleCues + (garment.legacyTags ?? [])).first,
                 "era": itemTaste?.era.isEmpty == false ? itemTaste?.era : garment.styleName
             ]
-            for (key, actual) in catValues {
-                guard let actual, let weights = categories[key] else { continue }
+            for key in catValues.keys.sorted() {
+                guard let actual = catValues[key] ?? nil, let weights = categories[key] else { continue }
                 let validWeights = weights.filter { $0.value.isFinite && $0.value >= 0 }
-                let total = validWeights.values.reduce(0, +)
+                let total = validWeights.keys.sorted().reduce(0.0) { partial, weightKey in
+                    partial + (validWeights[weightKey] ?? 0)
+                }
                 guard total > 0 else { continue }
                 let matched = validWeights.first { normalized($0.key) == normalized(actual) }?.value ?? 0
                 guard matched > 0 else { continue }

@@ -253,3 +253,50 @@ struct StylingDiversitySimilarityTests {
     }
 
 }
+
+
+extension StylingDiversitySimilarityTests {
+    @Test func coreAndAttributeReductionsAreStableAcrossMultipleInsertionOrders() {
+        let roles: [StylingGarmentRole] = [.top, .bottom, .shoes]
+        let allIDs = (0..<60).map { String(format: "garment-%02d", $0) }
+        let leftIDs = Array(allIDs[0..<40])
+        let rightIDs = Array(allIDs[20..<60])
+        let leftRoles = leftIDs.enumerated().map { ($0.element, roles[$0.offset % roles.count]) }
+        let rightRoles = rightIDs.enumerated().map { ($0.element, roles[($0.offset + 1) % roles.count]) }
+
+        func make(_ ids: [(String, StylingGarmentRole)], reverse: Bool) -> StylingDiversityProfile {
+            let tops = ids.filter { $0.1 == .top }.map { $0.0 }
+            let bottoms = ids.filter { $0.1 == .bottom }.map { $0.0 }
+            var colors: [(String, String, String)] = []
+            var silhouettes: [(String, String)] = []
+            var materials: [(String, String)] = []
+            for (index, id) in tops.enumerated() {
+                colors.append((id, "color", index.isMultiple(of: 2) ? "#FFFFFF" : "#F0F0F0"))
+                colors.append((id, "tone", index.isMultiple(of: 2) ? "light" : "soft"))
+                colors.append((id, "undertone", index.isMultiple(of: 3) ? "warm" : "cool"))
+                silhouettes.append((id, index.isMultiple(of: 2) ? "relaxed" : "straight"))
+            }
+            for (index, id) in bottoms.enumerated() {
+                materials.append((id, index.isMultiple(of: 2) ? "denim" : "cotton"))
+            }
+            var result = profile(ids: ids, style: "日常", colors: colors, silhouettes: silhouettes, materials: materials)
+            if reverse { result.evidence = result.evidence?.reversed().map { $0 } }
+            return result
+        }
+
+        let left = make(leftRoles, reverse: false)
+        let right = make(rightRoles, reverse: false)
+        let reorderedLeft = make(leftRoles, reverse: true)
+        let reorderedRight = make(rightRoles, reverse: true)
+        let expected = StylingDiversitySimilarityCalculator.compare(left, right)
+        let reversed = StylingDiversitySimilarityCalculator.compare(reorderedLeft, reorderedRight)
+        #expect(reversed.coreItemDifference == expected.coreItemDifference)
+        #expect(reversed.styleDifference == expected.styleDifference)
+        #expect(reversed.colorDifference == expected.colorDifference)
+        #expect(reversed.silhouetteDifference == expected.silhouetteDifference)
+        #expect(reversed.materialDifference == expected.materialDifference)
+        #expect(reversed.layeringDifference == expected.layeringDifference)
+        #expect(reversed.evidenceCoverage == expected.evidenceCoverage)
+        #expect(reversed.overallDifference == expected.overallDifference)
+    }
+}

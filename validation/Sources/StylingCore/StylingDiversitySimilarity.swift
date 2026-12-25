@@ -118,7 +118,7 @@ enum StylingDiversitySimilarityCalculator {
         guard !left.isEmpty, !right.isEmpty else {
             return WeightedDimension(difference: 0, coverage: 0)
         }
-        let union = Set(left.keys).union(right.keys)
+        let union = Set(left.keys).union(right.keys).sorted()
         guard !union.isEmpty else { return WeightedDimension(difference: 0, coverage: 0) }
         let intersectionWeight = union.reduce(0.0) { total, id in
             total + min(left[id] ?? 0, right[id] ?? 0)
@@ -266,7 +266,7 @@ enum StylingDiversitySimilarityCalculator {
         // counted repeatedly just because the item has several related evidence rows.
         let left = Dictionary(grouping: lhs, by: \.attribute)
         let right = Dictionary(grouping: rhs, by: \.attribute)
-        let commonAttributes = Set(left.keys).intersection(right.keys)
+        let commonAttributes = Set(left.keys).intersection(right.keys).sorted()
         guard !commonAttributes.isEmpty else { return 0 }
         let differences = commonAttributes.map { attribute -> Double in
             let a = Set((left[attribute] ?? []).map { normalized($0.value) })

@@ -1924,3 +1924,53 @@ extension StylingCoreTests {
         #expect(allInvalid == neutral)
     }
 }
+
+
+extension StylingCoreTests {
+    @Test func tasteAffinityIsStableAcrossScalarAndCategoryDictionaryInsertionOrders() async throws {
+        let scalarPairs: [(String, Double)] = [
+            ("silhouette", 0.7), ("formality", 0.2), ("ornament", -0.3), ("energy", 0.5)
+        ]
+        let categoryPairs: [(String, [String: Double])] = [
+            ("color", ["earth": 0.7, "bright": 0.2, "neutral": 0.1]),
+            ("texture", ["natural": 0.6, "tech": 0.3, "smooth": 0.1]),
+            ("culture", ["classic": 0.5, "street": 0.3, "minimal": 0.2]),
+            ("era", ["modern": 0.6, "vintage": 0.25, "retro": 0.15])
+        ]
+        func dictionary<K: Hashable, V>(_ pairs: [(K, V)], reversed: Bool) -> [K: V] {
+            Dictionary(uniqueKeysWithValues: reversed ? Array(pairs.reversed()) : pairs)
+        }
+        func categoryDictionary(reversed: Bool) -> [String: [String: Double]] {
+            let pairs = categoryPairs.map { pair in
+                (pair.0, dictionary(Array(pair.1), reversed: reversed))
+            }
+            return dictionary(pairs, reversed: reversed)
+        }
+        let taste = ItemTaste(
+            silhouette: 0.65, formality: 0.1, ornament: -0.2, energy: 0.4,
+            color: "earth", texture: "natural", culture: "classic", era: "modern"
+        )
+        let garment = StylingGarment(id: "taste-item", name: "偏好单品", role: .top, taste: taste)
+        let candidate = StylingCandidate(garmentIDs: [garment.id], styleDirection: "日常")
+        let evaluator = StylingRuleEvaluator()
+        func evaluate(reversed: Bool) async throws -> StylingEvaluation {
+            let preferences = StylingPreferenceProfile(
+                tasteScalars: dictionary(scalarPairs, reversed: reversed),
+                tasteCategories: categoryDictionary(reversed: reversed),
+                tasteSignals: 10
+            )
+            return try await evaluator.evaluate(
+                candidate, garments: [garment], preferences: preferences, body: nil, request: StylingRequest()
+            )
+        }
+        let forward = try await evaluate(reversed: false)
+        let reverse = try await evaluate(reversed: true)
+        let forwardTaste = forward.dimensionScores.first { $0.dimension == .personalStyle }
+        let reverseTaste = reverse.dimensionScores.first { $0.dimension == .personalStyle }
+        #expect(forwardTaste != nil)
+        #expect(reverseTaste != nil)
+        #expect(forwardTaste?.score == reverseTaste?.score)
+        #expect(forwardTaste?.confidence == reverseTaste?.confidence)
+        #expect(forwardTaste?.explanation == reverseTaste?.explanation)
+    }
+}

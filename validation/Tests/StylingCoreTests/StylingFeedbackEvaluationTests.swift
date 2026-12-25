@@ -190,3 +190,58 @@ extension StylingFeedbackEvaluationTests {
         #expect(evidence.first?.dimension == .visualHarmony)
     }
 }
+
+extension StylingFeedbackEvaluationTests {
+    @Test func decodedRequestRejectsOutOfRangeLearningConfidenceAndDecayBeforeWeighting() async throws {
+        let outfit = candidate()
+        func record(_ id: String, confidence: Double = 1, decay: Double = 1) -> StylingFeedbackLearningRecord {
+            StylingFeedbackLearningRecord(
+                feedbackID: id, candidateID: outfit.id, outfitSignature: outfit.signature,
+                garmentIDs: outfit.garmentIDs,
+                target: StylingFeedbackTarget(level: .style, identifier: "干练"),
+                scene: "通勤", occurredAt: now, confidence: confidence,
+                preferenceSignal: 0.6, decay: decay, effectiveSignal: 0.6 * decay
+            )
+        }
+        let learningResult = StylingFeedbackLearningResult(records: [
+            record("invalid-confidence", confidence: 1.01),
+            record("invalid-negative-decay", decay: -0.01),
+            record("invalid-large-decay", decay: 1.01),
+            record("valid-record")
+        ])
+        let request = StylingRequest(
+            lifestyle: StylingLifestyleContext(occasion: "通勤"),
+            feedbackLearningResult: learningResult
+        )
+        let encoded = try JSONEncoder().encode(request)
+        var payload = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        var feedback = try #require(payload["feedbackLearningResult"] as? [String: Any])
+        var records = try #require(feedback["records"] as? [[String: Any]])
+        #expect(records.count == 4)
+        // The request is genuinely decoded from a nested payload, not passed directly.
+        feedback["records"] = records
+        payload["feedbackLearningResult"] = feedback
+        let nestedData = try JSONSerialization.data(withJSONObject: payload)
+        let decoded = try JSONDecoder().decode(StylingRequest.self, from: nestedData)
+
+        let evaluated = try await StylingRuleEvaluator().evaluate(
+            outfit, garments: garments(), preferences: StylingPreferenceProfile(),
+            body: nil, request: decoded
+        )
+        let evidence = try #require(evaluated.feedbackEvidence)
+        #expect(evidence.count == 1)
+        #expect(evidence.first?.feedbackIDs == ["valid-record"])
+
+        let validOnly = StylingFeedbackLearningResult(records: [record("valid-record")])
+        let validRequest = StylingRequest(
+            lifestyle: StylingLifestyleContext(occasion: "通勤"),
+            feedbackLearningResult: validOnly
+        )
+        let baseline = try await StylingRuleEvaluator().evaluate(
+            outfit, garments: garments(), preferences: StylingPreferenceProfile(),
+            body: nil, request: validRequest
+        )
+        #expect(evaluated.feedbackEvidence == baseline.feedbackEvidence)
+        #expect(evaluated.dimensionScores == baseline.dimensionScores)
+    }
+}
