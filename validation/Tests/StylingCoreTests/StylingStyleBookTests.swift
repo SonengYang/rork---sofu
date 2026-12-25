@@ -631,3 +631,31 @@ extension StylingStyleBookTests {
         #expect(evidence.contains { $0.id == "material-structured-soft-pair" })
     }
 }
+
+
+extension StylingStyleBookTests {
+    @Test func nonFiniteAndOutOfRangeBodyRatiosDoNotProduceProportionEvidence() async throws {
+        let garments = [
+            StylingGarment(id: "ratio-top", name: "短款上衣", role: .top, fit: "regular", length: "short"),
+            StylingGarment(id: "ratio-bottom", name: "高腰裤", role: .bottom, waistRise: "high")
+        ]
+        let candidate = StylingCandidate(garmentIDs: garments.map(\.id), styleDirection: "日常")
+        for ratio in [Double.infinity, Double.nan, 2.0] {
+            let result = try await StylingRuleEvaluator().evaluate(
+                candidate, garments: garments, preferences: StylingPreferenceProfile(),
+                body: BodyProportionProfile(torsoToLegs: ratio, confidence: 0.8), request: StylingRequest()
+            )
+            let evidence = result.styleBookEvidence ?? []
+            #expect(!evidence.contains { $0.id == "proportion-body-fit-joint" })
+            #expect(!evidence.contains { $0.id == "proportion-measured-body-context" })
+        }
+
+        let valid = try await StylingRuleEvaluator().evaluate(
+            candidate, garments: garments, preferences: StylingPreferenceProfile(),
+            body: BodyProportionProfile(torsoToLegs: 0.76, confidence: 0.8), request: StylingRequest()
+        )
+        let validEvidence = valid.styleBookEvidence ?? []
+        #expect(validEvidence.contains { $0.id == "proportion-body-fit-joint" })
+        #expect(validEvidence.contains { $0.id == "proportion-measured-body-context" })
+    }
+}

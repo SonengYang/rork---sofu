@@ -1826,3 +1826,65 @@ extension StylingCoreTests {
         #expect(evidence.contains { $0.id == "occasion-outdoor-breathable" })
     }
 }
+
+
+extension StylingCoreTests {
+    @Test func nonFiniteLegacyFeelsLikeTemperatureIsNeutral() async throws {
+        let garment = StylingGarment(
+            id: "finite-weather-garment", name: "外套", role: .outerwear,
+            minimumComfortTemperature: 10, maximumComfortTemperature: 20
+        )
+        let candidate = StylingCandidate(garmentIDs: [garment.id], styleDirection: "日常")
+        func lifestyleScore(_ temperature: Double?) async throws -> Double {
+            let request = StylingRequest(
+                lifestyle: StylingLifestyleContext(weather: StylingWeather(feelsLikeCelsius: temperature))
+            )
+            let result = try await StylingRuleEvaluator().evaluate(
+                candidate, garments: [garment], preferences: StylingPreferenceProfile(),
+                body: nil, request: request
+            )
+            return result.dimensionScores.first { $0.dimension == .lifestyleFit }?.score ?? 0
+        }
+
+        let neutral = try await lifestyleScore(nil)
+        let positiveInfinity = try await lifestyleScore(.infinity)
+        let notANumber = try await lifestyleScore(.nan)
+        let finiteCold = try await lifestyleScore(5)
+
+        #expect(positiveInfinity == neutral)
+        #expect(notANumber == neutral)
+        #expect(finiteCold < neutral)
+    }
+
+    @Test func nonFiniteTasteScalarsAndCategoryWeightsAreIgnored() async throws {
+        let garment = StylingGarment(
+            id: "taste-finite-garment", name: "宽松红色上衣", role: .top,
+            fit: "loose", colorFamily: "红"
+        )
+        let candidate = StylingCandidate(garmentIDs: [garment.id], styleDirection: "日常")
+        let evaluator = StylingRuleEvaluator()
+
+        func personalStyleScore(_ preferences: StylingPreferenceProfile) async throws -> Double {
+            let result = try await evaluator.evaluate(
+                candidate, garments: [garment], preferences: preferences, body: nil, request: StylingRequest()
+            )
+            return result.dimensionScores.first { $0.dimension == .personalStyle }?.score ?? .nan
+        }
+
+        let neutral = try await personalStyleScore(StylingPreferenceProfile())
+        let mixed = try await personalStyleScore(StylingPreferenceProfile(
+            tasteScalars: ["silhouette": .nan, "formality": .infinity],
+            tasteCategories: ["color": ["红": 2.0, "蓝": .infinity]],
+            tasteSignals: 10
+        ))
+        let allInvalid = try await personalStyleScore(StylingPreferenceProfile(
+            tasteScalars: ["silhouette": .nan, "formality": .infinity],
+            tasteCategories: ["color": ["红": .infinity, "蓝": -1.0]],
+            tasteSignals: 10
+        ))
+
+        #expect(mixed.isFinite)
+        #expect(allInvalid.isFinite)
+        #expect(allInvalid == neutral)
+    }
+}

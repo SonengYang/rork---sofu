@@ -579,7 +579,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
                 }()
             ]
             for (key, actual) in observed {
-                guard let target = scalars[key], let actual else { continue }
+                guard let target = scalars[key], target.isFinite, let actual else { continue }
                 values.append(1 - min(1, abs(target - actual) / 2))
             }
             let catValues: [String: String?] = [
@@ -590,9 +590,11 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             ]
             for (key, actual) in catValues {
                 guard let actual, let weights = categories[key] else { continue }
-                let total = weights.values.reduce(0, +)
+                let validWeights = weights.filter { $0.value.isFinite && $0.value >= 0 }
+                let total = validWeights.values.reduce(0, +)
                 guard total > 0 else { continue }
-                let matched = weights.first { normalized($0.key) == normalized(actual) }?.value ?? 0
+                let matched = validWeights.first { normalized($0.key) == normalized(actual) }?.value ?? 0
+                guard matched > 0 else { continue }
                 values.append(min(1, max(0, matched / total)))
             }
         }
@@ -938,7 +940,8 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
                     notes.append("\(garment.name)在预计高温时段可能偏暖")
                 }
             }
-        } else if let temperature = feelsLikeRange?.midpointCelsius ?? legacyWeather.feelsLikeCelsius {
+        } else if let temperature = feelsLikeRange?.midpointCelsius ?? legacyWeather.feelsLikeCelsius,
+                  temperature.isFinite {
             for garment in garments {
                 if let min = confirmedFact(garment.minimumComfortTemperature, attribute: "minTemp", for: garment), temperature < Double(min) {
                     result -= 9 * exposureMultiplier
