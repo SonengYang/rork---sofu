@@ -299,4 +299,32 @@ extension StylingDiversitySimilarityTests {
         #expect(reversed.evidenceCoverage == expected.evidenceCoverage)
         #expect(reversed.overallDifference == expected.overallDifference)
     }
+
+    @Test func multipleColorsPerRoleRemainEvidenceAndAreStableAcrossPermutations() {
+        let left = profile(
+            ids: [("left-top-a", .top), ("left-top-b", .top), ("left-bottom-a", .bottom), ("left-bottom-b", .bottom)],
+            colors: [
+                ("left-top-a", "color", "#FFFFFF"), ("left-top-b", "color", "#222222"),
+                ("left-bottom-a", "color", "#EEEEEE"), ("left-bottom-b", "color", "#111111")
+            ]
+        )
+        let right = profile(
+            ids: [("right-top-a", .top), ("right-top-b", .top), ("right-bottom-a", .bottom), ("right-bottom-b", .bottom)],
+            colors: [
+                ("right-top-a", "color", "#F8F8F8"), ("right-top-b", "color", "#333333"),
+                ("right-bottom-a", "color", "#DDDDDD"), ("right-bottom-b", "color", "#444444")
+            ]
+        )
+        let expected = StylingDiversitySimilarityCalculator.compare(left, right)
+        var reversedLeft = left
+        reversedLeft.evidence = left.evidence?.reversed().map { $0 }
+        var reversedRight = right
+        reversedRight.evidence = right.evidence?.reversed().map { $0 }
+        let reversed = StylingDiversitySimilarityCalculator.compare(reversedLeft, reversedRight)
+        #expect(reversed.colorDifference == expected.colorDifference)
+        #expect(reversed.overallDifference == expected.overallDifference)
+        #expect(reversed.evidenceCoverage == expected.evidenceCoverage)
+        #expect(expected.colorDifference.isFinite)
+    }
+
 }
