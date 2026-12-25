@@ -8,6 +8,7 @@ enum KnowledgeRegistryError: Error, Equatable, Sendable {
     case unsupportedSchemaVersion(id: String, expected: Int, actual: Int)
     case dataVersionMismatch(id: String, expected: String, actual: String)
     case invalidMetadata(id: String)
+    case invalidBusinessField(id: String, field: String)
     case missingRelationTarget(sourceID: String, targetID: String)
     case relationLibraryMismatch(sourceID: String, targetID: String, expected: KnowledgeLibrary, actual: KnowledgeLibrary)
     case invalidRelation(sourceID: String, targetID: String)
@@ -36,14 +37,21 @@ struct KnowledgeRegistry: KnowledgeProviding, Sendable {
 
         for item in snapshot.techniques {
             try Self.validate(item.metadata, expectedLibrary: .technique, manifest: snapshot.manifest, allIDs: &allIDs)
+            try Self.validateRequiredText(item.techniqueGroup, field: "techniqueGroup", id: item.id)
+            try Self.validateRequiredText(item.how, field: "how", id: item.id)
             techniques[item.id] = item
         }
         for item in snapshot.accessories {
             try Self.validate(item.metadata, expectedLibrary: .accessory, manifest: snapshot.manifest, allIDs: &allIDs)
+            try Self.validateRequiredText(item.suggestedType, field: "suggestedType", id: item.id)
+            guard !item.triggerCondition.isEmpty else {
+                throw KnowledgeRegistryError.invalidBusinessField(id: item.id, field: "triggerCondition")
+            }
             accessories[item.id] = item
         }
         for item in snapshot.anchors {
             try Self.validate(item.metadata, expectedLibrary: .anchor, manifest: snapshot.manifest, allIDs: &allIDs)
+            try Self.validateRequiredText(item.tips, field: "tips", id: item.id)
             anchors[item.id] = item
         }
 
@@ -172,6 +180,12 @@ struct KnowledgeRegistry: KnowledgeProviding, Sendable {
             + Set(applicability.bodyConditions).intersection(context.bodyConditions).count * 2
             + Set(applicability.materialConditions).intersection(context.materials).count
             + Set(applicability.colorConditions).intersection(context.colors).count
+    }
+
+    private static func validateRequiredText(_ value: String, field: String, id: String) throws {
+        guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw KnowledgeRegistryError.invalidBusinessField(id: id, field: field)
+        }
     }
 
     private static func validate(

@@ -200,4 +200,63 @@ struct KnowledgeRegistryTests {
         #expect(evidence.relatedGarmentIDs == ["owned-top-17", "owned-shoes-08"])
         #expect(evidence.observationIDs == ["photo-observation-03"])
     }
+
+    @Test func emptyTechniqueGroupIsRejected() throws {
+        var value = snapshot()
+        value.techniques[0].techniqueGroup = " \n "
+        #expect(throws: KnowledgeRegistryError.invalidBusinessField(
+            id: "technique-color-001", field: "techniqueGroup"
+        )) {
+            try KnowledgeRegistry(snapshot: value)
+        }
+    }
+
+    @Test func emptyTechniqueHowIsRejected() throws {
+        var value = snapshot()
+        value.techniques[0].how = "\t "
+        #expect(throws: KnowledgeRegistryError.invalidBusinessField(
+            id: "technique-color-001", field: "how"
+        )) {
+            try KnowledgeRegistry(snapshot: value)
+        }
+    }
+
+    @Test func emptyAccessorySuggestedTypeIsRejected() throws {
+        var value = snapshot()
+        value.accessories[0].suggestedType = "  "
+        #expect(throws: KnowledgeRegistryError.invalidBusinessField(
+            id: "accessory-rule-002", field: "suggestedType"
+        )) {
+            try KnowledgeRegistry(snapshot: value)
+        }
+    }
+
+    @Test func emptyAccessoryTriggerConditionIsRejected() throws {
+        var value = snapshot()
+        value.accessories[0].triggerCondition = [:]
+        #expect(throws: KnowledgeRegistryError.invalidBusinessField(
+            id: "accessory-rule-002", field: "triggerCondition"
+        )) {
+            try KnowledgeRegistry(snapshot: value)
+        }
+    }
+
+    @Test func emptyAnchorTipsIsRejected() throws {
+        var value = snapshot()
+        value.anchors[0].tips = "\n  "
+        #expect(throws: KnowledgeRegistryError.invalidBusinessField(
+            id: "anchor-open-style-001", field: "tips"
+        )) {
+            try KnowledgeRegistry(snapshot: value)
+        }
+    }
+
+    @Test func validKnowledgeRecordsStillRegisterWithOptionalFieldsEmpty() throws {
+        let registry = try KnowledgeRegistry(snapshot: snapshot())
+        #expect(registry.techniques().count == 1)
+        #expect(registry.accessories().count == 3)
+        #expect(registry.anchors().count == 1)
+        #expect(registry.technique(id: "technique-color-001")?.visualObservations == ["鞋包与上衣的颜色关系"])
+        #expect(registry.anchor(id: "anchor-open-style-001")?.slots.isEmpty == true)
+    }
 }
