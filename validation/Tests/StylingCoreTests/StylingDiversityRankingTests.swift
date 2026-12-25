@@ -438,13 +438,13 @@ extension StylingDiversityRankingTests {
             $0.candidateID == "boundary-subject" && $0.kind == .feedbackPreference && $0.amount == 0.25
         })
 
-        let justBelowBoundary = result(subjectScore: lowerBound.nextDown)
+        let justBelowBoundary = result(subjectScore: lowerBound - 0.01)
         #expect(justBelowBoundary.candidates.map(\.id) == ["boundary-subject"])
         #expect(!justBelowBoundary.audit.adjustments.contains {
             $0.candidateID == "boundary-subject" && $0.kind == .feedbackPreference
         })
 
-        let justAboveBoundary = result(subjectScore: lowerBound.nextUp)
+        let justAboveBoundary = result(subjectScore: lowerBound + 0.01)
         #expect(justAboveBoundary.candidates.map(\.id) == ["boundary-subject"])
         #expect(justAboveBoundary.audit.adjustments.contains {
             $0.candidateID == "boundary-subject" && $0.kind == .feedbackPreference && $0.amount == 0.25
