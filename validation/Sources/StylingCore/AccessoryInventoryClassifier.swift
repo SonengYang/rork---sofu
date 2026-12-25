@@ -64,7 +64,7 @@ enum AccessoryInventoryClassifier {
 
         // An uncertain top-level slot cannot be promoted into a known accessory subtype.
         guard garment.isCategoryKnown else {
-            let manuallyConfirmedKind = evidence["accessoryKind"]?.confirmationState == manuallyConfirmed
+            let manuallyConfirmedKind = StylingAttributeConfirmation.normalizedState(evidence["accessoryKind"]?.confirmationState) == manuallyConfirmed
                 && StylingAttributeConfirmation.isConfirmed("accessoryKind", for: garment)
             if !manuallyConfirmedKind {
                 result.accessoryKind = nil
