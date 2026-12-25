@@ -327,7 +327,7 @@ extension StylingFeedbackLearningTests {
         let result = StylingFeedbackLearner.learn(
             events: invalid + [valid], userID: "user-1", scene: "通勤", asOf: now
         )
-        #expect(result.records.map(\\.feedbackID) == [valid.feedbackID])
+        #expect(result.records.map { $0.feedbackID } == [valid.feedbackID])
         #expect(result.ignoredEventCount == invalidDates.count)
     }
 
@@ -341,7 +341,8 @@ extension StylingFeedbackLearningTests {
             var deduplicator = StylingFeedbackDeduplicator()
             var invalid = event("invalid-index-\\(index)")
             invalid.occurredAt = date
-            #expect(!deduplicator.insertIfUnique(invalid))
+            let rejected = deduplicator.insertIfUnique(invalid)
+            #expect(!rejected)
             let valid = event("valid-index-\\(index)")
             var retry = event("valid-retry-\\(index)")
             retry.candidateID = valid.candidateID
@@ -349,9 +350,12 @@ extension StylingFeedbackLearningTests {
             var outside = event("valid-outside-\\(index)")
             outside.candidateID = valid.candidateID
             outside.occurredAt = valid.occurredAt.addingTimeInterval(3.001)
-            #expect(deduplicator.insertIfUnique(valid))
-            #expect(!deduplicator.insertIfUnique(retry))
-            #expect(deduplicator.insertIfUnique(outside))
+            let acceptedValid = deduplicator.insertIfUnique(valid)
+            #expect(acceptedValid)
+            let acceptedRetry = deduplicator.insertIfUnique(retry)
+            #expect(!acceptedRetry)
+            let acceptedOutside = deduplicator.insertIfUnique(outside)
+            #expect(acceptedOutside)
         }
     }
 
@@ -363,8 +367,10 @@ extension StylingFeedbackLearningTests {
             var retry = event("window-retry-\\(index)")
             retry.candidateID = first.candidateID
             retry.occurredAt = first.occurredAt.addingTimeInterval(3)
-            #expect(deduplicator.insertIfUnique(first, within: window))
-            #expect(!deduplicator.insertIfUnique(retry, within: window))
+            let acceptedFirst = deduplicator.insertIfUnique(first, within: window)
+            #expect(acceptedFirst)
+            let acceptedRetry = deduplicator.insertIfUnique(retry, within: window)
+            #expect(!acceptedRetry)
         }
     }
 }
