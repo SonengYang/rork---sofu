@@ -43,7 +43,7 @@ struct StylingFeedbackCodableBoundaryTests {
         for key in ["feedbackID", "userID", "candidateID", "outfitSignature", "garmentIDs"] {
             var payload = try eventPayload()
             payload.removeValue(forKey: key)
-            #expect(!try decodeEvent(payload).hasValidIdentity)
+            #expect(!(try decodeEvent(payload).hasValidIdentity))
         }
         var action = try eventPayload()
         action.removeValue(forKey: "action")
