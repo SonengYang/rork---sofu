@@ -1979,7 +1979,7 @@ struct SceneEnvironmentTests {
         #expect(baselinePenalty.count == 1)
         #expect(abs((baselinePenalty.first ?? -1) - expectedFeedbackPenalty) < 0.000_000_1)
 
-        for result in ranked.dropFirst() {
+        for (index, result) in ranked.enumerated().dropFirst() {
             #expect(result.candidates.map(\.id) == baselineOrder)
             #expect(result.audit.orderedCandidateIDs == baselineRanked.audit.orderedCandidateIDs)
             let penalties = result.audit.adjustments
@@ -1987,11 +1987,13 @@ struct SceneEnvironmentTests {
                 .sorted { $0.candidateID < $1.candidateID }
                 .map(\.amount)
             #expect(penalties == baselinePenalty)
-            let variantTotalWeight = weightVariants[ranked.firstIndex(where: { $0.audit.orderedCandidateIDs == result.audit.orderedCandidateIDs }) ?? 0]
-                .values.sorted { $0.key.rawValue < $1.key.rawValue }.reduce(0) { $0 + $1.value }
+            let variantWeights = weightVariants[index].values
+            let variantTotalWeight = variantWeights.sorted {
+                $0.key.rawValue < $1.key.rawValue
+            }.reduce(0) { $0 + $1.value }
             let variantRuleBaseScore = evaluations[0].weightedScore
                 - evaluations[0].feedbackEvidence!.reduce(0.0) {
-                    $0 + $1.scoreDelta * (weightVariants[ranked.firstIndex(where: { $0.audit.orderedCandidateIDs == result.audit.orderedCandidateIDs }) ?? 0].values[$1.dimension] ?? 0)
+                    $0 + $1.scoreDelta * (variantWeights[$1.dimension] ?? 0)
                 } / variantTotalWeight
             #expect(abs(variantRuleBaseScore - expectedRuleBaseScore) < 0.000_000_1)
         }
