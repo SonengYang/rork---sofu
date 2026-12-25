@@ -1911,7 +1911,7 @@ struct SceneEnvironmentTests {
             (.practicality, 0.08), (.wardrobeDiscovery, 0.06),
             (.simplicity, 0.05), (.diversity, 0.05)
         ]
-        var rotated = Array(dimensions[3...]) + Array(dimensions[..<3])
+        let rotated = Array(dimensions[3...]) + Array(dimensions[..<3])
         var shuffled = dimensions
         var seed: UInt64 = 0x5EED_CAFE
         for index in stride(from: shuffled.count - 1, through: 1, by: -1) {
@@ -1922,7 +1922,7 @@ struct SceneEnvironmentTests {
         let interleaved = dimensions.enumerated().sorted {
             ($0.offset.isMultiple(of: 2) ? 0 : 1, -$0.offset)
                 < ($1.offset.isMultiple(of: 2) ? 0 : 1, -$1.offset)
-        }.map(\\.element)
+        }.map(\.element)
         let orders = [dimensions, Array(dimensions.reversed()), rotated, shuffled, interleaved]
         let weightVariants = orders.map {
             StylingWeights(values: Dictionary(uniqueKeysWithValues: $0))
@@ -1961,11 +1961,11 @@ struct SceneEnvironmentTests {
             ranker.rankWithAudit([first, second], evaluations: evaluations, request: request, weights: $0)
         }
         let baselineRanked = ranked[0]
-        let baselineOrder = baselineRanked.candidates.map(\\.id)
+        let baselineOrder = baselineRanked.candidates.map(\.id)
         let baselinePenalty = baselineRanked.audit.adjustments
             .filter { $0.kind == .feedbackPreference }
             .sorted { $0.candidateID < $1.candidateID }
-            .map(\\.amount)
+            .map(\.amount)
         let totalWeight = dimensions.reduce(0.0) { $0 + $1.1 }
         let expectedFeedbackContribution = feedback.scoreDelta
             * (weightVariants[0].values[feedback.dimension] ?? 0) / totalWeight
@@ -1976,14 +1976,16 @@ struct SceneEnvironmentTests {
         )
         #expect(abs(expectedRuleBaseScore - 50.088) < 0.000_000_1)
         #expect(abs(expectedFeedbackPenalty - 0.088) < 0.000_000_1)
+        #expect(baselinePenalty.count == 1)
+        #expect(abs((baselinePenalty.first ?? -1) - expectedFeedbackPenalty) < 0.000_000_1)
 
         for result in ranked.dropFirst() {
-            #expect(result.candidates.map(\\.id) == baselineOrder)
+            #expect(result.candidates.map(\.id) == baselineOrder)
             #expect(result.audit.orderedCandidateIDs == baselineRanked.audit.orderedCandidateIDs)
             let penalties = result.audit.adjustments
                 .filter { $0.kind == .feedbackPreference }
                 .sorted { $0.candidateID < $1.candidateID }
-                .map(\\.amount)
+                .map(\.amount)
             #expect(penalties == baselinePenalty)
             #expect(abs((evaluations[0].weightedScore - expectedFeedbackContribution) - expectedRuleBaseScore) < 0.000_000_1)
         }
@@ -1994,16 +1996,18 @@ struct SceneEnvironmentTests {
             StylingGarment(id: "engine-shoes", name: "鞋履", role: .shoes, formality: 2)
         ]
         let engineRequest = StylingRequest(requestedLookCount: 2)
-        let engineResults = try await weightVariants.map { weights in
-            try await StylingEngine(weights: weights).recommend(
+        var engineResults: [StylingEngineResult] = []
+        for weights in weightVariants {
+            let result = try await StylingEngine(weights: weights).recommend(
                 garments: wardrobe, preferences: StylingPreferenceProfile(), request: engineRequest
             )
+            engineResults.append(result)
         }
         let baselineEngine = engineResults[0]
         for result in engineResults.dropFirst() {
-            #expect(result.candidates.map(\\.signature) == baselineEngine.candidates.map(\\.signature))
-            #expect(result.candidates.map(\\.garmentIDs) == baselineEngine.candidates.map(\\.garmentIDs))
-            #expect(result.evaluations.map(\\.weightedScore) == baselineEngine.evaluations.map(\\.weightedScore))
+            #expect(result.candidates.map(\.signature) == baselineEngine.candidates.map(\.signature))
+            #expect(result.candidates.map(\.garmentIDs) == baselineEngine.candidates.map(\.garmentIDs))
+            #expect(result.evaluations.map(\.weightedScore) == baselineEngine.evaluations.map(\.weightedScore))
         }
     }
 }
