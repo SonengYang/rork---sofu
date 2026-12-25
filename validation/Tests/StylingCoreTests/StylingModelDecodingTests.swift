@@ -474,4 +474,54 @@ extension StylingModelDecodingTests {
         #expect(!StylingAttributeConfirmation.isConfirmed("color", aliases: aliases, for: garment))
 
     }
+
+    @Test func transformationTargetsResolveToOriginalGarmentsWithoutChangingCandidateOrHardFindings() async throws {
+        let top = StylingGarment(id: "c10-top", name: "上衣", role: .top)
+        let bottom = StylingGarment(id: "c10-bottom", name: "下装", role: .bottom)
+        let garments = [top, bottom]
+        let transformation = StylingTransformation(
+            id: "c10-two-item-adjustment",
+            targetGarmentIDs: [top.id, bottom.id],
+            action: "调整叠穿顺序",
+            intendedVisualEffect: "改善层次关系"
+        )
+        let singleItemTransformation = StylingTransformation(
+            id: "c10-single-item-adjustment",
+            targetGarmentIDs: [top.id],
+            action: "调整袖口",
+            intendedVisualEffect: "改善局部比例"
+        )
+        let candidate = StylingCandidate(
+            id: "c10-look",
+            garmentIDs: [top.id, bottom.id],
+            styleDirection: "日常",
+            transformations: [transformation, singleItemTransformation]
+        )
+        let originalGarments = garments
+        #expect(candidate.garmentIDs == [top.id, bottom.id])
+        #expect(candidate.transformations[0].targetGarmentIDs == [top.id, bottom.id])
+        #expect(candidate.transformations[1].targetGarmentIDs == [top.id])
+        #expect(candidate.transformations.allSatisfy { transformation in
+            !transformation.targetGarmentIDs.isEmpty
+                && transformation.targetGarmentIDs.allSatisfy { id in garments.contains { $0.id == id } }
+        })
+
+        let ordinary = StylingHardConstraintChecker.inspect(
+            candidate, garments: garments,
+            preferences: StylingPreferenceProfile(), request: StylingRequest()
+        )
+        let blocked = StylingHardConstraintChecker.inspect(
+            candidate, garments: garments,
+            preferences: StylingPreferenceProfile(styleDNANever: ["上衣"]),
+            request: StylingRequest()
+        )
+        #expect(!ordinary.contains { $0.severity == .hard })
+        #expect(blocked.contains {
+            $0.severity == .hard && $0.code == "style_dna_never"
+                && $0.affectedGarmentIDs.contains(top.id)
+        })
+        #expect(garments == originalGarments)
+        #expect(candidate.garmentIDs == [top.id, bottom.id])
+    }
+
 }
