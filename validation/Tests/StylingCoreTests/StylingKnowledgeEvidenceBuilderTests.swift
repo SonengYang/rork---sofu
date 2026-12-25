@@ -70,3 +70,18 @@ struct StylingKnowledgeEvidenceBuilderTests {
     }
 
 }
+
+
+extension StylingKnowledgeEvidenceBuilderTests {
+    @Test func duplicateMatchingGarmentIdentityIsRejectedInsteadOfFirstWins() {
+        let first = StylingGarment(id: "duplicate-top", name: "第一件衬衫", role: .top)
+        let second = StylingGarment(id: "duplicate-top", name: "第二件衬衫", role: .top)
+        #expect(throws: StylingKnowledgeEvidenceBuilderError.duplicateGarmentID("duplicate-top")) {
+            try StylingKnowledgeEvidenceBuilder.build(
+                metadata: metadata(), relatedGarmentIDs: ["duplicate-top"],
+                garments: [first, second], observedFacts: ["duplicate-top:role=top"],
+                explanation: "重复身份必须拒绝"
+            )
+        }
+    }
+}
