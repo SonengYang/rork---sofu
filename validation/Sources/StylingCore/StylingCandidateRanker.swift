@@ -172,11 +172,20 @@ struct StylingCandidateRanker: StylingCandidateRanking {
             guard let x = known(x), let y = known(y) else { return false }
             return x != y
         }
-        if a.filter({ $0.role == .top }).count != b.filter({ $0.role == .top }).count { return .other }
+        let topCount = a.filter { $0.role == .top }.count
+        guard topCount == b.filter({ $0.role == .top }).count else { return .other }
         var materialChanged = false
         var shapeUnconfirmed = false
-        for role in [StylingGarmentRole.top, .bottom, .onePiece, .outerwear] {
-            let left = a.first { $0.role == role }, right = b.first { $0.role == role }
+        // IDs are sorted for signatures, not for wear order. Compare both recorded
+        // layers separately, but keep a lone knit comparable to any other single top.
+        for (role, middle) in [(StylingGarmentRole.top, false), (.top, true), (.bottom, false),
+                               (.onePiece, false), (.outerwear, false)] {
+            if middle && topCount < 2 { continue }
+            func matchesLayer(_ item: StylingGarment) -> Bool {
+                guard item.role == role else { return false }
+                return role != .top || topCount < 2 || (item.legacyTags?.contains("中间层") == true) == middle
+            }
+            let left = a.first(where: matchesLayer), right = b.first(where: matchesLayer)
             if (left == nil) != (right == nil) { return .other }
             guard let x = left, let y = right, x.id != y.id else { continue }
             // The editor stores Oversize as loose + oversize. Older records may

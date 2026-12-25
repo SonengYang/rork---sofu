@@ -65,6 +65,29 @@ struct StylingIntegrationTests {
                 #expect(layered?.reasons.joined().contains("轻衬衫 → 上衣 A → 外套") == true)
                 #expect(layered?.score != nil)
                 if mode == "cold" {
+                    // Once simple outfits are skipped, compare both layers independently
+                    // of which garment sorts first in the canonical ID list.
+                    for shirtID in ["a-shirt", "z-shirt"] {
+                        var changed = b
+                        changed.items[0].id = shirtID
+                        changed.items[3].fit = "regular"
+                        var red = changed.items[3]
+                        red.id = "knit2"
+                        red.name = "酒红针织"
+                        red.colorName = "酒红"
+                        red.color = "#882233"
+                        changed.items.append(red)
+                        for top in [shirtID, "knit", red.id] {
+                            for extras in [[], ["coat"]] {
+                                changed.excluding.insert(([top, "shoes", "trousers"] + extras).sorted())
+                            }
+                        }
+                        let scene = StylingPreviewResults.sceneInput(changed, travel: trip)
+                        let result = try await LegacyStylingShadowRunner.outfitPlanner.run(input: scene, profile: Profile())
+                        let looks = StylingPreviewResults.shadow(result, trip: (trip, scene.items)).looks
+                        let expected = ["knit", red.id].map { [shirtID, $0, "coat", "shoes", "trousers"].sorted() }
+                        #expect(Set(looks.map(\.ids)) == Set(expected))
+                    }
                     let limited = try await StylingCandidateGenerator(maximumCandidates: 2).generateWithFeedback(
                         garments: LegacyStylingInputAdapter.garments(from: input),
                         preferences: LegacyStylingInputAdapter.preferences(profile: Profile()),
