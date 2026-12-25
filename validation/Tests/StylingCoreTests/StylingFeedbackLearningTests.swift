@@ -290,3 +290,81 @@ extension StylingFeedbackLearningTests {
     }
 
 }
+
+
+extension StylingFeedbackLearningTests {
+    @Test func minimumEvidenceWeightConfigurationsUseDefinedBoundaryAndFallback() {
+        let values: [Double] = [0, 0.05, 1, 1.01, -0.01, .nan, .infinity, -.infinity]
+        for (index, value) in values.enumerated() {
+            let configuration = StylingFeedbackLearningConfiguration(
+                halfLifeDays: 90, maximumAgeDays: 365, minimumEvidenceWeight: value
+            )
+            let result = StylingFeedbackLearner.learn(
+                events: [event("minimum-weight-\\(index)")],
+                userID: "user-1", scene: "通勤", asOf: now, configuration: configuration
+            )
+            if value == 1.01 {
+                #expect(result.records.isEmpty)
+                #expect(result.ignoredEventCount == 1)
+            } else {
+                #expect(result.records.count == 1)
+            }
+        }
+    }
+
+    @Test func nonFiniteFeedbackDatesAreIgnoredBeforeSortingAndDoNotPolluteLearning() {
+        let invalidDates: [Date] = [
+            Date(timeIntervalSinceReferenceDate: .nan),
+            Date(timeIntervalSinceReferenceDate: .infinity),
+            Date(timeIntervalSinceReferenceDate: -.infinity)
+        ]
+        let invalid = invalidDates.enumerated().map { index, date -> StylingFeedbackEvent in
+            var value = event("nonfinite-date-\\(index)")
+            value.occurredAt = date
+            return value
+        }
+        let valid = event("valid-after-nonfinite-dates")
+        let result = StylingFeedbackLearner.learn(
+            events: invalid + [valid], userID: "user-1", scene: "通勤", asOf: now
+        )
+        #expect(result.records.map(\\.feedbackID) == [valid.feedbackID])
+        #expect(result.ignoredEventCount == invalidDates.count)
+    }
+
+    @Test func deduplicatorRejectsNonFiniteDatesWithoutPoisoningLaterBinarySearches() {
+        let invalidDates: [Date] = [
+            Date(timeIntervalSinceReferenceDate: .nan),
+            Date(timeIntervalSinceReferenceDate: .infinity),
+            Date(timeIntervalSinceReferenceDate: -.infinity)
+        ]
+        for (index, date) in invalidDates.enumerated() {
+            var deduplicator = StylingFeedbackDeduplicator()
+            var invalid = event("invalid-index-\\(index)")
+            invalid.occurredAt = date
+            #expect(!deduplicator.insertIfUnique(invalid))
+            let valid = event("valid-index-\\(index)")
+            var retry = event("valid-retry-\\(index)")
+            retry.candidateID = valid.candidateID
+            retry.occurredAt = valid.occurredAt.addingTimeInterval(1)
+            var outside = event("valid-outside-\\(index)")
+            outside.candidateID = valid.candidateID
+            outside.occurredAt = valid.occurredAt.addingTimeInterval(3.001)
+            #expect(deduplicator.insertIfUnique(valid))
+            #expect(!deduplicator.insertIfUnique(retry))
+            #expect(deduplicator.insertIfUnique(outside))
+        }
+    }
+
+    @Test func invalidDuplicateWindowsUseDefaultInclusiveThreeSecondWindow() {
+        let invalidWindows: [Double] = [.nan, .infinity, -.infinity, -1]
+        for (index, window) in invalidWindows.enumerated() {
+            var deduplicator = StylingFeedbackDeduplicator()
+            let first = event("window-first-\\(index)")
+            var retry = event("window-retry-\\(index)")
+            retry.candidateID = first.candidateID
+            retry.occurredAt = first.occurredAt.addingTimeInterval(3)
+            #expect(deduplicator.insertIfUnique(first, within: window))
+            #expect(!deduplicator.insertIfUnique(retry, within: window))
+        }
+    }
+}
