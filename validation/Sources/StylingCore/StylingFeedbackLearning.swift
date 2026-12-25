@@ -54,13 +54,25 @@ enum StylingFeedbackLearner {
         configuration: StylingFeedbackLearningConfiguration = StylingFeedbackLearningConfiguration()
     ) -> StylingFeedbackLearningResult {
         var result = StylingFeedbackLearningResult()
+        var normalizedConfiguration = configuration
+        if !normalizedConfiguration.minimumEvidenceWeight.isFinite || normalizedConfiguration.minimumEvidenceWeight < 0 {
+            normalizedConfiguration.minimumEvidenceWeight = 0.05
+        }
+        if !normalizedConfiguration.duplicateWindow.isFinite || normalizedConfiguration.duplicateWindow < 0 {
+            normalizedConfiguration.duplicateWindow = 3
+        }
+        let finiteEvents = events.filter { event in
+            let isFinite = event.occurredAt.timeIntervalSinceReferenceDate.isFinite
+            if !isFinite { result.ignoredEventCount += 1 }
+            return isFinite
+        }
         guard !userID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               let scene, !scene.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             result.ignoredEventCount = events.count
             return result
         }
 
-        let sorted = events.sorted {
+        let sorted = finiteEvents.sorted {
             if $0.occurredAt != $1.occurredAt { return $0.occurredAt < $1.occurredAt }
             return $0.feedbackID < $1.feedbackID
         }
@@ -73,12 +85,12 @@ enum StylingFeedbackLearner {
                 continue
             }
             let ageDays = asOf.timeIntervalSince(event.occurredAt) / 86_400
-            let decay = configuration.decay(ageDays: ageDays)
-            guard decay >= configuration.minimumEvidenceWeight else {
+            let decay = normalizedConfiguration.decay(ageDays: ageDays)
+            guard decay >= normalizedConfiguration.minimumEvidenceWeight else {
                 result.ignoredEventCount += 1
                 continue
             }
-            guard deduplicator.insertIfUnique(event, within: configuration.duplicateWindow) else {
+            guard deduplicator.insertIfUnique(event, within: normalizedConfiguration.duplicateWindow) else {
                 result.ignoredEventCount += 1
                 continue
             }
@@ -173,7 +185,7 @@ extension StylingFeedbackLearner {
         let matched = result.records.compactMap { record -> (StylingFeedbackLearningRecord, StylingScoreDimension)? in
             guard record.scene == scene,
                   record.confidence > 0, record.confidence.isFinite, record.confidence <= 1,
-                  record.decay.isFinite, (0...1).contains(record.decay),
+                  record.decay.isFinite, (0...1).contains(record.decay), record.decay > 0,
                   record.effectiveSignal.isFinite else { return nil }
             switch record.target.level {
             case .style:
@@ -208,7 +220,17 @@ extension StylingFeedbackLearner {
                 return (record, dimension)
             }
         }
-        let grouped = Dictionary(grouping: matched, by: { $0.1 })
+        let orderedMatched = matched.sorted { lhs, rhs in
+            if lhs.0.feedbackID != rhs.0.feedbackID {
+                return lhs.0.feedbackID < rhs.0.feedbackID
+            }
+            let lhsTargetKey = lhs.0.target.level.rawValue + "|" +
+                (lhs.0.target.identifier ?? "") + "|" + (lhs.0.target.attribute ?? "")
+            let rhsTargetKey = rhs.0.target.level.rawValue + "|" +
+                (rhs.0.target.identifier ?? "") + "|" + (rhs.0.target.attribute ?? "")
+            return lhsTargetKey < rhsTargetKey
+        }
+        let grouped = Dictionary(grouping: orderedMatched, by: { $0.1 })
         let dimensions: [StylingScoreDimension] = grouped.keys.sorted {
             $0.rawValue < $1.rawValue
         }
