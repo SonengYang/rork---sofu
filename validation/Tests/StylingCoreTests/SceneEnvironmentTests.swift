@@ -1871,4 +1871,36 @@ struct SceneEnvironmentTests {
             != baseline.dimensionScores.first { $0.dimension == .lifestyleFit }?.score)
     }
 
+
+    @Test func fieldConfidenceAggregationIsStableAcrossKeyInsertionOrders() async throws {
+        func makeGarment(_ id: String, reverse: Bool) -> StylingGarment {
+            let pairs: [(String, Double)] = [
+                ("color", 0.11), ("fit", 0.27), ("length", 0.43),
+                ("material", 0.61), ("structure", 0.79)
+            ]
+            let ordered = reverse ? Array(pairs.reversed()) : pairs
+            return StylingGarment(
+                id: id, name: id, role: .top,
+                fieldConfidence: Dictionary(uniqueKeysWithValues: ordered)
+            )
+        }
+        let candidate = StylingCandidate(
+            id: "confidence-order", garmentIDs: ["top-a", "top-b"], styleDirection: "日常"
+        )
+        let evaluator = StylingRuleEvaluator()
+        let forward = try await evaluator.evaluate(
+            candidate,
+            garments: [makeGarment("top-a", reverse: false), makeGarment("top-b", reverse: false)],
+            preferences: StylingPreferenceProfile(), body: nil, request: StylingRequest()
+        )
+        let reversed = try await evaluator.evaluate(
+            candidate,
+            garments: [makeGarment("top-a", reverse: true), makeGarment("top-b", reverse: true)],
+            preferences: StylingPreferenceProfile(), body: nil, request: StylingRequest()
+        )
+        #expect(reversed.confidence == forward.confidence)
+        #expect(reversed.dimensionScores == forward.dimensionScores)
+        #expect(reversed.findings == forward.findings)
+    }
+
 }
