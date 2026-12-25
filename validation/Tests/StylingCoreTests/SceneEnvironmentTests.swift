@@ -1793,4 +1793,68 @@ struct SceneEnvironmentTests {
         #expect(displayOnly.resolvedFormalityTarget == nil)
     }
 
+
+    @Test func nonFiniteWeatherMeasurementsMatchMissingFieldNeutralBaseline() async throws {
+        let garment = StylingGarment(
+            id: "c08-light-trousers", name: "浅色长裤", role: .bottom,
+            colorFamily: "白", minimumComfortTemperature: 10, maximumComfortTemperature: 30
+        )
+        let candidate = StylingCandidate(
+            id: "c08-rain-look", garmentIDs: [garment.id], styleDirection: "日常"
+        )
+        let baselineWeather = StylingSceneWeather()
+        let baselineEnvironment = StylingSceneEnvironment(
+            occasion: StylingOccasionContext(name: "户外"),
+            venue: StylingVenueContext(category: .outdoorAttraction, indoorOutdoor: .outdoor),
+            weather: baselineWeather
+        )
+        let baselineRequest = StylingSceneEnvironmentAdapter.applying(
+            baselineEnvironment, to: StylingRequest()
+        )
+        let baseline = try await StylingRuleEvaluator().evaluate(
+            candidate, garments: [garment], preferences: StylingPreferenceProfile(),
+            body: nil, request: baselineRequest
+        )
+
+        for invalid in [Double.nan, Double.infinity, -Double.infinity] {
+            let weather = StylingSceneWeather(
+                humidityPercent: invalid,
+                precipitation: StylingPrecipitation(
+                    probabilityPercent: invalid, amountMillimeters: invalid
+                ),
+                wind: StylingWind(speedKPH: invalid, gustKPH: invalid),
+                fieldEvidence: weatherEvidence(["humidityPercent", "precipitation", "wind"])
+            )
+            #expect(weather.humidityPercent == nil)
+            #expect(weather.precipitation?.probabilityPercent == nil)
+            #expect(weather.precipitation?.amountMillimeters == nil)
+            #expect(weather.wind?.speedKPH == nil)
+            #expect(weather.wind?.gustKPH == nil)
+
+            let environment = StylingSceneEnvironment(
+                occasion: StylingOccasionContext(name: "户外"),
+                venue: StylingVenueContext(category: .outdoorAttraction, indoorOutdoor: .outdoor),
+                weather: weather
+            )
+            let request = StylingSceneEnvironmentAdapter.applying(environment, to: StylingRequest())
+            let result = try await StylingRuleEvaluator().evaluate(
+                candidate, garments: [garment], preferences: StylingPreferenceProfile(),
+                body: nil, request: request
+            )
+            #expect(result.dimensionScores.allSatisfy { $0.score.isFinite && $0.confidence.isFinite })
+            #expect(result.dimensionScores == baseline.dimensionScores)
+            #expect(result.findings == baseline.findings)
+        }
+
+        let validWeather = StylingSceneWeather(
+            humidityPercent: 65,
+            precipitation: StylingPrecipitation(probabilityPercent: 90, amountMillimeters: 8, isRaining: true),
+            wind: StylingWind(speedKPH: 18, gustKPH: 24),
+            fieldEvidence: weatherEvidence(["humidityPercent", "precipitation", "wind"])
+        )
+        #expect(validWeather.humidityPercent == 65)
+        #expect(validWeather.precipitation?.amountMillimeters == 8)
+        #expect(validWeather.wind?.speedKPH == 18)
+    }
+
 }
