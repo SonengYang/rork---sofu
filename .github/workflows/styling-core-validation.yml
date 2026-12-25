@@ -48,7 +48,7 @@ jobs:
   ios-build:
     name: iOS app and test-target tests
     # Standard macOS 26 arm64 hosted runner; avoids the currently failing Intel acquisition pool.
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - name: Runner diagnostics
@@ -61,6 +61,16 @@ jobs:
           xcodebuild -version
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Select Xcode 26 toolchain
+        run: |
+          set -euo pipefail
+          XCODE_26="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n1)"
+          if [ -z "$XCODE_26" ]; then
+            echo "No Xcode 26 toolchain found on the runner." >&2
+            exit 1
+          fi
+          sudo xcode-select -s "${XCODE_26}/Contents/Developer"
+          xcodebuild -version
       - name: Select and boot iPhone Simulator
         timeout-minutes: 15
         run: |
@@ -141,7 +151,7 @@ jobs:
     # Serialize macOS hosted-runner acquisition: archive starts only after simulator validation has finished.
     needs: ios-build
     if: always() && needs.ios-build.result != 'cancelled'
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - name: Runner diagnostics
@@ -153,6 +163,16 @@ jobs:
           xcodebuild -version
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Select Xcode 26 toolchain
+        run: |
+          set -euo pipefail
+          XCODE_26="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n1)"
+          if [ -z "$XCODE_26" ]; then
+            echo "No Xcode 26 toolchain found on the runner." >&2
+            exit 1
+          fi
+          sudo xcode-select -s "${XCODE_26}/Contents/Developer"
+          xcodebuild -version
       - name: Archive Sofu app with Release configuration
         run: |
           xcodebuild archive \
