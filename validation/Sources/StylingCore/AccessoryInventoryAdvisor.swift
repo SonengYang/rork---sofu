@@ -48,11 +48,11 @@ struct AccessoryInventoryAdvisor: Sendable {
                 !garment.isCategoryKnown
                     || (garment.role == .accessory
                         && (garment.accessoryKind == nil
-                            || garment.fieldEvidence?["accessoryKind"]?.confirmationState == "ai_unconfirmed"))
+                            || !StylingAttributeConfirmation.isConfirmed("accessoryKind", for: garment)))
             }
             let matching = garments.filter {
                 $0.role == .accessory && $0.isCategoryKnown && $0.accessoryKind == kind
-                    && $0.fieldEvidence?["accessoryKind"]?.confirmationState != "ai_unconfirmed"
+                    && StylingAttributeConfirmation.isConfirmed("accessoryKind", for: $0)
             }
             let owned = matching.filter(\.isOwned)
             let available = owned.filter { $0.availability == .available && !$0.isMutedByUser }

@@ -67,6 +67,29 @@ struct StylingStyleBookTests {
     }
 
 
+    @Test func styleBookDropsUnconfirmedAccessoryTagsDetailsAndCollarFacts() {
+        func ev(_ key: String, _ id: String) -> StylingAttributeEvidence {
+            StylingAttributeEvidence(attribute: key, source: "ai", confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: id)
+        }
+        var shoe = StylingGarment(id: "projection-shoe", name: "鞋", role: .shoes, legacyTags: ["minimal"])
+        shoe.fieldEvidence = ["tags": ev("tags", shoe.id)]
+        var bag = StylingGarment(id: "projection-bag", name: "包", role: .bag, legacyTags: ["minimal"])
+        bag.fieldEvidence = ["tags": ev("tags", bag.id)]
+        var accessory = StylingGarment(id: "projection-accessory", name: "配饰", role: .accessory,
+            legacyTags: ["floral"], jewelrySubtype: "chain_thick", hatStyle: "wide")
+        accessory.fieldEvidence = ["tags": ev("tags", accessory.id),
+            "jewelrySubtype": ev("jewelrySubtype", accessory.id), "hatStyle": ev("hatStyle", accessory.id)]
+        var top = StylingGarment(id: "projection-top", name: "上衣", role: .top, collar: "spread", neckline: "v")
+        top.fieldEvidence = ["collar": ev("collar", top.id), "neckline": ev("neckline", top.id)]
+        let e = StylingStyleBookEvaluator.evaluate(garments: [shoe, bag, accessory, top], body: nil,
+            request: StylingRequest(lifestyle: StylingLifestyleContext(occasion: "面试")))
+        #expect(!e.contains { $0.id == "shoe-bag-style-echo" })
+        let acc = e.first { $0.id == "accessory-one-focal-point" }
+        #expect(acc?.score == 91)
+        #expect(acc?.observedFacts.contains { $0.contains("chain_thick") || $0.contains("wide") || $0.contains("floral") } == false)
+        #expect(e.first { $0.id == "occasion-client-interview-polish" }?.observedFacts.contains("recordedCollars=0") == true)
+    }
+
     @Test func colorRelationChangesAreScoredFromMeasuredValueAndChromaEvidence() async throws {
         let candidate = StylingCandidate(garmentIDs: ["top", "bottom"], styleDirection: "日常")
         func score(_ topHex: String, _ bottomHex: String) async throws -> StylingEvaluation {

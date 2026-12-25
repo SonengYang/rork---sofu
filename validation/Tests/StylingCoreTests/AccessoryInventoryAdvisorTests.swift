@@ -152,6 +152,18 @@ struct AccessoryInventoryAdvisorTests {
         #expect(result.unknownReasons.contains("inventory_coverage_unverified"))
     }
 
+    @Test func zeroConfidenceAccessoryKindIsAmbiguousAndNeverMatched() throws {
+        var g = StylingGarment(id: "zero-confidence-kind", name: "围巾", role: .accessory,
+            accessoryKind: .scarf, isOwned: true)
+        g.fieldEvidence = ["accessoryKind": StylingAttributeEvidence(attribute: "accessoryKind",
+            source: "manual-import", confirmationState: "manually_confirmed", confidence: 0, originalItemID: g.id)]
+        let result = try #require(AccessoryInventoryAdvisor().assess(registry: registry(), garments: [g],
+            observedValues: ["scene": "通勤"], coverage: completeCoverage()).first)
+        #expect(result.state == .unknown)
+        #expect(result.matchedGarmentIDs.isEmpty)
+        #expect(result.ambiguousGarmentIDs == ["zero-confidence-kind"])
+    }
+
     @Test func unconfirmedAccessoryKindRemainsUnknown() throws {
         let uncertain = item(
             "uncertain-scarf", source: "AI", unconfirmed: ["name", "tags", "accKind"]

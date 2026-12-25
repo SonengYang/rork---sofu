@@ -23,6 +23,7 @@ enum StylingAnchorEvaluator {
         garments: [StylingGarment],
         preferences: StylingPreferenceProfile
     ) -> [StylingAnchorEvidence] {
+        let observedGarments = garments.map(confirmedAnchorFacts)
         var result: [StylingAnchorEvidence] = []
         for principle in principles {
             guard let profile = principle.designProfile else { continue }
@@ -43,7 +44,7 @@ enum StylingAnchorEvaluator {
                     explanation: "锚点 \(principle.id) 的 styleId=\(styleID) 与个人风格权重精确匹配，按原 anchorBonus 规则增加 +\(String(format: "%.2f", bonus)) 分。"
                 ))
             } else if let styleID = profile.styleID {
-                let cues = garments.flatMap { $0.styleCues + ($0.legacyTags ?? []) }.map(normalized)
+                let cues = observedGarments.flatMap { $0.styleCues + ($0.legacyTags ?? []) }.map(normalized)
                 if cues.contains(normalized(styleID)) || normalized(candidate.styleDirection) == normalized(styleID) {
                     result.append(StylingAnchorEvidence(
                         anchorID: principle.id,
@@ -59,23 +60,23 @@ enum StylingAnchorEvaluator {
             }
 
             if let strategy = profile.colorStrategy,
-               let assessment = colorAssessment(strategy: strategy, garments: garments) {
+               let assessment = colorAssessment(strategy: strategy, garments: observedGarments) {
                 result.append(evidence(principle, .visualHarmony, "colorStrategy", strategy, assessment))
             }
             if !profile.palette.isEmpty,
-               let assessment = paletteAssessment(profile.palette, garments: garments) {
+               let assessment = paletteAssessment(profile.palette, garments: observedGarments) {
                 result.append(evidence(principle, .visualHarmony, "palette", profile.palette.joined(separator: "、"), assessment))
             }
             if let tendency = profile.materialTendency,
-               let assessment = materialAssessment(tendency: tendency, garments: garments) {
+               let assessment = materialAssessment(tendency: tendency, garments: observedGarments) {
                 result.append(evidence(principle, .materialHarmony, "materialTendency", tendency, assessment))
             }
             if let fitType = profile.fitType,
-               let assessment = fitAssessment(fitType: fitType, garments: garments) {
+               let assessment = fitAssessment(fitType: fitType, garments: observedGarments) {
                 result.append(evidence(principle, .proportion, "fitType", fitType, assessment))
             }
             if let level = profile.formalityLevel,
-               let assessment = formalityAssessment(level: level, garments: garments) {
+               let assessment = formalityAssessment(level: level, garments: observedGarments) {
                 result.append(evidence(principle, .occasionFit, "formalityLevel", String(level), assessment))
             }
             if let density = profile.density,
@@ -84,6 +85,28 @@ enum StylingAnchorEvaluator {
             }
         }
         return result
+    }
+
+    private static func confirmedAnchorFacts(_ source: StylingGarment) -> StylingGarment {
+        var g = source
+        if !StylingAttributeConfirmation.isConfirmed("style", for: source) { g.styleCues = [] }
+        if !StylingAttributeConfirmation.isConfirmed("tags", for: source) { g.legacyTags = [] }
+        if !StylingAttributeConfirmation.isConfirmed("color", aliases: ["colorName"], for: source) {
+            g.colorHex = nil; g.colorFamily = nil; g.colorTone = nil
+        }
+        if !StylingAttributeConfirmation.isConfirmed("materialFeel", for: source) { g.materialFeel = nil }
+        if !StylingAttributeConfirmation.isConfirmed("fabric", for: source) { g.fabric = nil }
+        if !StylingAttributeConfirmation.isConfirmed("structure", for: source) { g.structure = nil }
+        if !StylingAttributeConfirmation.isConfirmed("sheen", for: source) { g.sheen = nil }
+        if !StylingAttributeConfirmation.isConfirmed("knit", for: source) { g.knit = nil }
+        if !StylingAttributeConfirmation.isConfirmed("thickness", for: source) { g.thickness = nil }
+        if !StylingAttributeConfirmation.isConfirmed("fit", for: source) { g.fit = nil }
+        if !StylingAttributeConfirmation.isConfirmed("silhouette", for: source) { g.silhouette = nil }
+        if !StylingAttributeConfirmation.isConfirmed("waistRise", for: source) { g.waistRise = nil }
+        if !StylingAttributeConfirmation.isConfirmed("legLength", for: source) { g.legLength = nil }
+        if !StylingAttributeConfirmation.isConfirmed("length", for: source) { g.length = nil }
+        if !StylingAttributeConfirmation.isConfirmed("formality", for: source) { g.formality = nil }
+        return g
     }
 
     private static func evidence(

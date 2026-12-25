@@ -25,6 +25,29 @@ private func confirmedPreferenceFacts(_ source: StylingGarment) -> StylingGarmen
 
 import Foundation
 
+/// Confirmed projection for legacy StylePrinciple relationships; name and garmentKind remain identity fields.
+private func confirmedRelationshipFacts(_ source: StylingGarment) -> StylingGarment {
+    var g = source
+    if !StylingAttributeConfirmation.isConfirmed("color", aliases: ["colorName"], for: source) { g.colorHex = nil; g.colorFamily = nil; g.colorTone = nil }
+    if !StylingAttributeConfirmation.isConfirmed("silhouette", for: source) { g.silhouette = nil }
+    if !StylingAttributeConfirmation.isConfirmed("fit", for: source) { g.fit = nil }
+    if !StylingAttributeConfirmation.isConfirmed("length", for: source) { g.length = nil }
+    if !StylingAttributeConfirmation.isConfirmed("fabric", for: source) { g.fabric = nil }
+    if !StylingAttributeConfirmation.isConfirmed("materialFeel", for: source) { g.materialFeel = nil }
+    if !StylingAttributeConfirmation.isConfirmed("structure", for: source) { g.structure = nil }
+    if !StylingAttributeConfirmation.isConfirmed("sheen", for: source) { g.sheen = nil }
+    if !StylingAttributeConfirmation.isConfirmed("knit", for: source) { g.knit = nil }
+    if !StylingAttributeConfirmation.isConfirmed("waistRise", for: source) { g.waistRise = nil }
+    if !StylingAttributeConfirmation.isConfirmed("legLength", for: source) { g.legLength = nil }
+    if !StylingAttributeConfirmation.isConfirmed("coatLength", for: source) { g.coatLength = nil }
+    if !StylingAttributeConfirmation.isConfirmed("styleName", for: source) { g.styleName = nil }
+    if !StylingAttributeConfirmation.isConfirmed("style", for: source) { g.styleCues = [] }
+    if !StylingAttributeConfirmation.isConfirmed("tags", for: source) { g.legacyTags = [] }
+    if !StylingAttributeConfirmation.isConfirmed("thickness", for: source) { g.thickness = nil }
+    return g
+}
+
+
 
 /// Request-scoped immutable facts shared by every candidate evaluation.
 /// It caches only wardrobe-invariant lookup/feature data; candidate scores,
@@ -606,9 +629,10 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
     }
 
     private func relationshipScore(_ relation: String, kind: AnchorRelationshipKind, garments: [StylingGarment]) -> Double? {
+        let observedGarments = observedGarments.map(confirmedRelationshipFacts)
         let parts = relation.split(separator: ":", maxSplits: 1).map(String.init)
         let value = (parts.last ?? relation).lowercased()
-        let facts = garments.map { garment in
+        let facts = observedGarments.map { garment in
             ([garment.name, garment.colorFamily, garment.colorTone, garment.silhouette, garment.fit, garment.length,
               garment.fabric, garment.materialFeel, garment.structure, garment.sheen, garment.knit,
               garment.waistRise, garment.legLength, garment.coatLength, garment.styleName, garment.garmentKind]
@@ -616,7 +640,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         }.joined(separator: " ")
         switch kind {
         case .color:
-            let colors = garments.compactMap { colorComponents($0.colorHex) }.filter { $0.saturation >= 0.12 }
+            let colors = observedGarments.compactMap { colorComponents($0.colorHex) }.filter { $0.saturation >= 0.12 }
             guard colors.count >= 2 else { return nil }
             var distances: [Double] = []
             for i in colors.indices { for j in colors.indices where j > i {
@@ -626,7 +650,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             let mean = distances.reduce(0, +) / Double(distances.count)
             if parts.first == "palette" {
                 let palette = value.split(whereSeparator: { "、，,/ ".contains($0) }).map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-                let actual = garments.compactMap(\.colorFamily)
+                let actual = observedGarments.compactMap(\.colorFamily)
                 guard !palette.isEmpty, !actual.isEmpty else { return nil }
                 let matched = actual.filter { color in palette.contains { normalized($0).contains(normalized(color)) || normalized(color).contains(normalized($0)) } }.count
                 let coverage = Double(matched) / Double(actual.count)
@@ -642,16 +666,16 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
                 return sat <= (value.contains("pastel") ? 0.38 : 0.48) ? 94 : (sat <= 0.65 ? 70 : 40)
             }
             if value.contains("earth_tone") || value.contains("大地色") {
-                let earth = garments.compactMap(\.colorFamily).filter { ["棕", "驼", "卡其", "米", "咖", "橄榄", "军绿", "砖红", "焦糖"].contains(where: $0.contains) }.count
-                return earth >= max(1, garments.count / 2) ? 92 : 48
+                let earth = observedGarments.compactMap(\.colorFamily).filter { ["棕", "驼", "卡其", "米", "咖", "橄榄", "军绿", "砖红", "焦糖"].contains(where: $0.contains) }.count
+                return earth >= max(1, observedGarments.count / 2) ? 92 : 48
             }
             if value.contains("neutral") || value.contains("中性") { return colors.allSatisfy { $0.saturation <= 0.35 } ? 90 : 58 }
-            if value.contains("warm") || value.contains("暖色") { return garments.contains { $0.colorTone == "warm" } ? 90 : 45 }
-            if value.contains("cool") || value.contains("冷色") { return garments.contains { $0.colorTone == "cool" } ? 90 : 45 }
+            if value.contains("warm") || value.contains("暖色") { return observedGarments.contains { $0.colorTone == "warm" } ? 90 : 45 }
+            if value.contains("cool") || value.contains("冷色") { return observedGarments.contains { $0.colorTone == "cool" } ? 90 : 45 }
             let tokens = ["暖", "冷", "白", "黑", "灰", "蓝", "棕", "驼", "绿", "红", "黄", "紫", "米"]
             return tokens.contains(where: { value.contains($0) && facts.contains($0) }) ? 82 : nil
         case .material:
-            let materialFacts = garments.map { [$0.fabric, $0.materialFeel, $0.structure, $0.sheen, $0.knit, $0.thickness].compactMap { $0 }.joined(separator: " ").lowercased() }.joined(separator: " ")
+            let materialFacts = observedGarments.map { [$0.fabric, $0.materialFeel, $0.structure, $0.sheen, $0.knit, $0.thickness].compactMap { $0 }.joined(separator: " ").lowercased() }.joined(separator: " ")
             guard !materialFacts.isEmpty else { return nil }
             let mappings: [(keys: [String], evidence: [String])] = [
                 (["structured", "挺括", "硬挺", "结构感", "crisp"], ["structured", "挺括", "硬挺", "crisp"]),
@@ -666,12 +690,12 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             let terms = ["羊毛", "棉", "真丝", "麻", "麂皮", "皮革", "针织", "牛仔", "灯芯绒", "羊绒"]
             return terms.contains(where: { value.contains($0) && materialFacts.contains($0) }) ? 88 : nil
         case .silhouette:
-            let topLoose = garments.contains { $0.role == .top && ($0.fit == "loose" || $0.fit == "oversized") }
-            let topFitted = garments.contains { $0.role == .top && ($0.fit == "slim" || $0.fit == "regular") }
-            let bottomWide = garments.contains { $0.role == .bottom && ($0.fit == "loose" || $0.silhouette == "wide") }
-            let bottomStraight = garments.contains { $0.role == .bottom && $0.silhouette == "straight" }
-            let bottomHighRise = garments.contains { $0.role == .bottom && $0.waistRise == "high" }
-            let onePieceA = garments.contains { $0.role == .onePiece && ($0.silhouette == "a" || ($0.name + ($0.silhouette ?? "")).contains("A字")) }
+            let topLoose = observedGarments.contains { $0.role == .top && ($0.fit == "loose" || $0.fit == "oversized") }
+            let topFitted = observedGarments.contains { $0.role == .top && ($0.fit == "slim" || $0.fit == "regular") }
+            let bottomWide = observedGarments.contains { $0.role == .bottom && ($0.fit == "loose" || $0.silhouette == "wide") }
+            let bottomStraight = observedGarments.contains { $0.role == .bottom && $0.silhouette == "straight" }
+            let bottomHighRise = observedGarments.contains { $0.role == .bottom && $0.waistRise == "high" }
+            let onePieceA = observedGarments.contains { $0.role == .onePiece && ($0.silhouette == "a" || ($0.name + ($0.silhouette ?? "")).contains("A字")) }
             if value.contains("上松下紧") || value.contains("上宽松+下修身") {
                 return topLoose && !bottomWide ? 94 : (topLoose ? 68 : 45)
             }
@@ -685,9 +709,9 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             if value.contains("下高腰") || value.contains("高腰") || value.contains("腰线") { return bottomHighRise ? 92 : (facts.contains("高腰") ? 82 : 58) }
             if value.contains("a字") || value.contains("A字") { return onePieceA ? 92 : 58 }
             if value.contains("高腰") || value.contains("腰线") {
-                return garments.contains(where: { $0.role == .bottom && $0.waistRise == "high" }) ? 92 : (facts.contains("高腰") ? 82 : 58)
+                return observedGarments.contains(where: { $0.role == .bottom && $0.waistRise == "high" }) ? 92 : (facts.contains("高腰") ? 82 : 58)
             }
-            if value.contains("裤脚") || value.contains("堆积") { return garments.contains(where: { $0.role == .bottom && $0.legLength == "stacked" }) ? 42 : 82 }
+            if value.contains("裤脚") || value.contains("堆积") { return observedGarments.contains(where: { $0.role == .bottom && $0.legLength == "stacked" }) ? 42 : 82 }
             let terms = ["oversized", "宽松", "直筒", "阔腿", "修身", "a字", "短款", "长款", "高腰", "收腰", "廓形", "比例"]
             return terms.contains(where: { value.contains($0) && facts.contains($0) }) ? 88 : nil
         }

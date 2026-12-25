@@ -163,6 +163,24 @@ struct AccessoryInventoryClassifierTests {
         #expect(projected.accessoryKind == nil)
     }
 
+    @Test func zeroConfidenceLegacySignalsAndSecondaryAttributesRemainUnknown() {
+        func ev(_ key: String, _ id: String) -> StylingAttributeEvidence {
+            StylingAttributeEvidence(attribute: key, source: "manual-import", confirmationState: "manually_confirmed",
+                confidence: 0, originalItemID: id)
+        }
+        var g = StylingGarment(id: "zero-confidence-accessory", name: "羊毛围巾", role: .accessory,
+            legacyTags: ["scarf"], jewelrySubtype: "chain_fine", metal: "gold", hatStyle: "wide", glassesStyle: "round")
+        g.fieldEvidence = ["name": ev("name", g.id), "tags": ev("tags", g.id),
+            "jewelrySubtype": ev("jewelrySubtype", g.id), "metal": ev("metal", g.id),
+            "hatStyle": ev("hatStyle", g.id), "glassesStyle": ev("glassesStyle", g.id)]
+        let result = AccessoryInventoryClassifier.classify(g)
+        #expect(result.accessoryKind == nil)
+        #expect(result.jewelrySubtype == nil)
+        #expect(result.metal == nil)
+        #expect(result.hatStyle == nil)
+        #expect(result.glassesStyle == nil)
+    }
+
     @Test
     func unconfirmedAIKindAndSecondaryAttributesRemainUnknown() {
         let unconfirmedKind = LegacyItemAdapter.project(item(

@@ -64,9 +64,9 @@ enum AccessoryInventoryClassifier {
 
         // An uncertain top-level slot cannot be promoted into a known accessory subtype.
         guard garment.isCategoryKnown else {
-            // A manually confirmed subtype remains authoritative even if another category
-            // signal is unresolved. AI or unverified values are never promoted.
-            if evidence["accessoryKind"]?.confirmationState != manuallyConfirmed {
+            let manuallyConfirmedKind = evidence["accessoryKind"]?.confirmationState == manuallyConfirmed
+                && StylingAttributeConfirmation.isConfirmed("accessoryKind", for: garment)
+            if !manuallyConfirmedKind {
                 result.accessoryKind = nil
                 let priorSource = evidence["accessoryKind"]?.source ?? "unknown"
                 evidence["accessoryKind"] = StylingAttributeEvidence(
@@ -94,18 +94,16 @@ enum AccessoryInventoryClassifier {
         }
 
         // An explicitly unresolved persisted field always stays unknown.
-        if evidence["accessoryKind"]?.confirmationState == aiUnconfirmed {
-            result.accessoryKind = nil
-        }
-        if evidence["jewelrySubtype"]?.confirmationState == aiUnconfirmed { result.jewelrySubtype = nil }
-        if evidence["metal"]?.confirmationState == aiUnconfirmed { result.metal = nil }
-        if evidence["hatStyle"]?.confirmationState == aiUnconfirmed { result.hatStyle = nil }
-        if evidence["glassesStyle"]?.confirmationState == aiUnconfirmed { result.glassesStyle = nil }
+        if !StylingAttributeConfirmation.isConfirmed("accessoryKind", for: garment) { result.accessoryKind = nil }
+        if !StylingAttributeConfirmation.isConfirmed("jewelrySubtype", for: garment) { result.jewelrySubtype = nil }
+        if !StylingAttributeConfirmation.isConfirmed("metal", for: garment) { result.metal = nil }
+        if !StylingAttributeConfirmation.isConfirmed("hatStyle", for: garment) { result.hatStyle = nil }
+        if !StylingAttributeConfirmation.isConfirmed("glassesStyle", for: garment) { result.glassesStyle = nil }
 
         if result.accessoryKind == nil,
-           evidence["accessoryKind"]?.confirmationState != aiUnconfirmed {
+           StylingAttributeConfirmation.isConfirmed("accessoryKind", for: garment) {
             if let tagEvidence = evidence["tags"],
-               tagEvidence.confirmationState != aiUnconfirmed,
+               StylingAttributeConfirmation.isConfirmed("tags", for: garment),
                let tag = result.legacyTags?.first(where: { StylingAccessoryKind(rawValue: $0) != nil }),
                let kind = StylingAccessoryKind(rawValue: tag) {
                 result.accessoryKind = kind
@@ -117,7 +115,7 @@ enum AccessoryInventoryClassifier {
                     originalItemID: result.id
                 )
             } else if let nameEvidence = evidence["name"],
-                      nameEvidence.confirmationState != aiUnconfirmed,
+                      StylingAttributeConfirmation.isConfirmed("name", for: garment),
                       let match = nameKeywords.first(where: { pair in
                           pair.1.contains(where: { result.name.contains($0) })
                       }) {
@@ -135,8 +133,8 @@ enum AccessoryInventoryClassifier {
         // If all available class signals are unconfirmed, retain an explicit unknown marker.
         if result.accessoryKind == nil,
            evidence["accessoryKind"] == nil,
-           (evidence["tags"]?.confirmationState == aiUnconfirmed
-                || evidence["name"]?.confirmationState == aiUnconfirmed) {
+           (!StylingAttributeConfirmation.isConfirmed("tags", for: garment)
+                || !StylingAttributeConfirmation.isConfirmed("name", for: garment)) {
             evidence["accessoryKind"] = aiEvidence("accessoryKind", itemID: result.id)
         }
 

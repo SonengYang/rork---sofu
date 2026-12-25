@@ -309,6 +309,77 @@ struct StylingCoreTests {
         #expect(result.dimensionScores.first(where: { $0.dimension == StylingScoreDimension.proportion })?.explanation.contains("锚点关系参与评价") == true)
     }
 
+    @Test func anchorEvidenceIgnoresUnconfirmedGarmentFactsAndKeepsLegacyPayload() {
+        let anchor = InspirationAnchor(id: "anchor-confirmation-gate", anchorHash: nil, gender: nil,
+            category: "合成锚点", scene: ["日常"], bodyType: nil,
+            designParams: ["colorStrategy": "analogous", "palette": "棕、驼",
+                "materialTendency": "structured", "fitType": "上宽松+下直筒", "formalityLevel": "3"],
+            slots: [], tips: "合成测试")
+        let principles = LegacyStylingInputAdapter.principles(from: [anchor])
+        func ev(_ key: String, _ id: String) -> StylingAttributeEvidence {
+            StylingAttributeEvidence(attribute: key, source: "ai", confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: id)
+        }
+        var top = StylingGarment(id: "anchor-top", name: "宽松棕色上衣", role: .top,
+            colorHex: "#D2691E", colorFamily: "棕", colorTone: "warm", styleCues: ["日常"],
+            fit: "loose", fabric: "棉", materialFeel: "crisp", structure: "crisp", formality: 4)
+        top.fieldEvidence = ["color": ev("color", top.id), "fit": ev("fit", top.id), "fabric": ev("fabric", top.id),
+            "materialFeel": ev("materialFeel", top.id), "structure": ev("structure", top.id),
+            "formality": ev("formality", top.id), "style": ev("style", top.id)]
+        var bottom = StylingGarment(id: "anchor-bottom", name: "直筒驼色下装", role: .bottom,
+            colorHex: "#8B4513", colorFamily: "驼", colorTone: "warm", silhouette: "straight",
+            fit: "loose", fabric: "羊毛", waistRise: "high", structure: "crisp", formality: 4)
+        bottom.fieldEvidence = ["color": ev("color", bottom.id), "silhouette": ev("silhouette", bottom.id),
+            "fit": ev("fit", bottom.id), "waistRise": ev("waistRise", bottom.id), "fabric": ev("fabric", bottom.id),
+            "structure": ev("structure", bottom.id), "formality": ev("formality", bottom.id)]
+        let blocked = StylingAnchorEvaluator.evidence(for: principles,
+            candidate: StylingCandidate(garmentIDs: [top.id, bottom.id], styleDirection: "日常"),
+            garments: [top, bottom], preferences: StylingPreferenceProfile())
+        let legacy = StylingAnchorEvaluator.evidence(for: principles,
+            candidate: StylingCandidate(garmentIDs: [top.id, bottom.id], styleDirection: "日常"),
+            garments: [
+                StylingGarment(id: top.id, name: top.name, role: .top, colorHex: top.colorHex, colorFamily: top.colorFamily,
+                    colorTone: top.colorTone, styleCues: top.styleCues, fit: top.fit, fabric: top.fabric,
+                    materialFeel: top.materialFeel, structure: top.structure, formality: top.formality),
+                StylingGarment(id: bottom.id, name: bottom.name, role: .bottom, colorHex: bottom.colorHex,
+                    colorFamily: bottom.colorFamily, colorTone: bottom.colorTone, silhouette: bottom.silhouette,
+                    fit: bottom.fit, fabric: bottom.fabric, waistRise: bottom.waistRise,
+                    structure: bottom.structure, formality: bottom.formality)
+            ], preferences: StylingPreferenceProfile())
+        #expect(blocked.isEmpty)
+        #expect(!legacy.isEmpty)
+    }
+
+    @Test func unconfirmedLegacyAnchorRelationshipFactsDoNotChangeEvaluation() async throws {
+        let principle = StylePrinciple(id: "legacy-anchor-confirmation", family: "松弛周末", visualPrinciples: [],
+            silhouetteRelationships: ["silhouette:上松下紧"], colorRelationships: ["colorStrategy:analogous"],
+            materialRelationships: ["materialTendency:structured"], everydayTranslation: "合成测试", expression: .understated)
+        func ev(_ key: String, _ id: String) -> StylingAttributeEvidence {
+            StylingAttributeEvidence(attribute: key, source: "ai", confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: id)
+        }
+        var top = StylingGarment(id: "legacy-anchor-top", name: "宽松棕色衬衫", role: .top,
+            colorHex: "#D2691E", colorFamily: "棕", styleCues: ["日常"], fit: "loose",
+            fabric: "棉", structure: "crisp", legacyTags: ["棕"])
+        top.fieldEvidence = ["color": ev("color", top.id), "fit": ev("fit", top.id), "fabric": ev("fabric", top.id),
+            "structure": ev("structure", top.id), "style": ev("style", top.id), "tags": ev("tags", top.id)]
+        var bottom = StylingGarment(id: "legacy-anchor-bottom", name: "修身驼色长裤", role: .bottom,
+            colorHex: "#8B4513", colorFamily: "驼", silhouette: "straight", fit: "slim",
+            fabric: "羊毛", waistRise: "high", structure: "crisp")
+        bottom.fieldEvidence = ["color": ev("color", bottom.id), "silhouette": ev("silhouette", bottom.id),
+            "fit": ev("fit", bottom.id), "fabric": ev("fabric", bottom.id), "waistRise": ev("waistRise", bottom.id),
+            "structure": ev("structure", bottom.id)]
+        let candidate = StylingCandidate(garmentIDs: [top.id, bottom.id], styleDirection: "松弛周末",
+            principleIDs: ["legacy-anchor-confirmation"])
+        let request = StylingRequest(stylePrinciples: [principle])
+        let gated = try await StylingRuleEvaluator().evaluate(candidate, garments: [top, bottom],
+            preferences: StylingPreferenceProfile(), body: nil, request: request)
+        let legacy = try await StylingRuleEvaluator().evaluate(candidate, garments: [
+            StylingGarment(id: top.id, name: top.name, role: .top),
+            StylingGarment(id: bottom.id, name: bottom.name, role: .bottom)
+        ], preferences: StylingPreferenceProfile(), body: nil, request: request)
+        #expect(gated.dimensionScores == legacy.dimensionScores)
+        #expect(gated.weightedScore == legacy.weightedScore)
+    }
+
     @Test func oversizedGarmentIsAnOpportunityNotAnAutomaticRejection() {
         let shirt = garment("shirt", fit: .tooLarge)
         let candidate = StylingCandidate(garmentIDs: ["shirt"], styleDirection: "日常宽松")

@@ -66,12 +66,12 @@ enum StylingStyleBookEvaluator {
         if !StylingAttributeConfirmation.isConfirmed("knit", for: source) {
             garment.knit = nil
         }
-        if !StylingAttributeConfirmation.isConfirmed("metal", for: source) {
-            garment.metal = nil
-        }
-        if !StylingAttributeConfirmation.isConfirmed("name", for: source) {
-            garment.name = ""
-        }
+        if !StylingAttributeConfirmation.isConfirmed("metal", for: source) { garment.metal = nil }
+        if !StylingAttributeConfirmation.isConfirmed("tags", for: source) { garment.legacyTags = [] }
+        if !StylingAttributeConfirmation.isConfirmed("jewelrySubtype", for: source) { garment.jewelrySubtype = nil }
+        if !StylingAttributeConfirmation.isConfirmed("hatStyle", for: source) { garment.hatStyle = nil }
+        if !StylingAttributeConfirmation.isConfirmed("collar", for: source) { garment.collar = nil }
+        if !StylingAttributeConfirmation.isConfirmed("neckline", for: source) { garment.neckline = nil }
         return garment
     }
 
