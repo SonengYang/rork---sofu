@@ -1847,14 +1847,28 @@ struct SceneEnvironmentTests {
         }
 
         let validWeather = StylingSceneWeather(
+            temperatureRange: StylingTemperatureRange(minimumCelsius: 16, maximumCelsius: 21),
             humidityPercent: 65,
             precipitation: StylingPrecipitation(probabilityPercent: 90, amountMillimeters: 8, isRaining: true),
             wind: StylingWind(speedKPH: 18, gustKPH: 24),
-            fieldEvidence: weatherEvidence(["humidityPercent", "precipitation", "wind"])
+            fieldEvidence: weatherEvidence(["temperatureRange", "humidityPercent", "precipitation", "wind"])
         )
         #expect(validWeather.humidityPercent == 65)
         #expect(validWeather.precipitation?.amountMillimeters == 8)
         #expect(validWeather.wind?.speedKPH == 18)
+        let validEnvironment = StylingSceneEnvironment(
+            occasion: StylingOccasionContext(name: "户外"),
+            venue: StylingVenueContext(category: .outdoorAttraction, indoorOutdoor: .outdoor),
+            weather: validWeather
+        )
+        let validRequest = StylingSceneEnvironmentAdapter.applying(validEnvironment, to: StylingRequest())
+        let validResult = try await StylingRuleEvaluator().evaluate(
+            candidate, garments: [garment], preferences: StylingPreferenceProfile(),
+            body: nil, request: validRequest
+        )
+        #expect(validResult.dimensionScores.allSatisfy { $0.score.isFinite })
+        #expect(validResult.dimensionScores.first { $0.dimension == .lifestyleFit }?.score
+            != baseline.dimensionScores.first { $0.dimension == .lifestyleFit }?.score)
     }
 
 }
