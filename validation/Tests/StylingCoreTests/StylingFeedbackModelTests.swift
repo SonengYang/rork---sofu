@@ -74,6 +74,15 @@ struct StylingFeedbackModelTests {
         #expect(event().resolvingOriginalItems(from: unavailable) == nil)
     }
 
+    
+    @Test func unrelatedDuplicateItemIDFailsClosedWithoutCrashing() {
+        let original = sourceItems()
+        var unrelated = original[0]
+        unrelated.id = "unrelated-third-item"
+        let items = original + [unrelated, unrelated]
+        #expect(event().resolvingOriginalItems(from: items) == nil)
+    }
+
     @Test func ledgerDeduplicatesByFeedbackIDAndSupportsReversibleEvents() {
         var ledger = StylingFeedbackLedger()
         let feedback = event()

@@ -243,8 +243,9 @@ struct StylingFeedbackEvent: Codable, Hashable, Sendable, Identifiable {
     func resolvingOriginalItems(from items: [Item]) -> [Item]? {
         guard hasValidIdentity, Set(garmentIDs).count == garmentIDs.count else { return nil }
         let grouped = Dictionary(grouping: items, by: \.id)
-        guard garmentIDs.allSatisfy({ grouped[$0]?.count == 1 }) else { return nil }
-        let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+        guard grouped.values.allSatisfy({ $0.count == 1 }),
+              garmentIDs.allSatisfy({ grouped[$0]?.count == 1 }) else { return nil }
+        let byID = grouped.compactMapValues(\.first)
         let resolved = garmentIDs.compactMap { byID[$0] }
         guard resolved.count == garmentIDs.count,
               resolved.allSatisfy({ $0.owned && $0.status == .clean && $0.userDisliked != true }) else { return nil }
