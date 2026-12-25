@@ -155,10 +155,10 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         let overlap = selected.map {
             overlapRatio(entry.nonReusableGarmentIDs, $0.nonReusableGarmentIDs)
         }.max() ?? 0
-        let overlapAdjustment = isQualityQualified ? max(0, overlap * overlapPenalty * 100) : 0
+        let overlapAdjustment = max(0, overlap * overlapPenalty * 100)
         let repeatAdjustment = request.recentOutfitSignatures.contains(candidate.signature)
             ? max(0, recentRepeatPenalty) : 0
-        let styleAdjustment = isQualityQualified && selected.contains {
+        let styleAdjustment = selected.contains {
             $0.normalizedStyleDirection == entry.normalizedStyleDirection
         } ? 4.0 : 0.0
         let coverageAdjustment = isQualityQualified ? coveragePenalty(entry, selected: selected) : 0
@@ -245,8 +245,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
                 reason: "该组合出现在近期搭配记录中；按 08-02 基线应用近期重复软惩罚。"
             ))
         }
-        if isQualityQualified,
-           let mostSimilar = selected.map({ prior in
+        if let mostSimilar = selected.map({ prior in
             (prior, overlapRatio(entry.nonReusableGarmentIDs, prior.nonReusableGarmentIDs))
         }).max(by: { $0.1 < $1.1 }), mostSimilar.1 > 0 {
             let amount = max(0, mostSimilar.1 * overlapPenalty * 100)
@@ -258,8 +257,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
                 comparedCandidateID: mostSimilar.0.candidate.id
             ))
         }
-        if isQualityQualified,
-           let sameDirection = selected.first(where: {
+        if let sameDirection = selected.first(where: {
             $0.normalizedStyleDirection == entry.normalizedStyleDirection
         }) {
             adjustments.append(StylingRankingAdjustment(
@@ -270,7 +268,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
                 comparedCandidateID: sameDirection.candidate.id
             ))
         }
-        if isQualityQualified, let snapshot = entry.diversitySnapshot {
+        if let snapshot = entry.diversitySnapshot {
             let comparisons = selected.compactMap { prior -> (RankedCandidate, StylingDiversitySimilarity)? in
                 guard let priorSnapshot = prior.diversitySnapshot else { return nil }
                 let result = StylingDiversitySimilarityCalculator.compare(snapshot, priorSnapshot)
