@@ -1878,7 +1878,7 @@ extension StylingCoreTests {
         #expect(unresolvedColorAlias.colorFamily == nil)
 
         item.unconfirmedAttributes = ["tags\t"]
-        item.tags = ["onePiece"]
+        item.tags = ["onepiece"]
         let unresolvedTags = LegacyItemAdapter.project(item)
         #expect(unresolvedTags.role != .onePiece)
         #expect(unresolvedTags.isCategoryKnown == false)
