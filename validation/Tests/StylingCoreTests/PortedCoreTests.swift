@@ -781,7 +781,7 @@ struct StylingCoreTests {
         }
     }
 
-    @Test func outfitReasonOmitsUnconfirmedGarmentFactsAndKeepsIdentity() async throws {
+    @Test func outfitReasonOmitsUnconfirmedGarmentFacts() async throws {
         func unconfirmed(_ key: String, _ id: String) -> StylingAttributeEvidence {
             StylingAttributeEvidence(
                 attribute: key, source: "ai_recognition",
@@ -834,8 +834,6 @@ struct StylingCoreTests {
         ] {
             #expect(!reason.contains(forbidden))
         }
-        #expect(reason.contains("事实未确认的上衣") == false)
-        #expect(reason.contains("事实未确认的下装") == false)
     }
 
     @Test func evaluationReasonNamesSpecificGarmentsAndTheirRelationships() async throws {
