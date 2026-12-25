@@ -28,7 +28,6 @@ enum StylingKnowledgeEvidenceBuilder {
         guard !normalizedKnowledgeID.isEmpty, normalizedKnowledgeID == metadata.id else {
             throw StylingKnowledgeEvidenceBuilderError.emptyKnowledgeID
         }
-        let knowledgeID = metadata.id
         guard !metadata.dataVersion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw StylingKnowledgeEvidenceBuilderError.emptyDataVersion
         }

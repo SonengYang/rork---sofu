@@ -325,9 +325,10 @@ extension StylingModelDecodingTests {
             (.infinity, "Infinity", 0), (-Double.infinity, "-Infinity", 0)
         ]
         for (input, token, expected) in values {
+            let confidenceJSON = token == "NaN" || token == "Infinity" || token == "-Infinity" ? "\"\(token)\"" : token
             let initialized = StylingTransformation(id: "transform-1", targetGarmentIDs: ["top"],
                 action: "调整", intendedVisualEffect: "改善比例", confidence: input)
-            let json = "{\"id\":\"transform-1\",\"targetGarmentIDs\":[\"top\"],\"action\":\"调整\",\"intendedVisualEffect\":\"改善比例\",\"conditions\":[],\"cautions\":[],\"confidence\":\"\(token)\"}"
+            let json = "{\"id\":\"transform-1\",\"targetGarmentIDs\":[\"top\"],\"action\":\"调整\",\"intendedVisualEffect\":\"改善比例\",\"conditions\":[],\"cautions\":[],\"confidence\":\(confidenceJSON)}"
             let decoded = try decoder.decode(StylingTransformation.self, from: Data(json.utf8))
             #expect(initialized.confidence == expected)
             #expect(decoded.confidence == expected)
@@ -354,12 +355,13 @@ extension StylingModelDecodingTests {
             (.infinity, "Infinity", 0), (-Double.infinity, "-Infinity", 0)
         ]
         for (input, token, expected) in values {
+            let confidenceJSON = token == "NaN" || token == "Infinity" || token == "-Infinity" ? "\"\(token)\"" : token
             let initialized = StylingKnowledgeMatchEvidence(
                 id: "technique:technique-42:v3", reference: reference,
                 dimension: .visualHarmony, confidence: input,
                 observedFacts: ["top-1:role=top"], explanation: "事实匹配"
             )
-            let json = "{\"id\":\"technique:technique-42:v3\",\"reference\":{\"knowledgeID\":\"technique-42\",\"library\":\"technique\",\"dataVersion\":\"v3\",\"relatedGarmentIDs\":[\"top-1\"],\"observationIDs\":[\"top-1:role=top\"]},\"dimension\":\"visualHarmony\",\"confidence\":\"\(token)\",\"observedFacts\":[\"top-1:role=top\"],\"explanation\":\"事实匹配\"}"
+            let json = "{\"id\":\"technique:technique-42:v3\",\"reference\":{\"knowledgeID\":\"technique-42\",\"library\":\"technique\",\"dataVersion\":\"v3\",\"relatedGarmentIDs\":[\"top-1\"],\"observationIDs\":[\"top-1:role=top\"]},\"dimension\":\"visualHarmony\",\"confidence\":\(confidenceJSON),\"observedFacts\":[\"top-1:role=top\"],\"explanation\":\"事实匹配\"}"
             let decoded = try decoder.decode(StylingKnowledgeMatchEvidence.self, from: Data(json.utf8))
             #expect(initialized.confidence == expected)
             #expect(decoded.confidence == expected)
