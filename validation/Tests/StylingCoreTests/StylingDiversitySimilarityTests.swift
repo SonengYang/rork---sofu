@@ -195,4 +195,61 @@ struct StylingDiversitySimilarityTests {
         let duplicateSnapshot = StylingDiversitySimilarityCalculator.makeSnapshot(duplicate)
         #expect(duplicateSnapshot.layeringRoleCounts == [.top: 1])
     }
+
+    @Test func crossCandidateComparisonIsSymmetricAndEvidenceOrderIndependent() {
+        let first = profile(
+            ids: [("a-top", .top), ("a-bottom", .bottom), ("a-shoes", .shoes)],
+            style: "极简",
+            colors: [("a-top", "color", "#FFFFFF")],
+            silhouettes: [("a-top", "relaxed")],
+            materials: [("a-bottom", "denim")]
+        )
+        let second = profile(
+            ids: [("b-top", .top), ("b-outer", .outerwear), ("b-bag", .bag)],
+            style: "街头",
+            colors: [("b-top", "color", "#222222")]
+        )
+
+        let forward = StylingDiversitySimilarityCalculator.compare(first, second)
+        let reverse = StylingDiversitySimilarityCalculator.compare(second, first)
+        #expect(forward.overallDifference == reverse.overallDifference)
+        #expect(forward.coreItemDifference == reverse.coreItemDifference)
+        #expect(forward.silhouetteDifference == reverse.silhouetteDifference)
+        #expect(forward.colorDifference == reverse.colorDifference)
+        #expect(forward.materialDifference == reverse.materialDifference)
+        #expect(forward.layeringDifference == reverse.layeringDifference)
+        #expect(forward.styleDifference == reverse.styleDifference)
+        #expect(forward.evidenceCoverage == reverse.evidenceCoverage)
+
+        var reorderedFirst = first
+        reorderedFirst.evidence = first.evidence?.reversed()
+        var reorderedSecond = second
+        reorderedSecond.evidence = second.evidence?.reversed()
+        let reordered = StylingDiversitySimilarityCalculator.compare(reorderedFirst, reorderedSecond)
+        #expect(reordered.overallDifference == forward.overallDifference)
+        #expect(reordered.coreItemDifference == forward.coreItemDifference)
+        #expect(reordered.silhouetteDifference == forward.silhouetteDifference)
+        #expect(reordered.colorDifference == forward.colorDifference)
+        #expect(reordered.materialDifference == forward.materialDifference)
+        #expect(reordered.layeringDifference == forward.layeringDifference)
+        #expect(reordered.styleDifference == forward.styleDifference)
+        #expect(reordered.evidenceCoverage == forward.evidenceCoverage)
+
+        let noEvidence = StylingDiversityProfile(
+            coreGarmentIDs: [], silhouette: "", palette: "", materials: "",
+            layering: "", styleDirection: "未验证", evidence: nil
+        )
+        let noCommonEvidence = StylingDiversitySimilarityCalculator.compare(noEvidence, first)
+        #expect(noCommonEvidence.evidenceCoverage == 0)
+        #expect([
+            noCommonEvidence.overallDifference, noCommonEvidence.coreItemDifference,
+            noCommonEvidence.silhouetteDifference, noCommonEvidence.colorDifference,
+            noCommonEvidence.materialDifference, noCommonEvidence.layeringDifference,
+            noCommonEvidence.styleDifference, noCommonEvidence.evidenceCoverage
+        ].allSatisfy { $0.isFinite && (0...1).contains($0) })
+        #expect(noCommonEvidence.silhouetteDifference == 0)
+        #expect(noCommonEvidence.colorDifference == 0)
+        #expect(noCommonEvidence.materialDifference == 0)
+    }
+
 }
