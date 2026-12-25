@@ -245,3 +245,80 @@ extension StylingFeedbackEvaluationTests {
         #expect(evaluated.dimensionScores == baseline.dimensionScores)
     }
 }
+
+
+extension StylingFeedbackEvaluationTests {
+    @Test func zeroDecayRecordsDoNotEnterEvidenceOrDiluteConfidence() {
+        let outfit = candidate()
+        func record(_ id: String, decay: Double, confidence: Double = 0.8) -> StylingFeedbackLearningRecord {
+            StylingFeedbackLearningRecord(
+                feedbackID: id, candidateID: outfit.id, outfitSignature: outfit.signature,
+                garmentIDs: outfit.garmentIDs,
+                target: StylingFeedbackTarget(level: .style, identifier: "干练"),
+                scene: "通勤", occurredAt: now, confidence: confidence,
+                preferenceSignal: 0.6, decay: decay, effectiveSignal: 0.6 * decay
+            )
+        }
+        let valid = record("valid-positive-decay", decay: 0.5)
+        let zero = record("zero-decay", decay: 0)
+        let onlyValid = StylingFeedbackLearner.evaluationEvidence(
+            from: StylingFeedbackLearningResult(records: [valid]),
+            candidate: outfit, garments: garments(), scene: "通勤"
+        )
+        let mixed = StylingFeedbackLearner.evaluationEvidence(
+            from: StylingFeedbackLearningResult(records: [valid, zero]),
+            candidate: outfit, garments: garments(), scene: "通勤"
+        )
+        #expect(onlyValid.count == 1)
+        #expect(mixed.count == 1)
+        #expect(mixed[0].feedbackIDs == ["valid-positive-decay"])
+        #expect(mixed[0].feedbackIDs.count == 1)
+        #expect(mixed[0].confidence == onlyValid[0].confidence)
+        #expect(mixed[0].scoreDelta == onlyValid[0].scoreDelta)
+        #expect(mixed[0].id == onlyValid[0].id)
+    }
+
+    @Test func evaluationEvidenceIsStableAcrossFeedbackRecordPermutations() {
+        let outfit = candidate()
+        let records = [
+            StylingFeedbackLearningRecord(
+                feedbackID: "feedback-c", candidateID: outfit.id, outfitSignature: outfit.signature,
+                garmentIDs: outfit.garmentIDs, target: StylingFeedbackTarget(level: .style, identifier: "干练"),
+                scene: "通勤", occurredAt: now.addingTimeInterval(3), confidence: 0.7,
+                preferenceSignal: 0.6, decay: 0.8, effectiveSignal: 0.48
+            ),
+            StylingFeedbackLearningRecord(
+                feedbackID: "feedback-a", candidateID: outfit.id, outfitSignature: outfit.signature,
+                garmentIDs: outfit.garmentIDs, target: StylingFeedbackTarget(level: .style, identifier: "干练"),
+                scene: "通勤", occurredAt: now, confidence: 0.9,
+                preferenceSignal: -0.2, decay: 0.6, effectiveSignal: -0.12
+            ),
+            StylingFeedbackLearningRecord(
+                feedbackID: "feedback-b", candidateID: outfit.id, outfitSignature: outfit.signature,
+                garmentIDs: outfit.garmentIDs, target: StylingFeedbackTarget(level: .style, identifier: "干练"),
+                scene: "通勤", occurredAt: now.addingTimeInterval(1), confidence: 1,
+                preferenceSignal: 0.8, decay: 0.9, effectiveSignal: 0.72
+            )
+        ]
+        let permutations = [
+            records, Array(records.reversed()),
+            [records[1], records[2], records[0]],
+            [records[2], records[0], records[1]]
+        ]
+        let outputs = permutations.map {
+            StylingFeedbackLearner.evaluationEvidence(
+                from: StylingFeedbackLearningResult(records: $0),
+                candidate: outfit, garments: garments(), scene: "通勤"
+            )
+        }
+        #expect(outputs.allSatisfy { $0.count == 1 })
+        let first = outputs[0][0]
+        for output in outputs.dropFirst() {
+            #expect(output[0].scoreDelta == first.scoreDelta)
+            #expect(output[0].confidence == first.confidence)
+            #expect(output[0].feedbackIDs == first.feedbackIDs)
+            #expect(output[0].target == first.target)
+            #expect(output[0].id == first.id)
+        }
+    }
+}
