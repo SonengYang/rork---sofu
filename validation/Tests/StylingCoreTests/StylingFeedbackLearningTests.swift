@@ -215,11 +215,11 @@ extension StylingFeedbackLearningTests {
         #expect(result.records.allSatisfy {
             $0.decay.isFinite && $0.effectiveSignal.isFinite && $0.confidence.isFinite
         })
-        #expect(result.positiveStyles.values.allSatisfy(\.isFinite))
-        #expect(result.negativeStyles.values.allSatisfy(\.isFinite))
-        #expect(result.positiveColors.values.allSatisfy(\.isFinite))
-        #expect(result.negativeColors.values.allSatisfy(\.isFinite))
-        #expect(result.tasteCategories.values.allSatisfy { $0.values.allSatisfy(\.isFinite) })
+        #expect(result.positiveStyles.values.allSatisfy { $0.isFinite })
+        #expect(result.negativeStyles.values.allSatisfy { $0.isFinite })
+        #expect(result.positiveColors.values.allSatisfy { $0.isFinite })
+        #expect(result.negativeColors.values.allSatisfy { $0.isFinite })
+        #expect(result.tasteCategories.values.allSatisfy { $0.values.allSatisfy { $0.isFinite } })
     }
 
     @Test func nonFiniteFeedbackConfidenceCannotCreateLearningRecords() {

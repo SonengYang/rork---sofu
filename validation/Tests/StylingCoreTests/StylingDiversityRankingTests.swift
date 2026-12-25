@@ -419,8 +419,7 @@ extension StylingDiversityRankingTests {
                 occurredAt: Date(timeIntervalSince1970: 1_800_000_000),
                 confidence: 1, scoreDelta: -10, explanation: "negative preference fixture"
             )
-            let request = StylingRequest(requestedLookCount: 1,
-                recentOutfitSignatures: [best.signature])
+            let request = StylingRequest(recentOutfitSignatures: [best.signature], requestedLookCount: 1)
             return StylingCandidateRanker(recentRepeatPenalty: 100).rankWithAudit(
                 [best, subject],
                 evaluations: [
