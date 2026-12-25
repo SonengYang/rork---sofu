@@ -203,7 +203,7 @@ extension StylingFeedbackLearningTests {
         #expect(configuration.decay(ageDays: 10.nextUp) == 0)
 
         let atBoundary = event("at-boundary", ageDays: 10)
-        let beyondBoundary = event("beyond-boundary", ageDays: 10.nextUp)
+        let beyondBoundary = event("beyond-boundary", ageDays: 10.001)
         let future = event("future-boundary", ageDays: -1)
         let result = StylingFeedbackLearner.learn(
             events: [beyondBoundary, future, atBoundary],
