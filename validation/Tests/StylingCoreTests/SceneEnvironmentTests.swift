@@ -101,6 +101,16 @@ struct SceneEnvironmentTests {
         #expect(mapped.lifestyle.weather.isRaining == nil)
     }
 
+    @Test func largeFiniteTemperatureRangeHasFiniteMidpointWithinBounds() {
+        let minimum = Double.greatestFiniteMagnitude * 0.75
+        let maximum = Double.greatestFiniteMagnitude * 0.95
+        let range = StylingTemperatureRange(minimumCelsius: minimum, maximumCelsius: maximum)
+
+        #expect(range.isValid)
+        #expect(range.midpointCelsius?.isFinite == true)
+        #expect(range.midpointCelsius.map { $0 >= minimum && $0 <= maximum } == true)
+    }
+
     @Test func invalidTemperatureRangeAndExpiredWeatherAreNotUsedAsCurrentFacts() {
         let invalid = StylingTemperatureRange(minimumCelsius: 30, maximumCelsius: 10)
         #expect(!invalid.isValid)

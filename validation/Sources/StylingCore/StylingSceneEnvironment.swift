@@ -66,7 +66,8 @@ struct StylingTemperatureRange: Codable, Hashable, Sendable {
 
     var midpointCelsius: Double? {
         guard isValid else { return nil }
-        return (minimumCelsius + maximumCelsius) / 2
+        let midpoint = minimumCelsius + (maximumCelsius - minimumCelsius) / 2
+        return midpoint.isFinite ? midpoint : nil
     }
 }
 

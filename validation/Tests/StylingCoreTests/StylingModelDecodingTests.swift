@@ -13,6 +13,40 @@ struct StylingModelDecodingTests {
         #expect(decoded.values.values.reduce(0, +) == 1)
     }
 
+    @Test func stylingWeightsDiscardNonFiniteValuesAndNormalizeRemainingFiniteWeights() {
+        let weights = StylingWeights(values: [
+            .personalStyle: .infinity,
+            .visualHarmony: .nan,
+            .materialHarmony: 2,
+            .proportion: 1
+        ])
+
+        #expect(weights.values[.personalStyle] == nil)
+        #expect(weights.values[.visualHarmony] == nil)
+        #expect(weights.values[.materialHarmony] == 2.0 / 3.0)
+        #expect(weights.values[.proportion] == 1.0 / 3.0)
+        #expect(weights.values.values.allSatisfy(\.isFinite))
+        #expect(abs(weights.values.values.reduce(0, +) - 1) < 0.000_000_1)
+
+        let extremeFinite = StylingWeights(values: [
+            .personalStyle: .greatestFiniteMagnitude,
+            .visualHarmony: .greatestFiniteMagnitude
+        ])
+        #expect(extremeFinite.values.values.allSatisfy(\.isFinite))
+        #expect(abs(extremeFinite.values.values.reduce(0, +) - 1) < 0.000_000_1)
+    }
+
+    @Test func stylingWeightsWithOnlyNonFiniteOrNonPositiveValuesAreEmpty() {
+        let weights = StylingWeights(values: [
+            .personalStyle: .infinity,
+            .visualHarmony: .nan,
+            .materialHarmony: -1,
+            .proportion: 0
+        ])
+
+        #expect(weights.values.isEmpty)
+    }
+
     @Test func stylingWeightsDefaultValuesRemainUnchanged() {
         let weights = StylingWeights()
         #expect(weights.values.values.allSatisfy { $0 >= 0 })

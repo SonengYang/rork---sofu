@@ -925,12 +925,23 @@ struct StylingWeights: Codable, Hashable, Sendable {
         .simplicity: 0.05,
         .diversity: 0.02
     ]) {
-        let positive = values.mapValues { max(0, $0) }
-        // Dictionary iteration order is not stable. Sum weights in canonical
-        // dimension order so repeated evaluations normalize to bit-identical values.
-        let total = positive.keys.sorted { $0.rawValue < $1.rawValue }
-            .reduce(0.0) { $0 + (positive[$1] ?? 0) }
-        self.values = total > 0 ? positive.mapValues { $0 / total } : [:]
+        let finite = values.filter { $0.value.isFinite }.mapValues { max(0, $0) }
+        // Dictionary iteration order is not stable. Scale and sum in canonical
+        // dimension order so finite extreme values cannot overflow the total.
+        let dimensions = finite.keys.sorted { $0.rawValue < $1.rawValue }
+        let maximum = dimensions.reduce(0.0) { max($0, finite[$1] ?? 0) }
+        guard maximum > 0 else {
+            self.values = [:]
+            return
+        }
+        let scaledTotal = dimensions.reduce(0.0) {
+            $0 + (finite[$1] ?? 0) / maximum
+        }
+        guard scaledTotal.isFinite, scaledTotal > 0 else {
+            self.values = [:]
+            return
+        }
+        self.values = finite.mapValues { ($0 / maximum) / scaledTotal }
     }
 }
 
