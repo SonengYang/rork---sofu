@@ -284,4 +284,62 @@ extension StyleCriticTests {
     @Test func knowledgeEvidenceSourceIsDistinctFromVisualReference() {
         #expect(StyleCriticEvidenceSource.knowledge != .visualReference)
     }
+
+    @Test func nonFiniteModelScoresAreNeutralAndFiniteOutOfRangeScoresAreClamped() async throws {
+        let (candidate, garments, evaluation) = try await fixture()
+        let originalEvaluation = evaluation
+        let visual = StyleCriticVisualReference(
+            id: "c11-photo", garmentIDs: ["top", "bottom"], payloadReference: "c11-image"
+        )
+
+        for invalid in [Double.nan, Double.infinity, -Double.infinity] {
+            let assessor = FixedStyleCriticAssessor(output: [
+                StyleCriticModelAssessment(
+                    dimension: .color, visualScore: invalid, confidence: 0.9,
+                    summary: "非有限视觉分数", evidenceIDs: ["c11-photo"]
+                ),
+                StyleCriticModelAssessment(
+                    dimension: .proportion, visualScore: 90, confidence: invalid,
+                    summary: "非有限置信度", evidenceIDs: ["c11-photo"]
+                )
+            ])
+            let report = await StyleCritic(assessor: assessor).evaluate(
+                candidate: candidate, garments: garments, ruleEvaluation: evaluation,
+                visualReferences: [visual]
+            )
+            let color = report.dimensions.first { $0.dimension == .color }
+            let proportion = report.dimensions.first { $0.dimension == .proportion }
+            #expect(color?.visualScore == nil)
+            #expect(color?.confidence == 0)
+            #expect(color?.evidenceIDs.isEmpty == true)
+            #expect(proportion?.visualScore == 90)
+            #expect(proportion?.confidence == 0)
+            #expect(report.dimensions.allSatisfy { $0.visualScore == nil || $0.visualScore!.isFinite })
+            #expect(report.dimensions.allSatisfy { $0.confidence.isFinite })
+            #expect(report.isEligible == evaluation.isEligible)
+            #expect(report.hasHardViolation == evaluation.hasHardViolation)
+            #expect(evaluation == originalEvaluation)
+        }
+
+        let boundedAssessor = FixedStyleCriticAssessor(output: [
+            StyleCriticModelAssessment(
+                dimension: .color, visualScore: -12, confidence: -0.5,
+                summary: "有限值低于下界", evidenceIDs: ["c11-photo"]
+            ),
+            StyleCriticModelAssessment(
+                dimension: .material, visualScore: 130, confidence: 1.8,
+                summary: "有限值高于上界", evidenceIDs: ["c11-photo"]
+            )
+        ])
+        let bounded = await StyleCritic(assessor: boundedAssessor).evaluate(
+            candidate: candidate, garments: garments, ruleEvaluation: evaluation,
+            visualReferences: [visual]
+        )
+        #expect(bounded.dimensions.first { $0.dimension == .color }?.visualScore == 0)
+        #expect(bounded.dimensions.first { $0.dimension == .color }?.confidence == 0)
+        #expect(bounded.dimensions.first { $0.dimension == .material }?.visualScore == 100)
+        #expect(bounded.dimensions.first { $0.dimension == .material }?.confidence == 1)
+        #expect(evaluation == originalEvaluation)
+    }
+
 }
