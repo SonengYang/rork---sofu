@@ -314,7 +314,7 @@ extension StyleCriticTests {
             #expect(color?.evidenceIDs.isEmpty == true)
             #expect(proportion?.visualScore == 90)
             #expect(proportion?.confidence == 0)
-            #expect(report.dimensions.allSatisfy { $0.visualScore == nil || $0.visualScore!.isFinite })
+            #expect(report.dimensions.allSatisfy { $0.visualScore.map { $0.isFinite } ?? true })
             #expect(report.dimensions.allSatisfy { $0.confidence.isFinite })
             #expect(report.isEligible == evaluation.isEligible)
             #expect(report.hasHardViolation == evaluation.hasHardViolation)
