@@ -11,10 +11,10 @@ struct StylingHardConstraintConfirmationTests {
             colorFamily: "红色",
             fit: "紧身",
             styleName: "紧身风格",
+            legacyTags: ["紧身"],
             collar: "露肩",
             sleeve: "无袖",
             neckline: "露肩",
-            legacyTags: ["紧身"],
             fieldConfidence: [
                 "fit": 0,
                 "styleName": 0,
