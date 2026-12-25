@@ -285,7 +285,9 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
         self.isOwned = isOwned
         self.isMutedByUser = isMutedByUser
         self.isWishlistEntry = isWishlistEntry
-        self.fieldConfidence = fieldConfidence.mapValues { min(1, max(0, $0)) }
+        self.fieldConfidence = fieldConfidence.mapValues { value in
+            value.isFinite ? min(1, max(0, value)) : 0
+        }
         self.fieldEvidence = fieldEvidence
     }
 }
@@ -336,7 +338,7 @@ struct BodyProportionProfile: Codable, Hashable, Sendable {
         self.visualLowerBodyVolume = visualLowerBodyVolume
         self.preferredEmphasis = preferredEmphasis
         self.avoidEmphasis = avoidEmphasis
-        self.confidence = min(1, max(0, confidence))
+        self.confidence = confidence.isFinite ? min(1, max(0, confidence)) : 0
     }
 }
 
@@ -435,14 +437,10 @@ struct StylingWeather: Codable, Hashable, Sendable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        let humidityPercent = try container.decodeIfPresent(Double.self, forKey: .humidityPercent)
-            .flatMap { $0.isFinite ? $0 : nil }
-        let precipitationProbability = try container.decodeIfPresent(Double.self, forKey: .precipitationProbability)
-            .flatMap { $0.isFinite ? $0 : nil }
         self.init(
             feelsLikeCelsius: try container.decodeIfPresent(Double.self, forKey: .feelsLikeCelsius),
-            humidityPercent: humidityPercent,
-            precipitationProbability: precipitationProbability,
+            humidityPercent: try container.decodeIfPresent(Double.self, forKey: .humidityPercent),
+            precipitationProbability: try container.decodeIfPresent(Double.self, forKey: .precipitationProbability),
             windSpeedKPH: try container.decodeIfPresent(Double.self, forKey: .windSpeedKPH),
             windForceBeaufort: try container.decodeIfPresent(Int.self, forKey: .windForceBeaufort),
             isRaining: try container.decodeIfPresent(Bool.self, forKey: .isRaining)
@@ -457,10 +455,10 @@ struct StylingWeather: Codable, Hashable, Sendable {
         windForceBeaufort: Int? = nil,
         isRaining: Bool? = nil
     ) {
-        self.feelsLikeCelsius = feelsLikeCelsius
-        self.humidityPercent = humidityPercent.map { min(100, max(0, $0)) }
-        self.precipitationProbability = precipitationProbability.map { min(100, max(0, $0)) }
-        self.windSpeedKPH = windSpeedKPH
+        self.feelsLikeCelsius = feelsLikeCelsius.flatMap { $0.isFinite ? $0 : nil }
+        self.humidityPercent = humidityPercent.flatMap { $0.isFinite ? min(100, max(0, $0)) : nil }
+        self.precipitationProbability = precipitationProbability.flatMap { $0.isFinite ? min(100, max(0, $0)) : nil }
+        self.windSpeedKPH = windSpeedKPH.flatMap { $0.isFinite ? $0 : nil }
         self.windForceBeaufort = windForceBeaufort
         self.isRaining = isRaining
     }
