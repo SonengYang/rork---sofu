@@ -3,6 +3,22 @@ import Foundation
 /// Shared confirmation gate for garment facts consumed by deterministic styling logic.
 /// Legacy payloads without confidence metadata retain their historical confirmed behavior.
 enum StylingAttributeConfirmation {
+    static func normalizedState(_ state: String?) -> String? {
+        state?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    /// Canonical aliases shared by every color-fact consumer.
+    static func canonicalAliases(for attribute: String) -> [String] {
+        switch attribute {
+        case "color":
+            return ["colorName", "colorFamily"]
+        case "colorName":
+            return ["colorFamily"]
+        default:
+            return []
+        }
+    }
+
     static func isConfirmed(
         _ attribute: String,
         aliases: [String] = [],
@@ -12,7 +28,7 @@ enum StylingAttributeConfirmation {
 
         for key in keys {
             guard let evidence = garment.fieldEvidence?[key] else { continue }
-            let state = evidence.confirmationState.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let state = normalizedState(evidence.confirmationState) ?? ""
             let allowedStates: Set<String> = [
                 "manually_confirmed", "user_confirmed", "confirmed", "verified", "source_unverified"
             ]
