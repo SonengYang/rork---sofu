@@ -212,29 +212,50 @@ enum StylingDiversitySimilarityCalculator {
         let roles = Array(Set(left.keys).intersection(right.keys)).sorted { $0.rawValue < $1.rawValue }
         guard roles.count >= 2 else { return nil }
 
-        func hexByRole(_ facts: [StylingGarmentRole: [StylingDiversityEvidence]]) -> [StylingGarmentRole: String] {
-            var result: [StylingGarmentRole: String] = [:]
+        // Preserve every grounded color fact, including repeated colors on distinct garments.
+        // Sorting by source identity and value makes pairwise relationship reduction deterministic.
+        func colorsByRole(
+            _ facts: [StylingGarmentRole: [StylingDiversityEvidence]]
+        ) -> [StylingGarmentRole: [(garmentID: String, value: String)]] {
+            var result: [StylingGarmentRole: [(garmentID: String, value: String)]] = [:]
             for role in roles {
-                if let value = facts[role]?.first(where: { $0.attribute == "color" })?.value,
-                   rgb(value) != nil {
-                    result[role] = value
+                let colors = (facts[role] ?? []).compactMap { item -> (garmentID: String, value: String)? in
+                    guard item.attribute == "color",
+                          let garmentID = item.garmentID,
+                          rgb(item.value) != nil else { return nil }
+                    return (garmentID, item.value)
+                }.sorted {
+                    if $0.garmentID != $1.garmentID { return $0.garmentID < $1.garmentID }
+                    return $0.value < $1.value
                 }
+                if !colors.isEmpty { result[role] = colors }
             }
             return result
         }
 
-        let leftColors = hexByRole(left)
-        let rightColors = hexByRole(right)
-        let comparable = roles.filter { leftColors[$0] != nil && rightColors[$0] != nil }
+        let leftColors = colorsByRole(left)
+        let rightColors = colorsByRole(right)
+        let comparable = roles.filter {
+            !(leftColors[$0] ?? []).isEmpty && !(rightColors[$0] ?? []).isEmpty
+        }
         guard comparable.count >= 2 else { return nil }
 
         var differences: [Double] = []
         for first in 0..<(comparable.count - 1) {
             for second in (first + 1)..<comparable.count {
-                guard let la = leftColors[comparable[first]], let lb = leftColors[comparable[second]],
-                      let ra = rightColors[comparable[first]], let rb = rightColors[comparable[second]] else { continue }
-                let leftRelation = colorDistance(la, lb)
-                let rightRelation = colorDistance(ra, rb)
+                guard let leftFirst = leftColors[comparable[first]],
+                      let leftSecond = leftColors[comparable[second]],
+                      let rightFirst = rightColors[comparable[first]],
+                      let rightSecond = rightColors[comparable[second]] else { continue }
+                let leftDistances = leftFirst.flatMap { a in
+                    leftSecond.map { b in colorDistance(a.value, b.value) }
+                }
+                let rightDistances = rightFirst.flatMap { a in
+                    rightSecond.map { b in colorDistance(a.value, b.value) }
+                }
+                guard !leftDistances.isEmpty, !rightDistances.isEmpty else { continue }
+                let leftRelation = leftDistances.reduce(0, +) / Double(leftDistances.count)
+                let rightRelation = rightDistances.reduce(0, +) / Double(rightDistances.count)
                 differences.append(abs(leftRelation - rightRelation))
             }
         }
