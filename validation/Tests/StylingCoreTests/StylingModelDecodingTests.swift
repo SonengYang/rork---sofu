@@ -192,8 +192,9 @@ extension StylingModelDecodingTests {
     @Test func nonFiniteBodyVolumesDoNotChangeCandidateExplorationOrder() async throws {
         let gs = [StylingGarment(id: "t", name: "上衣", role: .top), StylingGarment(id: "b1", name: "阔腿裤", role: .bottom, fit: "wide"), StylingGarment(id: "b2", name: "直筒裤", role: .bottom, fit: "straight")]
         let generator = StylingCandidateGenerator(maximumCandidates: 100)
+        let request = StylingRequest(requestID: "r17-volume-fix")
         func signatures(_ body: BodyProportionProfile?) async throws -> [String] {
-            try await generator.generate(garments: gs, preferences: StylingPreferenceProfile(), body: body, request: StylingRequest(), principles: []).map { $0.signature }
+            try await generator.generate(garments: gs, preferences: StylingPreferenceProfile(), body: body, request: request, principles: []).map { $0.signature }
         }
         let base = try await signatures(nil)
         for value in [Double.nan, Double.infinity, -Double.infinity] {
