@@ -232,7 +232,7 @@ enum StylingOutfitAestheticEvaluator {
     /// must provide a positive-confidence record for the relevant field.
     private static func known(_ garment: StylingGarment, _ field: String) -> Bool {
         if field == "color" {
-            return StylingAttributeConfirmation.isConfirmed("color", aliases: ["colorName"], for: garment)
+            return StylingAttributeConfirmation.isConfirmed("color", aliases: StylingAttributeConfirmation.canonicalAliases(for: "color"), for: garment)
         }
         return StylingAttributeConfirmation.isConfirmed(field, for: garment)
     }
