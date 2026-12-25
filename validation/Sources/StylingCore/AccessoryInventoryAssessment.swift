@@ -61,6 +61,7 @@ struct AccessoryInventoryCoverage: Codable, Hashable, Sendable {
             && !scope.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && !evidence.isEmpty
             && evidenceIDs.count == evidence.count
+            && evidenceIDs.allSatisfy { !$0.isEmpty }
             && Set(evidenceIDs).count == evidenceIDs.count
             && evidence.allSatisfy {
                 !$0.source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

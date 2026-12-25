@@ -295,13 +295,17 @@ struct AccessoryInventoryAdvisorTests {
             AccessoryInventoryCoverageEvidence(source: "synthetic-user-confirmation",
                 statement: "已核对。", confirmationState: "manually_confirmed")
         ])
+        let whitespaceID = AccessoryInventoryCoverage(state: .complete, scope: "全部衣橱配饰", evidence: [
+            AccessoryInventoryCoverageEvidence(source: "synthetic-user-confirmation",
+                statement: "已核对。", confirmationState: "manually_confirmed", id: " \t ")
+        ])
         let duplicateIDs = AccessoryInventoryCoverage(state: .complete, scope: "全部衣橱配饰", evidence: [
             AccessoryInventoryCoverageEvidence(source: "synthetic-user-confirmation",
                 statement: "已核对区域一。", confirmationState: "manually_confirmed", id: "same-id"),
             AccessoryInventoryCoverageEvidence(source: "synthetic-user-confirmation",
                 statement: "已核对区域二。", confirmationState: "manually_confirmed", id: " same-id ")
         ])
-        for coverage in [missingID, duplicateIDs] {
+        for coverage in [missingID, whitespaceID, duplicateIDs] {
             let result = try #require(assess([], coverage: coverage).first)
             #expect(result.state == .unknown)
             #expect(!result.coverage.isVerifiedComplete)

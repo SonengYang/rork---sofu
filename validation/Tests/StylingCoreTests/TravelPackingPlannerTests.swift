@@ -433,6 +433,10 @@ struct TravelPackingPlannerTests {
             ]),
             AccessoryInventoryCoverage(state: .complete, scope: "旅行配饰", evidence: [
                 AccessoryInventoryCoverageEvidence(source: "synthetic-user-confirmation",
+                    statement: "已核对。", confirmationState: "manually_confirmed", id: " \t ")
+            ]),
+            AccessoryInventoryCoverage(state: .complete, scope: "旅行配饰", evidence: [
+                AccessoryInventoryCoverageEvidence(source: "synthetic-user-confirmation",
                     statement: "已核对区域一。", confirmationState: "manually_confirmed", id: "same"),
                 AccessoryInventoryCoverageEvidence(source: "synthetic-user-confirmation",
                     statement: "已核对区域二。", confirmationState: "manually_confirmed", id: " same ")

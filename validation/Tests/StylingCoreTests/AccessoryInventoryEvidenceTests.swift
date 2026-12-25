@@ -255,6 +255,10 @@ struct AccessoryInventoryEvidenceTests {
             ]),
             AccessoryInventoryCoverage(state: .complete, scope: "全部衣橱配饰", evidence: [
                 AccessoryInventoryCoverageEvidence(source: "synthetic-user-confirmation",
+                    statement: "已核对。", confirmationState: "manually_confirmed", id: " \t ")
+            ]),
+            AccessoryInventoryCoverage(state: .complete, scope: "全部衣橱配饰", evidence: [
+                AccessoryInventoryCoverageEvidence(source: "synthetic-user-confirmation",
                     statement: "已核对区域一。", confirmationState: "manually_confirmed", id: "duplicate"),
                 AccessoryInventoryCoverageEvidence(source: "synthetic-user-confirmation",
                     statement: "已核对区域二。", confirmationState: "manually_confirmed", id: " duplicate ")
