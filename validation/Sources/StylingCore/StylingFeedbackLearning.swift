@@ -172,7 +172,7 @@ extension StylingFeedbackLearner {
         let selected = garments.filter { selectedIDs.contains($0.id) }
         let matched = result.records.compactMap { record -> (StylingFeedbackLearningRecord, StylingScoreDimension)? in
             guard record.scene == scene,
-                  record.confidence.isFinite, (0...1).contains(record.confidence),
+                  record.confidence > 0, record.confidence.isFinite, record.confidence <= 1,
                   record.decay.isFinite, (0...1).contains(record.decay),
                   record.effectiveSignal.isFinite else { return nil }
             switch record.target.level {
