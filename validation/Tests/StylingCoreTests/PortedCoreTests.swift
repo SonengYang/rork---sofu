@@ -313,24 +313,24 @@ struct StylingCoreTests {
         let anchor = InspirationAnchor(id: "anchor-confirmation-gate", anchorHash: nil, gender: nil,
             category: "合成锚点", scene: ["日常"], bodyType: nil,
             designParams: ["colorStrategy": "analogous", "palette": "棕、驼",
-                "materialTendency": "structured", "fitType": "上宽松+下直筒", "formalityLevel": "3"],
+                "materialTendency": "structured", "fitType": "上宽松+下直筒", "formalityLevel": "3", "styleId": "minimal"],
             slots: [], tips: "合成测试")
         let principles = LegacyStylingInputAdapter.principles(from: [anchor])
         func ev(_ key: String, _ id: String) -> StylingAttributeEvidence {
             StylingAttributeEvidence(attribute: key, source: "ai", confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: id)
         }
         var top = StylingGarment(id: "anchor-top", name: "宽松棕色上衣", role: .top,
-            colorHex: "#D2691E", colorFamily: "棕", colorTone: "warm", styleCues: ["日常"],
+            colorHex: "#D2691E", colorFamily: "棕", colorTone: "warm", styleCues: ["minimal"],
             fit: "loose", fabric: "棉", materialFeel: "crisp", structure: "crisp", formality: 4)
         top.fieldEvidence = ["color": ev("color", top.id), "fit": ev("fit", top.id), "fabric": ev("fabric", top.id),
             "materialFeel": ev("materialFeel", top.id), "structure": ev("structure", top.id),
             "formality": ev("formality", top.id), "style": ev("style", top.id)]
         var bottom = StylingGarment(id: "anchor-bottom", name: "直筒驼色下装", role: .bottom,
             colorHex: "#8B4513", colorFamily: "驼", colorTone: "warm", silhouette: "straight",
-            fit: "loose", fabric: "羊毛", waistRise: "high", structure: "crisp", formality: 4)
+            fit: "loose", fabric: "羊毛", legacyTags: ["minimal"], waistRise: "high", structure: "crisp", formality: 4)
         bottom.fieldEvidence = ["color": ev("color", bottom.id), "silhouette": ev("silhouette", bottom.id),
             "fit": ev("fit", bottom.id), "waistRise": ev("waistRise", bottom.id), "fabric": ev("fabric", bottom.id),
-            "structure": ev("structure", bottom.id), "formality": ev("formality", bottom.id)]
+            "structure": ev("structure", bottom.id), "formality": ev("formality", bottom.id), "tags": ev("tags", bottom.id)]
         let blocked = StylingAnchorEvaluator.evidence(for: principles,
             candidate: StylingCandidate(garmentIDs: [top.id, bottom.id], styleDirection: "日常"),
             garments: [top, bottom], preferences: StylingPreferenceProfile())
@@ -342,7 +342,7 @@ struct StylingCoreTests {
                     materialFeel: top.materialFeel, structure: top.structure, formality: top.formality),
                 StylingGarment(id: bottom.id, name: bottom.name, role: .bottom, colorHex: bottom.colorHex,
                     colorFamily: bottom.colorFamily, colorTone: bottom.colorTone, silhouette: bottom.silhouette,
-                    fit: bottom.fit, fabric: bottom.fabric, waistRise: bottom.waistRise,
+                    fit: bottom.fit, fabric: bottom.fabric, legacyTags: bottom.legacyTags, waistRise: bottom.waistRise,
                     structure: bottom.structure, formality: bottom.formality)
             ], preferences: StylingPreferenceProfile())
         #expect(blocked.isEmpty)
