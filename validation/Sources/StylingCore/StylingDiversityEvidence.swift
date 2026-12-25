@@ -188,15 +188,7 @@ enum StylingDiversityEvidenceBuilder {
         for attribute: String,
         garment: StylingGarment
     ) -> StylingAttributeEvidence? {
-        let aliases: [String]
-        switch attribute {
-        case "colorName":
-            aliases = ["colorFamily"]
-        case "color":
-            aliases = ["colorName", "colorFamily"]
-        default:
-            aliases = []
-        }
+        let aliases = StylingAttributeConfirmation.canonicalAliases(for: attribute)
         let keys = [attribute] + aliases
         guard StylingAttributeConfirmation.isConfirmed(attribute, aliases: aliases, for: garment) else {
             return nil
