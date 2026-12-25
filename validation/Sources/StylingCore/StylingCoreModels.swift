@@ -89,6 +89,7 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
     var fabric: String?
     var materialFeel: String?
     var recordedStructure: String?
+    var legacyTags: [String]? // Only verified layer markers cross this boundary.
     var formality: Int?
     var formalityMayBeDefault: Bool?
     var warmthLevel: Int?

@@ -485,6 +485,7 @@ struct AddItemSheet: View {
         item.warmth = (1...5).contains(g.warmth) ? g.warmth : nil
         let c2 = g.colorHex2.uppercased()
         item.color2 = c2.hasPrefix("#") && c2.count == 7 && c2 != item.color.uppercased() ? c2 : nil
+        item.recordLayerUncertainty(g.uncertain.map(\.field))
         SlotRules.classify(&item, aiKind: g.kind)
         GarmentRecognizer.applyAttrs(g, to: &item)
         return item
@@ -492,12 +493,38 @@ struct AddItemSheet: View {
 }
 
 extension Item {
+    mutating func recordLayerUncertainty(_ fields: [String]) {
+        let pending = fields.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+            .filter { ["slot", "kind", "tags"].contains($0) }
+        if !pending.isEmpty { unconfirmedAttributes = pending }
+    }
+
+    mutating func selectReviewedKind(_ chosen: GarmentKind) {
+        if kind != chosen.rawValue { setMiddleLayer(false) }
+        setKind(chosen)
+        let pending = (unconfirmedAttributes ?? []).filter {
+            !["slot", "kind"].contains($0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+        }
+        unconfirmedAttributes = pending.isEmpty ? nil : pending
+    }
+
     mutating func setGarmentStyle(_ label: String, selected: Bool) {
         guard StyleProfileEngine.styles.contains(label) else { return }
         if selected {
             if !style.contains(label) { style.append(label) }
         } else {
             style.removeAll { $0 == label }
+        }
+    }
+}
+
+struct MiddleLayerToggle: View {
+    @Binding var item: Item
+
+    var body: some View {
+        if item.slot == .top && !item.isOnePiece && !item.layerNeedsReview {
+            Toggle("用作中间层", isOn: Binding(get: { item.confirmedMiddleLayer },
+                                            set: { item.setMiddleLayer($0) }))
         }
     }
 }
@@ -580,6 +607,7 @@ struct ItemReviewForm: View {
     /// 改品类只换位置和子类，不清空其他已填字段。
     static func setCategory(_ c: String, on i: inout Item) {
         guard c != category(i) else { return }
+        i.setMiddleLayer(false)
         func setAcc(_ k: AccKind) {
             i.setGroup(.acc)
             i.tags.removeAll { t in AccKind.allCases.contains { $0.rawValue == t } }
@@ -655,7 +683,14 @@ struct ItemReviewForm: View {
     private var cat: String { Self.category(draft) }
     private var isGarment: Bool { ["上装", "下装", "连衣裙", "外套"].contains(cat) }
     private var hasNeck: Bool { ["上装", "连衣裙", "外套"].contains(cat) }
-    private var unsure: Set<String> { Set(uncertain.map(\.field)).subtracting(confirmed) }
+    private var unsure: Set<String> {
+        var fields = Set(uncertain.map(\.field)).subtracting(confirmed)
+        if draft.slot != .acc {
+            fields.subtract(["slot", "kind", "tags"])
+            if draft.layerKindNeedsReview { fields.insert("slot") }
+        }
+        return fields
+    }
 
     private var lengthKey: String? {
         switch draft.slot {
@@ -699,6 +734,7 @@ struct ItemReviewForm: View {
                 if let u = uncertain.first(where: { $0.field == "styleName" }), !u.options.isEmpty {
                     menuRow("款式名", value: draft.styleName, options: u.options, flag: "styleName") { draft.styleName = $0 }
                 }
+                MiddleLayerToggle(item: $draft).padding(.horizontal, 14)
                 colorRow
                 GarmentStyleMenu(item: $draft).padding(.horizontal, 14)
             }
@@ -901,7 +937,7 @@ struct ItemReviewForm: View {
     private func sheetRow(_ title: String, attr: ItemAttr, flag: String?) -> some View {
         Button {
             editingAttr = attr
-            if let flag { confirmed.insert(flag) }
+            if let flag, flag != "slot" { confirmed.insert(flag) }
         } label: {
             rowLabel(title, value: attr.value(draft), flagged: flag.map { unsure.contains($0) } ?? false, chevron: "chevron.right")
         }
@@ -998,7 +1034,7 @@ enum ItemAttr: String, Identifiable, CaseIterable {
         switch self {
         case .slot:
             if let k = GarmentKind.from(label: t.components(separatedBy: " · ").last ?? t) {
-                i.setKind(k)
+                i.selectReviewedKind(k)
             } else if let a = AccKind.allCases.first(where: { $0.label == t }) {
                 i.setGroup(.acc)
                 i.tags.removeAll { tag in AccKind.allCases.contains { $0.rawValue == tag } }

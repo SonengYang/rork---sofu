@@ -6,6 +6,7 @@ enum ColorTone { case warm, cool, neutral }
 struct Item: Sendable {
     var decidedAccessory = false
     var source: String? = nil
+    var unconfirmedAttributes: [String]?
     var formalityMayBeDefault: Bool? = nil
     var id: String; var name: String; var slot: Slot; var color: String; var colorName: String
     var tone: ColorTone; var isAccent: Bool; var style: [String]; var tags: [String]

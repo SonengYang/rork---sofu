@@ -12,17 +12,24 @@ models = (core / "StylingCoreModels.swift").read_text()
 v9 = (app / "Store/SofuStore+V9.swift").read_text()
 store = (app / "Store/SofuStore.swift").read_text()
 attrs = (engine / "ItemAttrs.swift").read_text()
-stub = (here / "AdoptionFixture.swift").read_text()
-item = decl(stub, "struct Item:").replace("// REC_POOL", """
-    var originalImg, structure, sheen, knit, neckline, sleeveType, jewelrySub, metal, hatStyle, glassesStyle: String?
-    var attrsChecked, ripped: Bool?
-""")
-item = item.replace("let slot: Slot", "var slot: Slot")
-taste = decl((app / "Models/TasteModels.swift").read_text(), "nonisolated struct ItemTaste:").removeprefix("nonisolated ")
-parts = [taste, "extension Item {\n" + decl((engine / "GarmentKind.swift").read_text(), "    nonisolated mutating func setKind(") + "\n}",
+wardrobe = (app / "Models/Models.swift").read_text()
+taste = (app / "Models/TasteModels.swift").read_text()
+parts = [decl(wardrobe, "nonisolated " + kind).removeprefix("nonisolated ") for kind in
+         ("enum Slot:", "enum AccKind:", "enum ColorTone:", "enum ClothingStatus:", "struct Item:")]
+parts += [decl(taste, "nonisolated struct " + name + ":").removeprefix("nonisolated ") for name in ("ItemTaste", "SizeAdvice")]
+parts += ["extension Item {\n" + decl((engine / "GarmentKind.swift").read_text(), "    nonisolated mutating func setKind(") + "\n}",
          "enum PipelineProbe {\n" + decl((engine / "FivePipeline.swift").read_text(), "    static func tabooHit(") + "\n}",
-         next(l for l in stub.splitlines() if l.startswith("enum Slot:")), next(l for l in stub.splitlines() if l.startswith("enum ClothingStatus")), item,
          (core / "LegacyItemAdapter.swift").read_text()]
+review = (app / "Views/Wardrobe/AddItemSheet.swift").read_text()
+detail = (app / "Views/Wardrobe/ItemDetailView.swift").read_text()
+assert "MiddleLayerToggle(item: $draft)" in review and "MiddleLayerToggle(item: $item)" in detail
+assert "i.selectReviewedKind(k)" in review and "item.selectReviewedKind(kind)" in detail
+assert 'flag != "slot"' in decl(review, "    private func sheetRow(")
+batch = (app / "Views/Wardrobe/BatchAddView.swift").read_text()
+assert "AddItemSheet.item(from: guess)" in batch and "draft = Self.item(from: guess)" in review
+assert "item.recordLayerUncertainty(" in decl(review, "    static func item(from g:")
+parts.append("extension Item {\n" + decl(review, "    mutating func recordLayerUncertainty(") +
+             "\n" + decl(review, "    mutating func selectReviewedKind(") + "\n}")
 parts += [decl(models, prefix).removeprefix("nonisolated ") for prefix in (
     "enum StylingGarmentRole:", "enum GarmentAvailability:", "enum GarmentFitObservation:",
     "struct StylingGarment:", "nonisolated func plannerMaterialFeel(", "nonisolated func styleFitTag(")]

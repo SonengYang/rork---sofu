@@ -85,10 +85,8 @@ nonisolated enum Layering {
         // kind or a layer marker into permission to generate a layered look.
         func wearLevel(_ item: Item) -> Level? {
             guard item.slot == .top, !item.isOnePiece else { return level(item) }
-            if item.tags.contains(where: {
-                let tag = $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                return tag == "中间层" || tag == "middle-layer" || tag == "mid-layer"
-            }) { return .mid }
+            if item.layerNeedsReview { return level(item) }
+            if item.confirmedMiddleLayer { return .mid }
             switch item.kind.flatMap(GarmentKind.init(rawValue:)) {
             case .knit, .sweater: return .mid
             case .shirt: return .base

@@ -453,9 +453,9 @@ struct ItemEditSheet: View {
                     }
                     if item.group != .acc {
                         Picker("细分", selection: Binding<GarmentKind?>(
-                            get: { item.garmentKind },
-                            set: { item.setKind($0) })) {
-                            if item.garmentKind == nil { Text("—").tag(GarmentKind?.none) }
+                            get: { item.layerKindNeedsReview ? nil : item.garmentKind },
+                            set: { if let kind = $0 { item.selectReviewedKind(kind) } })) {
+                            if item.layerKindNeedsReview || item.garmentKind == nil { Text(item.layerKindNeedsReview ? "待确认" : "—").tag(GarmentKind?.none) }
                             ForEach(item.group.kinds) { Text($0.label).tag(GarmentKind?.some($0)) }
                         }
                     } else {
@@ -469,6 +469,7 @@ struct ItemEditSheet: View {
                             ForEach(AccKind.allCases) { Text($0.label).tag(AccKind?.some($0)) }
                         }
                     }
+                    MiddleLayerToggle(item: $item)
                     Picker("主颜色", selection: Binding(get: { item.colorName }, set: { name in
                         if let c = ItemReviewForm.colorTiers.first(where: { $0.name == name }) {
                             ItemReviewForm.setColor(c, bright: false, on: &item)

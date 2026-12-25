@@ -82,6 +82,7 @@ enum LegacyItemAdapter {
             // confidence values; the new model keeps this empty until provenance is added.
             fieldConfidence: [:]
         )
+        if item.confirmedMiddleLayer { garment.legacyTags = ["中间层"] }
         // Manual drafts start at 3. Missing legacy provenance cannot distinguish
         // that placeholder from a rating. Keep the scoring input unchanged.
         if item.formalityMayBeDefault == true || !(1...5).contains(item.formality) || (item.formality == 3 && item.source != "拍照识别") {
@@ -110,5 +111,38 @@ enum LegacyItemAdapter {
         return value.split(whereSeparator: { $0 == "," || $0 == "，" || $0 == "/" || $0 == "、" })
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
+    }
+}
+
+extension Item {
+    // Only an explicit role can opt an item into a layered foundation. A stored
+    // kind alone may have come from SlotRules or a migration based on the name.
+    nonisolated static func isMiddleMarker(_ tag: String) -> Bool {
+        switch tag.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "中间层", "middle-layer", "mid-layer": return true
+        default: return false
+        }
+    }
+
+    nonisolated var layerKindNeedsReview: Bool {
+        unconfirmedAttributes?.contains {
+            ["slot", "kind"].contains($0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+        } == true
+    }
+
+    nonisolated var layerNeedsReview: Bool {
+        layerKindNeedsReview || unconfirmedAttributes?.contains {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "tags"
+        } == true
+    }
+
+    nonisolated var confirmedMiddleLayer: Bool {
+        slot == .top && !isOnePiece && !layerNeedsReview && tags.contains(where: Self.isMiddleMarker)
+    }
+
+    nonisolated mutating func setMiddleLayer(_ enabled: Bool) {
+        guard !enabled || (slot == .top && !isOnePiece && !layerNeedsReview) else { return }
+        tags.removeAll(where: Self.isMiddleMarker)
+        if enabled { tags.append("中间层") }
     }
 }

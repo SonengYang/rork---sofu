@@ -1,5 +1,12 @@
 import Foundation
 // MODELS
+extension Item {
+    init(tags: [String] = [], name: String = "单品", img: String = "", id: String, slot: Slot) {
+        self.init(id: id, name: name, slot: slot, color: "#FFFFFF", colorName: "白",
+                  tone: .neutral, isAccent: false, style: [], tags: tags, formality: 3,
+                  minTemp: 10, maxTemp: 26, owned: true, img: img)
+    }
+}
 // The shorts branch must never consult unrelated dress-code rules.
 enum Warmth { static func isHoodie(_ i: Item) -> Bool { fatalError() } }
 enum SixScore {
@@ -54,6 +61,47 @@ struct GarmentGuess {
 }
 @main struct Probe {
     @MainActor static func main() async {
+        var knit = Item(tags: ["middle-layer"], name: "上衣 A", id: "same", slot: .top)
+        knit.setKind(.knit)
+        precondition(LegacyItemAdapter.project(knit).legacyTags == ["中间层"], "explicit layer lost at adapter")
+        func roundTrip(_ item: Item) throws -> Item {
+            try JSONDecoder().decode(Item.self, from: JSONEncoder().encode(item))
+        }
+        knit.tags = ["white"]
+        knit.fit = "loose"
+        knit.fitExtreme = "oversize"
+        let oldKnit = try! roundTrip(knit) // Missing optional field in older JSON.
+        precondition(oldKnit.unconfirmedAttributes == nil && LegacyItemAdapter.project(oldKnit).legacyTags == nil)
+        for field in ["slot", "kind", " Tags "] {
+            var pending = oldKnit
+            pending.tags.append("中间层")
+            pending.unconfirmedAttributes = [field, "colorName"]
+            let saved = try! roundTrip(pending)
+            precondition(LegacyItemAdapter.project(saved).legacyTags == nil)
+            var draft = saved
+            draft.selectReviewedKind(.knit)
+            precondition(saved.unconfirmedAttributes == [field, "colorName"] && !saved.confirmedMiddleLayer)
+            precondition(draft.confirmedMiddleLayer == (field != " Tags "))
+            precondition(draft.unconfirmedAttributes?.contains("colorName") == true)
+        }
+        var reviewed = oldKnit
+        reviewed.recordLayerUncertainty(["slot", " Kind ", "styleName"])
+        precondition(reviewed.unconfirmedAttributes == ["slot", "kind"])
+        reviewed.setMiddleLayer(true)
+        precondition(reviewed.tags == ["white"])
+        reviewed.selectReviewedKind(.knit)
+        precondition(!reviewed.confirmedMiddleLayer)
+        reviewed.setMiddleLayer(true)
+        reviewed.name = "随手改名"
+        let garment = LegacyItemAdapter.project(try! roundTrip(reviewed))
+        precondition(garment.id == "same" && garment.role == .top && garment.legacyTags == ["中间层"])
+        precondition(garment.fitObservation == .unknown && garment.recordedFitTag == "Oversize")
+        reviewed.setMiddleLayer(false)
+        precondition(reviewed.tags == ["white"] && LegacyItemAdapter.project(reviewed).legacyTags == nil)
+        reviewed.setMiddleLayer(true)
+        reviewed.selectReviewedKind(.trousers)
+        precondition(reviewed.tags == ["white"] && LegacyItemAdapter.project(reviewed).legacyTags == nil)
+        print("PASS: real Item Codable, pending layer, draft isolation, explicit role, rename, clear and recategorize")
         var change = Item(tags: ["shorts"], name: "短裤裙", id: "changed", slot: .bottom)
         change.setKind(.trousers)
         let trousers = ItemAttrs.isPants(change) && !Stylist.isSkirt(change) && !PipelineProbe.tabooHit(change, "shorts")
