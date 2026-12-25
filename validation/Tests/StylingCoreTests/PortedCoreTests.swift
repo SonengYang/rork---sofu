@@ -1859,7 +1859,7 @@ extension StylingCoreTests {
     @Test func nonFiniteTasteScalarsAndCategoryWeightsAreIgnored() async throws {
         let garment = StylingGarment(
             id: "taste-finite-garment", name: "宽松红色上衣", role: .top,
-            fit: "loose", colorFamily: "红"
+            colorFamily: "红", fit: "loose"
         )
         let candidate = StylingCandidate(garmentIDs: [garment.id], styleDirection: "日常")
         let evaluator = StylingRuleEvaluator()
