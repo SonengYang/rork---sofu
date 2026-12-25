@@ -1404,3 +1404,96 @@ extension StylingCoreTests {
         #expect(legacy.map(\.signature) == manuallyConfirmed.map(\.signature))
     }
 }
+
+
+extension StylingCoreTests {
+    private func preferenceGateGarment(confirmationState: String?) -> StylingGarment {
+        let keys = [
+            "style", "tags", "colorName", "fabric", "materialFeel", "structure",
+            "sheen", "knit", "fit", "silhouette", "formality", "styleName"
+        ]
+        let evidence: [String: StylingAttributeEvidence]? = confirmationState.map { state in
+            let confidence = state == "ai_unconfirmed" ? 0.0 : 1.0
+            return Dictionary(uniqueKeysWithValues: keys.map { key in
+                (key, StylingAttributeEvidence(
+                    attribute: key, source: "synthetic",
+                    confirmationState: state, confidence: confidence,
+                    originalItemID: "preference-gate-top"
+                ))
+            })
+        }
+        return StylingGarment(
+            id: "preference-gate-top", name: "普通上衣", role: .top,
+            colorFamily: "红色",
+            styleCues: ["极简"],
+            silhouette: "wide", fit: "slim",
+            fabric: "羊毛", materialFeel: "柔软",
+            garmentKind: "上衣", styleName: "羊毛风", legacyTags: ["羊毛"],
+            structure: "crisp", sheen: "glossy", knit: "chunky",
+            fitExtreme: "oversized", formality: 5,
+            fieldEvidence: evidence
+        )
+    }
+
+    private func evaluatePreferenceGate(_ garment: StylingGarment) async throws -> StylingEvaluation {
+        let preferences = StylingPreferenceProfile(
+            preferredStyleFamilies: ["极简"],
+            likedColors: ["红色"],
+            styleDNAKeep: ["羊毛风"],
+            preferredMaterials: ["羊毛"],
+            tasteScalars: ["silhouette": -0.6, "formality": 1.0],
+            tasteCategories: [
+                "color": ["红色": 1.0],
+                "texture": ["柔软": 1.0],
+                "culture": ["极简": 1.0],
+                "era": ["羊毛风": 1.0]
+            ],
+            tasteSignals: 10
+        )
+        return try await StylingRuleEvaluator().evaluate(
+            StylingCandidate(garmentIDs: [garment.id], styleDirection: "日常"),
+            garments: [garment], preferences: preferences,
+            body: nil, request: StylingRequest()
+        )
+    }
+
+    @Test func unconfirmedStyleColorAndMaterialFactsDoNotEarnSoftPreferenceOrTasteMatches() async throws {
+        let unresolved = try await evaluatePreferenceGate(
+            preferenceGateGarment(confirmationState: "ai_unconfirmed")
+        )
+        let neutral = try await evaluatePreferenceGate(
+            StylingGarment(id: "preference-gate-top", name: "普通上衣", role: .top)
+        )
+        let unresolvedScore = unresolved.dimensionScores.first { $0.dimension == .personalStyle }?.score
+        let neutralScore = neutral.dimensionScores.first { $0.dimension == .personalStyle }?.score
+        #expect(unresolvedScore == neutralScore)
+        #expect(!(unresolved.styleProfileEvidence ?? []).contains { $0.id == "profile-liked-colors" })
+        #expect(!(unresolved.styleProfileEvidence ?? []).contains { $0.id == "profile-liked-materials" })
+    }
+
+    @Test func manuallyConfirmedStyleColorAndMaterialFactsParticipateInSoftPreferences() async throws {
+        let confirmed = try await evaluatePreferenceGate(
+            preferenceGateGarment(confirmationState: "manually_confirmed")
+        )
+        let neutral = try await evaluatePreferenceGate(
+            StylingGarment(id: "preference-gate-top", name: "普通上衣", role: .top)
+        )
+        let confirmedScore = confirmed.dimensionScores.first { $0.dimension == .personalStyle }?.score ?? 0
+        let neutralScore = neutral.dimensionScores.first { $0.dimension == .personalStyle }?.score ?? 0
+        #expect(confirmedScore > neutralScore)
+        #expect((confirmed.styleProfileEvidence ?? []).contains { $0.id == "profile-liked-colors" })
+        #expect((confirmed.styleProfileEvidence ?? []).contains { $0.id == "profile-liked-materials" })
+    }
+
+    @Test func legacyPreferenceFactsWithoutConfirmationMetadataKeepHistoricalMatching() async throws {
+        let legacy = try await evaluatePreferenceGate(
+            preferenceGateGarment(confirmationState: nil)
+        )
+        let manuallyConfirmed = try await evaluatePreferenceGate(
+            preferenceGateGarment(confirmationState: "manually_confirmed")
+        )
+        #expect(legacy.dimensionScores.first { $0.dimension == .personalStyle }?.score ==
+                manuallyConfirmed.dimensionScores.first { $0.dimension == .personalStyle }?.score)
+        #expect(legacy.styleProfileEvidence?.map(\.id) == manuallyConfirmed.styleProfileEvidence?.map(\.id))
+    }
+}

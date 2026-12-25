@@ -1,3 +1,28 @@
+/// Read-only projection used only by soft preference matching.
+/// Identity fields (name and garmentKind) and on-device ItemTaste are retained;
+/// descriptive garment facts require their legacy evidence key to be confirmed.
+private func confirmedPreferenceFacts(_ source: StylingGarment) -> StylingGarment {
+    var garment = source
+    if !StylingAttributeConfirmation.isConfirmed("styleName", for: source) { garment.styleName = nil }
+    if !StylingAttributeConfirmation.isConfirmed("silhouette", for: source) { garment.silhouette = nil }
+    if !StylingAttributeConfirmation.isConfirmed("fit", for: source) {
+        garment.fit = nil
+        garment.fitExtreme = nil
+    }
+    if !StylingAttributeConfirmation.isConfirmed("fabric", for: source) { garment.fabric = nil }
+    if !StylingAttributeConfirmation.isConfirmed("materialFeel", for: source) { garment.materialFeel = nil }
+    if !StylingAttributeConfirmation.isConfirmed("colorName", aliases: ["color"], for: source) {
+        garment.colorFamily = nil
+    }
+    if !StylingAttributeConfirmation.isConfirmed("style", for: source) { garment.styleCues = [] }
+    if !StylingAttributeConfirmation.isConfirmed("tags", for: source) { garment.legacyTags = [] }
+    if !StylingAttributeConfirmation.isConfirmed("formality", for: source) { garment.formality = nil }
+    if !StylingAttributeConfirmation.isConfirmed("structure", for: source) { garment.structure = nil }
+    if !StylingAttributeConfirmation.isConfirmed("sheen", for: source) { garment.sheen = nil }
+    if !StylingAttributeConfirmation.isConfirmed("knit", for: source) { garment.knit = nil }
+    return garment
+}
+
 import Foundation
 
 
@@ -12,15 +37,18 @@ struct StylingRuleEvaluationContext: Sendable {
     init(garments: [StylingGarment]) {
         garmentsByID = Dictionary(garments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         rawFactsByGarmentID = Dictionary(garments.map { garment in
-            let facts = ([garment.name, garment.garmentKind, garment.styleName, garment.silhouette,
-                          garment.fit, garment.fabric, garment.materialFeel, garment.colorFamily]
-                .compactMap { $0 } + garment.styleCues + (garment.legacyTags ?? [])).joined(separator: " ")
+            let observed = confirmedPreferenceFacts(garment)
+            // name and garmentKind remain identity identifiers; all descriptive facts are gated.
+            let facts = ([observed.name, observed.garmentKind, observed.styleName, observed.silhouette,
+                          observed.fit, observed.fabric, observed.materialFeel, observed.colorFamily]
+                .compactMap { $0 } + observed.styleCues + (observed.legacyTags ?? [])).joined(separator: " ")
             return (garment.id, facts)
         }, uniquingKeysWith: { first, _ in first })
         normalizedIdentityFactsByGarmentID = Dictionary(garments.map { garment in
-            let facts = ([garment.name, garment.garmentKind, garment.styleName, garment.silhouette,
-                          garment.fit, garment.fabric, garment.materialFeel, garment.colorFamily]
-                .compactMap { $0 } + garment.styleCues + (garment.legacyTags ?? [])).map {
+            let observed = confirmedPreferenceFacts(garment)
+            let facts = ([observed.name, observed.garmentKind, observed.styleName, observed.silhouette,
+                          observed.fit, observed.fabric, observed.materialFeel, observed.colorFamily]
+                .compactMap { $0 } + observed.styleCues + (observed.legacyTags ?? [])).map {
                     $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                 }.joined(separator: " ")
             return (garment.id, facts)
@@ -280,6 +308,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         request: StylingRequest,
         context: StylingRuleEvaluationContext
     ) -> (Double, String, Double) {
+        let preferenceGarments = garments.map(confirmedPreferenceFacts)
         let preferred = preferences.preferredStyleFamilies.map(normalized)
         let disliked = preferences.dislikedStyleFamilies.map(normalized)
         let direction = normalized(candidate.styleDirection)
@@ -295,7 +324,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             reasons.append("造型方向符合用户偏好的风格")
             confidence = max(confidence, 0.9)
         } else if !preferred.isEmpty {
-            let matches = garments.flatMap(\.styleCues).filter { preferred.contains(normalized($0)) }.count
+            let matches = preferenceGarments.flatMap(\.styleCues).filter { preferred.contains(normalized($0)) }.count
             if matches > 0 { score += 7; reasons.append("单品中保留了用户偏好的风格线索"); confidence = max(confidence, 0.7) }
         }
         let identityTerms = (preferences.styleDNAKeep ?? []) + (preferences.styleDNASignatures ?? [])
@@ -304,25 +333,25 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             return identityTerms.contains { term in let key = normalized(term); return !key.isEmpty && facts.contains(key) }
         }.count
         if identityMatches > 0 { score += min(10, Double(identityMatches) * 3); reasons.append("保留了个人风格档案中的标志性穿法或元素"); confidence = max(confidence, 0.7) }
-        if let taste = tasteAffinity(garments, preferences: preferences) {
+        if let taste = tasteAffinity(preferenceGarments, preferences: preferences) {
             score += (taste.score - 0.5) * 24
             reasons.append(taste.score >= 0.65 ? "单品组合符合用户长期穿着与选择形成的审美偏好" : "个人审美坐标参与了本套评价")
             confidence = max(confidence, taste.confidence)
         }
         let comfort = Set(preferences.comfortNotes)
-        if comfort.contains("avoid_lower_body_focus"), let bottom = garments.first(where: { $0.role == .bottom }), bottom.isAccent {
+        if comfort.contains("avoid_lower_body_focus"), let bottom = preferenceGarments.first(where: { $0.role == .bottom }), bottom.isAccent {
             score -= 4
             reasons.append("尊重用户对下身视觉重点的自述偏好")
         }
-        if comfort.contains("avoid_shoulder_focus"), let top = garments.first(where: { $0.role == .top }), top.structure == "crisp" {
+        if comfort.contains("avoid_shoulder_focus"), let top = preferenceGarments.first(where: { $0.role == .top }), top.structure == "crisp" {
             score -= 3
             reasons.append("尊重用户对肩部视觉重点的自述偏好")
         }
-        if comfort.contains("avoid_midsection_focus"), let top = garments.first(where: { $0.role == .top }), top.fit == "slim" {
+        if comfort.contains("avoid_midsection_focus"), let top = preferenceGarments.first(where: { $0.role == .top }), top.fit == "slim" {
             score -= 3
             reasons.append("尊重用户对腰腹贴身程度的自述偏好")
         }
-        if comfort.contains("avoid_overwhelming_volume"), garments.filter({ $0.fit == "loose" || $0.fit == "oversized" }).count >= 2 {
+        if comfort.contains("avoid_overwhelming_volume"), preferenceGarments.filter({ $0.fit == "loose" || $0.fit == "oversized" }).count >= 2 {
             score -= 4
             reasons.append("尊重用户对整体宽松量感的自述偏好")
         }
@@ -339,6 +368,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         context: StylingRuleEvaluationContext
     ) -> [StylingProfileEvidence] {
         guard !garments.isEmpty else { return [] }
+        let preferenceGarments = garments.map(confirmedPreferenceFacts)
         var evidence: [StylingProfileEvidence] = []
         func add(_ id: String, _ domain: String, _ delta: Double, _ confidence: Double,
                  _ facts: [String], _ explanation: String) {
@@ -393,7 +423,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
                 Array(Set(identityHits)).sorted(),
                 "本套保留了本人长期穿搭记录中的具体元素或习惯。")
         }
-        let knownColors = garments.compactMap { garment -> (String, String)? in
+        let knownColors = preferenceGarments.compactMap { garment -> (String, String)? in
             guard let color = garment.colorFamily, !color.isEmpty else { return nil }
             return (garment.id, color)
         }
@@ -446,7 +476,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         let materialPrefs = uniqueProfileTerms((preferences.preferredMaterials ?? []) +
             Array((preferences.styleTrackMaterialWeights ?? [:]).filter { $0.value >= 0.2 && $0.value.isFinite }.keys))
         let materialMatchesFound = materialPrefs.flatMap { preference in
-            garments.filter { materialMatches(preference, $0) }.map { (preference, $0.id) }
+            preferenceGarments.filter { materialMatches(preference, $0) }.map { (preference, $0.id) }
         }
         if !materialMatchesFound.isEmpty {
             add("profile-liked-materials", "materialPreference",
@@ -494,11 +524,9 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
 
     /// Preference bonuses must only use confirmed garment fields.
     private func isConfirmed(_ garment: StylingGarment, _ field: String) -> Bool {
-        if let evidence = garment.fieldEvidence?[field] {
-            return evidence.confidence > 0 && evidence.confirmationState != "ai_unconfirmed"
-        }
-        if let confidence = garment.fieldConfidence[field] { return confidence > 0 }
-        return true
+        let key = field == "fitExtreme" ? "fit" : field
+        let aliases = key == "colorName" ? ["color"] : []
+        return StylingAttributeConfirmation.isConfirmed(key, aliases: aliases, for: garment)
     }
 
     private func uniqueProfileTerms<S: Sequence>(_ values: S) -> [String] where S.Element == String {
