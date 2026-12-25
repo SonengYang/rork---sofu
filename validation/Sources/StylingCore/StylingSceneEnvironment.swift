@@ -33,6 +33,17 @@ struct StylingSceneFieldEvidence: Codable, Hashable, Sendable {
         self.validUntil = validUntil
     }
 
+    private enum CodingKeys: String, CodingKey { case source, confidence, sourceName, capturedAt, validFrom, validUntil }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        source = try c.decode(StylingSceneEvidenceSource.self, forKey: .source)
+        let v = try c.decode(Double.self, forKey: .confidence)
+        confidence = v.isFinite ? min(1, max(0, v)) : 0
+        sourceName = try c.decodeIfPresent(String.self, forKey: .sourceName)
+        capturedAt = try c.decodeIfPresent(Date.self, forKey: .capturedAt)
+        validFrom = try c.decodeIfPresent(Date.self, forKey: .validFrom)
+        validUntil = try c.decodeIfPresent(Date.self, forKey: .validUntil)
+    }
     func isValid(at date: Date = Date()) -> Bool {
         if let validFrom, date < validFrom { return false }
         if let validUntil, date > validUntil { return false }
@@ -64,6 +75,15 @@ struct StylingPrecipitation: Codable, Hashable, Sendable {
     var amountMillimeters: Double?
     var isRaining: Bool?
 
+    private enum CodingKeys: String, CodingKey { case probabilityPercent, amountMillimeters, isRaining }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let p = try c.decodeIfPresent(Double.self, forKey: .probabilityPercent)
+        let a = try c.decodeIfPresent(Double.self, forKey: .amountMillimeters)
+        probabilityPercent = p.flatMap { $0.isFinite ? min(100, max(0, $0)) : nil }
+        amountMillimeters = a.flatMap { $0.isFinite ? max(0, $0) : nil }
+        isRaining = try c.decodeIfPresent(Bool.self, forKey: .isRaining)
+    }
     init(probabilityPercent: Double? = nil, amountMillimeters: Double? = nil, isRaining: Bool? = nil) {
         self.probabilityPercent = probabilityPercent.map { min(100, max(0, $0)) }
         self.amountMillimeters = amountMillimeters.map { max(0, $0) }
@@ -76,6 +96,16 @@ struct StylingWind: Codable, Hashable, Sendable {
     var gustKPH: Double?
     var beaufortForce: Int?
 
+    private enum CodingKeys: String, CodingKey { case speedKPH, gustKPH, beaufortForce }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let a = try c.decodeIfPresent(Double.self, forKey: .speedKPH)
+        let b = try c.decodeIfPresent(Double.self, forKey: .gustKPH)
+        let f = try c.decodeIfPresent(Int.self, forKey: .beaufortForce)
+        speedKPH = a.flatMap { $0.isFinite ? max(0, $0) : nil }
+        gustKPH = b.flatMap { $0.isFinite ? max(0, $0) : nil }
+        beaufortForce = f.map { min(12, max(0, $0)) }
+    }
     init(speedKPH: Double? = nil, gustKPH: Double? = nil, beaufortForce: Int? = nil) {
         self.speedKPH = speedKPH.map { max(0, $0) }
         self.gustKPH = gustKPH.map { max(0, $0) }
@@ -93,6 +123,19 @@ struct StylingSceneWeather: Codable, Hashable, Sendable {
     var validUntil: Date?
     var fieldEvidence: [String: StylingSceneFieldEvidence]
 
+    private enum CodingKeys: String, CodingKey { case temperatureRange, feelsLikeRange, humidityPercent, precipitation, wind, observedAt, validUntil, fieldEvidence }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        temperatureRange = try c.decodeIfPresent(StylingTemperatureRange.self, forKey: .temperatureRange)
+        feelsLikeRange = try c.decodeIfPresent(StylingTemperatureRange.self, forKey: .feelsLikeRange)
+        let h = try c.decodeIfPresent(Double.self, forKey: .humidityPercent)
+        humidityPercent = h.flatMap { $0.isFinite ? min(100, max(0, $0)) : nil }
+        precipitation = try c.decodeIfPresent(StylingPrecipitation.self, forKey: .precipitation)
+        wind = try c.decodeIfPresent(StylingWind.self, forKey: .wind)
+        observedAt = try c.decodeIfPresent(Date.self, forKey: .observedAt)
+        validUntil = try c.decodeIfPresent(Date.self, forKey: .validUntil)
+        fieldEvidence = try c.decodeIfPresent([String: StylingSceneFieldEvidence].self, forKey: .fieldEvidence) ?? [:]
+    }
     init(
         temperatureRange: StylingTemperatureRange? = nil,
         feelsLikeRange: StylingTemperatureRange? = nil,
