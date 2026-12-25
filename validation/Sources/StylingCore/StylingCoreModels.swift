@@ -760,6 +760,20 @@ struct StylingDimensionScore: Codable, Hashable, Sendable {
     var confidence: Double
     var explanation: String
 
+    private enum CodingKeys: String, CodingKey {
+        case dimension, score, confidence, explanation
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            dimension: try container.decode(StylingScoreDimension.self, forKey: .dimension),
+            score: try container.decode(Double.self, forKey: .score),
+            confidence: try container.decode(Double.self, forKey: .confidence),
+            explanation: try container.decode(String.self, forKey: .explanation)
+        )
+    }
+
     init(dimension: StylingScoreDimension, score: Double, confidence: Double = 0.5, explanation: String = "") {
         self.dimension = dimension
         self.score = min(100, max(0, score))
@@ -849,6 +863,15 @@ struct StylingEvaluation: Codable, Hashable, Sendable {
 
 struct StylingWeights: Codable, Hashable, Sendable {
     var values: [StylingScoreDimension: Double]
+
+    private enum CodingKeys: String, CodingKey {
+        case values
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(values: try container.decode([StylingScoreDimension: Double].self, forKey: .values))
+    }
 
     init(values: [StylingScoreDimension: Double] = [
         .personalStyle: 0.22,
