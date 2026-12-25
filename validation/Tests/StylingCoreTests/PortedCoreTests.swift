@@ -1325,3 +1325,81 @@ extension StylingCoreTests {
         #expect(Set(candidates.map { $0.signature + "::" + $0.styleDirection }).count == candidates.count)
     }
 }
+
+
+extension StylingCoreTests {
+    private func explorationFixture(confirmationState: String?) -> [StylingGarment] {
+        let evidence: [String: StylingAttributeEvidence]? = confirmationState.map { state in
+            let confidence = state == "ai_unconfirmed" ? 0.0 : 1.0
+            return [
+                "warmth": StylingAttributeEvidence(attribute: "warmth", source: "synthetic",
+                    confirmationState: state, confidence: confidence, originalItemID: "explore-feature-top"),
+                "seasons": StylingAttributeEvidence(attribute: "seasons", source: "synthetic",
+                    confirmationState: state, confidence: confidence, originalItemID: "explore-feature-top"),
+                "fabric": StylingAttributeEvidence(attribute: "fabric", source: "synthetic",
+                    confirmationState: state, confidence: confidence, originalItemID: "explore-feature-top"),
+                "materialFeel": StylingAttributeEvidence(attribute: "materialFeel", source: "synthetic",
+                    confirmationState: state, confidence: confidence, originalItemID: "explore-feature-top"),
+                "style": StylingAttributeEvidence(attribute: "style", source: "synthetic",
+                    confirmationState: state, confidence: confidence, originalItemID: "explore-feature-top"),
+                "colorName": StylingAttributeEvidence(attribute: "colorName", source: "synthetic",
+                    confirmationState: state, confidence: confidence, originalItemID: "explore-feature-top")
+            ]
+        }
+        return [
+            StylingGarment(
+                id: "explore-feature-top", name: "普通上衣", role: .top,
+                styleCues: ["极简"], fabric: "羊毛", materialFeel: "柔软",
+                warmthLevel: 5, seasonTags: ["冬"], colorFamily: "红色",
+                fieldEvidence: evidence
+            ),
+            StylingGarment(id: "explore-neutral-top", name: "基础上衣", role: .top),
+            StylingGarment(id: "explore-bottom", name: "长裤", role: .bottom),
+            StylingGarment(id: "explore-shoe", name: "日常鞋", role: .shoes)
+        ]
+    }
+
+    private func explorationCandidates(_ garments: [StylingGarment]) async throws -> [StylingCandidate] {
+        try await StylingCandidateGenerator(maximumCandidates: 80).generate(
+            garments: garments,
+            preferences: StylingPreferenceProfile(
+                preferredStyleFamilies: ["极简"],
+                styleDNALikedDirections: ["羊毛"],
+                styleTrackColorWeights: ["红色": 0.5]
+            ),
+            body: nil,
+            request: StylingRequest(
+                requestID: "confirmed-exploration-facts",
+                lifestyle: StylingLifestyleContext(weather: StylingWeather(feelsLikeCelsius: 4))
+            ),
+            principles: []
+        )
+    }
+
+    @Test func unconfirmedExplorationFactsContributeZeroAndDoNotChangeOrder() async throws {
+        let unconfirmed = try await explorationCandidates(explorationFixture(confirmationState: "ai_unconfirmed"))
+        let neutral = try await explorationCandidates([
+            StylingGarment(id: "explore-feature-top", name: "普通上衣", role: .top),
+            StylingGarment(id: "explore-neutral-top", name: "基础上衣", role: .top),
+            StylingGarment(id: "explore-bottom", name: "长裤", role: .bottom),
+            StylingGarment(id: "explore-shoe", name: "日常鞋", role: .shoes)
+        ])
+        #expect(!unconfirmed.isEmpty && !neutral.isEmpty)
+        #expect(unconfirmed.map(\.id) == neutral.map(\.id))
+        #expect(unconfirmed.map(\.signature) == neutral.map(\.signature))
+    }
+
+    @Test func manuallyConfirmedExplorationFactsStillPrioritizeCandidate() async throws {
+        let candidates = try await explorationCandidates(explorationFixture(confirmationState: "manually_confirmed"))
+        #expect(!candidates.isEmpty)
+        #expect(candidates.first?.garmentIDs.contains("explore-feature-top") == true)
+    }
+
+    @Test func legacyExplorationFactsWithoutConfidenceMetadataKeepHistoricalBehavior() async throws {
+        let legacy = try await explorationCandidates(explorationFixture(confirmationState: nil))
+        let manuallyConfirmed = try await explorationCandidates(explorationFixture(confirmationState: "manually_confirmed"))
+        #expect(!legacy.isEmpty && !manuallyConfirmed.isEmpty)
+        #expect(legacy.map(\.id) == manuallyConfirmed.map(\.id))
+        #expect(legacy.map(\.signature) == manuallyConfirmed.map(\.signature))
+    }
+}

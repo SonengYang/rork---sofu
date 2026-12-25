@@ -403,6 +403,9 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         request: StylingRequest,
         preferences: StylingPreferenceProfile
     ) -> Double {
+        // All garment-level search facts pass through the shared confirmation gate.
+        // Request-side weather/scene and body-profile confidence remain unchanged.
+        let observed = confirmedExplorationFacts(garment)
         var score = 0.0
         let weather = request.lifestyle.weather
         var temperature = weather.feelsLikeCelsius
@@ -423,18 +426,18 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
 
         // Scene/weather signals only prioritize useful candidates. They never exclude garments.
         if let temperature, temperature.isFinite {
-            if temperature <= 12, let warmth = garment.warmthLevel { score += Double(warmth) * 1.15 }
-            if temperature >= 25, let warmth = garment.warmthLevel { score -= Double(warmth) * 0.9 }
-            if temperature <= 12, containsAny(garment.seasonTags, ["冬", "winter", "秋冬"]) { score += 0.8 }
-            if temperature >= 25, containsAny(garment.seasonTags, ["夏", "summer"]) { score += 0.8 }
+            if temperature <= 12, let warmth = observed.warmthLevel { score += Double(warmth) * 1.15 }
+            if temperature >= 25, let warmth = observed.warmthLevel { score -= Double(warmth) * 0.9 }
+            if temperature <= 12, containsAny(observed.seasonTags, ["冬", "winter", "秋冬"]) { score += 0.8 }
+            if temperature >= 25, containsAny(observed.seasonTags, ["夏", "summer"]) { score += 0.8 }
         }
         if (raining == true || (precipitation ?? 0) >= 60) {
-            let weatherText = searchableText(garment)
+            let weatherText = searchableText(observed)
             if containsAny([weatherText], ["防水", "防泼水", "速干", "waterproof", "water-resistant", "quick-dry", "technical"]) { score += 1.5 }
             if role == .shoes && containsAny([weatherText], ["皮革", "麂皮", "suede"]) { score -= 0.25 }
         }
         if let humidity, humidity >= 70,
-           containsAny([searchableText(garment)], ["透气", "亚麻", "棉麻", "网眼", "breathable", "linen", "mesh"]) {
+           containsAny([searchableText(observed)], ["透气", "亚麻", "棉麻", "网眼", "breathable", "linen", "mesh"]) {
             score += 0.8
         }
 
@@ -446,13 +449,13 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
             (occasionEvidence?.source == .userSelected) ||
             ((occasionEvidence?.confidence ?? 0) >= 0.5 && (occasionEvidence?.isValid() ?? false))
         )
-        if occasionIsSupported, let target = occasion?.resolvedFormalityTarget, let formality = garment.formality {
+        if occasionIsSupported, let target = occasion?.resolvedFormalityTarget, let formality = observed.formality {
             score -= Double(abs(formality - target)) * 0.65
         }
         if occasionIsSupported, let requirements = occasion?.requirements {
             if requirements.contains(.outerwear), role == .outerwear { score += 0.9 }
-            if requirements.contains(.layering), role == .top && isExplicitMiddleLayer(garment) { score += 0.7 }
-            if requirements.contains(.polishedFootwear), role == .shoes, let formality = garment.formality {
+            if requirements.contains(.layering), role == .top && isExplicitMiddleLayer(observed) { score += 0.7 }
+            if requirements.contains(.polishedFootwear), role == .shoes, let formality = observed.formality {
                 score += Double(formality) * 0.25
             }
         }
@@ -461,17 +464,17 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         // and each ratio is finite/plausible. Missing values stay neutral.
         if let body, body.confidence >= 0.55 {
             if role == .top, let ratio = body.torsoToLegs, ratio.isFinite, (0.55...1.8).contains(ratio) {
-                let length = (garment.length ?? garment.coatLength ?? "").lowercased()
+                let length = (observed.length ?? observed.coatLength ?? "").lowercased()
                 if ratio >= 1.05 && containsAny([length], ["短", "cropped", "short"]) { score += 1.1 }
                 if ratio <= 0.85 && containsAny([length], ["常规", "长", "regular", "long"]) { score += 0.8 }
             }
             if role == .bottom, let ratio = body.torsoToLegs, ratio.isFinite, (0.55...1.8).contains(ratio) {
-                let rise = (garment.waistRise ?? "").lowercased()
+                let rise = (observed.waistRise ?? "").lowercased()
                 if ratio >= 1.05 && containsAny([rise], ["高", "high"]) { score += 1.1 }
                 if ratio <= 0.85 && containsAny([rise], ["中", "低", "mid", "low"]) { score += 0.7 }
             }
             if role == .top, let ratio = body.shoulderToHip, ratio.isFinite, (0.65...1.45).contains(ratio) {
-                let upper = searchableText(garment)
+                let upper = searchableText(observed)
                 if ratio >= 1.08 && containsAny([upper], ["柔软", "落肩", "垂坠", "soft", "drape"]) { score += 0.75 }
                 if ratio <= 0.92 && containsAny([upper], ["挺括", "结构", "肩线", "structured", "crisp"]) { score += 0.55 }
             }
@@ -480,23 +483,23 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
                let lowerVolume = body.visualLowerBodyVolume,
                upperVolume.isFinite, lowerVolume.isFinite {
                 let difference = upperVolume - lowerVolume
-                if difference > 0.15 && containsAny([searchableText(garment)], ["阔腿", "a字", "宽松", "wide", "volume"]) { score += 0.65 }
-                if difference < -0.15 && containsAny([searchableText(garment)], ["直筒", "修身", "straight", "slim"]) { score += 0.45 }
+                if difference > 0.15 && containsAny([searchableText(observed)], ["阔腿", "a字", "宽松", "wide", "volume"]) { score += 0.65 }
+                if difference < -0.15 && containsAny([searchableText(observed)], ["直筒", "修身", "straight", "slim"]) { score += 0.45 }
             }
             let emphasis = body.preferredEmphasis + body.avoidEmphasis
-            if !emphasis.isEmpty && containsAny([searchableText(garment)], emphasis) { score += 0.35 }
+            if !emphasis.isEmpty && containsAny([searchableText(observed)], emphasis) { score += 0.35 }
         }
 
         // Long-term signals are soft search preferences. Growth is intentionally not read:
         // without independently grounded evidence it must not create a style/body inference.
-        let itemText = searchableText(garment)
+        let itemText = searchableText(observed)
         let likedDirections = preferences.styleDNALikedDirections ?? []
         let keepSignals = (preferences.styleDNAKeep ?? []) + (preferences.styleDNASignatures ?? [])
         if containsAny([itemText], likedDirections) { score += 1.1 }
         if containsAny([itemText], keepSignals) { score += 0.65 }
-        if containsAny(garment.styleCues, preferences.preferredStyleFamilies) { score += 0.7 }
+        if containsAny(observed.styleCues, preferences.preferredStyleFamilies) { score += 0.7 }
         if let weight = preferences.styleFamilyWeights?
-            .filter({ $0.id.caseInsensitiveCompare(garment.styleName ?? "") == .orderedSame && $0.weight.isFinite })
+            .filter({ $0.id.caseInsensitiveCompare(observed.styleName ?? "") == .orderedSame && $0.weight.isFinite })
             .map(\.weight).max() {
             score += min(1, max(0, weight))
         }
@@ -506,11 +509,55 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
             score += min(0.8, max(0, weight))
         }
         if let weight = preferences.styleTrackColorWeights?.filter({ key, value in
-            value.isFinite && containsAny([garment.colorFamily ?? "", garment.colorTone ?? ""], [key])
+            value.isFinite && containsAny([observed.colorFamily ?? "", observed.colorTone ?? ""], [key])
         }).map(\.value).max() {
             score += min(0.5, max(0, weight))
         }
         return score
+    }
+
+    /// A local, read-only projection for exploration scoring. No source garment is mutated.
+    private func confirmedExplorationFacts(_ source: StylingGarment) -> StylingGarment {
+        var garment = source
+        if !StylingAttributeConfirmation.isConfirmed("warmth", for: source) { garment.warmthLevel = nil }
+        if !StylingAttributeConfirmation.isConfirmed("seasons", for: source) { garment.seasonTags = [] }
+        if !StylingAttributeConfirmation.isConfirmed("formality", for: source) { garment.formality = nil }
+        if !StylingAttributeConfirmation.isConfirmed("length", for: source) { garment.length = nil }
+        if !StylingAttributeConfirmation.isConfirmed("coatLength", for: source) { garment.coatLength = nil }
+        if !StylingAttributeConfirmation.isConfirmed("waistRise", for: source) { garment.waistRise = nil }
+        if !StylingAttributeConfirmation.isConfirmed("fit", for: source) {
+            garment.fit = nil
+            garment.fitExtreme = nil
+        }
+        if !StylingAttributeConfirmation.isConfirmed("silhouette", for: source) { garment.silhouette = nil }
+        if !StylingAttributeConfirmation.isConfirmed("fabric", for: source) { garment.fabric = nil }
+        if !StylingAttributeConfirmation.isConfirmed("materialFeel", for: source) { garment.materialFeel = nil }
+        if !StylingAttributeConfirmation.isConfirmed("structure", for: source) { garment.structure = nil }
+        if !StylingAttributeConfirmation.isConfirmed("thickness", for: source) { garment.thickness = nil }
+        if !StylingAttributeConfirmation.isConfirmed("styleName", for: source) { garment.styleName = nil }
+        if !StylingAttributeConfirmation.isConfirmed("kind", for: source) { garment.garmentKind = nil }
+        if !StylingAttributeConfirmation.isConfirmed("tags", for: source) { garment.legacyTags = [] }
+        if !StylingAttributeConfirmation.isConfirmed("colorName", aliases: ["color"], for: source) { garment.colorFamily = nil }
+        if !StylingAttributeConfirmation.isConfirmed("color", aliases: ["colorName"], for: source) { garment.colorTone = nil }
+        if !StylingAttributeConfirmation.isConfirmed("occasions", for: source) { garment.occasionTags = [] }
+        if !StylingAttributeConfirmation.isConfirmed("name", for: source) { garment.name = "" }
+
+        // styleCues is a merged legacy projection: raw Item.style, styleName and kind.
+        // Rebuild it source-by-source so an unresolved source cannot lend its cues.
+        let styleConfirmed = StylingAttributeConfirmation.isConfirmed("style", for: source)
+        let styleNameConfirmed = StylingAttributeConfirmation.isConfirmed("styleName", for: source)
+        let kindConfirmed = StylingAttributeConfirmation.isConfirmed("kind", for: source)
+        var cues = styleConfirmed ? source.styleCues : []
+        if let styleName = source.styleName {
+            if styleNameConfirmed { cues.append(styleName) }
+            else { cues.removeAll { $0 == styleName } }
+        }
+        if let kind = source.garmentKind {
+            if kindConfirmed { cues.append(kind) }
+            else { cues.removeAll { $0 == kind } }
+        }
+        garment.styleCues = Array(Set(cues)).sorted()
+        return garment
     }
 
     private func searchableText(_ garment: StylingGarment) -> String {
