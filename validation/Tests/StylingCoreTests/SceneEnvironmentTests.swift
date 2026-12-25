@@ -1903,4 +1903,54 @@ struct SceneEnvironmentTests {
         #expect(reversed.findings == forward.findings)
     }
 
+
+    @Test func rankerFeedbackAndCandidateOrderAreStableAcrossWeightInsertionOrders() {
+        let dimensions: [(StylingScoreDimension, Double)] = [
+            (.personalStyle, 0.11), (.visualHarmony, 0.19), (.materialHarmony, 0.07),
+            (.proportion, 0.13), (.lifestyleFit, 0.17), (.occasionFit, 0.09),
+            (.practicality, 0.08), (.wardrobeDiscovery, 0.06),
+            (.simplicity, 0.05), (.diversity, 0.05)
+        ]
+        func weights(reverse: Bool) -> StylingWeights {
+            let ordered = reverse ? Array(dimensions.reversed()) : dimensions
+            return StylingWeights(values: Dictionary(uniqueKeysWithValues: ordered))
+        }
+        let first = StylingCandidate(id: "weight-order-a", garmentIDs: ["garment-a"], styleDirection: "简约")
+        let second = StylingCandidate(id: "weight-order-b", garmentIDs: ["garment-b"], styleDirection: "街头")
+        let feedback = StylingFeedbackEvaluationEvidence(
+            id: "feedback-a", feedbackIDs: ["feedback-a"], target: StylingFeedbackTarget(),
+            dimension: .personalStyle, scene: "日常",
+            occurredAt: Date(timeIntervalSince1970: 1_800_000_000),
+            confidence: 1, scoreDelta: -0.8, explanation: "负向偏好"
+        )
+        let evaluations = [
+            StylingEvaluation(
+                candidateID: first.id, findings: [],
+                dimensionScores: [
+                    StylingDimensionScore(dimension: .personalStyle, score: 50),
+                    StylingDimensionScore(dimension: .visualHarmony, score: 60)
+                ],
+                weightedScore: 50, confidence: 0.8, revisionSuggestions: [],
+                feedbackEvidence: [feedback]
+            ),
+            StylingEvaluation(
+                candidateID: second.id, findings: [],
+                dimensionScores: [
+                    StylingDimensionScore(dimension: .personalStyle, score: 49),
+                    StylingDimensionScore(dimension: .visualHarmony, score: 60)
+                ],
+                weightedScore: 49, confidence: 0.8, revisionSuggestions: []
+            )
+        ]
+        let request = StylingRequest(requestedLookCount: 2)
+        let ranker = StylingCandidateRanker()
+        let forward = ranker.rankWithAudit([first, second], evaluations: evaluations, request: request, weights: weights(reverse: false))
+        let reversed = ranker.rankWithAudit([first, second], evaluations: evaluations, request: request, weights: weights(reverse: true))
+        #expect(reversed.candidates.map(\.id) == forward.candidates.map(\.id))
+        #expect(reversed.audit.orderedCandidateIDs == forward.audit.orderedCandidateIDs)
+        let forwardPenalty = forward.audit.adjustments.filter { $0.kind == .feedbackPreference }.map(\.amount)
+        let reversedPenalty = reversed.audit.adjustments.filter { $0.kind == .feedbackPreference }.map(\.amount)
+        #expect(reversedPenalty == forwardPenalty)
+    }
+
 }
