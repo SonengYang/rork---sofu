@@ -246,14 +246,7 @@ enum StylingDiversitySimilarityCalculator {
         _ profile: StylingDiversityProfile,
         dimension: StylingDiversityDimension
     ) -> [StylingGarmentRole: [StylingDiversityEvidence]] {
-        let roleRows = (profile.evidence ?? []).compactMap { item -> (String, StylingGarmentRole)? in
-            guard item.dimension == .layering, item.isGrounded,
-                  let id = item.garmentID, id == item.originalItemID,
-                  let role = StylingGarmentRole(rawValue: item.value) else { return nil }
-            return (id, role)
-        }
-        let roleByID = Dictionary(grouping: roleRows, by: \.0)
-            .compactMapValues { $0.first?.1 }
+        let roleByID = resolvedLayeringRolesByGarmentID(profile)
         let facts = (profile.evidence ?? []).filter {
             $0.dimension == dimension && $0.isGrounded &&
             $0.garmentID != nil && $0.garmentID == $0.originalItemID
@@ -340,14 +333,25 @@ enum StylingDiversitySimilarityCalculator {
     }
 
     private static func roleCounts(_ profile: StylingDiversityProfile) -> [StylingGarmentRole: Int] {
-        let records = (profile.evidence ?? []).filter {
-            $0.dimension == .layering && $0.isGrounded &&
-            $0.garmentID != nil && $0.garmentID == $0.originalItemID
-        }
         var result: [StylingGarmentRole: Int] = [:]
-        for record in records {
-            guard let role = StylingGarmentRole(rawValue: record.value) else { continue }
+        for role in resolvedLayeringRolesByGarmentID(profile).values {
             result[role, default: 0] += 1
+        }
+        return result
+    }
+
+    /// Resolves each grounded source garment to its first valid layering role.
+    /// Both grouped attribute evidence and role counts must share this identity contract.
+    private static func resolvedLayeringRolesByGarmentID(
+        _ profile: StylingDiversityProfile
+    ) -> [String: StylingGarmentRole] {
+        var result: [String: StylingGarmentRole] = [:]
+        for item in profile.evidence ?? [] {
+            guard item.dimension == .layering, item.isGrounded,
+                  let id = item.garmentID, id == item.originalItemID,
+                  result[id] == nil,
+                  let role = StylingGarmentRole(rawValue: item.value) else { continue }
+            result[id] = role
         }
         return result
     }

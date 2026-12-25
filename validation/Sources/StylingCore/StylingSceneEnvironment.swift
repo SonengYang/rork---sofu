@@ -211,6 +211,23 @@ struct StylingDestinationContext: Codable, Hashable, Sendable {
         self.timeZoneIdentifier = timeZoneIdentifier.flatMap { TimeZone(identifier: $0) == nil ? nil : $0 }
         self.evidence = evidence
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case city, region, countryCode, latitude, longitude, timeZoneIdentifier, evidence
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            city: try container.decodeIfPresent(String.self, forKey: .city),
+            region: try container.decodeIfPresent(String.self, forKey: .region),
+            countryCode: try container.decodeIfPresent(String.self, forKey: .countryCode),
+            latitude: try container.decodeIfPresent(Double.self, forKey: .latitude),
+            longitude: try container.decodeIfPresent(Double.self, forKey: .longitude),
+            timeZoneIdentifier: try container.decodeIfPresent(String.self, forKey: .timeZoneIdentifier),
+            evidence: try container.decodeIfPresent(StylingSceneFieldEvidence.self, forKey: .evidence)
+        )
+    }
 }
 
 enum StylingVenueCategory: String, Codable, Hashable, Sendable {

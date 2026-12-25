@@ -191,5 +191,8 @@ struct StylingDiversitySimilarityTests {
         #expect(result.overallDifference.isFinite)
         #expect(result.evidenceCoverage.isFinite)
         #expect(result.hasComparableEvidence)
+        #expect(result.layeringDifference == 0)
+        let duplicateSnapshot = StylingDiversitySimilarityCalculator.makeSnapshot(duplicate)
+        #expect(duplicateSnapshot.layeringRoleCounts == [.top: 1])
     }
 }

@@ -326,6 +326,42 @@ struct SceneEnvironmentTests {
         #expect(environment.venue?.name == "美术馆")
     }
 
+    @Test func destinationCodableDecodeUsesSameNormalizationAsMemberInitializer() throws {
+        let invalid = StylingDestinationContext(
+            city: "Tokyo", region: "Kanto", countryCode: "jp",
+            latitude: 120, longitude: 139.6, timeZoneIdentifier: "Not/A_TimeZone"
+        )
+        var invalidObject = try #require(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(StylingDestinationContext(city: "Tokyo"))) as? [String: Any]
+        )
+        invalidObject["region"] = "Kanto"
+        invalidObject["countryCode"] = "jp"
+        invalidObject["latitude"] = 120.0
+        invalidObject["longitude"] = 139.6
+        invalidObject["timeZoneIdentifier"] = "Not/A_TimeZone"
+        let decodedInvalid = try JSONDecoder().decode(
+            StylingDestinationContext.self,
+            from: JSONSerialization.data(withJSONObject: invalidObject)
+        )
+        #expect(decodedInvalid.countryCode == invalid.countryCode)
+        #expect(decodedInvalid.latitude == invalid.latitude)
+        #expect(decodedInvalid.longitude == invalid.longitude)
+        #expect(decodedInvalid.timeZoneIdentifier == invalid.timeZoneIdentifier)
+
+        let valid = StylingDestinationContext(
+            city: "Tokyo", countryCode: "jp", latitude: 35.6762,
+            longitude: 139.6503, timeZoneIdentifier: "Asia/Tokyo"
+        )
+        let decodedValid = try JSONDecoder().decode(
+            StylingDestinationContext.self, from: JSONEncoder().encode(valid)
+        )
+        #expect(decodedValid == valid)
+        #expect(decodedValid.countryCode == "JP")
+        #expect(decodedValid.latitude == 35.6762)
+        #expect(decodedValid.longitude == 139.6503)
+        #expect(decodedValid.timeZoneIdentifier == "Asia/Tokyo")
+    }
+
     @Test func indoorVenueDoesNotApplyOutdoorRainAdvisoryButOutdoorVenueDoes() async throws {
         let garment = StylingGarment(
             id: "white-trousers",

@@ -775,6 +775,28 @@ struct StylingCandidate: Codable, Hashable, Sendable, Identifiable {
         self.missingRoles = missingRoles
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case id, garmentIDs, styleDirection, expression, transformations, principleIDs
+        case explanation, generationSource, diversityProfile, completeness, missingRoles
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try container.decode(String.self, forKey: .id),
+            garmentIDs: try container.decode([String].self, forKey: .garmentIDs),
+            styleDirection: try container.decode(String.self, forKey: .styleDirection),
+            expression: try container.decode(StyleExpression.self, forKey: .expression),
+            transformations: try container.decode([StylingTransformation].self, forKey: .transformations),
+            principleIDs: try container.decode([String].self, forKey: .principleIDs),
+            explanation: try container.decode(String.self, forKey: .explanation),
+            generationSource: try container.decode(String.self, forKey: .generationSource),
+            diversityProfile: try container.decodeIfPresent(StylingDiversityProfile.self, forKey: .diversityProfile),
+            completeness: try container.decodeIfPresent(StylingOutfitCompleteness.self, forKey: .completeness),
+            missingRoles: try container.decodeIfPresent([StylingGarmentRole].self, forKey: .missingRoles)
+        )
+    }
+
     var signature: String { garmentIDs.sorted().joined(separator: "|") }
 }
 

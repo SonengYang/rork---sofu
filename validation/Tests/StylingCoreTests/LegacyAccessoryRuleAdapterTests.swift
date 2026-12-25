@@ -123,9 +123,10 @@ struct LegacyAccessoryRuleAdapterTests {
         }
     }
 
-    @Test func trimsWhitespaceAroundAlternatives() throws {
+    @Test func trimsWhitespaceAroundAlternativesAndObservedValues() throws {
         #expect(try LegacyAccessoryConditionParser.alternatives(for: "  高领  | 半高领 , 圆领 ", field: "neckline") == ["高领", "半高领", "圆领"])
-        #expect(try LegacyAccessoryConditionParser.matches(triggerCondition: [" neckline ": " 高领 | 半高领 "], observedValues: ["neckline": "半高领"]))
+        #expect(try LegacyAccessoryConditionParser.matches(triggerCondition: [" neckline ": " 高领 | 半高领 "], observedValues: ["neckline": " 半高领 "]))
+        #expect(!(try LegacyAccessoryConditionParser.matches(triggerCondition: ["neckline": "高领"], observedValues: ["neckline": "  \t " ])))
     }
 
     @Test func rejectsEmptyConditionValue() {

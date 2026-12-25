@@ -36,7 +36,11 @@ enum LegacyAccessoryConditionParser {
             let key = field.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !key.isEmpty else { throw LegacyAccessoryRuleAdapterError.emptyConditionField }
             let expected = try alternatives(for: rawExpected, field: key)
-            guard let observed = observedValues[key], expected.contains(observed) else {
+            guard let rawObserved = observedValues[key] else {
+                return false
+            }
+            let observed = rawObserved.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !observed.isEmpty, expected.contains(observed) else {
                 return false
             }
         }

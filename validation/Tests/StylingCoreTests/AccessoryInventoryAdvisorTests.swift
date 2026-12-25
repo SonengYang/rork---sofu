@@ -225,6 +225,21 @@ struct AccessoryInventoryAdvisorTests {
         #expect(result.unknownReasons.contains("missing_rule_context:scene"))
     }
 
+    @Test func blankObservedRuleContextRemainsUnknown() throws {
+        for blank in ["", "   ", "\t\n"] {
+            let result = try #require(assess([], observed: ["scene": blank]).first)
+            #expect(result.state == .unknown)
+            #expect(result.unknownReasons.contains("missing_rule_context:scene"))
+            #expect(result.state != .missing)
+        }
+    }
+
+    @Test func observedValuesWithSurroundingWhitespaceStillMatch() throws {
+        let result = try #require(assess([], observed: ["scene": "  通勤  "]).first)
+        #expect(result.state == .missing)
+        #expect(result.state != .unknown)
+    }
+
     @Test func ambiguousSuggestedTypeRemainsUnknown() throws {
         let records = [ruleRecord(suggestedType: "配饰")]
         let result = try #require(assess([], records: records).first)

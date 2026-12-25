@@ -11,7 +11,10 @@ struct AccessoryInventoryAdvisor: Sendable {
         registry.accessories().compactMap { rule in
             let missingContextFields = rule.triggerCondition.keys
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { observedValues[$0] == nil }
+                .filter { field in
+                    guard let observed = observedValues[field] else { return true }
+                    return observed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                }
                 .sorted()
             if !missingContextFields.isEmpty {
                 return assessment(

@@ -3,6 +3,32 @@ import Testing
 @testable import StylingCore
 
 struct StylingModelDecodingTests {
+    @Test func stylingCandidateDecodeDeduplicatesAndSortsGarmentIDsForDownstreamUse() throws {
+        let candidate = StylingCandidate(
+            id: "decode-duplicate-ids",
+            garmentIDs: ["top-1", "bottom-1"],
+            styleDirection: "日常"
+        )
+        let encoded = try JSONEncoder().encode(candidate)
+        var object = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        object["garmentIDs"] = ["top-1", "bottom-1", "top-1", "bottom-1"]
+        let data = try JSONSerialization.data(withJSONObject: object)
+        let decoded = try JSONDecoder().decode(StylingCandidate.self, from: data)
+
+        #expect(decoded.garmentIDs == ["bottom-1", "top-1"])
+        let garments = [
+            StylingGarment(id: "top-1", name: "上衣", role: .top),
+            StylingGarment(id: "bottom-1", name: "裤子", role: .bottom)
+        ]
+        let context = StylingRuleEvaluationContext(garments: garments)
+        #expect(context.selectedGarments(for: decoded).map(\.id) == ["bottom-1", "top-1"])
+        let findings = StylingHardConstraintChecker.inspect(
+            decoded, garments: garments,
+            preferences: StylingPreferenceProfile(), request: StylingRequest()
+        )
+        #expect(!findings.contains { $0.severity == .hard })
+    }
+
     @Test func stylingWeightsDecodeClampsNegativeValuesAndNormalizesInCanonicalOrder() throws {
         let data = Data(#"{"values":["personalStyle",-4.0,"visualHarmony",3.0,"materialHarmony",1.0]}"#.utf8)
         let decoded = try JSONDecoder().decode(StylingWeights.self, from: data)
