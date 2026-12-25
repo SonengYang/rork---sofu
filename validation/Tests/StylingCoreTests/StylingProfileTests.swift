@@ -59,8 +59,8 @@ struct StylingProfileTests {
             let result = try await StylingRuleEvaluator().evaluate(
                 candidate, garments: garments,
                 preferences: StylingPreferenceProfile(
-                    styleTrackStyleWeights: styleWeights,
-                    styleFamilyWeights: familyWeights
+                    styleFamilyWeights: familyWeights,
+                    styleTrackStyleWeights: styleWeights
                 ),
                 body: nil, request: StylingRequest()
             )
