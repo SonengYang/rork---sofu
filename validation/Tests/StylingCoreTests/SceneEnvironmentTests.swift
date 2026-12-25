@@ -143,7 +143,7 @@ struct SceneEnvironmentTests {
             styleDirection: "运动"
         )
         let environment = StylingSceneEnvironment(
-            occasion: StylingOccasionContext(name: "商务会面", formalityTarget: 4, dressCode: "商务休闲"),
+            occasion: StylingOccasionContext(name: "商务会面", formalityTarget: 4, dressCode: "商务休闲", requirements: [.outerwear, .polishedFootwear]),
             venue: StylingVenueContext(venueType: "咖啡厅", indoorOutdoor: .indoor)
         )
         let request = StylingSceneEnvironmentAdapter.applying(environment, to: StylingRequest())
