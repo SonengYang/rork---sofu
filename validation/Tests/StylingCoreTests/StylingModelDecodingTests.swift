@@ -499,7 +499,7 @@ extension StylingModelDecodingTests {
         )
         let originalGarments = garments
         #expect(Set(candidate.garmentIDs) == Set([top.id, bottom.id]))
-        #expect(Set(candidate.transformations[0].targetGarmentIDs) == Set([top.id, bottom.id]))
+        #expect(candidate.transformations[0].targetGarmentIDs == [top.id, bottom.id])
         #expect(candidate.transformations[1].targetGarmentIDs == [top.id])
         #expect(candidate.transformations.allSatisfy { transformation in
             !transformation.targetGarmentIDs.isEmpty
