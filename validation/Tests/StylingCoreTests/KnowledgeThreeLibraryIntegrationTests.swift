@@ -339,15 +339,15 @@ struct KnowledgeThreeLibraryIntegrationTests {
     @Test
     func accessoryAdvisorEvidenceRetainsVersionAndReachesRecommendationReason() throws {
         let registry = try loadedRegistry(from: snapshot(from: fixtureSet()))
-        let rule = try #require(registry.accessory(id: "b6-accessory-rule-01"))
+        let rule = try #require(registry.accessory(id: "b6-accessory-rule-03"))
         let bag = StylingGarment(
-            id: "b6-owned-bag", name: "小型单肩包", role: .accessory,
-            accessoryKind: .bag, isOwned: true,
+            id: "b6-owned-belt", name: "皮带", role: .accessory,
+            accessoryKind: .belt, isOwned: true,
             fieldEvidence: [
                 "accessoryKind": StylingAttributeEvidence(
                     attribute: "accessoryKind", source: "manual",
                     confirmationState: "manually_confirmed", confidence: 1,
-                    originalItemID: "b6-owned-bag"
+                    originalItemID: "b6-owned-belt"
                 )
             ]
         )
@@ -366,7 +366,7 @@ struct KnowledgeThreeLibraryIntegrationTests {
             metadata: rule.metadata,
             relatedGarmentIDs: [bag.id],
             garments: [bag],
-            observedFacts: ["b6-owned-bag:role=accessory"],
+            observedFacts: ["b6-owned-belt:role=accessory"],
             dimension: .visualHarmony,
             explanation: "配饰知识规则与已确认衣物建立关联。"
         )
@@ -374,7 +374,7 @@ struct KnowledgeThreeLibraryIntegrationTests {
         #expect(knowledgeEvidence.reference.library == .accessory)
         #expect(knowledgeEvidence.reference.dataVersion == rule.metadata.dataVersion)
         #expect(knowledgeEvidence.reference.relatedGarmentIDs == [bag.id])
-        #expect(knowledgeEvidence.reference.observationIDs == ["b6-owned-bag:role=accessory"])
+        #expect(knowledgeEvidence.reference.observationIDs == ["b6-owned-belt:role=accessory"])
 
         var evaluation = StylingEvaluation(
             candidateID: "b6-accessory-look", findings: [],
@@ -392,7 +392,7 @@ struct KnowledgeThreeLibraryIntegrationTests {
             candidate: candidate, evaluation: evaluation, request: StylingRequest()
         ).first {
             $0.sourceEvidenceIDs?.contains(
-                "knowledge:accessory:b6-accessory-rule-01:b6-fixture-1.0"
+                "knowledge:accessory:b6-accessory-rule-03:b6-fixture-1.0"
             ) == true
         }
         #expect(reason != nil)
