@@ -125,6 +125,180 @@ struct StylingAnchorKnowledgeTests {
         } == true)
     }
 
+
+    @Test func anchorFamilyWeightWinnerAndEvidenceAreStableAcrossMatchingWeightOrders() {
+        let principle = StylePrinciple(
+            id: "anchor-family-weight-order",
+            family: "日系极简",
+            visualPrinciples: [],
+            silhouetteRelationships: [],
+            colorRelationships: [],
+            materialRelationships: [],
+            everydayTranslation: "测试锚点",
+            expression: .understated,
+            designProfile: StyleAnchorDesignProfile(category: "日系极简", styleID: "cleanfit")
+        )
+        let candidate = StylingCandidate(garmentIDs: [], styleDirection: "日常")
+        let entries = [
+            FamilyWeight(id: "Cleanfit", weight: 0.4),
+            FamilyWeight(id: "cleanfit", weight: 0.8),
+            FamilyWeight(id: "CLEANFIT", weight: 0.8),
+            FamilyWeight(id: "Cleanfit", weight: 0.2),
+            FamilyWeight(id: "cleanfit", weight: 0.199),
+            FamilyWeight(id: "CLEANFIT", weight: .nan),
+            FamilyWeight(id: "Cleanfit", weight: .infinity),
+            FamilyWeight(id: "cleanfit", weight: -.infinity)
+        ]
+        let orders = [
+            Array(entries.indices),
+            Array(entries.indices.reversed()),
+            [2, 5, 0, 7, 1, 4, 6, 3],
+            [4, 1, 6, 3, 0, 7, 2, 5],
+            [7, 3, 5, 2, 6, 0, 4, 1]
+        ]
+
+        for order in orders {
+            let preferences = StylingPreferenceProfile(
+                styleFamilyWeights: order.map { entries[$0] }
+            )
+            let bonus = StylingAnchorEvaluator.anchorBonus(for: principle, preferences: preferences)
+            let evidence = StylingAnchorEvaluator.evidence(
+                for: [principle],
+                candidate: candidate,
+                garments: [],
+                preferences: preferences
+            ).first {
+                $0.anchorID == "anchor-family-weight-order"
+                    && $0.parameterKey == "styleFamilyWeights"
+            }
+
+            #expect(bonus == 1.2 * 0.8)
+            #expect(evidence?.anchorID == "anchor-family-weight-order")
+            #expect(evidence?.parameterKey == "styleFamilyWeights")
+            #expect(evidence?.expectedValue == "cleanfit")
+            #expect(evidence?.observedValues == ["cleanfit:0.8"])
+            #expect(evidence?.score == 75 + bonus)
+            #expect(evidence?.confidence == 0.8)
+        }
+
+        let boundaryPrinciple = StylePrinciple(
+            id: "anchor-family-weight-boundary",
+            family: "日系极简",
+            visualPrinciples: [],
+            silhouetteRelationships: [],
+            colorRelationships: [],
+            materialRelationships: [],
+            everydayTranslation: "测试边界",
+            expression: .understated,
+            designProfile: StyleAnchorDesignProfile(category: "日系极简", styleID: "boundary")
+        )
+        let boundaryPreferences = StylingPreferenceProfile(styleFamilyWeights: [
+            FamilyWeight(id: "Boundary", weight: 0.2),
+            FamilyWeight(id: "boundary", weight: 0.199)
+        ])
+        #expect(StylingAnchorEvaluator.anchorBonus(for: boundaryPrinciple, preferences: boundaryPreferences) == 1.2 * 0.2)
+        #expect(StylingAnchorEvaluator.evidence(
+            for: [boundaryPrinciple], candidate: candidate, garments: [], preferences: boundaryPreferences
+        ).first(where: { $0.parameterKey == "styleFamilyWeights" })?.observedValues == ["boundary:0.2"])
+
+        let invalidPreferences = StylingPreferenceProfile(styleFamilyWeights: [
+            FamilyWeight(id: "Cleanfit", weight: .nan),
+            FamilyWeight(id: "cleanfit", weight: .infinity),
+            FamilyWeight(id: "CLEANFIT", weight: -.infinity),
+            FamilyWeight(id: "Cleanfit", weight: 0.199)
+        ])
+        #expect(StylingAnchorEvaluator.anchorBonus(for: principle, preferences: invalidPreferences) == 0)
+        #expect(StylingAnchorEvaluator.evidence(
+            for: [principle], candidate: candidate, garments: [], preferences: invalidPreferences
+        ).contains(where: { $0.parameterKey == "styleFamilyWeights" }) == false)
+    }
+
+    @Test func anchorColorAndFormalityEvidenceAreStableAcrossGarmentOrders() throws {
+        let principle = StylePrinciple(
+            id: "anchor-color-formality-order",
+            family: "色彩测试",
+            visualPrinciples: [],
+            silhouetteRelationships: [],
+            colorRelationships: [],
+            materialRelationships: [],
+            everydayTranslation: "测试颜色与正式度",
+            expression: .understated,
+            designProfile: StyleAnchorDesignProfile(
+                category: "色彩测试",
+                colorStrategy: "analogous",
+                formalityLevel: 3
+            )
+        )
+        let garments = [
+            StylingGarment(id: "garment-01", name: "衣物一", role: .top, colorHex: "#D97E7E", formality: 1),
+            StylingGarment(id: "garment-02", name: "衣物二", role: .bottom, colorHex: "#D9A962", formality: 2),
+            StylingGarment(id: "garment-03", name: "衣物三", role: .outerwear, colorHex: "#CBD971", formality: 3),
+            StylingGarment(id: "garment-04", name: "衣物四", role: .shoes, colorHex: "#7CD955", formality: 4),
+            StylingGarment(id: "garment-05", name: "衣物五", role: .accessory, colorHex: "#6CD97E", formality: 5)
+        ]
+        let candidate = StylingCandidate(
+            garmentIDs: garments.map { $0.id },
+            styleDirection: "色彩测试",
+            principleIDs: ["anchor-color-formality-order"]
+        )
+        let orders = [
+            Array(garments.indices),
+            Array(garments.indices.reversed()),
+            [2, 4, 1, 3, 0],
+            [1, 3, 0, 4, 2],
+            [3, 0, 4, 2, 1]
+        ]
+
+        let baseline = StylingAnchorEvaluator.evidence(
+            for: [principle], candidate: candidate, garments: garments,
+            preferences: StylingPreferenceProfile()
+        )
+        let baselineColor = try #require(baseline.first {
+            $0.dimension == .visualHarmony && $0.parameterKey == "colorStrategy"
+        })
+        let baselineFormality = try #require(baseline.first {
+            $0.dimension == .occasionFit && $0.parameterKey == "formalityLevel"
+        })
+
+        #expect(baselineColor.score == 72)
+        #expect(baselineColor.confidence == 0.78)
+        #expect(baselineFormality.score == 100)
+        #expect(baselineFormality.confidence == 0.65)
+        #expect(baselineColor.observedValues == [
+            "garment-01:hue=0,sat=0.42",
+            "garment-02:hue=36,sat=0.55",
+            "garment-03:hue=68,sat=0.48",
+            "garment-04:hue=102,sat=0.61",
+            "garment-05:hue=130,sat=0.50"
+        ])
+        #expect(baselineFormality.observedValues == [
+            "garment-01:1", "garment-02:2", "garment-03:3", "garment-04:4", "garment-05:5"
+        ])
+
+        for order in orders {
+            let reordered = order.map { garments[$0] }
+            let evidence = StylingAnchorEvaluator.evidence(
+                for: [principle], candidate: candidate, garments: reordered,
+                preferences: StylingPreferenceProfile()
+            )
+            let color = try #require(evidence.first {
+                $0.dimension == .visualHarmony && $0.parameterKey == "colorStrategy"
+            })
+            let formality = try #require(evidence.first {
+                $0.dimension == .occasionFit && $0.parameterKey == "formalityLevel"
+            })
+
+            #expect(color.score == baselineColor.score)
+            #expect(color.confidence == baselineColor.confidence)
+            #expect(color.observedValues == baselineColor.observedValues)
+            #expect(color.explanation == baselineColor.explanation)
+            #expect(formality.score == baselineFormality.score)
+            #expect(formality.confidence == baselineFormality.confidence)
+            #expect(formality.observedValues == baselineFormality.observedValues)
+            #expect(formality.explanation == baselineFormality.explanation)
+        }
+    }
+
     @Test func missingAnchorEvidenceIsNeutralAndDoesNotInventDimensionChanges() async throws {
         let principle = StylePrinciple(
             id: "anchor-no-evidence",

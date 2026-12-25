@@ -3,18 +3,31 @@ import Foundation
 /// Converts only explicit, structured anchor design parameters into score evidence.
 /// Free-form tips are retained for explanation but never classified by incidental keywords.
 enum StylingAnchorEvaluator {
+    private static func matchingFamilyWeight(for key: String, in weights: [FamilyWeight]) -> FamilyWeight? {
+        let matches = weights.enumerated().filter { _, weight in
+            normalized(weight.id) == key && weight.weight.isFinite && weight.weight >= 0.2
+        }
+        return matches.max { lhs, rhs in
+            if lhs.element.weight != rhs.element.weight {
+                return lhs.element.weight < rhs.element.weight
+            }
+            let lhsKey = normalized(lhs.element.id)
+            let rhsKey = normalized(rhs.element.id)
+            if lhsKey != rhsKey {
+                return lhsKey > rhsKey
+            }
+            return lhs.offset > rhs.offset
+        }?.element
+    }
+
     static func anchorBonus(for principle: StylePrinciple, preferences: StylingPreferenceProfile) -> Double {
         guard let profile = principle.designProfile,
               let styleID = profile.styleID,
               let weights = preferences.styleFamilyWeights,
-              !weights.isEmpty else { return 0 }
+              let matched = matchingFamilyWeight(for: normalized(styleID), in: weights)
+        else { return 0 }
 
-        let key = normalized(styleID)
-        let matched = weights
-            .filter { normalized($0.id) == key && $0.weight.isFinite && $0.weight >= 0.2 }
-            .map { min(1, max(0, $0.weight)) }
-            .max() ?? 0
-        return 1.2 * matched
+        return 1.2 * min(1, max(0, matched.weight))
     }
 
     static func evidence(
@@ -28,17 +41,18 @@ enum StylingAnchorEvaluator {
         for principle in principles {
             guard let profile = principle.designProfile else { continue }
 
-            let bonus = anchorBonus(for: principle, preferences: preferences)
-            if bonus > 0, let styleID = profile.styleID {
-                let weight = preferences.styleFamilyWeights?.first {
-                    normalized($0.id) == normalized(styleID) && $0.weight.isFinite && $0.weight >= 0.2
-                }?.weight ?? 0
+            if let styleID = profile.styleID,
+               let matched = matchingFamilyWeight(
+                    for: normalized(styleID),
+                    in: preferences.styleFamilyWeights ?? []
+               ) {
+                let bonus = 1.2 * min(1, max(0, matched.weight))
                 result.append(StylingAnchorEvidence(
                     anchorID: principle.id,
                     dimension: .personalStyle,
                     parameterKey: "styleFamilyWeights",
                     expectedValue: styleID,
-                    observedValues: ["\(styleID):\(weight)"],
+                    observedValues: ["\(styleID):\(matched.weight)"],
                     score: 75 + bonus,
                     confidence: 0.8,
                     explanation: "锚点 \(principle.id) 的 styleId=\(styleID) 与个人风格权重精确匹配，按原 anchorBonus 规则增加 +\(String(format: "%.2f", bonus)) 分。"
@@ -138,7 +152,7 @@ enum StylingAnchorEvaluator {
                 let value = family.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !value.isEmpty else { return nil }
                 return (garment.id, value)
-            }
+            }.sorted { $0.0 < $1.0 }
             guard !readableColors.isEmpty else { return nil }
             let earth = readableColors.filter { _, family in
                 ["棕", "驼", "卡其", "米", "咖", "橄榄", "军绿", "砖红", "焦糖"]
@@ -156,7 +170,7 @@ enum StylingAnchorEvaluator {
         let colors = garments.compactMap { garment -> (String, Double, Double)? in
             guard let hex = garment.colorHex, let hsv = hsv(hex) else { return nil }
             return (garment.id, hsv.hue, hsv.saturation)
-        }
+        }.sorted { $0.0 < $1.0 }
         guard colors.count >= 2 else { return nil }
         let distances = colors.indices.flatMap { i in
             colors.indices.filter { $0 > i }.map { j in
@@ -314,7 +328,7 @@ enum StylingAnchorEvaluator {
         let values = garments.compactMap { garment -> (String, Double)? in
             guard let formality = garment.formality else { return nil }
             return (garment.id, Double(formality))
-        }
+        }.sorted { $0.0 < $1.0 }
         guard !values.isEmpty else { return nil }
         let average = values.map { $0.1 }.reduce(0, +) / Double(values.count)
         let distance = abs(average - Double(level))
