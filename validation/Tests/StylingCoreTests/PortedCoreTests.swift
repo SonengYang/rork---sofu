@@ -781,6 +781,63 @@ struct StylingCoreTests {
         }
     }
 
+    @Test func outfitReasonOmitsUnconfirmedGarmentFactsAndKeepsIdentity() async throws {
+        func unconfirmed(_ key: String, _ id: String) -> StylingAttributeEvidence {
+            StylingAttributeEvidence(
+                attribute: key, source: "ai_recognition",
+                confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: id
+            )
+        }
+        var top = StylingGarment(
+            id: "reason-top", name: "事实未确认的上衣", role: .top,
+            fit: "FIT_SECRET", silhouette: "SILHOUETTE_SECRET", length: "LENGTH_SECRET",
+            colorFamily: "COLOR_SECRET", colorHex: "#FF0000",
+            fabric: "FABRIC_SECRET", materialFeel: "FEEL_SECRET"
+        )
+        top.fieldEvidence = [
+            "fit": unconfirmed("fit", top.id),
+            "silhouette": unconfirmed("silhouette", top.id),
+            "length": unconfirmed("length", top.id),
+            "colorName": unconfirmed("colorName", top.id),
+            "fabric": unconfirmed("fabric", top.id),
+            "materialFeel": unconfirmed("materialFeel", top.id)
+        ]
+        var bottom = StylingGarment(
+            id: "reason-bottom", name: "事实未确认的下装", role: .bottom,
+            fit: "BOTTOM_FIT_SECRET", silhouette: "BOTTOM_SHAPE_SECRET",
+            waistRise: "WAIST_RISE_SECRET", length: "BOTTOM_LENGTH_SECRET",
+            colorFamily: "BOTTOM_COLOR_SECRET", colorHex: "#0000FF",
+            fabric: "BOTTOM_FABRIC_SECRET", materialFeel: "BOTTOM_FEEL_SECRET"
+        )
+        bottom.fieldEvidence = [
+            "fit": unconfirmed("fit", bottom.id),
+            "silhouette": unconfirmed("silhouette", bottom.id),
+            "waistRise": unconfirmed("waistRise", bottom.id),
+            "length": unconfirmed("length", bottom.id),
+            "colorName": unconfirmed("colorName", bottom.id),
+            "fabric": unconfirmed("fabric", bottom.id),
+            "materialFeel": unconfirmed("materialFeel", bottom.id)
+        ]
+
+        let result = try await StylingRuleEvaluator().evaluate(
+            StylingCandidate(garmentIDs: [top.id, bottom.id], styleDirection: "日常"),
+            garments: [top, bottom], preferences: StylingPreferenceProfile(),
+            body: nil, request: StylingRequest()
+        )
+        let reason = result.reason ?? ""
+        for forbidden in [
+            "FIT_SECRET", "SILHOUETTE_SECRET", "LENGTH_SECRET",
+            "COLOR_SECRET", "FABRIC_SECRET", "FEEL_SECRET",
+            "BOTTOM_FIT_SECRET", "BOTTOM_SHAPE_SECRET", "WAIST_RISE_SECRET",
+            "BOTTOM_LENGTH_SECRET", "BOTTOM_COLOR_SECRET",
+            "BOTTOM_FABRIC_SECRET", "BOTTOM_FEEL_SECRET"
+        ] {
+            #expect(!reason.contains(forbidden))
+        }
+        #expect(reason.contains("事实未确认的上衣") == false)
+        #expect(reason.contains("事实未确认的下装") == false)
+    }
+
     @Test func evaluationReasonNamesSpecificGarmentsAndTheirRelationships() async throws {
         let garments = [
             StylingGarment(id: "top", name: "短款棉质白衬衫", role: .top, colorHex: "#FFFFFF", colorFamily: "白", silhouette: "straight", fit: "slim", length: "short", fabric: "棉"),

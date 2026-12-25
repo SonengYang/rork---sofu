@@ -305,7 +305,9 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             weightedScore: findings.contains(where: { $0.severity == .hard }) ? 0 : weighted,
             confidence: confidence,
             revisionSuggestions: suggestions,
-            reason: outfitReason(candidate, garments: selected),
+            // Reason text is descriptive output: pass only confirmed relationship facts.
+            // Identity fields (name/garmentKind) remain unchanged by the projection.
+            reason: outfitReason(candidate, garments: selected.map(confirmedRelationshipFacts)),
             anchorEvidence: anchorEvidence,
             styleBookEvidence: styleBookEvidence,
             styleProfileEvidence: styleProfileEvidence,
