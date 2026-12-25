@@ -336,7 +336,32 @@ enum StylingStyleBookEvaluator {
         return venue
     }
 
+    private static func accessories(_ g:[StylingGarment])->[StylingStyleBookEvidence] {
+        let acc=g.filter{$0.role == .accessory}
+        guard !acc.isEmpty else{return []}
+        let clothingAccent=g.filter{$0.role != .accessory && $0.isAccent}.count
+        let focal=acc.filter{x in has(norm(x.jewelrySubtype ?? ""),["chain_thick","ear_long","ring_bold","bangle","brooch"]) || x.hatStyle=="wide" || x.isAccent}
+        let busy=clothingAccent>0 || g.contains{($0.legacyTags ?? []).contains{["print","floral","pattern"].contains(norm($0))}}
+        let score=busy && !focal.isEmpty ? 56.0 : (focal.count<=1 ? 91.0:72.0)
+        return [evidence("accessory-one-focal-point","accessory",.simplicity,score,0.7,acc,
+            acc.map{"\($0.id):\($0.jewelrySubtype ?? $0.hatStyle ?? "accessory")"}+["clothingAccents=\(clothingAccent)","focal=\(focal.count)"],
+            busy && !focal.isEmpty ? "衣物已有明显重点，配饰应减量，保留一处焦点。" :
+            focal.count<=1 ? "配饰重点不超过一处，整体留白清晰。" : "多个配饰重点并存，可采用大耳环不叠项链、显眼围巾不再加帽子的原则。")]
+    }
+
+    private static func genderInclusive(_ g:[StylingGarment],_ body:BodyProportionProfile?)->[StylingStyleBookEvidence] {
+        let labeled=g.filter{$0.garmentLine != nil}
+        guard !labeled.isEmpty else{return []}
+        let fitted=g.filter{$0.fit != nil || $0.fitObservation != .unknown}
+        return [evidence("gender-inclusive-fit-over-label","genderInclusive",nil,nil,
+            fitted.isEmpty ? 0.35:min(0.78,0.45+(body?.confidence ?? 0)*0.3),labeled,
+            labeled.map{"\($0.id):line=\($0.garmentLine ?? "")"}+fitted.map{"\($0.id):fit=\($0.fit ?? $0.fitObservation.rawValue)"},
+            fitted.isEmpty ? "男女装标签不作为排除条件；肩线、袖长与实际合身信息不足，本项中性。" :
+                "男女装标签不作为排除条件；优先参考已记录合身反馈/版型，而非性别标签。")]
+    }
+
     private static func occasion(_ g:[StylingGarment],_ request:StylingRequest)->[StylingStyleBookEvidence] {
+        if request.sceneEnvironment?.occasion.resolvedCategory == .unknown { return [] }
         let structured = structuredOccasion(request)
         let key: String
         if let structured {

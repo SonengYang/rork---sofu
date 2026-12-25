@@ -1561,22 +1561,30 @@ extension StylingCoreTests {
         #expect(!evidence.contains { $0.id == "occasion-client-interview-polish" })
     }
 
-    @Test func missingOrUnknownStructuredOccasionRetainsLegacyTextMatching() {
+    @Test func missingStructuredOccasionRetainsLegacyTextMatching() {
         let garments = [
             StylingGarment(id: "legacy-wedding-top", name: "红色上衣", role: .top, colorFamily: "红色"),
             StylingGarment(id: "legacy-wedding-bottom", name: "蓝色长裤", role: .bottom, colorFamily: "蓝色")
         ]
         let missing = StylingRequest(lifestyle: StylingLifestyleContext(occasion: "婚礼"))
+        let evidence = styleBookOccasionEvidence(missing, garments: garments)
+        #expect(evidence.contains { $0.id == "occasion-wedding-guest-colors" })
+    }
+
+    @Test func unknownStructuredOccasionYieldsNoFreeTextOccasionEvidence() {
+        let garments = [
+            StylingGarment(id: "unknown-wedding-top", name: "红色上衣", role: .top, colorFamily: "红色"),
+            StylingGarment(id: "unknown-wedding-bottom", name: "蓝色长裤", role: .bottom, colorFamily: "蓝色")
+        ]
         let unknown = StylingRequest(
             lifestyle: StylingLifestyleContext(occasion: "婚礼"),
             sceneEnvironment: StylingSceneEnvironment(
                 occasion: StylingOccasionContext(name: "其他", category: .unknown, evidence: sceneEvidence())
             )
         )
-        for request in [missing, unknown] {
-            let evidence = styleBookOccasionEvidence(request, garments: garments)
-            #expect(evidence.contains { $0.id == "occasion-wedding-guest-colors" })
-        }
+        let evidence = styleBookOccasionEvidence(unknown, garments: garments)
+        #expect(!evidence.contains { $0.id == "occasion-wedding-guest-colors" })
+        #expect(!evidence.contains { $0.id == "occasion-client-interview-polish" })
     }
 
     @Test func expiredOrLowConfidenceStructuredOccasionFallsBackToLegacyText() {
