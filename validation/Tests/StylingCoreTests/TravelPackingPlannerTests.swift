@@ -471,4 +471,76 @@ struct TravelPackingPlannerTests {
         )
         #expect(cleanResult.missingHints.first { $0.id == "accessory-travel-scarf" }?.certainty == .confirmed)
     }
+
+    @Test func travelAndAccessoryModelsRoundTripNestedCodableAndRejectUnknownEnums() throws {
+        let day = TravelPackingDayInput(
+            dayNumber: 2,
+            occasion: StylingOccasionContext(name: "商务会面"),
+            weather: StylingWeather()
+        )
+        let request = TravelPackingRequest(
+            tripDays: 1,
+            dailyPlans: [day],
+            requestTemplate: StylingRequest(requestID: "codable-round-trip"),
+            requestedLookCountPerDay: 4
+        )
+        let encoder = JSONEncoder()
+        let decoder = JSONDecoder()
+        let decodedRequest = try decoder.decode(TravelPackingRequest.self, from: encoder.encode(request))
+        #expect(decodedRequest == request)
+
+        let coverage = AccessoryInventoryCoverage(
+            state: .complete,
+            scope: "旅行配饰",
+            evidence: [
+                AccessoryInventoryCoverageEvidence(
+                    source: "user", statement: "已核对", confirmationState: "manually_confirmed",
+                    garmentIDs: ["scarf-1"], id: "coverage-1"
+                )
+            ]
+        )
+        let assessment = AccessoryInventoryAssessment(
+            ruleID: "travel-scarf", suggestedType: "围巾", matchedKind: .scarf,
+            state: .missing, triggerCondition: ["season": "winter"],
+            ruleProvenance: KnowledgeProvenance(source: "test"), coverage: coverage
+        )
+        #expect(try decoder.decode(
+            AccessoryInventoryAssessment.self, from: encoder.encode(assessment)
+        ) == assessment)
+
+        let inventoryEvidence = AccessoryInventoryEvidence(
+            id: "accessory-inventory:travel-scarf:v1:inventoryAbsent",
+            ruleID: "travel-scarf", dataVersion: "v1",
+            ruleProvenance: KnowledgeProvenance(source: "test"),
+            triggerCondition: ["season": "winter"], suggestedType: "围巾",
+            matchedKind: .scarf, matchedGarmentIDs: ["scarf-1"],
+            coverageReferences: [
+                AccessoryInventoryCoverageReference(
+                    coverageEvidenceID: "coverage-1", source: "user",
+                    confirmationState: "manually_confirmed", statement: "已核对", scope: "旅行配饰"
+                )
+            ],
+            assessmentState: .missing, evidenceKind: .inventoryAbsent
+        )
+        #expect(try decoder.decode(
+            AccessoryInventoryEvidence.self, from: encoder.encode(inventoryEvidence)
+        ) == inventoryEvidence)
+
+        #expect(throws: DecodingError.self) {
+            try decoder.decode(TravelPackingRequirement.self, from: Data("\"invalid\"".utf8))
+        }
+        #expect(throws: DecodingError.self) {
+            try decoder.decode(TravelPackingMissingCertainty.self, from: Data("\"invalid\"".utf8))
+        }
+        #expect(throws: DecodingError.self) {
+            try decoder.decode(AccessoryInventoryState.self, from: Data("\"invalid\"".utf8))
+        }
+        #expect(throws: DecodingError.self) {
+            try decoder.decode(AccessoryInventoryCoverageState.self, from: Data("\"invalid\"".utf8))
+        }
+        #expect(throws: DecodingError.self) {
+            try decoder.decode(AccessoryInventoryEvidenceKind.self, from: Data("\"invalid\"".utf8))
+        }
+    }
+
 }
