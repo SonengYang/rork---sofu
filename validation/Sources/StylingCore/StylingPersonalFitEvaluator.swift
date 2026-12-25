@@ -139,11 +139,7 @@ enum StylingPersonalFitEvaluator {
     }
 
     private static func known(_ garment: StylingGarment, _ field: String) -> Bool {
-        if let evidence = garment.fieldEvidence?[field] {
-            return evidence.confidence > 0 && evidence.confirmationState != "ai_unconfirmed"
-        }
-        if let confidence = garment.fieldConfidence[field] { return confidence > 0 }
-        return true
+        return StylingAttributeConfirmation.isConfirmed(field, for: garment)
     }
 
     private static func term(_ value: String, _ terms: [String]) -> Bool {

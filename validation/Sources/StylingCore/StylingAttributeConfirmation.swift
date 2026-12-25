@@ -10,12 +10,23 @@ enum StylingAttributeConfirmation {
     ) -> Bool {
         let keys = [attribute] + aliases
 
-        if let evidence = keys.compactMap({ garment.fieldEvidence?[$0] }).first {
-            return evidence.confidence.isFinite && evidence.confidence > 0 && evidence.confirmationState != "ai_unconfirmed"
+        for key in keys {
+            guard let evidence = garment.fieldEvidence?[key] else { continue }
+            let state = evidence.confirmationState.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let allowedStates: Set<String> = [
+                "manually_confirmed", "user_confirmed", "confirmed", "verified", "source_unverified"
+            ]
+            return evidence.attribute == key
+                && evidence.originalItemID == garment.id
+                && !evidence.source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && evidence.confidence.isFinite
+                && evidence.confidence > 0
+                && evidence.confidence <= 1
+                && allowedStates.contains(state)
         }
 
         if let confidence = keys.compactMap({ garment.fieldConfidence[$0] }).first {
-            return confidence > 0
+            return confidence.isFinite && confidence > 0
         }
 
         // Old payloads predate per-field provenance. Do not reverse their established semantics.

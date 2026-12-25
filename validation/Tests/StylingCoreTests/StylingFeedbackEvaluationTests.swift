@@ -163,3 +163,30 @@ struct StylingFeedbackEvaluationTests {
         #expect(wrongGarments.isEmpty)
     }
 }
+
+
+extension StylingFeedbackEvaluationTests {
+    @Test func colorFeedbackUsesSharedColorAliasesAndConfirmationGate() {
+        let outfit = candidate()
+        let detail = learning(.liked, target: StylingFeedbackTarget(level: .detail, identifier: "黑", attribute: "color"))
+        var unconfirmed = garments()
+        unconfirmed[0].fieldEvidence = [
+            "colorName": StylingAttributeEvidence(attribute: "colorName", source: "vision",
+                confirmationState: "ai_unconfirmed", confidence: 0.9, originalItemID: "top")
+        ]
+        #expect(StylingFeedbackLearner.evaluationEvidence(
+            from: detail, candidate: outfit, garments: unconfirmed, scene: "通勤"
+        ).isEmpty)
+
+        var confirmed = garments()
+        confirmed[0].fieldEvidence = [
+            "colorName": StylingAttributeEvidence(attribute: "colorName", source: "manual",
+                confirmationState: "manually_confirmed", confidence: 1, originalItemID: "top")
+        ]
+        let evidence = StylingFeedbackLearner.evaluationEvidence(
+            from: detail, candidate: outfit, garments: confirmed, scene: "通勤"
+        )
+        #expect(evidence.count == 1)
+        #expect(evidence.first?.dimension == .visualHarmony)
+    }
+}

@@ -203,3 +203,53 @@ extension StylingModelDecodingTests {
         #expect(try await signatures(BodyProportionProfile(visualUpperBodyVolume: Double.greatestFiniteMagnitude, visualLowerBodyVolume: -Double.greatestFiniteMagnitude, confidence: 0.9)) == base)
     }
 }
+
+
+extension StylingModelDecodingTests {
+    @Test func confirmationGateRejectsMismatchedIdentitySourceStateAndConfidence() {
+        func garment(_ evidence: StylingAttributeEvidence) -> StylingGarment {
+            StylingGarment(id: "item-1", name: "上衣", role: .top, silhouette: "relaxed",
+                           fieldEvidence: ["silhouette": evidence])
+        }
+        let invalidEvidence = [
+            StylingAttributeEvidence(attribute: "fit", source: "manual", confirmationState: "manually_confirmed", confidence: 1, originalItemID: "item-1"),
+            StylingAttributeEvidence(attribute: "silhouette", source: "manual", confirmationState: "manually_confirmed", confidence: 1, originalItemID: "other-item"),
+            StylingAttributeEvidence(attribute: "silhouette", source: "  ", confirmationState: "manually_confirmed", confidence: 1, originalItemID: "item-1"),
+            StylingAttributeEvidence(attribute: "silhouette", source: "manual", confirmationState: "ai_unconfirmed", confidence: 1, originalItemID: "item-1"),
+            StylingAttributeEvidence(attribute: "silhouette", source: "manual", confirmationState: "unknown", confidence: 1, originalItemID: "item-1"),
+            StylingAttributeEvidence(attribute: "silhouette", source: "manual", confirmationState: "manually_confirmed", confidence: .nan, originalItemID: "item-1"),
+            StylingAttributeEvidence(attribute: "silhouette", source: "manual", confirmationState: "manually_confirmed", confidence: .infinity, originalItemID: "item-1"),
+            StylingAttributeEvidence(attribute: "silhouette", source: "manual", confirmationState: "manually_confirmed", confidence: 1.01, originalItemID: "item-1")
+        ]
+        for evidence in invalidEvidence {
+            #expect(!StylingAttributeConfirmation.isConfirmed("silhouette", for: garment(evidence)))
+        }
+        let verified = garment(StylingAttributeEvidence(attribute: "silhouette", source: " imported source ", confirmationState: " VERIFIED ", confidence: 0.8, originalItemID: "item-1"))
+        #expect(StylingAttributeConfirmation.isConfirmed("silhouette", for: verified))
+        let legacy = StylingGarment(id: "legacy", name: "上衣", role: .top, silhouette: "relaxed")
+        #expect(StylingAttributeConfirmation.isConfirmed("silhouette", for: legacy))
+        var invalidLegacyConfidence = StylingGarment(id: "legacy-confidence", name: "上衣", role: .top)
+        invalidLegacyConfidence.fieldConfidence["silhouette"] = .infinity
+        #expect(!StylingAttributeConfirmation.isConfirmed("silhouette", for: invalidLegacyConfidence))
+    }
+
+    @Test func localEvaluatorsRejectNonFiniteFieldConfidence() {
+        var preferences = StylingPreferenceProfile()
+        preferences.preferredSilhouettes = ["wide"]
+        var top = StylingGarment(id: "top", name: "上衣", role: .top, fit: "wide")
+        var bottom = StylingGarment(id: "bottom", name: "裤子", role: .bottom, fit: "straight")
+        top.fieldConfidence["fit"] = .infinity
+        bottom.fieldConfidence["fit"] = .nan
+        let personal = StylingPersonalFitEvaluator.evaluate(
+            garments: [top, bottom], body: nil, preferences: preferences
+        )
+        #expect(personal.isEmpty)
+
+        let candidate = StylingCandidate(id: "known-gate", garmentIDs: ["top", "bottom"], styleDirection: "日常")
+        let outfit = StylingOutfitAestheticEvaluator.evaluate(
+            candidate: candidate, garments: [top, bottom], body: nil,
+            preferences: preferences, profileEvidence: []
+        )
+        #expect(!outfit.contains { $0.id == "outfit-silhouette-rhythm" })
+    }
+}

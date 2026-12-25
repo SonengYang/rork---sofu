@@ -268,21 +268,28 @@ private func normalizedFeedback(_ value: String) -> String {
 }
 
 private func feedbackAttributeMatches(_ garment: StylingGarment, attribute: String, value: String) -> Bool {
-    let field: String
     let observed: String?
     switch attribute {
-    case "color", "colorfamily": field = "colorFamily"; observed = garment.colorFamily
-    case "fit": field = "fit"; observed = garment.fit
-    case "silhouette", "proportion": field = "silhouette"; observed = garment.silhouette
-    case "material", "fabric": field = "fabric"; observed = garment.fabric
-    case "texture": field = "materialFeel"; observed = garment.materialFeel
+    case "color", "colorfamily": observed = garment.colorFamily
+    case "fit": observed = garment.fit
+    case "silhouette", "proportion": observed = garment.silhouette
+    case "material", "fabric": observed = garment.fabric
+    case "texture": observed = garment.materialFeel
     default: return false
     }
     guard let observed, normalizedFeedback(observed) == normalizedFeedback(value) else { return false }
-    if let evidence = garment.fieldEvidence?[field] {
-        guard evidence.confidence > 0, evidence.confirmationState != "ai_unconfirmed" else { return false }
-    } else if let confidence = garment.fieldConfidence[field], confidence <= 0 {
+    switch attribute {
+    case "color", "colorfamily":
+        return StylingAttributeConfirmation.isConfirmed("color", aliases: ["colorName", "colorFamily"], for: garment)
+    case "fit":
+        return StylingAttributeConfirmation.isConfirmed("fit", for: garment)
+    case "silhouette", "proportion":
+        return StylingAttributeConfirmation.isConfirmed("silhouette", for: garment)
+    case "material", "fabric":
+        return StylingAttributeConfirmation.isConfirmed("fabric", for: garment)
+    case "texture":
+        return StylingAttributeConfirmation.isConfirmed("materialFeel", for: garment)
+    default:
         return false
     }
-    return true
 }
