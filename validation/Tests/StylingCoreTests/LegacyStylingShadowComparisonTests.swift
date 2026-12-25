@@ -167,4 +167,37 @@ struct LegacyStylingShadowComparisonTests {
         #expect(record.ownershipSignals.contains { ($0.candidateUseCount ?? 0) > 0 })
     }
 
+
+    @Test func offlineComparisonLeavesLegacyInputWardrobeAndProfileReadOnly() async throws {
+        let (input, profile) = fixture()
+        let encoder = JSONEncoder()
+        let originalItems = try encoder.encode(input.items)
+        let originalProfile = try encoder.encode(profile)
+        let originalTrack = try encoder.encode(input.styleTrack)
+        let originalSignals = input.items.map {
+            ($0.id, $0.owned, $0.status, $0.unconfirmedAttributes, $0.userDisliked)
+        }
+
+        let record = await LegacyStylingShadowRunner().compareOffline(
+            input: input, profile: profile
+        )
+
+        #expect(record.status == .completed)
+        #expect(try encoder.encode(input.items) == originalItems)
+        #expect(try encoder.encode(profile) == originalProfile)
+        #expect(try encoder.encode(input.styleTrack) == originalTrack)
+        let currentSignals = input.items.map {
+            ($0.id, $0.owned, $0.status, $0.unconfirmedAttributes, $0.userDisliked)
+        }
+        #expect(currentSignals.elementsEqual(originalSignals, by: { lhs, rhs in
+            lhs.0 == rhs.0 && lhs.1 == rhs.1 && lhs.2 == rhs.2
+                && lhs.3 == rhs.3 && lhs.4 == rhs.4
+        }))
+        #expect(record.candidates.allSatisfy { snapshot in
+            snapshot.candidate.garmentIDs.allSatisfy { id in
+                input.items.contains { $0.id == id && $0.owned }
+            }
+        })
+    }
+
 }
