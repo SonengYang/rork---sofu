@@ -629,7 +629,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
     }
 
     private func relationshipScore(_ relation: String, kind: AnchorRelationshipKind, garments: [StylingGarment]) -> Double? {
-        let observedGarments = observedGarments.map(confirmedRelationshipFacts)
+        let observedGarments = garments.map(confirmedRelationshipFacts)
         let parts = relation.split(separator: ":", maxSplits: 1).map(String.init)
         let value = (parts.last ?? relation).lowercased()
         let facts = observedGarments.map { garment in
