@@ -416,7 +416,9 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
                 entry.value >= 0.2 && entry.value.isFinite &&
                 (normalized(entry.key) == direction || garmentFacts.contains { fact in containsTerm(fact.1, entry.key) })
             }
-            if let strongest = matching.max(by: { $0.value < $1.value }) {
+            if let strongest = matching.max(by: { lhs, rhs in
+                lhs.value == rhs.value ? lhs.key > rhs.key : lhs.value < rhs.value
+            }) {
                 add("profile-history-style-track", "historicalStyle", min(3.5, strongest.value * 3.5), 0.78,
                     [strongest.key, String(format: "%.2f", strongest.value)],
                     "历史穿搭学习中，当前日期对应的风格轨道支持“\(strongest.key)”方向；仅作软加权。")
@@ -427,7 +429,9 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             (normalized(family.id) == normalized(candidate.styleDirection) ||
              garmentFacts.contains { containsTerm($0.1, family.id) })
         }
-        if let family = familyMatches.max(by: { $0.weight < $1.weight }) {
+        if let family = familyMatches.max(by: { lhs, rhs in
+            lhs.weight == rhs.weight ? lhs.id > rhs.id : lhs.weight < rhs.weight
+        }) {
             add("profile-dna-family-weight", "longTermStyle", min(3.0, family.weight * 3.0), 0.72,
                 [family.id, String(format: "%.2f", family.weight)],
                 "长期风格画像中的“\(family.id)”权重与本套方向相符。")

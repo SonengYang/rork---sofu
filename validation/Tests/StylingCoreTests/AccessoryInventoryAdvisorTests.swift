@@ -294,6 +294,84 @@ struct AccessoryInventoryAdvisorTests {
         #expect(decoded.isWishlistEntry == nil)
     }
 
+
+    @Test func garmentEvidenceOrderingIsStableAcrossFieldEvidenceInsertionOrdersAndCodableRoundTrip() throws {
+        let rows: [(key: String, evidence: StylingAttributeEvidence)] = [
+            ("a-kind", StylingAttributeEvidence(attribute: "accessoryKind", source: "manual-kind",
+                confirmationState: "manually_confirmed", confidence: 1, originalItemID: "a-scarf")),
+            ("a-color-z", StylingAttributeEvidence(attribute: "color", source: "z-source",
+                confirmationState: "manually_confirmed", confidence: 0.5, originalItemID: "a-scarf")),
+            ("a-color-a-verified", StylingAttributeEvidence(attribute: "color", source: "a-source",
+                confirmationState: "verified", confidence: 0.8, originalItemID: "a-scarf")),
+            ("a-color-a-high", StylingAttributeEvidence(attribute: "color", source: "a-source",
+                confirmationState: "manually_confirmed", confidence: 0.9, originalItemID: "a-scarf")),
+            ("a-color-a-low", StylingAttributeEvidence(attribute: "color", source: "a-source",
+                confirmationState: "manually_confirmed", confidence: 0.7, originalItemID: "a-scarf")),
+            ("a-metal", StylingAttributeEvidence(attribute: "metal", source: "manual-metal",
+                confirmationState: "manually_confirmed", confidence: 1, originalItemID: "a-scarf")),
+            ("b-kind", StylingAttributeEvidence(attribute: "accessoryKind", source: "manual-kind",
+                confirmationState: "manually_confirmed", confidence: 1, originalItemID: "b-scarf")),
+            ("b-color", StylingAttributeEvidence(attribute: "color", source: "manual-color",
+                confirmationState: "manually_confirmed", confidence: 1, originalItemID: "b-scarf")),
+            ("b-style", StylingAttributeEvidence(attribute: "style", source: "manual-style",
+                confirmationState: "manually_confirmed", confidence: 1, originalItemID: "b-scarf"))
+        ]
+        let orders = [
+            Array(rows.indices),
+            Array(rows.indices.reversed()),
+            [3, 8, 0, 4, 2, 7, 1, 6, 5],
+            [6, 2, 5, 0, 8, 3, 1, 7, 4],
+            [4, 1, 7, 2, 6, 0, 5, 8, 3]
+        ]
+        let expected = [
+            "a-scarf|accessoryKind|manual-kind|manually_confirmed|1.00",
+            "a-scarf|color|a-source|manually_confirmed|0.70",
+            "a-scarf|color|a-source|manually_confirmed|0.90",
+            "a-scarf|color|a-source|verified|0.80",
+            "a-scarf|color|z-source|manually_confirmed|0.50",
+            "a-scarf|metal|manual-metal|manually_confirmed|1.00",
+            "b-scarf|accessoryKind|manual-kind|manually_confirmed|1.00",
+            "b-scarf|color|manual-color|manually_confirmed|1.00",
+            "b-scarf|style|manual-style|manually_confirmed|1.00"
+        ]
+
+        for order in orders {
+            let aFields = Dictionary(uniqueKeysWithValues: order.compactMap { index -> (String, StylingAttributeEvidence)? in
+                let row = rows[index]
+                return row.evidence.originalItemID == "a-scarf" ? (row.key, row.evidence) : nil
+            })
+            let bFields = Dictionary(uniqueKeysWithValues: order.compactMap { index -> (String, StylingAttributeEvidence)? in
+                let row = rows[index]
+                return row.evidence.originalItemID == "b-scarf" ? (row.key, row.evidence) : nil
+            })
+            let garments = [
+                StylingGarment(id: "b-scarf", name: "围巾 B", role: .accessory,
+                    accessoryKind: .scarf, fieldEvidence: bFields),
+                StylingGarment(id: "a-scarf", name: "围巾 A", role: .accessory,
+                    accessoryKind: .scarf, fieldEvidence: aFields)
+            ]
+            let result = try #require(AccessoryInventoryAdvisor().assess(
+                registry: registry(), garments: garments,
+                observedValues: ["scene": "通勤"], coverage: completeCoverage()
+            ).first)
+
+            #expect(result.state == .availableToTry)
+            #expect(result.matchedGarmentIDs == ["a-scarf", "b-scarf"])
+            #expect(result.garmentEvidence.map {
+                "\($0.originalItemID)|\($0.attribute)|\($0.source)|\($0.confirmationState)|\(String(format: "%.2f", $0.confidence))"
+            } == expected)
+            #expect(result.garmentEvidence.count == rows.count)
+            #expect(result.garmentEvidence.allSatisfy {
+                $0.originalItemID == "a-scarf" || $0.originalItemID == "b-scarf"
+            })
+
+            let encoded = try JSONEncoder().encode(result)
+            let decoded = try JSONDecoder().decode(AccessoryInventoryAssessment.self, from: encoded)
+            #expect(decoded.garmentEvidence == result.garmentEvidence)
+            #expect(decoded == result)
+        }
+    }
+
     @Test func allSevenSuggestedAccessoryKindsReuseClassifierVocabulary() {
         let fixtures: [(String, StylingAccessoryKind)] = [
             ("围巾", .scarf), ("腰带", .belt), ("手表", .watch), ("帽子", .hat),

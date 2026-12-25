@@ -131,7 +131,28 @@ struct AccessoryInventoryAdvisor: Sendable {
         reason: String? = nil,
         coverage: AccessoryInventoryCoverage
     ) -> AccessoryInventoryAssessment {
-        let evidence = (matched + ambiguous).flatMap { Array(($0.fieldEvidence ?? [:]).values) }
+        let evidence = (matched + ambiguous)
+            .flatMap { Array(($0.fieldEvidence ?? [:]).values) }
+            .sorted { lhs, rhs in
+                if lhs.originalItemID != rhs.originalItemID {
+                    return lhs.originalItemID < rhs.originalItemID
+                }
+                if lhs.attribute != rhs.attribute { return lhs.attribute < rhs.attribute }
+                if lhs.source != rhs.source { return lhs.source < rhs.source }
+                if lhs.confirmationState != rhs.confirmationState {
+                    return lhs.confirmationState < rhs.confirmationState
+                }
+                if lhs.confidence.isNaN || rhs.confidence.isNaN {
+                    if lhs.confidence.isNaN != rhs.confidence.isNaN {
+                        return !lhs.confidence.isNaN
+                    }
+                    return lhs.confidence.bitPattern < rhs.confidence.bitPattern
+                }
+                if lhs.confidence != rhs.confidence {
+                    return lhs.confidence < rhs.confidence
+                }
+                return lhs.confidence.bitPattern < rhs.confidence.bitPattern
+            }
         return AccessoryInventoryAssessment(
             ruleID: rule.id,
             suggestedType: rule.suggestedType,

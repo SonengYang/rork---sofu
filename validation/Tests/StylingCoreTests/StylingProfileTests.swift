@@ -39,6 +39,38 @@ struct StylingProfileTests {
         #expect(preferences.styleTrackMaterialWeights?["挺括"] == 0.75)
     }
 
+
+    @Test func equalHistoricalStyleWeightsUseLexicalTieBreakRegardlessOfInsertionOrder() async throws {
+        let garments = [
+            StylingGarment(id: "top", name: "a-minimal 上衣", role: .top, styleCues: ["a-minimal"]),
+            StylingGarment(id: "bottom", name: "直筒裤", role: .bottom)
+        ]
+        let candidate = StylingCandidate(garmentIDs: ["top", "bottom"], styleDirection: "minimal")
+        let styleEntries = [("minimal", 0.8), ("a-minimal", 0.8)]
+        let familyEntries = [
+            FamilyWeight(id: "minimal", weight: 0.8),
+            FamilyWeight(id: "a-minimal", weight: 0.8)
+        ]
+        let orders = [[0, 1], [1, 0]]
+
+        for order in orders {
+            let styleWeights = Dictionary(uniqueKeysWithValues: order.map { styleEntries[$0] })
+            let familyWeights = order.map { familyEntries[$0] }
+            let result = try await StylingRuleEvaluator().evaluate(
+                candidate, garments: garments,
+                preferences: StylingPreferenceProfile(
+                    styleTrackStyleWeights: styleWeights,
+                    styleFamilyWeights: familyWeights
+                ),
+                body: nil, request: StylingRequest()
+            )
+            let evidence = result.styleProfileEvidence ?? []
+            #expect(evidence.first { $0.id == "profile-history-style-track" }?.matchedFacts.first == "a-minimal")
+            #expect(evidence.first { $0.id == "profile-dna-family-weight" }?.matchedFacts.first == "a-minimal")
+            #expect(!result.hasHardViolation)
+        }
+    }
+
     @Test func personalStyleScoreUsesExplicitColorsMaterialsFitsAndDNA() async throws {
         let garments = [
             StylingGarment(id: "top", name: "黑色挺括宽松上衣", role: .top,
