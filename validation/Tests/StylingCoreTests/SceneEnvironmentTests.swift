@@ -1911,10 +1911,23 @@ struct SceneEnvironmentTests {
             (.practicality, 0.08), (.wardrobeDiscovery, 0.06),
             (.simplicity, 0.05), (.diversity, 0.05)
         ]
-        func weights(reverse: Bool) -> StylingWeights {
-            let ordered = reverse ? Array(dimensions.reversed()) : dimensions
-            return StylingWeights(values: Dictionary(uniqueKeysWithValues: ordered))
+        var rotated = Array(dimensions[3...]) + Array(dimensions[..<3])
+        var shuffled = dimensions
+        var seed: UInt64 = 0x5EED_CAFE
+        for index in stride(from: shuffled.count - 1, through: 1, by: -1) {
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1
+            let swapIndex = Int(seed % UInt64(index + 1))
+            shuffled.swapAt(index, swapIndex)
         }
+        let interleaved = dimensions.enumerated().sorted {
+            ($0.offset.isMultiple(of: 2) ? 0 : 1, -$0.offset)
+                < ($1.offset.isMultiple(of: 2) ? 0 : 1, -$1.offset)
+        }.map(\\.element)
+        let orders = [dimensions, Array(dimensions.reversed()), rotated, shuffled, interleaved]
+        let weightVariants = orders.map {
+            StylingWeights(values: Dictionary(uniqueKeysWithValues: $0))
+        }
+
         let first = StylingCandidate(id: "weight-order-a", garmentIDs: ["garment-a"], styleDirection: "简约")
         let second = StylingCandidate(id: "weight-order-b", garmentIDs: ["garment-b"], styleDirection: "街头")
         let feedback = StylingFeedbackEvaluationEvidence(
@@ -1944,13 +1957,36 @@ struct SceneEnvironmentTests {
         ]
         let request = StylingRequest(requestedLookCount: 2)
         let ranker = StylingCandidateRanker()
-        let forward = ranker.rankWithAudit([first, second], evaluations: evaluations, request: request, weights: weights(reverse: false))
-        let reversed = ranker.rankWithAudit([first, second], evaluations: evaluations, request: request, weights: weights(reverse: true))
-        #expect(reversed.candidates.map(\.id) == forward.candidates.map(\.id))
-        #expect(reversed.audit.orderedCandidateIDs == forward.audit.orderedCandidateIDs)
-        let forwardPenalty = forward.audit.adjustments.filter { $0.kind == .feedbackPreference }.map(\.amount)
-        let reversedPenalty = reversed.audit.adjustments.filter { $0.kind == .feedbackPreference }.map(\.amount)
-        #expect(reversedPenalty == forwardPenalty)
+        let ranked = weightVariants.map {
+            ranker.rankWithAudit([first, second], evaluations: evaluations, request: request, weights: $0)
+        }
+        let baselineRanked = ranked[0]
+        let baselineOrder = baselineRanked.candidates.map(\\.id)
+        let baselinePenalty = baselineRanked.audit.adjustments
+            .filter { $0.kind == .feedbackPreference }
+            .sorted { $0.candidateID < $1.candidateID }
+            .map(\\.amount)
+        let totalWeight = dimensions.reduce(0.0) { $0 + $1.1 }
+        let expectedFeedbackContribution = feedback.scoreDelta
+            * (weightVariants[0].values[feedback.dimension] ?? 0) / totalWeight
+        let expectedRuleBaseScore = evaluations[0].weightedScore - expectedFeedbackContribution
+        let expectedFeedbackPenalty = min(
+            ranker.maximumFeedbackPenalty,
+            (-feedback.scoreDelta) * (weightVariants[0].values[feedback.dimension] ?? 0) / totalWeight
+        )
+        #expect(abs(expectedRuleBaseScore - 50.088) < 0.000_000_1)
+        #expect(abs(expectedFeedbackPenalty - 0.088) < 0.000_000_1)
+
+        for result in ranked.dropFirst() {
+            #expect(result.candidates.map(\\.id) == baselineOrder)
+            #expect(result.audit.orderedCandidateIDs == baselineRanked.audit.orderedCandidateIDs)
+            let penalties = result.audit.adjustments
+                .filter { $0.kind == .feedbackPreference }
+                .sorted { $0.candidateID < $1.candidateID }
+                .map(\\.amount)
+            #expect(penalties == baselinePenalty)
+            #expect(abs((evaluations[0].weightedScore - expectedFeedbackContribution) - expectedRuleBaseScore) < 0.000_000_1)
+        }
 
         let wardrobe = [
             StylingGarment(id: "engine-top", name: "衬衫", role: .top, formality: 2),
@@ -1958,14 +1994,16 @@ struct SceneEnvironmentTests {
             StylingGarment(id: "engine-shoes", name: "鞋履", role: .shoes, formality: 2)
         ]
         let engineRequest = StylingRequest(requestedLookCount: 2)
-        let engineForward = try await StylingEngine(weights: weights(reverse: false)).recommend(
-            garments: wardrobe, preferences: StylingPreferenceProfile(), request: engineRequest
-        )
-        let engineReversed = try await StylingEngine(weights: weights(reverse: true)).recommend(
-            garments: wardrobe, preferences: StylingPreferenceProfile(), request: engineRequest
-        )
-        #expect(engineReversed.candidates.map(\.id) == engineForward.candidates.map(\.id))
-        #expect(engineReversed.evaluations.map(\.weightedScore) == engineForward.evaluations.map(\.weightedScore))
+        let engineResults = try await weightVariants.map { weights in
+            try await StylingEngine(weights: weights).recommend(
+                garments: wardrobe, preferences: StylingPreferenceProfile(), request: engineRequest
+            )
+        }
+        let baselineEngine = engineResults[0]
+        for result in engineResults.dropFirst() {
+            #expect(result.candidates.map(\\.signature) == baselineEngine.candidates.map(\\.signature))
+            #expect(result.candidates.map(\\.garmentIDs) == baselineEngine.candidates.map(\\.garmentIDs))
+            #expect(result.evaluations.map(\\.weightedScore) == baselineEngine.evaluations.map(\\.weightedScore))
+        }
     }
-
 }
