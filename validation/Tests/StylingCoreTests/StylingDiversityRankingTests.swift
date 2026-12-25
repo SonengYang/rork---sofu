@@ -405,3 +405,27 @@ struct StylingDiversityRankingTests {
 
 
 }
+
+
+extension StylingDiversityRankingTests {
+    @Test func overlapAndRepeatedStylePenaltiesStayInsideQualityWindowButRecentRepeatRemainsIndependent() {
+        let best = candidate("quality-best", garments: ["shared-top", "shared-bottom"])
+        let outsideWindow = candidate("quality-outside", garments: ["shared-top", "shared-bottom"])
+        let result = StylingCandidateRanker().rankWithAudit(
+            [best, outsideWindow],
+            evaluations: [
+                evaluation("quality-best", score: 90),
+                evaluation("quality-outside", score: 80)
+            ],
+            request: StylingRequest(
+                recentOutfitSignatures: [outsideWindow.signature],
+                requestedLookCount: 2
+            ),
+            weights: StylingWeights()
+        )
+        let adjustments = result.audit.adjustments.filter { $0.candidateID == outsideWindow.id }
+        #expect(!adjustments.contains { $0.kind == .similarity })
+        #expect(!adjustments.contains { $0.kind == .repeatedStyleDirection })
+        #expect(adjustments.contains { $0.kind == .recentRepeat })
+    }
+}
