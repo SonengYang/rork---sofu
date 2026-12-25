@@ -132,6 +132,27 @@ enum StylingAnchorEvaluator {
         strategy: String,
         garments: [StylingGarment]
     ) -> (Double, Double, String, [String])? {
+        if strategy == "earth_tone" {
+            let readableColors = garments.compactMap { garment -> (String, String)? in
+                guard let family = garment.colorFamily else { return nil }
+                let value = family.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !value.isEmpty else { return nil }
+                return (garment.id, value)
+            }
+            guard !readableColors.isEmpty else { return nil }
+            let earth = readableColors.filter { _, family in
+                ["棕", "驼", "卡其", "米", "咖", "橄榄", "军绿", "砖红", "焦糖"]
+                    .contains(where: family.contains)
+            }.count
+            let score = earth >= max(1, readableColors.count / 2) ? 92.0 : 48.0
+            return (
+                score,
+                0.78,
+                "根据已确认且非空的 colorFamily 计算大地色覆盖率；缺失或未确认颜色不计入分母。",
+                readableColors.map { "\($0.0):\($0.1)" }
+            )
+        }
+
         let colors = garments.compactMap { garment -> (String, Double, Double)? in
             guard let hex = garment.colorHex, let hsv = hsv(hex) else { return nil }
             return (garment.id, hsv.hue, hsv.saturation)
@@ -154,11 +175,6 @@ enum StylingAnchorEvaluator {
         case "low_saturation": score = meanSaturation <= 0.48 ? 94 : (meanSaturation <= 0.65 ? 70 : 40)
         case "low_contrast": score = meanHue <= 65 ? 92 : (meanHue <= 90 ? 68 : 42)
         case "pastel": score = meanSaturation <= 0.38 ? 92 : (meanSaturation <= 0.55 ? 68 : 40)
-        case "earth_tone":
-            let earth = garments.compactMap(\.colorFamily).filter {
-                ["棕", "驼", "卡其", "米", "咖", "橄榄", "军绿", "砖红", "焦糖"].contains(where: $0.contains)
-            }.count
-            score = earth >= max(1, garments.count / 2) ? 92 : 48
         default: return nil
         }
         return (score, 0.78, "根据已记录的色相距离与饱和度计算；未读取到的颜色不参与。", colors.map { "\($0.0):hue=\(Int($0.1.rounded())),sat=\(String(format: "%.2f", $0.2))" })

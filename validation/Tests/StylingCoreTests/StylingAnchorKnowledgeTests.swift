@@ -193,4 +193,172 @@ struct StylingAnchorKnowledgeTests {
         #expect(principle.materialRelationships.isEmpty)
         #expect(principle.silhouetteRelationships.isEmpty)
     }
+
+    @Test func earthToneCoverageIgnoresMissingAndUnconfirmedAdapterColors() {
+        var unconfirmed = Item(
+            id: "earth-unconfirmed",
+            name: "未确认红色上衣",
+            slot: .top,
+            color: "#FF0000",
+            colorName: "红色",
+            tone: .warm,
+            isAccent: false,
+            style: [],
+            tags: [],
+            formality: 3,
+            minTemp: 5,
+            maxTemp: 25,
+            owned: true,
+            img: "fixture"
+        )
+        unconfirmed.unconfirmedAttributes = ["colorName"]
+
+        let earth = Item(
+            id: "earth-confirmed",
+            name: "棕色上衣",
+            slot: .top,
+            color: "#8B7355",
+            colorName: "棕色",
+            tone: .warm,
+            isAccent: false,
+            style: [],
+            tags: [],
+            formality: 3,
+            minTemp: 5,
+            maxTemp: 25,
+            owned: true,
+            img: "fixture"
+        )
+        let missingA = Item(
+            id: "earth-missing-a",
+            name: "缺少颜色名称A",
+            slot: .top,
+            color: "#0000FF",
+            colorName: "",
+            tone: .warm,
+            isAccent: false,
+            style: [],
+            tags: [],
+            formality: 3,
+            minTemp: 5,
+            maxTemp: 25,
+            owned: true,
+            img: "fixture"
+        )
+        let missingB = Item(
+            id: "earth-missing-b",
+            name: "缺少颜色名称B",
+            slot: .top,
+            color: "#00FF00",
+            colorName: "",
+            tone: .warm,
+            isAccent: false,
+            style: [],
+            tags: [],
+            formality: 3,
+            minTemp: 5,
+            maxTemp: 25,
+            owned: true,
+            img: "fixture"
+        )
+        let garments = [earth, unconfirmed, missingA, missingB].map(LegacyItemAdapter.project)
+        #expect(garments[0].colorFamily == "棕色")
+        #expect(garments[1].colorFamily == nil)
+        #expect(garments[2].colorFamily == nil)
+        #expect(garments[3].colorFamily == nil)
+
+        let principle = StylePrinciple(
+            id: "earth-tone-provenance",
+            family: "自然",
+            visualPrinciples: [],
+            silhouetteRelationships: [],
+            colorRelationships: [],
+            materialRelationships: [],
+            everydayTranslation: "使用自然大地色。",
+            expression: .understated,
+            designProfile: StyleAnchorDesignProfile(category: "自然", colorStrategy: "earth_tone")
+        )
+        let candidate = StylingCandidate(
+            id: "earth-tone-candidate",
+            garmentIDs: garments.map(\.id),
+            styleDirection: "自然"
+        )
+        let evidence = StylingAnchorEvaluator.evidence(
+            for: [principle],
+            candidate: candidate,
+            garments: garments,
+            preferences: StylingPreferenceProfile()
+        )
+        let color = evidence.first { $0.parameterKey == "colorStrategy" }
+        #expect(color?.score == 92)
+        #expect(color?.observedValues == ["earth-confirmed:棕色"])
+    }
+
+    @Test func legacyEarthToneCoverageRetainsHistoricalBehaviorWithoutMetadata() {
+        let garments = [
+            StylingGarment(
+                id: "legacy-earth",
+                name: "旧负载棕色上衣",
+                role: .top,
+                colorFamily: "棕色"
+            ),
+            StylingGarment(
+                id: "legacy-blue",
+                name: "旧负载蓝色下装",
+                role: .bottom,
+                colorFamily: "蓝色"
+            )
+        ]
+        let principle = StylePrinciple(
+            id: "legacy-earth-tone",
+            family: "自然",
+            visualPrinciples: [],
+            silhouetteRelationships: [],
+            colorRelationships: [],
+            materialRelationships: [],
+            everydayTranslation: "使用自然大地色。",
+            expression: .understated,
+            designProfile: StyleAnchorDesignProfile(category: "自然", colorStrategy: "earth_tone")
+        )
+        let evidence = StylingAnchorEvaluator.evidence(
+            for: [principle],
+            candidate: StylingCandidate(
+                id: "legacy-earth-candidate",
+                garmentIDs: garments.map(\.id),
+                styleDirection: "自然"
+            ),
+            garments: garments,
+            preferences: StylingPreferenceProfile()
+        )
+        #expect(evidence.first { $0.parameterKey == "colorStrategy" }?.score == 92)
+    }
+
+    @Test func earthToneProducesNoEvidenceWhenNoReadableColorFamilyExists() {
+        let garments = [
+            StylingGarment(id: "empty-color-a", name: "空颜色A", role: .top, colorFamily: " "),
+            StylingGarment(id: "empty-color-b", name: "空颜色B", role: .bottom, colorFamily: nil)
+        ]
+        let principle = StylePrinciple(
+            id: "empty-earth-tone",
+            family: "自然",
+            visualPrinciples: [],
+            silhouetteRelationships: [],
+            colorRelationships: [],
+            materialRelationships: [],
+            everydayTranslation: "使用自然大地色。",
+            expression: .understated,
+            designProfile: StyleAnchorDesignProfile(category: "自然", colorStrategy: "earth_tone")
+        )
+        let evidence = StylingAnchorEvaluator.evidence(
+            for: [principle],
+            candidate: StylingCandidate(
+                id: "empty-earth-candidate",
+                garmentIDs: garments.map(\.id),
+                styleDirection: "自然"
+            ),
+            garments: garments,
+            preferences: StylingPreferenceProfile()
+        )
+        #expect(!evidence.contains { $0.parameterKey == "colorStrategy" })
+    }
 }
