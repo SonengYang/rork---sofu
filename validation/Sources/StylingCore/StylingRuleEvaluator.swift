@@ -11,7 +11,7 @@ private func confirmedPreferenceFacts(_ source: StylingGarment) -> StylingGarmen
     }
     if !StylingAttributeConfirmation.isConfirmed("fabric", for: source) { garment.fabric = nil }
     if !StylingAttributeConfirmation.isConfirmed("materialFeel", for: source) { garment.materialFeel = nil }
-    if !StylingAttributeConfirmation.isConfirmed("colorName", aliases: ["color"], for: source) {
+    if !StylingAttributeConfirmation.isConfirmed("colorName", aliases: StylingAttributeConfirmation.canonicalAliases(for: "colorName"), for: source) {
         garment.colorFamily = nil
     }
     if !StylingAttributeConfirmation.isConfirmed("style", for: source) { garment.styleCues = [] }
@@ -28,7 +28,7 @@ import Foundation
 /// Confirmed projection for legacy StylePrinciple relationships; name and garmentKind remain identity fields.
 private func confirmedRelationshipFacts(_ source: StylingGarment) -> StylingGarment {
     var g = source
-    if !StylingAttributeConfirmation.isConfirmed("color", aliases: ["colorName"], for: source) { g.colorHex = nil; g.colorFamily = nil; g.colorTone = nil }
+    if !StylingAttributeConfirmation.isConfirmed("color", aliases: StylingAttributeConfirmation.canonicalAliases(for: "color"), for: source) { g.colorHex = nil; g.colorFamily = nil; g.colorTone = nil }
     if !StylingAttributeConfirmation.isConfirmed("silhouette", for: source) { g.silhouette = nil }
     if !StylingAttributeConfirmation.isConfirmed("fit", for: source) { g.fit = nil }
     if !StylingAttributeConfirmation.isConfirmed("length", for: source) { g.length = nil }
