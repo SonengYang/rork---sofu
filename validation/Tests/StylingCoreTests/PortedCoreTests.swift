@@ -1349,8 +1349,9 @@ extension StylingCoreTests {
         return [
             StylingGarment(
                 id: "explore-feature-top", name: "普通上衣", role: .top,
+                colorFamily: "红色",
                 styleCues: ["极简"], fabric: "羊毛", materialFeel: "柔软",
-                warmthLevel: 5, seasonTags: ["冬"], colorFamily: "红色",
+                warmthLevel: 5, seasonTags: ["冬"],
                 fieldEvidence: evidence
             ),
             StylingGarment(id: "explore-neutral-top", name: "基础上衣", role: .top),
