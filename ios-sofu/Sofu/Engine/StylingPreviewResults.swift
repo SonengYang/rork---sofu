@@ -218,8 +218,10 @@ struct StylingPreviewResults {
                        trip: (context: TravelAdvisor.Context, items: [Item])? = nil) -> Self {
         let looks = result.candidates.prefix(3).map { candidate -> Look in
             let evaluation = result.evaluations.first { $0.candidateID == candidate.id }
+            let layeredCold = candidate.generationSource == "wardrobe_layered" &&
+                evaluation?.findings.contains { $0.code == "below_comfort_temperature" } == true
             let weatherLimit = evaluation?.dimensionScores.first {
-                $0.dimension == .lifestyleFit && $0.score < StylingRuleEvaluator.weatherBaseline
+                $0.dimension == .lifestyleFit && (layeredCold || $0.score < StylingRuleEvaluator.weatherBaseline)
             }
             // The weather explanation below already names each affected item.
             // Keep fit findings together on the line travel advice cannot replace.

@@ -948,6 +948,12 @@ final class SofuStore {
         // and construction text. Stamp only the resolved signal for relevant
         // trips, including false so pre-check stamps cannot revive old advice.
         var context = evidence.digest
+        // The rounded daily temperature can stay unchanged while the coldest hour changes.
+        if pieces.filter({ $0.slot == .top }).count == 2, pieces.contains(where: \.confirmedMiddleLayer) {
+            let city = shifted(weather(on: plan.date) ?? .unknown, v11.todayInput[plan.date]?.tempShift ?? 0)
+            let rated = pieces.filter { $0.slot != .bag && $0.slot != .acc }.allSatisfy(\.hasLayerWarmthEvidence)
+            context += "|layers:\(city.coldest):\(rated)"
+        }
         if evidence.checksHeels {
             context += pieces.contains(where: { TravelAdvisor.isHeel($0) }) ? "|heel:1" : "|heel:0"
         }

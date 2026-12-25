@@ -4,7 +4,7 @@ import Testing
 
 struct StylingIntegrationTests {
     @Test func confirmedMiddleLayerPlanner() async throws {
-        for mode in ["cold", "coat", "shirt", "knit", "mild", "tight", "unknown", "washing", "unverified", "noFit", "noWarmth", "noWeather"] {
+        for mode in ["complete", "thinLegs", "pending", "cold", "coat", "shirt", "knit", "mild", "tight", "unknown", "washing", "unverified", "noFit", "noWarmth", "noWeather"] {
             var b = fixture()
             b.excluding = []
             b.lockedItemId = ["coat", "shirt", "knit"].contains(mode) ? mode : "shoes"
@@ -34,6 +34,11 @@ struct StylingIntegrationTests {
             if mode == "unverified" { mid.unconfirmedAttributes = ["tags"] }
             if mode == "noFit" { coat.fit = nil; coat.fitFeedback = "large" }
             if mode == "noWarmth" { b.items[0].warmth = nil }
+            if ["complete", "thinLegs", "pending"].contains(mode) {
+                b.items[1].warmth = mode == "thinLegs" ? 1 : 5
+                b.items[2].warmth = 2
+                if mode == "pending" { b.items[1].unconfirmedAttributes = ["warmth"] }
+            }
             b.items += [mid, coat]
             b.occasion = .commute
             b.ctx.occasion = .commute
@@ -46,7 +51,17 @@ struct StylingIntegrationTests {
             let layered = cards.first { $0.ids.sorted() == ids }
             #expect(!cards.isEmpty)
             #expect(cards.allSatisfy { $0.ids.contains(b.lockedItemId!) })
-            if ["cold", "coat", "shirt", "knit"].contains(mode) {
+            if ["complete", "thinLegs", "pending", "cold"].contains(mode) {
+                let candidate = try #require(r.candidates.first { $0.garmentIDs.sorted() == ids })
+                let evaluation = try #require(r.evaluations.first { $0.candidateID == candidate.id })
+                let weather = try #require(evaluation.dimensionScores.first { $0.dimension == .lifestyleFit })
+                print("THERMAL", mode, weather.score, evaluation.weightedScore, layered?.reasons ?? [])
+                #expect(weather.score == (mode == "complete" ? 88 : 79))
+                #expect(layered?.reasons.joined().contains(weather.explanation) == true)
+                #expect(weather.explanation.contains("整套") == (mode == "complete"))
+                #expect(weather.explanation.contains("轻衬衫"))
+            }
+            if ["complete", "thinLegs", "pending", "cold", "coat", "shirt", "knit"].contains(mode) {
                 #expect(layered?.reasons.joined().contains("轻衬衫 → 上衣 A → 外套") == true)
                 #expect(layered?.score != nil)
                 if mode == "cold" {

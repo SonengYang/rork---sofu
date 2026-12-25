@@ -15,7 +15,7 @@ COPIES = {
     "StylingHardConstraintChecker.swift", "StylingRuleEvaluator.swift",
 }
 LINKS = {"FlairTechniques.swift", "StylingPreviewResults.swift",
-         "TravelAdvisor.swift", "WearHistory.swift"}
+         "TravelAdvisor.swift", "WearHistory.swift", "Warmth.swift"}
 STUB = "LegacyValidationStubs.swift"
 
 

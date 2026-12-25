@@ -4,6 +4,8 @@ enum Slot: String { case top, bottom, outer, shoes, bag, acc }
 enum ClothingStatus { case clean, dirty, washing, stored }
 enum ColorTone { case warm, cool, neutral }
 struct Item: Sendable {
+    enum Accessory { case scarf, hat }
+    var accKind: Accessory? = nil
     var decidedAccessory = false
     var source: String? = nil
     var unconfirmedAttributes: [String]?

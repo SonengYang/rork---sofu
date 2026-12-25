@@ -50,6 +50,22 @@ struct LegacyStylingShadowRunner: Sendable {
             }
             engine.ranker = planner
         }
+        // Only the planner knows the original garments and the day's full temperature range.
+        if var rules = engine.evaluator as? StylingRuleEvaluator, !input.city.isUnknown,
+           garments.contains(where: { $0.legacyTags?.contains("中间层") == true }) {
+            let city = input.city
+            let items = Dictionary(input.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            rules.layersCoverCold = { ids in
+                let outfit = ids.compactMap { items[$0] }
+                // Never let Warmth's legacy name/range fallbacks or hypothetical thermals
+                // cancel a recorded comfort warning. Count only the five essential pieces.
+                guard outfit.count == 5, outfit.allSatisfy(\.hasLayerWarmthEvidence),
+                      !Warmth.wearsShortSkirt(outfit) else { return false }
+                let fit = Warmth.fit(outfit, city: city)
+                return fit.have >= fit.needed && !fit.thermalTop && !fit.thermalBottom && fit.excess == 0
+            }
+            engine.evaluator = rules
+        }
         var result = try await engine.recommend(
             garments: garments,
             preferences: preferences,

@@ -414,8 +414,8 @@ struct Input {
     static func layeredTryOn() {
         let shirt = Item(kind: "shirt", name: "轻衬衫", warmth: 1, id: "shirt", slot: .top)
         let coat = Item(name: "外套", fit: "loose", warmth: 4, id: "coat", slot: .outer)
-        let pants = Item(name: "直筒裤", id: "trousers", slot: .bottom)
-        let shoes = Item(name: "平底鞋", id: "shoes", slot: .shoes)
+        let pants = Item(name: "直筒裤", warmth: 4, id: "trousers", slot: .bottom)
+        let shoes = Item(name: "平底鞋", warmth: 4, id: "shoes", slot: .shoes)
         var mid = Item(name: "针织衫", warmth: 3, id: "knit", slot: .top)
         let legacy = Layering.wearOrder([coat, mid, shirt])
         precondition(legacy.map(\.id) == ["shirt", "knit", "coat"])
@@ -428,14 +428,24 @@ struct Input {
             let store = Store()
             let selected = [coat, mid, shirt, shoes, pants]
             store.state.items = selected
+            store.state.forecast = [City(name: "样本", district: "", low: 6, high: 8, sky: "晴", wind: 1, forDate: store.displayKey)]
             precondition(store.adoptInspiration(date: store.displayKey, expected: nil, occasion: .commute,
-                intent: nil, lock: shoes.id, pieces: selected, reasons: [], updateLock: true) == nil)
+                intent: nil, lock: shoes.id, pieces: selected, reasons: ["整套保暖量够用"], updateLock: true) == nil)
             precondition(store.plan?.lockedItemId == shoes.id && store.plan?.baseItemIds == selected.map(\.id))
             let ordered = Layering.wearOrder(store.items())
             precondition(ordered.map(\.id) == ["shirt", "knit", "coat", "trousers", "shoes"], "wrong order for \(marker): \(ordered.map(\.id))")
             precondition(Store.tryOnPiece(mid, in: ordered).line.contains("middle layer"))
             precondition(Store.tryOnPiece(shirt, in: ordered).line.contains("innermost"))
             precondition(Store.tryOnPiece(coat, in: ordered).line.contains("outermost"))
+            if marker == "中间层" {
+                precondition(store.curation?.reason == "整套保暖量够用")
+                store.state.forecast[0].low = 5
+                precondition(store.state.forecast[0].feelsLike == 6)
+                precondition(store.curation?.reason != "整套保暖量够用", "coldest changed but layered claim survived")
+                store.state.forecast[0].low = 6
+                store.state.items[4].unconfirmedAttributes = ["warmth"]
+                precondition(store.curation?.reason != "整套保暖量够用" && store.plan?.lockedItemId == shoes.id)
+            }
             store.state.items[1].status = .washing
             precondition(store.inspirationIssue(store.plan!, pieces: store.items()) != nil)
         }

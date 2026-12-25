@@ -125,6 +125,13 @@ enum LegacyItemAdapter {
 }
 
 extension Item {
+    nonisolated var hasLayerWarmthEvidence: Bool {
+        (1...5).contains(warmth ?? 0) && minTemp <= maxTemp &&
+        unconfirmedAttributes?.contains(where: {
+            ["warmth", "mintemp", "maxtemp"].contains($0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+        }) != true
+    }
+
     // Only an explicit role can opt an item into a layered foundation. A stored
     // kind alone may have come from SlotRules or a migration based on the name.
     nonisolated static func isMiddleMarker(_ tag: String) -> Bool {

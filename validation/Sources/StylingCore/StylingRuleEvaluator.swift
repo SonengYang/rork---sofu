@@ -22,6 +22,8 @@ extension StylingGarment {
 /// A transparent, deterministic first-pass evaluator. Scores are decision support,
 /// not claims of objective beauty. Unknown facts receive neutral treatment.
 struct StylingRuleEvaluator: StylingCandidateEvaluating {
+    var layersCoverCold: (@Sendable ([String]) -> Bool)?
+
     func evaluate(
         _ candidate: StylingCandidate,
         garments: [StylingGarment],
@@ -72,7 +74,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             score(.visualHarmony, visualHarmony(selected)),
             score(.materialHarmony, materialHarmony(selected)),
             score(.proportion, proportion(candidate, garments: selected, body: body)),
-            score(.lifestyleFit, lifestyleFit(selected, context: request.lifestyle)),
+            score(.lifestyleFit, lifestyleFit(selected, context: request.lifestyle, layered: candidate.generationSource == "wardrobe_layered")),
             occasionFit(selected, occasion: request.lifestyle.occasion),
             score(.practicality, practicality(selected, context: request.lifestyle)),
             score(.wardrobeDiscovery, wardrobeDiscovery(candidate, garments: selected)),
@@ -304,14 +306,19 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
     // Every deduction below records the corresponding practical limitation.
     static let weatherBaseline = 88.0
 
-    private func lifestyleFit(_ garments: [StylingGarment], context: StylingLifestyleContext) -> (Double, String, Double) {
+    private func lifestyleFit(_ garments: [StylingGarment], context: StylingLifestyleContext, layered: Bool) -> (Double, String, Double) {
         var result = Self.weatherBaseline
         var notes: [String] = []
         if let temperature = context.weather.feelsLikeCelsius {
             for garment in garments {
                 if let min = garment.minimumComfortTemperature, temperature < Double(min) {
-                    result -= 9
-                    notes.append("\(garment.name)可能偏薄")
+                    if layered, garment.legacyTags?.contains("内搭") == true,
+                       layersCoverCold?(garments.filter { $0.role != .accessory && $0.role != .bag }.map(\.id)) == true {
+                        notes.append("\(garment.name)单穿可能偏薄，按记录叠穿后整套保暖量够用。")
+                    } else {
+                        result -= 9
+                        notes.append("\(garment.name)可能偏薄")
+                    }
                 }
                 if let max = garment.maximumComfortTemperature, temperature > Double(max) {
                     result -= 7
