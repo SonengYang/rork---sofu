@@ -253,3 +253,65 @@ extension StylingModelDecodingTests {
         #expect(!outfit.contains { $0.id == "outfit-silhouette-rhythm" })
     }
 }
+
+extension StylingModelDecodingTests {
+    @Test func garmentAndBodyConfidenceInitializersNeutralizeNonFiniteValues() {
+        for invalid in [Double.nan, Double.infinity, -Double.infinity] {
+            let garment = StylingGarment(id: "nonfinite-confidence", name: "上衣", role: .top,
+                fieldConfidence: ["silhouette": invalid])
+            #expect(garment.fieldConfidence["silhouette"] == 0)
+
+            let body = BodyProportionProfile(confidence: invalid)
+            #expect(body.confidence == 0)
+        }
+    }
+
+    @Test func stylingWeatherInitializerAndDecoderTreatAllNonFiniteObservationsAsMissing() throws {
+        let decoder = JSONDecoder()
+        decoder.nonConformingFloatDecodingStrategy = .convertFromString(
+            positiveInfinity: "Infinity", negativeInfinity: "-Infinity", nan: "NaN"
+        )
+        for invalid in [Double.nan, Double.infinity, -Double.infinity] {
+            let initialized = StylingWeather(
+                feelsLikeCelsius: invalid, humidityPercent: invalid,
+                precipitationProbability: invalid, windSpeedKPH: invalid
+            )
+            #expect(initialized.feelsLikeCelsius == nil)
+            #expect(initialized.humidityPercent == nil)
+            #expect(initialized.precipitationProbability == nil)
+            #expect(initialized.windSpeedKPH == nil)
+
+            let token: String
+            if invalid.isNaN { token = "NaN" }
+            else if invalid.sign == .minus { token = "-Infinity" }
+            else { token = "Infinity" }
+            let json = """
+            {"feelsLikeCelsius":"\(token)","humidityPercent":"\(token)",
+             "precipitationProbability":"\(token)","windSpeedKPH":"\(token)"}
+            """
+            let decoded = try decoder.decode(StylingWeather.self, from: Data(json.utf8))
+            #expect(decoded.feelsLikeCelsius == nil)
+            #expect(decoded.humidityPercent == nil)
+            #expect(decoded.precipitationProbability == nil)
+            #expect(decoded.windSpeedKPH == nil)
+        }
+    }
+
+    @Test func canonicalColorAliasesRejectColorFamilyOnlyUnconfirmedEvidence() {
+        let garment = StylingGarment(
+            id: "color-family-unconfirmed", name: "红色上衣", role: .top, colorFamily: "红",
+            fieldEvidence: ["colorFamily": StylingAttributeEvidence(
+                attribute: "colorFamily", source: "AI", confirmationState: "ai_unconfirmed",
+                confidence: 0, originalItemID: "color-family-unconfirmed"
+            )]
+        )
+        #expect(StylingAttributeConfirmation.canonicalAliases(for: "color") == ["colorName", "colorFamily"])
+        #expect(StylingAttributeConfirmation.canonicalAliases(for: "colorName") == ["colorFamily"])
+        #expect(!StylingAttributeConfirmation.isConfirmed(
+            "color", aliases: StylingAttributeConfirmation.canonicalAliases(for: "color"), for: garment
+        ))
+        #expect(!StylingAttributeConfirmation.isConfirmed(
+            "colorName", aliases: StylingAttributeConfirmation.canonicalAliases(for: "colorName"), for: garment
+        ))
+    }
+}
