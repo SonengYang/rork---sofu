@@ -1754,4 +1754,43 @@ struct SceneEnvironmentTests {
         #expect(negativeHumidity.humidityPercent == 0)
     }
 
+
+    @Test func occasionContextCodableDecodesLegacyDefaultsAndPreservesStructuredFields() throws {
+        let decoder = JSONDecoder()
+        let legacy = Data(#"{"name":"旧版场合","formalityTarget":9}"#.utf8)
+        let decodedLegacy = try decoder.decode(StylingOccasionContext.self, from: legacy)
+        #expect(decodedLegacy.name == "旧版场合")
+        #expect(decodedLegacy.formalityTarget == 5)
+        #expect(decodedLegacy.resolvedFormalityTarget == 5)
+        #expect(decodedLegacy.explicitRequirements.isEmpty)
+        #expect(decodedLegacy.category == nil)
+        #expect(decodedLegacy.formalityLevel == nil)
+        #expect(decodedLegacy.attireIntensity == nil)
+        #expect(decodedLegacy.requirements == nil)
+        #expect(decodedLegacy.resolvedCategory == .unknown)
+
+        let modern = Data(#"{"name":"结构化会议","category":"businessMeeting","formalityLevel":"formal","attireIntensity":"professional","requirements":["layering","polishedFootwear"],"activityType":"clientMeeting","formalityTarget":4,"dressCode":"business","explicitRequirements":["用户明确补充"],"evidence":{"source":"userSelected","confidence":1}}"#.utf8)
+        let decodedModern = try decoder.decode(StylingOccasionContext.self, from: modern)
+        #expect(decodedModern.category == .businessMeeting)
+        #expect(decodedModern.formalityLevel == .formal)
+        #expect(decodedModern.attireIntensity == .professional)
+        #expect(decodedModern.requirements == [.layering, .polishedFootwear])
+        #expect(decodedModern.activityType == "clientMeeting")
+        #expect(decodedModern.formalityTarget == 4)
+        #expect(decodedModern.dressCode == "business")
+        #expect(decodedModern.explicitRequirements == ["用户明确补充"])
+        #expect(decodedModern.evidence?.source == .userSelected)
+
+        let olderOptionalFieldsMissing = Data(#"{"name":"仅有名称","explicitRequirements":[]}"#.utf8)
+        let decodedOptionalMissing = try decoder.decode(StylingOccasionContext.self, from: olderOptionalFieldsMissing)
+        #expect(decodedOptionalMissing.name == "仅有名称")
+        #expect(decodedOptionalMissing.resolvedCategory == .unknown)
+        #expect(decodedOptionalMissing.resolvedFormalityTarget == nil)
+
+        let displayTextIsNotStructuredEvidence = Data(#"{"name":"黑领结商务晚宴","dressCode":"必须穿礼服","explicitRequirements":[]}"#.utf8)
+        let displayOnly = try decoder.decode(StylingOccasionContext.self, from: displayTextIsNotStructuredEvidence)
+        #expect(displayOnly.resolvedCategory == .unknown)
+        #expect(displayOnly.resolvedFormalityTarget == nil)
+    }
+
 }
