@@ -45,4 +45,28 @@ struct StylingKnowledgeEvidenceBuilderTests {
                 garments: [garment], observedFacts: ["bottom-1:role=bottom"], explanation: "不适用")
         }
     }
+    @Test func emptyOrWhitespaceObservedFactsThrowEmptyObservedFact() {
+        let garment = StylingGarment(id: "top-1", name: "衬衫", role: .top)
+        #expect(throws: StylingKnowledgeEvidenceBuilderError.emptyObservedFact) {
+            try StylingKnowledgeEvidenceBuilder.build(metadata: metadata(),
+                relatedGarmentIDs: ["top-1"], garments: [garment],
+                observedFacts: [""], explanation: "有证据")
+        }
+        #expect(throws: StylingKnowledgeEvidenceBuilderError.emptyObservedFact) {
+            try StylingKnowledgeEvidenceBuilder.build(metadata: metadata(),
+                relatedGarmentIDs: ["top-1"], garments: [garment],
+                observedFacts: [" \t\n "], explanation: "有证据")
+        }
+    }
+
+    @Test func observedFactsAreTrimmedInTraceableEvidence() throws {
+        let garment = StylingGarment(id: "top-1", name: "衬衫", role: .top)
+        let evidence = try StylingKnowledgeEvidenceBuilder.build(metadata: metadata(),
+            relatedGarmentIDs: ["top-1"], garments: [garment],
+            observedFacts: ["  top-1:role=top  ", "\ntop-1:color=blue\t"],
+            dimension: .visualHarmony, explanation: "事实已观察")
+        #expect(evidence.observedFacts == ["top-1:role=top", "top-1:color=blue"])
+        #expect(evidence.reference.observationIDs == ["top-1:role=top", "top-1:color=blue"])
+    }
+
 }

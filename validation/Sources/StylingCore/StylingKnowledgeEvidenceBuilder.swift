@@ -5,6 +5,7 @@ enum StylingKnowledgeEvidenceBuilderError: Error, Equatable, Sendable {
     case emptyDataVersion
     case emptyGarmentIDs
     case emptyObservedFacts
+    case emptyObservedFact
     case duplicateGarmentID(String)
     case unknownGarment(String)
     case garmentNotEligible(String)
@@ -30,6 +31,12 @@ enum StylingKnowledgeEvidenceBuilder {
         }
         guard !relatedGarmentIDs.isEmpty else { throw StylingKnowledgeEvidenceBuilderError.emptyGarmentIDs }
         guard !observedFacts.isEmpty else { throw StylingKnowledgeEvidenceBuilderError.emptyObservedFacts }
+        let cleanObservedFacts = observedFacts.map {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard cleanObservedFacts.allSatisfy({ !$0.isEmpty }) else {
+            throw StylingKnowledgeEvidenceBuilderError.emptyObservedFact
+        }
         var seen = Set<String>()
         for id in relatedGarmentIDs {
             guard seen.insert(id).inserted else { throw StylingKnowledgeEvidenceBuilderError.duplicateGarmentID(id) }
@@ -49,12 +56,12 @@ enum StylingKnowledgeEvidenceBuilder {
         let sortedIDs = relatedGarmentIDs.sorted()
         let reference = KnowledgeEvidenceReference(
             knowledgeID: metadata.id, library: metadata.library, dataVersion: metadata.dataVersion,
-            relatedGarmentIDs: sortedIDs, observationIDs: observedFacts
+            relatedGarmentIDs: sortedIDs, observationIDs: cleanObservedFacts
         )
         return StylingKnowledgeMatchEvidence(
             id: "\(metadata.library.rawValue):\(metadata.id):\(metadata.dataVersion)",
             reference: reference, dimension: dimension, confidence: confidence,
-            observedFacts: observedFacts, explanation: cleanExplanation
+            observedFacts: cleanObservedFacts, explanation: cleanExplanation
         )
     }
 }
