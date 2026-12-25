@@ -236,8 +236,8 @@ struct StyleCritic: Sendable {
         for garment in garments {
             // Never pass unconfirmed/zero-confidence legacy values to the visual model.
             let facts = [
-                confirmedValue(garment, "color", garment.colorFamily, aliases: ["colorName", "colorFamily"]).map { "颜色=\($0)" },
-                confirmedValue(garment, "color", garment.colorTone, aliases: ["colorName", "colorFamily"]).map { "色调=\($0)" },
+                confirmedValue(garment, "color", garment.colorFamily, aliases: StylingAttributeConfirmation.canonicalAliases(for: "color")).map { "颜色=\($0)" },
+                confirmedValue(garment, "color", garment.colorTone, aliases: StylingAttributeConfirmation.canonicalAliases(for: "color")).map { "色调=\($0)" },
                 confirmedValue(garment, "silhouette", garment.silhouette).map { "廓形=\($0)" },
                 confirmedValue(garment, "fit", garment.fit).map { "版型=\($0)" },
                 confirmedValue(garment, "length", garment.length).map { "长度=\($0)" },
