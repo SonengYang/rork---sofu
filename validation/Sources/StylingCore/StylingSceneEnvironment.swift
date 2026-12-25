@@ -412,6 +412,26 @@ struct StylingOccasionContext: Codable, Hashable, Sendable {
         self.explicitRequirements = explicitRequirements
         self.evidence = evidence
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case name, category, formalityLevel, attireIntensity, requirements
+        case activityType, formalityTarget, dressCode, explicitRequirements, evidence
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        name = try container.decode(String.self, forKey: .name)
+        category = try container.decodeIfPresent(StylingOccasionCategory.self, forKey: .category)
+        formalityLevel = try container.decodeIfPresent(StylingFormalityLevel.self, forKey: .formalityLevel)
+        attireIntensity = try container.decodeIfPresent(StylingAttireIntensity.self, forKey: .attireIntensity)
+        requirements = try container.decodeIfPresent([StylingOccasionRequirement].self, forKey: .requirements)
+        activityType = try container.decodeIfPresent(String.self, forKey: .activityType)
+        let decodedFormalityTarget = try container.decodeIfPresent(Int.self, forKey: .formalityTarget)
+        formalityTarget = decodedFormalityTarget.map { min(5, max(1, $0)) }
+        dressCode = try container.decodeIfPresent(String.self, forKey: .dressCode)
+        explicitRequirements = try container.decodeIfPresent([String].self, forKey: .explicitRequirements) ?? []
+        evidence = try container.decodeIfPresent(StylingSceneFieldEvidence.self, forKey: .evidence)
+    }
 }
 
 enum StylingSeason: String, Codable, Hashable, Sendable {
