@@ -790,8 +790,8 @@ struct StylingCoreTests {
         }
         var top = StylingGarment(
             id: "reason-top", name: "事实未确认的上衣", role: .top,
-            fit: "FIT_SECRET", silhouette: "SILHOUETTE_SECRET", length: "LENGTH_SECRET",
-            colorFamily: "COLOR_SECRET", colorHex: "#FF0000",
+            colorHex: "#FF0000", colorFamily: "COLOR_SECRET",
+            silhouette: "SILHOUETTE_SECRET", fit: "FIT_SECRET", length: "LENGTH_SECRET",
             fabric: "FABRIC_SECRET", materialFeel: "FEEL_SECRET"
         )
         top.fieldEvidence = [
@@ -804,10 +804,11 @@ struct StylingCoreTests {
         ]
         var bottom = StylingGarment(
             id: "reason-bottom", name: "事实未确认的下装", role: .bottom,
-            fit: "BOTTOM_FIT_SECRET", silhouette: "BOTTOM_SHAPE_SECRET",
-            waistRise: "WAIST_RISE_SECRET", length: "BOTTOM_LENGTH_SECRET",
-            colorFamily: "BOTTOM_COLOR_SECRET", colorHex: "#0000FF",
-            fabric: "BOTTOM_FABRIC_SECRET", materialFeel: "BOTTOM_FEEL_SECRET"
+            colorHex: "#0000FF", colorFamily: "BOTTOM_COLOR_SECRET",
+            silhouette: "BOTTOM_SHAPE_SECRET", fit: "BOTTOM_FIT_SECRET",
+            length: "BOTTOM_LENGTH_SECRET",
+            fabric: "BOTTOM_FABRIC_SECRET", materialFeel: "BOTTOM_FEEL_SECRET",
+            waistRise: "WAIST_RISE_SECRET"
         )
         bottom.fieldEvidence = [
             "fit": unconfirmed("fit", bottom.id),
