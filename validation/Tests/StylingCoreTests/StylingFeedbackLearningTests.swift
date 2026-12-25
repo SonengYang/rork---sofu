@@ -280,6 +280,9 @@ extension StylingFeedbackLearningTests {
         )
         #expect(learned.negativeStyles["不羁"] != nil)
         #expect(learned.negativeColors["白"] != nil)
+        #expect(learned.tasteCategories["texture"]?["挺括"] != nil)
+        #expect(learned.tasteCategories["fit"]?["宽松"] != nil)
+        #expect(learned.tasteCategories["material"]?["棉"] != nil)
         #expect(learned.tasteCategories.values.allSatisfy {
             $0.values.allSatisfy { $0.isFinite }
         })
