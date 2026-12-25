@@ -172,6 +172,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
             guard let x = known(x), let y = known(y) else { return false }
             return x != y
         }
+        if a.filter({ $0.role == .top }).count != b.filter({ $0.role == .top }).count { return .other }
         var materialChanged = false
         var shapeUnconfirmed = false
         for role in [StylingGarmentRole.top, .bottom, .onePiece, .outerwear] {

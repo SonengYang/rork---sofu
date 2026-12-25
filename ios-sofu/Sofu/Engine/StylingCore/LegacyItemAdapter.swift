@@ -82,7 +82,17 @@ enum LegacyItemAdapter {
             // confidence values; the new model keeps this empty until provenance is added.
             fieldConfidence: [:]
         )
-        if item.confirmedMiddleLayer { garment.legacyTags = ["中间层"] }
+        // Layer exploration needs recorded attributes, never a name or fit feedback.
+        let pending = Set((item.unconfirmedAttributes ?? []).map {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        })
+        if !item.layerNeedsReview && !pending.contains("warmth") && item.warmth.map({ (1...5).contains($0) }) != false {
+            if item.confirmedMiddleLayer { garment.legacyTags = ["中间层"] }
+            else if role == .top, item.kind == "shirt" { garment.legacyTags = ["内搭"] }
+            else if role == .outerwear, pending.isDisjoint(with: ["fit", "fitextreme"]) {
+                garment.legacyTags = ["外层"]
+            }
+        }
         // Manual drafts start at 3. Missing legacy provenance cannot distinguish
         // that placeholder from a rating. Keep the scoring input unchanged.
         if item.formalityMayBeDefault == true || !(1...5).contains(item.formality) || (item.formality == 3 && item.source != "拍照识别") {

@@ -3,6 +3,67 @@ import Testing
 @testable import StylingCore
 
 struct StylingIntegrationTests {
+    @Test func confirmedMiddleLayerPlanner() async throws {
+        for mode in ["cold", "coat", "shirt", "knit", "mild", "tight", "unknown", "washing", "unverified", "noFit", "noWarmth", "noWeather"] {
+            var b = fixture()
+            b.excluding = []
+            b.lockedItemId = ["coat", "shirt", "knit"].contains(mode) ? mode : "shoes"
+            b.items[0].fitFeedback = nil
+            b.items[0].kind = "shirt"
+            b.items[0].name = "轻衬衫"
+            b.items[0].warmth = 1
+            b.items[1].silhouette = "straight"
+            b.items[2].kind = "flats"
+            var mid = b.items[0]
+            mid.id = "knit"
+            mid.kind = "knit"
+            mid.name = "上衣 A"
+            mid.tags = mode == "unknown" ? [] : ["中间层"]
+            mid.laundry = mode == "washing"
+            mid.warmth = 3
+            mid.minTemp = 4
+            var coat = mid
+            coat.id = "coat"
+            coat.slot = .outer
+            coat.name = "外套"
+            coat.kind = "coat"
+            coat.tags = []
+            coat.fit = mode == "tight" ? "slim" : "loose"
+            coat.warmth = 4
+            coat.laundry = false
+            if mode == "unverified" { mid.unconfirmedAttributes = ["tags"] }
+            if mode == "noFit" { coat.fit = nil; coat.fitFeedback = "large" }
+            if mode == "noWarmth" { b.items[0].warmth = nil }
+            b.items += [mid, coat]
+            b.occasion = .commute
+            b.ctx.occasion = .commute
+            b.city = City(forDate: b.dateKey, sky: "晴", feelsLike: mode == "mild" ? 21 : 6, humidity: 50, wind: 1, isUnknown: mode == "noWeather")
+            let trip = StylingPreviewResults.trip(b, mode: "步行", length: "20分钟内", outdoor: nil)
+            let input = StylingPreviewResults.sceneInput(b,travel:trip)
+            let r = try await LegacyStylingShadowRunner.outfitPlanner.run(input: input, profile: Profile())
+            let cards = StylingPreviewResults.shadow(r, trip: (trip, input.items)).looks
+            let ids = b.items.map(\.id).sorted()
+            let layered = cards.first { $0.ids.sorted() == ids }
+            #expect(!cards.isEmpty)
+            #expect(cards.allSatisfy { $0.ids.contains(b.lockedItemId!) })
+            if ["cold", "coat", "shirt", "knit"].contains(mode) {
+                #expect(layered?.reasons.joined().contains("轻衬衫 → 上衣 A → 外套") == true)
+                #expect(layered?.score != nil)
+                if mode == "cold" {
+                    let limited = try await StylingCandidateGenerator(maximumCandidates: 2).generateWithFeedback(
+                        garments: LegacyStylingInputAdapter.garments(from: input),
+                        preferences: LegacyStylingInputAdapter.preferences(profile: Profile()),
+                        body: nil, request: LegacyStylingInputAdapter.request(from: input), principles: [])
+                    #expect(limited.candidates.count == 2)
+                    #expect(limited.candidates.contains { $0.garmentIDs == ids })
+                    #expect(layered?.reasons.joined().contains("可能偏薄") == true)
+                }
+            } else {
+                #expect(!r.candidates.contains { $0.garmentIDs.sorted() == ids })
+            }
+        }
+    }
+
     @Test func equalScoreLayerChangeBeforeFabricOnlySwap() async throws {
         var input = fixture()
         input.excluding = []

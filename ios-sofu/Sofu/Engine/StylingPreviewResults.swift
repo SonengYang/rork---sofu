@@ -325,6 +325,10 @@ struct StylingPreviewResults {
                !reasons.contains(where: { $0.contains(material.explanation) }) {
                 reasons.append(material.explanation)
             }
+            if candidate.generationSource == "wardrobe_layered", !reasons.contains(candidate.explanation) {
+                if reasons.isEmpty { reasons.append(candidate.explanation) }
+                else { reasons[0] += " " + candidate.explanation }
+            }
             return Look(ids: candidate.garmentIDs, reasons: Array(reasons.prefix(2)), score: evaluation?.weightedScore)
         }
         return Self(looks: looks, emptyMessage: result.diagnostics.first(where: { !$0.isEmpty })

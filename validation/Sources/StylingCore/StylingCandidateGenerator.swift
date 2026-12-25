@@ -41,7 +41,8 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
             : requiredOnePieces, requestID: request.requestID)
         let tops = ordered(usable.filter { $0.role == .top }, requestID: request.requestID)
         let bottoms = ordered(usable.filter { $0.role == .bottom }, requestID: request.requestID)
-        let outerwear = layerBudget(ordered(usable.filter { $0.role == .outerwear }, requestID: request.requestID))
+        let orderedCoats = ordered(usable.filter { $0.role == .outerwear }, requestID: request.requestID)
+        let outerwear = layerBudget(orderedCoats)
         let shoes = ordered(usable.filter { $0.role == .shoes }, requestID: request.requestID)
         let bags = ordered(usable.filter { $0.role == .bag }, requestID: request.requestID)
         let accessories = ordered(usable.filter { $0.role == .accessory }, requestID: request.requestID)
@@ -71,11 +72,41 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
             }
             return StylingSearchResult(candidates: [], emptyReason: "当前条件下凑不齐一套。请检查可用的上装和下装，或连身单品。")
         }
+        // Separate, bounded diagonal traversal. Keep the ordinary single-top
+        // path available even when a confirmed mid is worn on its own.
+        var inner: [StylingGarment] = [], middle: [StylingGarment] = [], coats: [StylingGarment] = []
+        if pairCount > 0, !shoes.isEmpty, let t = request.lifestyle.weather.feelsLikeCelsius, t <= 10,
+           tops.contains(where: { $0.legacyTags?.contains("中间层") == true }) {
+            let pinned = requiredExtras.filter { $0.role == .outerwear }
+            coats = layerBudget((pinned.isEmpty ? orderedCoats : pinned).filter {
+                $0.legacyTags?.contains("外层") == true && $0.fitObservation != .tooSmall &&
+                ($0.recordedFitTag == "微宽松" || $0.recordedFitTag == "Oversize") &&
+                ($0.warmthLevel ?? 0) >= 4 &&
+                $0.minimumComfortTemperature.map { Double($0) <= t } == true &&
+                $0.maximumComfortTemperature.map { Double($0) >= t } == true
+            })
+            if !coats.isEmpty {
+                let lock = requiredTops.first
+                let lockedMid = lock?.legacyTags?.contains("中间层") == true
+                inner = tops.filter {
+                    (lock == nil || lockedMid || lock?.id == $0.id) &&
+                    $0.legacyTags?.contains("内搭") == true && ($0.warmthLevel ?? 5) <= 2 &&
+                    $0.fitObservation != .tooSmall && $0.recordedFitTag != "Oversize"
+                }
+                middle = tops.filter {
+                    (!lockedMid || lock?.id == $0.id) && $0.legacyTags?.contains("中间层") == true &&
+                    ($0.warmthLevel ?? 5) <= 3 && $0.fitObservation != .tooSmall &&
+                    !["紧身", "修身", "Oversize"].contains($0.recordedFitTag ?? "")
+                }
+            }
+        }
+        let layeredCount = min(maximumCandidates, inner.count * middle.count * bottomChoices.count)
+        var layeredIndex = 0
         var encounteredSkip = false
         var pending: [(base: [StylingGarment], offset: Int)] = []
         func expand(_ base: [StylingGarment], offset: Int, limit: Int) {
             appendVariants(
-                base: base, offset: offset, limit: limit, outerwear: outerwear, shoes: shoes, bags: bags,
+                base: base, offset: offset, limit: limit, outerwear: base.count == 3 ? coats : outerwear, shoes: shoes, bags: bags,
                 accessories: accessories, requiredExtras: requiredExtras,
                 directions: directions, principles: principles,
                 request: request, into: &results, seen: &seen, encounteredSkip: &encounteredSkip
@@ -104,7 +135,7 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         var promoted = Set<Int>()
         var pairIndex = 0
         var emitted = 0
-        while pieceIndex < pieces.count || emitted < pairCount {
+        while pieceIndex < pieces.count || emitted < pairCount || layeredIndex < layeredCount {
             var bases: [[StylingGarment]] = []
             if pieceIndex < pieces.count {
                 bases.append([pieces[pieceIndex]])
@@ -126,6 +157,14 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
                 }
                 emitted += 1
                 bases.append([topChoices[topIndex], bottomChoices[bottomIndex]])
+            }
+            if layeredIndex < layeredCount {
+                let i = layeredIndex % inner.count
+                let row = layeredIndex / inner.count
+                let j = (row + i) % middle.count
+                let k = (row / middle.count + layeredIndex % (inner.count * middle.count)) % bottomChoices.count
+                bases.append([inner[i], middle[j], bottomChoices[k]])
+                layeredIndex += 1
             }
             for base in bases {
                 // Once a reserve exists, bags and shoes cannot change a known
@@ -185,7 +224,8 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
             if role == .shoes { return available.isEmpty ? [nil] : available }
             return [nil] + available
         }
-        let outerOptions = options(for: .outerwear, from: outerwear, limit: outerwear.count)
+        let layered = base.count == 3
+        let outerOptions = layered ? outerwear.map(Optional.some) : options(for: .outerwear, from: outerwear, limit: outerwear.count)
         let shoeOptions = options(for: .shoes, from: shoes, limit: 30)
         // Bags and accessories are deliberately optional. The generator does not
         // assume that more styling elements make an outfit better.
@@ -251,10 +291,10 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
                     expression: request.expression,
                     transformations: transformations,
                     principleIDs: principleIDs,
-                    explanation: transformations.isEmpty
+                    explanation: layered ? "由内到外：\(base[0].name) → \(base[1].name) → \(outer?.name ?? "")。" : transformations.isEmpty
                         ? "以现有衣物建立自然、适合当前生活情境的搭配。"
                         : "尝试把原本偏大的单品转化为有意的宽松轮廓，同时保持日常可穿性。",
-                    generationSource: "wardrobe_search"
+                    generationSource: layered ? "wardrobe_layered" : "wardrobe_search"
                 )
                 results.append(candidate)
                 if results.count >= maximumCandidates || results.count - startingCount >= limit { return }
