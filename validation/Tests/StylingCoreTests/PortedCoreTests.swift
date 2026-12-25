@@ -359,14 +359,33 @@ struct StylingCoreTests {
         var top = StylingGarment(id: "legacy-anchor-top", name: "宽松棕色衬衫", role: .top,
             colorHex: "#D2691E", colorFamily: "棕", styleCues: ["日常"], fit: "loose",
             fabric: "棉", structure: "crisp", legacyTags: ["棕"])
-        top.fieldEvidence = ["color": ev("color", top.id), "fit": ev("fit", top.id), "fabric": ev("fabric", top.id),
-            "structure": ev("structure", top.id), "style": ev("style", top.id), "tags": ev("tags", top.id)]
+        top.colorTone = "warm"
+        top.length = "short"
+        top.materialFeel = "soft"
+        top.sheen = "glossy"
+        top.knit = "chunky"
+        top.thickness = "heavy"
+        top.styleName = "minimal"
+        top.fieldEvidence = ["color": ev("color", top.id), "fit": ev("fit", top.id), "length": ev("length", top.id),
+            "fabric": ev("fabric", top.id), "materialFeel": ev("materialFeel", top.id),
+            "structure": ev("structure", top.id), "sheen": ev("sheen", top.id), "knit": ev("knit", top.id),
+            "thickness": ev("thickness", top.id), "styleName": ev("styleName", top.id),
+            "style": ev("style", top.id), "tags": ev("tags", top.id)]
         var bottom = StylingGarment(id: "legacy-anchor-bottom", name: "修身驼色长裤", role: .bottom,
             colorHex: "#8B4513", colorFamily: "驼", silhouette: "straight", fit: "slim",
             fabric: "羊毛", waistRise: "high", structure: "crisp")
+        bottom.colorTone = "warm"
+        bottom.legLength = "stacked"
+        bottom.coatLength = "long"
+        bottom.materialFeel = "structured"
+        bottom.sheen = "matte"
+        bottom.knit = "fine"
+        bottom.thickness = "medium"
         bottom.fieldEvidence = ["color": ev("color", bottom.id), "silhouette": ev("silhouette", bottom.id),
-            "fit": ev("fit", bottom.id), "fabric": ev("fabric", bottom.id), "waistRise": ev("waistRise", bottom.id),
-            "structure": ev("structure", bottom.id)]
+            "fit": ev("fit", bottom.id), "fabric": ev("fabric", bottom.id), "materialFeel": ev("materialFeel", bottom.id),
+            "waistRise": ev("waistRise", bottom.id), "legLength": ev("legLength", bottom.id),
+            "coatLength": ev("coatLength", bottom.id), "structure": ev("structure", bottom.id),
+            "sheen": ev("sheen", bottom.id), "knit": ev("knit", bottom.id), "thickness": ev("thickness", bottom.id)]
         let candidate = StylingCandidate(garmentIDs: [top.id, bottom.id], styleDirection: "松弛周末",
             principleIDs: ["legacy-anchor-confirmation"])
         let request = StylingRequest(stylePrinciples: [principle])
