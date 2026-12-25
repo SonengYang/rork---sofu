@@ -59,4 +59,10 @@ struct LegacyTechniqueAdapterTests {
             try LegacyTechniqueAdapter.adapt(invalid, schemaVersion: 1, dataVersion: "1.0.0")
         }
     }
+
+    @Test func rejectsNonCanonicalStableIDInsteadOfTrimmingIt() {
+        #expect(throws: LegacyTechniqueAdapterError.nonCanonicalID) {
+            try LegacyTechniqueAdapter.adapt(record(id: " technique-001 "), schemaVersion: 1, dataVersion: "1.0.0")
+        }
+    }
 }

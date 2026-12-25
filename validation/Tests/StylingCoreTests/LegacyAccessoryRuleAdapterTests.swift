@@ -166,4 +166,10 @@ struct LegacyAccessoryRuleAdapterTests {
         )))
     }
 
+
+    @Test func rejectsNonCanonicalStableIDInsteadOfTrimmingIt() {
+        #expect(throws: LegacyAccessoryRuleAdapterError.nonCanonicalID) {
+            try LegacyAccessoryRuleAdapter.adapt(record(id: " accessory-rule-001 ", priority: 1), schemaVersion: 1, dataVersion: "1.0.0")
+        }
+    }
 }

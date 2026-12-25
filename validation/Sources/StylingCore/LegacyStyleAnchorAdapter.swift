@@ -2,6 +2,7 @@ import Foundation
 
 enum LegacyStyleAnchorAdapterError: Error, Equatable, Sendable {
     case missingStableID
+    case nonCanonicalID
     case invalidRequiredField(String)
     case unsupportedLegacyStyleItemsFormat
     case invalidStructuredPayload
@@ -55,8 +56,10 @@ enum LegacyStyleAnchorAdapter {
         dataVersion: String,
         provenance: KnowledgeProvenance
     ) throws -> StyleAnchorKnowledge {
-        let id = record.id.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !id.isEmpty else { throw LegacyStyleAnchorAdapterError.missingStableID }
+        let normalizedID = record.id.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedID.isEmpty else { throw LegacyStyleAnchorAdapterError.missingStableID }
+        guard normalizedID == record.id else { throw LegacyStyleAnchorAdapterError.nonCanonicalID }
+        let id = record.id
         try require(record.category, field: "category")
         try require(record.tips, field: "tips")
         try require(provenance.source, field: "provenance.source")

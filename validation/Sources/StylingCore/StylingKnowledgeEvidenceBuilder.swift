@@ -24,8 +24,11 @@ enum StylingKnowledgeEvidenceBuilder {
         confidence: Double = 0.7,
         explanation: String
     ) throws -> StylingKnowledgeMatchEvidence {
-        let knowledgeID = metadata.id.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !knowledgeID.isEmpty else { throw StylingKnowledgeEvidenceBuilderError.emptyKnowledgeID }
+        let normalizedKnowledgeID = metadata.id.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedKnowledgeID.isEmpty, normalizedKnowledgeID == metadata.id else {
+            throw StylingKnowledgeEvidenceBuilderError.emptyKnowledgeID
+        }
+        let knowledgeID = metadata.id
         guard !metadata.dataVersion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw StylingKnowledgeEvidenceBuilderError.emptyDataVersion
         }

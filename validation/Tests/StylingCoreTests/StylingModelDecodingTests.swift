@@ -314,4 +314,60 @@ extension StylingModelDecodingTests {
             "colorName", aliases: StylingAttributeConfirmation.canonicalAliases(for: "colorName"), for: garment
         ))
     }
+
+    @Test func stylingTransformationConfidenceInitializationAndDecodingNormalizeIdentically() throws {
+        let decoder = JSONDecoder()
+        decoder.nonConformingFloatDecodingStrategy = .convertFromString(
+            positiveInfinity: "Infinity", negativeInfinity: "-Infinity", nan: "NaN"
+        )
+        let values: [(Double, String, Double)] = [
+            (-0.4, "-0.4", 0), (1.8, "1.8", 1), (.nan, "NaN", 0),
+            (.infinity, "Infinity", 0), (-Double.infinity, "-Infinity", 0)
+        ]
+        for (input, token, expected) in values {
+            let initialized = StylingTransformation(id: "transform-1", targetGarmentIDs: ["top"],
+                action: "调整", intendedVisualEffect: "改善比例", confidence: input)
+            let json = "{\"id\":\"transform-1\",\"targetGarmentIDs\":[\"top\"],\"action\":\"调整\",\"intendedVisualEffect\":\"改善比例\",\"conditions\":[],\"cautions\":[],\"confidence\":\"\(token)\"}"
+            let decoded = try decoder.decode(StylingTransformation.self, from: Data(json.utf8))
+            #expect(initialized.confidence == expected)
+            #expect(decoded.confidence == expected)
+            #expect(decoded.id == initialized.id)
+            #expect(decoded.targetGarmentIDs == initialized.targetGarmentIDs)
+            #expect(decoded.action == initialized.action)
+            #expect(decoded.intendedVisualEffect == initialized.intendedVisualEffect)
+            #expect(decoded.conditions == initialized.conditions)
+            #expect(decoded.cautions == initialized.cautions)
+        }
+    }
+
+    @Test func knowledgeMatchConfidenceInitializationAndDecodingNormalizeIdentically() throws {
+        let decoder = JSONDecoder()
+        decoder.nonConformingFloatDecodingStrategy = .convertFromString(
+            positiveInfinity: "Infinity", negativeInfinity: "-Infinity", nan: "NaN"
+        )
+        let reference = KnowledgeEvidenceReference(
+            knowledgeID: "technique-42", library: .technique, dataVersion: "v3",
+            relatedGarmentIDs: ["top-1"], observationIDs: ["top-1:role=top"]
+        )
+        let values: [(Double, String, Double)] = [
+            (-0.4, "-0.4", 0), (1.8, "1.8", 1), (.nan, "NaN", 0),
+            (.infinity, "Infinity", 0), (-Double.infinity, "-Infinity", 0)
+        ]
+        for (input, token, expected) in values {
+            let initialized = StylingKnowledgeMatchEvidence(
+                id: "technique:technique-42:v3", reference: reference,
+                dimension: .visualHarmony, confidence: input,
+                observedFacts: ["top-1:role=top"], explanation: "事实匹配"
+            )
+            let json = "{\"id\":\"technique:technique-42:v3\",\"reference\":{\"knowledgeID\":\"technique-42\",\"library\":\"technique\",\"dataVersion\":\"v3\",\"relatedGarmentIDs\":[\"top-1\"],\"observationIDs\":[\"top-1:role=top\"]},\"dimension\":\"visualHarmony\",\"confidence\":\"\(token)\",\"observedFacts\":[\"top-1:role=top\"],\"explanation\":\"事实匹配\"}"
+            let decoded = try decoder.decode(StylingKnowledgeMatchEvidence.self, from: Data(json.utf8))
+            #expect(initialized.confidence == expected)
+            #expect(decoded.confidence == expected)
+            #expect(decoded.id == initialized.id)
+            #expect(decoded.reference == initialized.reference)
+            #expect(decoded.dimension == initialized.dimension)
+            #expect(decoded.observedFacts == initialized.observedFacts)
+            #expect(decoded.explanation == initialized.explanation)
+        }
+    }
 }

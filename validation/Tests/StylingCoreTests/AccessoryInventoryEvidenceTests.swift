@@ -246,4 +246,37 @@ struct AccessoryInventoryEvidenceTests {
         #expect(adjustments[0].amount == originalAmount)
         #expect(adjustments[0].reason == originalReason)
     }
+
+    @Test func missingOrDuplicateCoverageIDsRemainIndeterminateAcrossEvidenceBoundary() throws {
+        let invalidCoverages = [
+            AccessoryInventoryCoverage(state: .complete, scope: "全部衣橱配饰", evidence: [
+                AccessoryInventoryCoverageEvidence(source: "synthetic-user-confirmation",
+                    statement: "已核对。", confirmationState: "manually_confirmed")
+            ]),
+            AccessoryInventoryCoverage(state: .complete, scope: "全部衣橱配饰", evidence: [
+                AccessoryInventoryCoverageEvidence(source: "synthetic-user-confirmation",
+                    statement: "已核对区域一。", confirmationState: "manually_confirmed", id: "duplicate"),
+                AccessoryInventoryCoverageEvidence(source: "synthetic-user-confirmation",
+                    statement: "已核对区域二。", confirmationState: "manually_confirmed", id: " duplicate ")
+            ])
+        ]
+        for coverage in invalidCoverages {
+            let (registry, assessment) = try assessment(
+                items: [item("owned-belt", name: "皮带", tag: "belt")], coverage: coverage
+            )
+            #expect(assessment.state == .unknown)
+            let evidence = try #require(AccessoryInventoryEvidenceBuilder.build(
+                assessments: [assessment], rules: registry.accessories()
+            ).first)
+            #expect(evidence.assessmentState == .unknown)
+            #expect(evidence.evidenceKind == .indeterminate)
+        }
+        let (registry, cleanAssessment) = try assessment(items: [item("owned-belt", name: "皮带", tag: "belt")])
+        #expect(cleanAssessment.state == .missing)
+        let cleanEvidence = try #require(AccessoryInventoryEvidenceBuilder.build(
+            assessments: [cleanAssessment], rules: registry.accessories()
+        ).first)
+        #expect(cleanEvidence.assessmentState == .missing)
+        #expect(cleanEvidence.evidenceKind == .inventoryAbsent)
+    }
 }

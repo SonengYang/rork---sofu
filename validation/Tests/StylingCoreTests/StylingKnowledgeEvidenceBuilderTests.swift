@@ -3,8 +3,8 @@ import Testing
 @testable import StylingCore
 
 struct StylingKnowledgeEvidenceBuilderTests {
-    private func metadata(roles: [String] = ["top"]) -> KnowledgeEntryMetadata {
-        KnowledgeEntryMetadata(id: "technique-42", library: .technique, schemaVersion: 1,
+    private func metadata(id: String = "technique-42", roles: [String] = ["top"]) -> KnowledgeEntryMetadata {
+        KnowledgeEntryMetadata(id: id, library: .technique, schemaVersion: 1,
             dataVersion: "v3", name: "层次技巧", category: "layering",
             applicability: KnowledgeApplicability(garmentRoles: roles),
             provenance: KnowledgeProvenance(source: "test"))
@@ -82,6 +82,17 @@ extension StylingKnowledgeEvidenceBuilderTests {
                 garments: [first, second], observedFacts: ["duplicate-top:role=top"],
                 explanation: "重复身份必须拒绝"
             )
+        }
+    }
+
+    @Test func rejectsEmptyAndNonCanonicalKnowledgeIDs() {
+        let garment = StylingGarment(id: "top-1", name: "衬衫", role: .top)
+        for invalidID in ["", " technique-42 ", "\ttechnique-42", " \n "] {
+            #expect(throws: StylingKnowledgeEvidenceBuilderError.emptyKnowledgeID) {
+                try StylingKnowledgeEvidenceBuilder.build(metadata: metadata(id: invalidID),
+                    relatedGarmentIDs: ["top-1"], garments: [garment],
+                    observedFacts: ["top-1:role=top"], explanation: "已观察")
+            }
         }
     }
 }

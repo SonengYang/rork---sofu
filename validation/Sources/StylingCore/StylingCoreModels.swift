@@ -693,7 +693,23 @@ struct StylingTransformation: Codable, Hashable, Sendable, Identifiable {
         self.intendedVisualEffect = intendedVisualEffect
         self.conditions = conditions
         self.cautions = cautions
-        self.confidence = min(1, max(0, confidence))
+        self.confidence = confidence.isFinite ? min(1, max(0, confidence)) : 0
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, targetGarmentIDs, action, intendedVisualEffect, conditions, cautions, confidence
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(String.self, forKey: .id)
+        self.targetGarmentIDs = try container.decode([String].self, forKey: .targetGarmentIDs)
+        self.action = try container.decode(String.self, forKey: .action)
+        self.intendedVisualEffect = try container.decode(String.self, forKey: .intendedVisualEffect)
+        self.conditions = try container.decode([String].self, forKey: .conditions)
+        self.cautions = try container.decode([String].self, forKey: .cautions)
+        let decodedConfidence = try container.decode(Double.self, forKey: .confidence)
+        self.confidence = decodedConfidence.isFinite ? min(1, max(0, decodedConfidence)) : 0
     }
 }
 

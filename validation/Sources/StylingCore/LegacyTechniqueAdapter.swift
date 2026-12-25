@@ -2,6 +2,7 @@ import Foundation
 
 enum LegacyTechniqueAdapterError: Error, Equatable, Sendable {
     case missingStableID
+    case nonCanonicalID
     case invalidRequiredField(String)
 }
 
@@ -31,8 +32,10 @@ enum LegacyTechniqueAdapter {
         schemaVersion: Int,
         dataVersion: String
     ) throws -> TechniqueKnowledge {
-        let id = record.id.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !id.isEmpty else { throw LegacyTechniqueAdapterError.missingStableID }
+        let normalizedID = record.id.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedID.isEmpty else { throw LegacyTechniqueAdapterError.missingStableID }
+        guard normalizedID == record.id else { throw LegacyTechniqueAdapterError.nonCanonicalID }
+        let id = record.id
         try require(record.name, field: "name")
         try require(record.category, field: "category")
         try require(record.techniqueGroup, field: "techniqueGroup")

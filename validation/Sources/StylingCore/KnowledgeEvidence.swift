@@ -50,4 +50,19 @@ struct StylingKnowledgeMatchEvidence: Codable, Hashable, Sendable, Identifiable 
         self.observedFacts = observedFacts
         self.explanation = explanation
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, reference, dimension, confidence, observedFacts, explanation
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(String.self, forKey: .id)
+        self.reference = try container.decode(KnowledgeEvidenceReference.self, forKey: .reference)
+        self.dimension = try container.decodeIfPresent(StylingScoreDimension.self, forKey: .dimension)
+        let decodedConfidence = try container.decode(Double.self, forKey: .confidence)
+        self.confidence = decodedConfidence.isFinite ? min(1, max(0, decodedConfidence)) : 0
+        self.observedFacts = try container.decode([String].self, forKey: .observedFacts)
+        self.explanation = try container.decode(String.self, forKey: .explanation)
+    }
 }

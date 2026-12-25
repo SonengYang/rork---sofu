@@ -54,9 +54,14 @@ struct AccessoryInventoryCoverage: Codable, Hashable, Sendable {
     }
 
     var isVerifiedComplete: Bool {
-        state == .complete
+        let evidenceIDs = evidence.compactMap {
+            $0.id?.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return state == .complete
             && !scope.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && !evidence.isEmpty
+            && evidenceIDs.count == evidence.count
+            && Set(evidenceIDs).count == evidenceIDs.count
             && evidence.allSatisfy {
                 !$0.source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     && !$0.statement.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

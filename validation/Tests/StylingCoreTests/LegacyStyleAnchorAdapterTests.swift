@@ -65,4 +65,17 @@ struct LegacyStyleAnchorAdapterTests {
         #expect(decoded.category == "自然风格")
         #expect(decoded.designParams["colorStrategy"] == "earth_tone")
     }
+
+    @Test func rejectsNonCanonicalStableIDInsteadOfTrimmingIt() throws {
+        let original = record()
+        let invalid = LegacyStyleAnchorRecord(
+            id: " anchor-permanent-014 ", anchorHash: original.anchorHash, gender: original.gender,
+            category: original.category, scene: original.scene, bodyType: original.bodyType,
+            designParams: original.designParams, slots: original.slots, tips: original.tips
+        )
+        #expect(throws: LegacyStyleAnchorAdapterError.nonCanonicalID) {
+            try LegacyStyleAnchorAdapter.adapt(invalid, schemaVersion: 1, dataVersion: "1.0.0",
+                provenance: KnowledgeProvenance(source: "legacy-fixture"))
+        }
+    }
 }

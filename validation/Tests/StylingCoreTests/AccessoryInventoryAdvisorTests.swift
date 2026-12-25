@@ -61,7 +61,8 @@ struct AccessoryInventoryAdvisorTests {
                     source: "synthetic-user-confirmation",
                     statement: "已逐项确认本次配饰库存范围完整。",
                     confirmationState: "manually_confirmed",
-                    garmentIDs: ["fixture-inventory"]
+                    garmentIDs: ["fixture-inventory"],
+                    id: "coverage-confirmation-1"
                 )
             ]
         )
@@ -287,5 +288,26 @@ struct AccessoryInventoryAdvisorTests {
             #expect(AccessoryInventoryClassifier.kind(forSuggestedType: value) == expected)
         }
         #expect(AccessoryInventoryClassifier.kind(forSuggestedType: "未定义配件") == nil)
+    }
+
+    @Test func coverageWithoutOrWithDuplicateStableIDsRemainsUnknown() throws {
+        let missingID = AccessoryInventoryCoverage(state: .complete, scope: "全部衣橱配饰", evidence: [
+            AccessoryInventoryCoverageEvidence(source: "synthetic-user-confirmation",
+                statement: "已核对。", confirmationState: "manually_confirmed")
+        ])
+        let duplicateIDs = AccessoryInventoryCoverage(state: .complete, scope: "全部衣橱配饰", evidence: [
+            AccessoryInventoryCoverageEvidence(source: "synthetic-user-confirmation",
+                statement: "已核对区域一。", confirmationState: "manually_confirmed", id: "same-id"),
+            AccessoryInventoryCoverageEvidence(source: "synthetic-user-confirmation",
+                statement: "已核对区域二。", confirmationState: "manually_confirmed", id: " same-id ")
+        ])
+        for coverage in [missingID, duplicateIDs] {
+            let result = try #require(assess([], coverage: coverage).first)
+            #expect(result.state == .unknown)
+            #expect(!result.coverage.isVerifiedComplete)
+        }
+        let clean = try #require(assess([]).first)
+        #expect(clean.state == .missing)
+        #expect(clean.coverage.isVerifiedComplete)
     }
 }

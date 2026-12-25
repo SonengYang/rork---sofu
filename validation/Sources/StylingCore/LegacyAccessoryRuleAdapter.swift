@@ -2,6 +2,7 @@ import Foundation
 
 enum LegacyAccessoryRuleAdapterError: Error, Equatable, Sendable {
     case missingStableID
+    case nonCanonicalID
     case invalidRequiredField(String)
     case emptyCondition
     case emptyConditionField
@@ -67,8 +68,10 @@ enum LegacyAccessoryRuleAdapter {
         schemaVersion: Int,
         dataVersion: String
     ) throws -> AccessoryKnowledgeRule {
-        let id = record.id.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !id.isEmpty else { throw LegacyAccessoryRuleAdapterError.missingStableID }
+        let normalizedID = record.id.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedID.isEmpty else { throw LegacyAccessoryRuleAdapterError.missingStableID }
+        guard normalizedID == record.id else { throw LegacyAccessoryRuleAdapterError.nonCanonicalID }
+        let id = record.id
         try require(record.name, field: "name")
         try require(record.category, field: "category")
         try require(record.suggestedType, field: "suggestedType")

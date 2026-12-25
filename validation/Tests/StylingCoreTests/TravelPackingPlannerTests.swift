@@ -424,4 +424,47 @@ struct TravelPackingPlannerTests {
         #expect(hint?.certainty == .unknown)
         #expect(hint?.message.contains("暂不能判断是否缺少") == true)
     }
+
+    @Test func accessoryMissingCertaintyRequiresUniqueStableCoverageIDs() async throws {
+        let invalidCoverages = [
+            AccessoryInventoryCoverage(state: .complete, scope: "旅行配饰", evidence: [
+                AccessoryInventoryCoverageEvidence(source: "synthetic-user-confirmation",
+                    statement: "已核对。", confirmationState: "manually_confirmed")
+            ]),
+            AccessoryInventoryCoverage(state: .complete, scope: "旅行配饰", evidence: [
+                AccessoryInventoryCoverageEvidence(source: "synthetic-user-confirmation",
+                    statement: "已核对区域一。", confirmationState: "manually_confirmed", id: "same"),
+                AccessoryInventoryCoverageEvidence(source: "synthetic-user-confirmation",
+                    statement: "已核对区域二。", confirmationState: "manually_confirmed", id: " same ")
+            ])
+        ]
+        for coverage in invalidCoverages {
+            let assessment = AccessoryInventoryAssessment(
+                ruleID: "travel-scarf", suggestedType: "围巾", matchedKind: .scarf,
+                state: .missing, triggerCondition: ["season": "winter"],
+                ruleProvenance: KnowledgeProvenance(source: "synthetic-test"), coverage: coverage
+            )
+            let result = try await TravelPackingPlanner().plan(
+                garments: basicWardrobe(), preferences: StylingPreferenceProfile(),
+                request: request(days: 1, plans: [day(1)]), accessoryAssessments: [assessment]
+            )
+            let hint = result.missingHints.first { $0.id == "accessory-travel-scarf" }
+            #expect(hint?.certainty == .unknown)
+            #expect(hint?.message.contains("暂不能判断是否缺少") == true)
+        }
+        let cleanAssessment = AccessoryInventoryAssessment(
+            ruleID: "travel-scarf", suggestedType: "围巾", matchedKind: .scarf,
+            state: .missing, triggerCondition: ["season": "winter"],
+            ruleProvenance: KnowledgeProvenance(source: "synthetic-test"),
+            coverage: AccessoryInventoryCoverage(state: .complete, scope: "旅行配饰", evidence: [
+                AccessoryInventoryCoverageEvidence(source: "synthetic-user-confirmation",
+                    statement: "已核对。", confirmationState: "manually_confirmed", id: "coverage-1")
+            ])
+        )
+        let cleanResult = try await TravelPackingPlanner().plan(
+            garments: basicWardrobe(), preferences: StylingPreferenceProfile(),
+            request: request(days: 1, plans: [day(1)]), accessoryAssessments: [cleanAssessment]
+        )
+        #expect(cleanResult.missingHints.first { $0.id == "accessory-travel-scarf" }?.certainty == .confirmed)
+    }
 }
