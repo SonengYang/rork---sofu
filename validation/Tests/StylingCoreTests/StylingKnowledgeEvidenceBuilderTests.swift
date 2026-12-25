@@ -95,4 +95,24 @@ extension StylingKnowledgeEvidenceBuilderTests {
             }
         }
     }
+
+    @Test func confidenceMustBeFiniteAndWithinClosedUnitInterval() throws {
+        let garment = StylingGarment(id: "top-1", name: "衬衫", role: .top)
+        for valid in [0.0, 0.7, 1.0] {
+            let evidence = try StylingKnowledgeEvidenceBuilder.build(
+                metadata: metadata(), relatedGarmentIDs: ["top-1"], garments: [garment],
+                observedFacts: ["top-1:role=top"], confidence: valid, explanation: "合法置信度"
+            )
+            #expect(evidence.confidence == valid)
+        }
+        for invalid in [-0.01, 1.01, Double.nan, Double.infinity, -Double.infinity] {
+            #expect(throws: StylingKnowledgeEvidenceBuilderError.invalidConfidence) {
+                try StylingKnowledgeEvidenceBuilder.build(
+                    metadata: metadata(), relatedGarmentIDs: ["top-1"], garments: [garment],
+                    observedFacts: ["top-1:role=top"], confidence: invalid, explanation: "非法置信度"
+                )
+            }
+        }
+    }
+
 }
