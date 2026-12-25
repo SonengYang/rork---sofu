@@ -506,6 +506,23 @@ extension StylingModelDecodingTests {
                 && transformation.targetGarmentIDs.allSatisfy { id in garments.contains { $0.id == id } }
         })
 
+        let plainCandidate = StylingCandidate(
+            id: candidate.id, garmentIDs: candidate.garmentIDs,
+            styleDirection: candidate.styleDirection
+        )
+        let evaluator = StylingRuleEvaluator()
+        let plainEvaluation = try await evaluator.evaluate(
+            plainCandidate, garments: garments, preferences: StylingPreferenceProfile(),
+            body: nil, request: StylingRequest()
+        )
+        let transformedEvaluation = try await evaluator.evaluate(
+            candidate, garments: garments, preferences: StylingPreferenceProfile(),
+            body: nil, request: StylingRequest()
+        )
+        #expect(transformedEvaluation.dimensionScores == plainEvaluation.dimensionScores)
+        #expect(transformedEvaluation.weightedScore == plainEvaluation.weightedScore)
+        #expect(transformedEvaluation.isEligible == plainEvaluation.isEligible)
+
         let ordinary = StylingHardConstraintChecker.inspect(
             candidate, garments: garments,
             preferences: StylingPreferenceProfile(), request: StylingRequest()
