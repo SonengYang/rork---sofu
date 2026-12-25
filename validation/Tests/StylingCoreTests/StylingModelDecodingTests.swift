@@ -25,14 +25,14 @@ struct StylingModelDecodingTests {
         #expect(weights.values[.visualHarmony] == nil)
         #expect(weights.values[.materialHarmony] == 2.0 / 3.0)
         #expect(weights.values[.proportion] == 1.0 / 3.0)
-        #expect(weights.values.values.allSatisfy(\.isFinite))
+        #expect(weights.values.values.allSatisfy { $0.isFinite })
         #expect(abs(weights.values.values.reduce(0, +) - 1) < 0.000_000_1)
 
         let extremeFinite = StylingWeights(values: [
             .personalStyle: .greatestFiniteMagnitude,
             .visualHarmony: .greatestFiniteMagnitude
         ])
-        #expect(extremeFinite.values.values.allSatisfy(\.isFinite))
+        #expect(extremeFinite.values.values.allSatisfy { $0.isFinite })
         #expect(abs(extremeFinite.values.values.reduce(0, +) - 1) < 0.000_000_1)
     }
 
