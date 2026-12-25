@@ -52,6 +52,12 @@ struct KnowledgeRegistry: KnowledgeProviding, Sendable {
         for item in snapshot.anchors {
             try Self.validate(item.metadata, expectedLibrary: .anchor, manifest: snapshot.manifest, allIDs: &allIDs)
             try Self.validateRequiredText(item.tips, field: "tips", id: item.id)
+            for (index, slot) in item.slots.enumerated() {
+                try Self.validateRequiredText(slot.slot, field: "slots[\(index)].slot", id: item.id)
+                try Self.validateRequiredText(slot.type, field: "slots[\(index)].type", id: item.id)
+                try Self.validateRequiredText(slot.color, field: "slots[\(index)].color", id: item.id)
+                try Self.validateRequiredText(slot.fit, field: "slots[\(index)].fit", id: item.id)
+            }
             anchors[item.id] = item
         }
 
@@ -209,6 +215,14 @@ struct KnowledgeRegistry: KnowledgeProviding, Sendable {
               !metadata.provenance.source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else {
             throw KnowledgeRegistryError.invalidMetadata(id: metadata.id)
+        }
+
+        for (index, condition) in metadata.applicability.customConditions.enumerated() {
+            try Self.validateRequiredText(
+                condition.field,
+                field: "applicability.customConditions[\(index)].field",
+                id: metadata.id
+            )
         }
 
         let expectedVersion = manifest.libraries.version(for: expectedLibrary)

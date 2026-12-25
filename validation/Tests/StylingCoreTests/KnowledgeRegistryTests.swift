@@ -259,4 +259,50 @@ struct KnowledgeRegistryTests {
         #expect(registry.technique(id: "technique-color-001")?.visualObservations == ["鞋包与上衣的颜色关系"])
         #expect(registry.anchor(id: "anchor-open-style-001")?.slots.isEmpty == true)
     }
+
+    @Test func emptyCustomConditionFieldIsRejected() throws {
+        var value = snapshot()
+        value.techniques[0].metadata.applicability.customConditions = [
+            KnowledgeCondition(field: "  ", operation: .equals, values: ["red"])
+        ]
+        #expect(throws: KnowledgeRegistryError.invalidBusinessField(
+            id: "technique-color-001",
+            field: "applicability.customConditions[0].field"
+        )) {
+            try KnowledgeRegistry(snapshot: value)
+        }
+    }
+
+    @Test func validCustomConditionAndValidAnchorSlotsStillRegister() throws {
+        var value = snapshot()
+        value.techniques[0].metadata.applicability.customConditions = [
+            KnowledgeCondition(field: "colorFamily", operation: .oneOf, values: ["冷色"])
+        ]
+        value.anchors[0].slots = [
+            KnowledgeAnchorSlot(slot: "上衣", type: "针织", color: "米白", fit: "宽松")
+        ]
+        let registry = try KnowledgeRegistry(snapshot: value)
+        #expect(registry.technique(id: "technique-color-001")?.metadata.applicability.customConditions.count == 1)
+        #expect(registry.anchor(id: "anchor-open-style-001")?.slots.count == 1)
+    }
+
+    @Test func blankAnchorSlotFieldIsRejected() throws {
+        let blankSlots: [String: KnowledgeAnchorSlot] = [
+            "slot": KnowledgeAnchorSlot(slot: "  ", type: "针织", color: "米白", fit: "宽松"),
+            "type": KnowledgeAnchorSlot(slot: "上衣", type: "\t", color: "米白", fit: "宽松"),
+            "color": KnowledgeAnchorSlot(slot: "上衣", type: "针织", color: "\n", fit: "宽松"),
+            "fit": KnowledgeAnchorSlot(slot: "上衣", type: "针织", color: "米白", fit: "  ")
+        ]
+        for (field, slot) in blankSlots {
+            var value = snapshot()
+            value.anchors[0].slots = [slot]
+            #expect(throws: KnowledgeRegistryError.invalidBusinessField(
+                id: "anchor-open-style-001",
+                field: "slots[0].\(field)"
+            )) {
+                try KnowledgeRegistry(snapshot: value)
+            }
+        }
+    }
+
 }
