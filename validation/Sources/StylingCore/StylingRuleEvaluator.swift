@@ -713,7 +713,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
 
     private func baseVisualHarmony(_ garments: [StylingGarment]) -> (Double, String, Double) {
         let colors = garments.compactMap { garment -> (hue: Double, saturation: Double)? in
-            guard let hex = garment.colorHex else { return nil }
+            guard let hex = confirmedFact(garment.colorHex, attribute: "color", aliases: ["colorName"], for: garment) else { return nil }
             let raw = hex.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "#", with: "")
             guard raw.count == 6, let rgb = UInt32(raw, radix: 16) else { return nil }
             let r = Double((rgb >> 16) & 255) / 255
@@ -809,30 +809,39 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         var notes: [String] = []
         let top = garments.first { $0.role == .top }
         let bottom = garments.first { $0.role == .bottom }
-        if let ratio = body.torsoToLegs, let top, let bottom {
+        let topLength = top.flatMap { confirmedFact($0.length, attribute: "length", for: $0) }
+        let topFit = top.flatMap { confirmedFact($0.fit, attribute: "fit", for: $0) }
+        let bottomFit = bottom.flatMap { confirmedFact($0.fit, attribute: "fit", for: $0) }
+        let bottomWaistRise = bottom.flatMap { confirmedFact($0.waistRise, attribute: "waistRise", for: $0) }
+        let bottomSilhouette = bottom.flatMap { confirmedFact($0.silhouette, attribute: "silhouette", for: $0) }
+        let topStructure = top.flatMap { confirmedFact($0.structure, attribute: "structure", for: $0) }
+        let topMaterialFeel = top.flatMap { confirmedFact($0.materialFeel, attribute: "materialFeel", for: $0) }
+        if let ratio = body.torsoToLegs, ratio.isFinite, (0.55...1.8).contains(ratio), let top, let bottom {
             if ratio >= 0.72 {
-                if bottom.waistRise == "high" && (top.length == "short" || top.fit == "slim") {
+                if bottomWaistRise == "high" && (topLength == "short" || topFit == "slim") {
                     result += 9
                     notes.append("实测腿身比例下，\(bottom.name)的高腰线与\(top.name)的短/合身上身有助于平衡上下比例")
-                } else if bottom.waistRise == "low" || top.length == "long" {
+                } else if bottomWaistRise == "low" || topLength == "long" {
                     result -= 6
                     notes.append("实测腿身比例提示需留意\(top.name)的上衣长度与\(bottom.name)的腰线位置")
                 }
             } else if ratio <= 0.61 {
-                if bottom.waistRise == "mid" && top.length != "short" {
+                if bottomWaistRise == "mid", let topLength, topLength != "short" {
                     result += 5
                     notes.append("实测腿身比例下，\(top.name)与\(bottom.name)保留了更舒展的上身空间")
-                } else if bottom.waistRise == "high" && top.length == "short" {
+                } else if bottomWaistRise == "high" && topLength == "short" {
                     result -= 3
                     notes.append("这套高腰短上身组合可能压缩上身视觉空间，需结合本人偏好判断")
                 }
             }
         }
-        if let ratio = body.shoulderToHip, let top, let bottom {
-            if ratio >= 1.08 && (bottom.silhouette == "wide" || bottom.fit == "loose") && (top.structure == "soft" || top.materialFeel == "drape") {
+        if let ratio = body.shoulderToHip, ratio.isFinite, (0.65...1.45).contains(ratio), let top, let bottom {
+            if ratio >= 1.08 && (bottomSilhouette == "wide" || bottomFit == "loose")
+                && (topStructure == "soft" || topMaterialFeel == "drape") {
                 result += 5
                 notes.append("\(top.name)的柔和质感与\(bottom.name)的下身量感形成平衡")
-            } else if ratio <= 0.9 && (top.structure == "crisp" || top.fit == "regular") && bottom.silhouette == "straight" {
+            } else if ratio <= 0.9 && (topStructure == "crisp" || topFit == "regular")
+                && bottomSilhouette == "straight" {
                 result += 4
                 notes.append("\(top.name)的清晰肩部线条与\(bottom.name)的直线廓形形成稳定比例")
             }
@@ -894,22 +903,22 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
 
         if let range = temperatureRange, range.isValid {
             for garment in garments {
-                if let minimum = garment.minimumComfortTemperature, range.minimumCelsius < Double(minimum) {
+                if let minimum = confirmedFact(garment.minimumComfortTemperature, attribute: "minTemp", for: garment), range.minimumCelsius < Double(minimum) {
                     result -= 5 * exposureMultiplier
                     notes.append("\(garment.name)在预计低温时段可能偏薄")
                 }
-                if let maximum = garment.maximumComfortTemperature, range.maximumCelsius > Double(maximum) {
+                if let maximum = confirmedFact(garment.maximumComfortTemperature, attribute: "maxTemp", for: garment), range.maximumCelsius > Double(maximum) {
                     result -= 5 * exposureMultiplier
                     notes.append("\(garment.name)在预计高温时段可能偏暖")
                 }
             }
         } else if let temperature = feelsLikeRange?.midpointCelsius ?? legacyWeather.feelsLikeCelsius {
             for garment in garments {
-                if let min = garment.minimumComfortTemperature, temperature < Double(min) {
+                if let min = confirmedFact(garment.minimumComfortTemperature, attribute: "minTemp", for: garment), temperature < Double(min) {
                     result -= 9 * exposureMultiplier
                     notes.append("\(garment.name)可能偏薄")
                 }
-                if let max = garment.maximumComfortTemperature, temperature > Double(max) {
+                if let max = confirmedFact(garment.maximumComfortTemperature, attribute: "maxTemp", for: garment), temperature > Double(max) {
                     result -= 7 * exposureMultiplier
                     notes.append("\(garment.name)可能偏暖")
                 }
@@ -933,7 +942,9 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         if hasOutdoorExposure && meaningfulRain {
             let amountPenalty = precipitationAmount.map { $0 >= 15 ? 3.0 : ($0 >= 5 ? 2.0 : 0.0) } ?? 0
             let rainImpact = 3 + amountPenalty
-            if garments.contains(where: { $0.role == .bottom && isLightColor($0.colorFamily) }) {
+            if garments.contains(where: { garment in
+                garment.role == .bottom && isLightColor(confirmedFact(garment.colorFamily, attribute: "colorName", aliases: ["color"], for: garment))
+            }) {
                 result -= rainImpact * exposureMultiplier
                 notes.append((precipitationAmount ?? 0) >= 15
                     ? "户外强降水环境下浅色下装更容易沾染泥水"
@@ -942,8 +953,10 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             let rainSensitiveShoes = garments.contains { garment in
                 guard garment.role == .shoes else { return false }
                 let descriptors = [
-                    garment.fabric, garment.materialFeel, garment.legacyTags?.joined(separator: " "),
-                    garment.styleCues.joined(separator: " ")
+                    confirmedFact(garment.fabric, attribute: "fabric", for: garment),
+                    confirmedFact(garment.materialFeel, attribute: "materialFeel", for: garment),
+                    confirmedFact(garment.legacyTags?.joined(separator: " "), attribute: "tags", for: garment),
+                    confirmedFact(garment.styleCues.joined(separator: " "), attribute: "style", for: garment)
                 ].compactMap { $0 }.joined(separator: " ").lowercased()
                 return ["麂皮", "绒面", "帆布", "网布", "suede", "canvas", "mesh"]
                     .contains(where: descriptors.contains)
@@ -956,8 +969,10 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
 
         if let humidityPercent, humidityPercent >= 80,
            garments.contains(where: { garment in
-               (garment.warmthLevel ?? 0) >= 4
-                   || ["厚", "加厚", "heavy", "thick"].contains(where: { (garment.thickness ?? "").lowercased().contains($0) })
+               (confirmedFact(garment.warmthLevel, attribute: "warmth", for: garment) ?? 0) >= 4
+                   || ["厚", "加厚", "heavy", "thick"].contains(where: {
+                       (confirmedFact(garment.thickness, attribute: "thickness", for: garment) ?? "").lowercased().contains($0)
+                   })
            }) {
             result -= 4
             notes.append("高湿环境下厚重衣物可能降低体感舒适度，建议检查透气与叠穿层次")
@@ -973,11 +988,14 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             let thinUnprotectedOuterwear = garments.contains { garment in
                 guard garment.role == .outerwear else { return false }
                 let descriptors = [
-                    garment.thickness, garment.fabric, garment.materialFeel,
-                    garment.legacyTags?.joined(separator: " "), garment.styleCues.joined(separator: " ")
+                    confirmedFact(garment.thickness, attribute: "thickness", for: garment),
+                    confirmedFact(garment.fabric, attribute: "fabric", for: garment),
+                    confirmedFact(garment.materialFeel, attribute: "materialFeel", for: garment),
+                    confirmedFact(garment.legacyTags?.joined(separator: " "), attribute: "tags", for: garment),
+                    confirmedFact(garment.styleCues.joined(separator: " "), attribute: "style", for: garment)
                 ].compactMap { $0 }.joined(separator: " ").lowercased()
                 let explicitlyWindProtected = ["防风", "windproof"].contains(where: descriptors.contains)
-                let knownLightLayer = (garment.warmthLevel.map { $0 <= 2 } ?? false)
+                let knownLightLayer = (confirmedFact(garment.warmthLevel, attribute: "warmth", for: garment).map { $0 <= 2 } ?? false)
                     || ["薄", "轻薄", "thin"].contains(where: descriptors.contains)
                 return knownLightLayer && !explicitlyWindProtected
             }
@@ -996,8 +1014,10 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
            feelsLikeRange == nil {
             let expectedTags = seasonTagAliases(for: seasonContext.season)
             let seasonConfidence = seasonEvidence.confidence
-            for garment in garments where !garment.seasonTags.isEmpty {
-                let tags = Set(garment.seasonTags.map(normalized))
+            for garment in garments {
+                guard let confirmedSeasonTags = confirmedFact(garment.seasonTags, attribute: "seasons", for: garment),
+                      !confirmedSeasonTags.isEmpty else { continue }
+                let tags = Set(confirmedSeasonTags.map(normalized))
                 if tags.isDisjoint(with: expectedTags), seasonConfidence > 0 {
                     result -= 3 * seasonConfidence
                     notes.append("\(garment.name)的季节标签与当前季节不完全匹配（按季节证据可信度软评价）")
@@ -1041,8 +1061,14 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
 
     private func baseMaterialHarmony(_ garments: [StylingGarment]) -> (Double, String, Double) {
         let profiles = garments.compactMap { garment -> String? in
-            let raw = [garment.materialFeel, garment.fabric, garment.thickness, garment.structure,
-                       garment.sheen, garment.knit].compactMap { $0 }.joined(separator: " ")
+            let raw = [
+                confirmedFact(garment.materialFeel, attribute: "materialFeel", for: garment),
+                confirmedFact(garment.fabric, attribute: "fabric", for: garment),
+                confirmedFact(garment.thickness, attribute: "thickness", for: garment),
+                confirmedFact(garment.structure, attribute: "structure", for: garment),
+                confirmedFact(garment.sheen, attribute: "sheen", for: garment),
+                confirmedFact(garment.knit, attribute: "knit", for: garment)
+            ].compactMap { $0 }.joined(separator: " ")
                 .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             guard !raw.isEmpty else { return nil }
             if ["挺括", "硬挺", "结构感", "crisp", "structured"].contains(where: raw.contains) { return "structured" }
@@ -1072,7 +1098,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         // Shoes and accessories complete the look but should not dominate the
         // formality estimate. The main clothing pieces carry most of the signal.
         let weighted = garments.compactMap { garment -> (Double, Double)? in
-            guard let value = garment.formality else { return nil }
+            guard let value = confirmedFact(garment.formality, attribute: "formality", for: garment) else { return nil }
             let weight: Double
             switch garment.role {
             case .top, .bottom, .onePiece: weight = 1.0
@@ -1110,7 +1136,9 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             case .footwear:
                 isSatisfied = garments.contains { $0.role == .shoes }
             case .polishedFootwear:
-                isSatisfied = garments.contains { $0.role == .shoes && ($0.formality ?? 0) >= 3 }
+                isSatisfied = garments.contains { garment in
+                    garment.role == .shoes && (confirmedFact(garment.formality, attribute: "formality", for: garment) ?? 0) >= 3
+                }
             case .layering:
                 isSatisfied = garments.contains { $0.role == .outerwear }
                     && garments.contains { $0.role == .top || $0.role == .onePiece }
@@ -1144,13 +1172,21 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         var result = 88.0
         var notes: [String] = []
 
-        let floorLengthBottom = garments.contains { $0.role == .bottom && $0.length == "floor" }
-        let floorLengthOuterwear = garments.contains { $0.role == .outerwear && $0.length == "floor" }
-        let restrictiveFootwear = garments.contains {
-            $0.role == .shoes && ($0.fitObservation == .tooSmall || normalized($0.fit ?? "").contains("tight"))
+        let floorLengthBottom = garments.contains { garment in
+            garment.role == .bottom && confirmedFact(garment.length, attribute: "length", for: garment) == "floor"
         }
-        let restrictiveBottom = garments.contains {
-            $0.role == .bottom && ($0.fitObservation == .tooSmall || normalized($0.fit ?? "").contains("tight"))
+        let floorLengthOuterwear = garments.contains { garment in
+            garment.role == .outerwear && confirmedFact(garment.length, attribute: "length", for: garment) == "floor"
+        }
+        let restrictiveFootwear = garments.contains { garment in
+            guard garment.role == .shoes else { return false }
+            return garment.fitObservation == .tooSmall
+                || normalized(confirmedFact(garment.fit, attribute: "fit", for: garment) ?? "").contains("tight")
+        }
+        let restrictiveBottom = garments.contains { garment in
+            guard garment.role == .bottom else { return false }
+            return garment.fitObservation == .tooSmall
+                || normalized(confirmedFact(garment.fit, attribute: "fit", for: garment) ?? "").contains("tight")
         }
 
         switch context.commuteMode {
@@ -1276,6 +1312,11 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         guard let value else { return false }
         let key = normalized(value)
         return ["white", "cream", "ivory", "beige", "白", "米白", "奶油", "浅色"].contains(where: key.contains)
+    }
+
+    private func confirmedFact<Value>(_ value: Value?, attribute: String, aliases: [String] = [], for garment: StylingGarment) -> Value? {
+        guard StylingAttributeConfirmation.isConfirmed(attribute, aliases: aliases, for: garment) else { return nil }
+        return value
     }
 
     private func normalized(_ value: String) -> String {

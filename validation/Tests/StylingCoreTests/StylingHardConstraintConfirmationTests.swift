@@ -98,4 +98,46 @@ struct StylingHardConstraintConfirmationTests {
 
         #expect(findings.contains { $0.code == "explicitly_excluded" && $0.severity == .hard })
     }
+
+    @Test func unconfirmedComfortTemperatureDoesNotEmitSoftFindings() {
+        let below = StylingGarment(
+            id: "uncertain-min-temperature", name: "上衣", role: .top, minimumComfortTemperature: 10,
+            fieldConfidence: ["minTemp": 0]
+        )
+        let above = StylingGarment(
+            id: "uncertain-max-temperature", name: "外套", role: .outerwear, maximumComfortTemperature: 20,
+            fieldEvidence: [
+                "maxTemp": StylingAttributeEvidence(
+                    attribute: "maxTemp", source: "ai_recognition", confirmationState: "ai_unconfirmed",
+                    confidence: 0, originalItemID: "uncertain-max-temperature"
+                )
+            ]
+        )
+        let candidate = StylingCandidate(garmentIDs: [below.id, above.id], styleDirection: "日常")
+        func inspect(at temperature: Double) -> [StylingConstraintFinding] {
+            StylingHardConstraintChecker.inspect(
+                candidate, garments: [below, above], preferences: StylingPreferenceProfile(),
+                request: StylingRequest(lifestyle: StylingLifestyleContext(weather: StylingWeather(feelsLikeCelsius: temperature)))
+            )
+        }
+        let cold = inspect(at: 0)
+        let hot = inspect(at: 30)
+        #expect(!cold.contains { $0.code == "below_comfort_temperature" })
+        #expect(!hot.contains { $0.code == "above_comfort_temperature" })
+        #expect((cold + hot).allSatisfy { $0.severity != .hard })
+    }
+
+    @Test func legacyComfortTemperatureWithoutMetadataStillEmitsSoftFindings() {
+        let below = StylingGarment(id: "legacy-min-temperature", name: "上衣", role: .top, minimumComfortTemperature: 10)
+        let above = StylingGarment(id: "legacy-max-temperature", name: "外套", role: .outerwear, maximumComfortTemperature: 20)
+        let candidate = StylingCandidate(garmentIDs: [below.id, above.id], styleDirection: "日常")
+        func inspect(at temperature: Double) -> [StylingConstraintFinding] {
+            StylingHardConstraintChecker.inspect(
+                candidate, garments: [below, above], preferences: StylingPreferenceProfile(),
+                request: StylingRequest(lifestyle: StylingLifestyleContext(weather: StylingWeather(feelsLikeCelsius: temperature)))
+            )
+        }
+        #expect(inspect(at: 0).contains { $0.code == "below_comfort_temperature" && $0.severity == .soft })
+        #expect(inspect(at: 30).contains { $0.code == "above_comfort_temperature" && $0.severity == .soft })
+    }
 }

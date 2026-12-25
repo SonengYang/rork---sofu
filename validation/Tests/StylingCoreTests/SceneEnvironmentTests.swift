@@ -1415,4 +1415,211 @@ struct SceneEnvironmentTests {
         #expect(result.weightedScore == 0)
         #expect(result.hasHardViolation)
     }
+
+    @Test func unconfirmedColorMaterialAndFormalityFactsDoNotDriveScores() async throws {
+        let top = StylingGarment(
+            id: "gate-top", name: "上衣", role: .top, colorHex: "#FF0000", fabric: "挺括", formality: 1,
+            fieldEvidence: [
+                "color": StylingAttributeEvidence(attribute: "color", source: "ai", confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "gate-top"),
+                "fabric": StylingAttributeEvidence(attribute: "fabric", source: "ai", confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "gate-top"),
+                "formality": StylingAttributeEvidence(attribute: "formality", source: "ai", confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "gate-top")
+            ]
+        )
+        let bottom = StylingGarment(
+            id: "gate-bottom", name: "下装", role: .bottom, colorHex: "#FF6600", materialFeel: "柔软", formality: 1,
+            fieldConfidence: ["colorName": 0, "materialFeel": 0, "formality": 0]
+        )
+        let neutral = [
+            StylingGarment(id: top.id, name: top.name, role: .top),
+            StylingGarment(id: bottom.id, name: bottom.name, role: .bottom)
+        ]
+        let candidate = StylingCandidate(id: "gate-look", garmentIDs: [top.id, bottom.id], styleDirection: "日常")
+        let evaluator = StylingRuleEvaluator()
+        let scene = StylingSceneEnvironment(occasion: StylingOccasionContext(name: "商务", formalityTarget: 4))
+        func scores(_ garments: [StylingGarment]) async throws -> [StylingScoreDimension: Double] {
+            let result = try await evaluator.evaluate(
+                candidate, garments: garments, preferences: StylingPreferenceProfile(), body: nil,
+                request: StylingSceneEnvironmentAdapter.applying(scene, to: StylingRequest())
+            )
+            return Dictionary(uniqueKeysWithValues: result.dimensionScores.map { ($0.dimension, $0.score) })
+        }
+        let uncertain = try await scores([top, bottom])
+        let unknown = try await scores(neutral)
+        #expect(uncertain[.visualHarmony] == unknown[.visualHarmony])
+        #expect(uncertain[.materialHarmony] == unknown[.materialHarmony])
+        #expect(uncertain[.occasionFit] == unknown[.occasionFit])
+        let legacy = [
+            StylingGarment(id: top.id, name: top.name, role: .top, colorHex: "#FF0000", fabric: "挺括", formality: 1),
+            StylingGarment(id: bottom.id, name: bottom.name, role: .bottom, colorHex: "#FF6600", materialFeel: "柔软", formality: 1)
+        ]
+        let legacyScores = try await scores(legacy)
+        #expect(legacyScores[.visualHarmony] != unknown[.visualHarmony])
+        #expect(legacyScores[.materialHarmony] != unknown[.materialHarmony])
+        #expect(legacyScores[.occasionFit] != unknown[.occasionFit])
+    }
+
+    @Test func unconfirmedFormalityDoesNotSatisfyPolishedFootwearRequirement() async throws {
+        let top = StylingGarment(id: "known-formal-top", name: "衬衫", role: .top, formality: 4)
+        let uncertainShoes = StylingGarment(
+            id: "uncertain-formal-shoes", name: "鞋", role: .shoes, formality: 4,
+            fieldEvidence: [
+                "formality": StylingAttributeEvidence(
+                    attribute: "formality", source: "ai", confirmationState: "ai_unconfirmed",
+                    confidence: 0, originalItemID: "uncertain-formal-shoes"
+                )
+            ]
+        )
+        let unknownShoes = StylingGarment(id: uncertainShoes.id, name: uncertainShoes.name, role: .shoes)
+        let confirmedShoes = StylingGarment(id: uncertainShoes.id, name: uncertainShoes.name, role: .shoes, formality: 4)
+        let candidate = StylingCandidate(
+            id: "polished-shoe-gate", garmentIDs: [top.id, uncertainShoes.id], styleDirection: "商务"
+        )
+        let evaluator = StylingRuleEvaluator()
+        func score(_ shoes: StylingGarment) async throws -> Double {
+            let scene = StylingSceneEnvironment(
+                occasion: StylingOccasionContext(name: "商务", formalityTarget: 4, requirements: [.polishedFootwear])
+            )
+            let result = try await evaluator.evaluate(
+                candidate, garments: [top, shoes], preferences: StylingPreferenceProfile(), body: nil,
+                request: StylingSceneEnvironmentAdapter.applying(scene, to: StylingRequest())
+            )
+            return result.dimensionScores.first { $0.dimension == .occasionFit }?.score ?? 0
+        }
+        let uncertainScore = try await score(uncertainShoes)
+        let unknownScore = try await score(unknownShoes)
+        let confirmedScore = try await score(confirmedShoes)
+        #expect(uncertainScore == unknownScore)
+        #expect(confirmedScore > uncertainScore)
+    }
+
+    @Test func unconfirmedProportionFactsAndInvalidRatiosDoNotChangeProportionScore() async throws {
+        let top = StylingGarment(
+            id: "ratio-top", name: "上衣", role: .top, length: "short", fit: "slim", structure: "soft", materialFeel: "drape",
+            fieldEvidence: [
+                "length": StylingAttributeEvidence(attribute: "length", source: "ai", confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "ratio-top"),
+                "fit": StylingAttributeEvidence(attribute: "fit", source: "ai", confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "ratio-top")
+            ],
+            fieldConfidence: ["structure": 0, "materialFeel": 0]
+        )
+        let bottom = StylingGarment(
+            id: "ratio-bottom", name: "下装", role: .bottom, waistRise: "high", silhouette: "wide", fit: "loose",
+            fieldEvidence: [
+                "waistRise": StylingAttributeEvidence(attribute: "waistRise", source: "ai", confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "ratio-bottom")
+            ],
+            fieldConfidence: ["silhouette": 0, "fit": 0]
+        )
+        let candidate = StylingCandidate(id: "ratio-gate", garmentIDs: [top.id, bottom.id], styleDirection: "日常")
+        let evaluator = StylingRuleEvaluator()
+        func score(_ garments: [StylingGarment], _ body: BodyProportionProfile) async throws -> Double {
+            let result = try await evaluator.evaluate(
+                candidate, garments: garments, preferences: StylingPreferenceProfile(), body: body, request: StylingRequest()
+            )
+            return result.dimensionScores.first { $0.dimension == .proportion }?.score ?? 0
+        }
+        let noFacts = [
+            StylingGarment(id: top.id, name: top.name, role: .top),
+            StylingGarment(id: bottom.id, name: bottom.name, role: .bottom)
+        ]
+        let validBody = BodyProportionProfile(torsoToLegs: 0.8, shoulderToHip: 1.1, confidence: 0.9)
+        let uncertainScore = try await score([top, bottom], validBody)
+        let noFactScore = try await score(noFacts, validBody)
+        #expect(uncertainScore == noFactScore)
+        let invalidBody = BodyProportionProfile(torsoToLegs: .nan, shoulderToHip: 2.0, confidence: 0.9)
+        let noRatioBody = BodyProportionProfile(confidence: 0.9)
+        let invalidScore = try await score(noFacts, invalidBody)
+        let noRatioScore = try await score(noFacts, noRatioBody)
+        #expect(invalidScore == noRatioScore)
+    }
+
+    @Test func unconfirmedPracticalityFactsAreIgnoredButFitObservationRemains() async throws {
+        let uncertain = StylingGarment(
+            id: "practical-bottom", name: "长裤", role: .bottom, fitObservation: .unknown,
+            length: "floor", fit: "tight",
+            fieldEvidence: [
+                "length": StylingAttributeEvidence(attribute: "length", source: "ai", confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "practical-bottom")
+            ],
+            fieldConfidence: ["fit": 0]
+        )
+        let neutral = StylingGarment(id: uncertain.id, name: uncertain.name, role: .bottom)
+        let observed = StylingGarment(
+            id: uncertain.id, name: uncertain.name, role: .bottom, fitObservation: .tooSmall,
+            length: "floor", fit: "tight", fieldEvidence: uncertain.fieldEvidence, fieldConfidence: ["fit": 0]
+        )
+        let candidate = StylingCandidate(id: "practical-gate", garmentIDs: [uncertain.id], styleDirection: "日常")
+        let evaluator = StylingRuleEvaluator()
+        func score(_ garment: StylingGarment) async throws -> Double {
+            let request = StylingRequest(lifestyle: StylingLifestyleContext(
+                occasion: "骑行", commuteMode: .cycling, activityLevel: .extensiveWalking
+            ))
+            let result = try await evaluator.evaluate(
+                candidate, garments: [garment], preferences: StylingPreferenceProfile(), body: nil, request: request
+            )
+            return result.dimensionScores.first { $0.dimension == .practicality }?.score ?? 0
+        }
+        let uncertainScore = try await score(uncertain)
+        let neutralScore = try await score(neutral)
+        let observedScore = try await score(observed)
+        #expect(uncertainScore == neutralScore)
+        #expect(observedScore < neutralScore)
+    }
+
+    @Test func unconfirmedWeatherFactsDoNotChangeWeatherScoreAndLegacyFactsRemainActive() async throws {
+        let bottom = StylingGarment(
+            id: "weather-bottom", name: "白色长裤", role: .bottom, colorFamily: "白", fieldConfidence: ["colorName": 0]
+        )
+        let shoes = StylingGarment(
+            id: "weather-shoes", name: "麂皮鞋", role: .shoes, fabric: "麂皮", legacyTags: ["麂皮"], styleCues: ["麂皮"],
+            fieldEvidence: [
+                "fabric": StylingAttributeEvidence(attribute: "fabric", source: "ai", confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "weather-shoes")
+            ],
+            fieldConfidence: ["tags": 0, "style": 0]
+        )
+        let outer = StylingGarment(
+            id: "weather-outer", name: "厚外套", role: .outerwear,
+            minimumComfortTemperature: 15, maximumComfortTemperature: 10, warmthLevel: 5, thickness: "厚", seasonTags: ["winter"],
+            fieldEvidence: [
+                "minTemp": StylingAttributeEvidence(attribute: "minTemp", source: "ai", confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "weather-outer"),
+                "warmth": StylingAttributeEvidence(attribute: "warmth", source: "ai", confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "weather-outer")
+            ],
+            fieldConfidence: ["maxTemp": 0, "thickness": 0, "seasons": 0]
+        )
+        let all = [bottom, shoes, outer]
+        let neutral = [
+            StylingGarment(id: bottom.id, name: bottom.name, role: .bottom),
+            StylingGarment(id: shoes.id, name: shoes.name, role: .shoes),
+            StylingGarment(id: outer.id, name: outer.name, role: .outerwear)
+        ]
+        let legacy = [
+            StylingGarment(id: bottom.id, name: bottom.name, role: .bottom, colorFamily: "白"),
+            StylingGarment(id: shoes.id, name: shoes.name, role: .shoes, fabric: "麂皮", legacyTags: ["麂皮"], styleCues: ["麂皮"]),
+            StylingGarment(id: outer.id, name: outer.name, role: .outerwear,
+                minimumComfortTemperature: 15, maximumComfortTemperature: 10, warmthLevel: 5, thickness: "厚", seasonTags: ["winter"])
+        ]
+        let candidate = StylingCandidate(id: "weather-gate", garmentIDs: all.map(\.id), styleDirection: "日常")
+        let environment = StylingSceneEnvironment(
+            occasion: StylingOccasionContext(name: "户外"),
+            venue: StylingVenueContext(indoorOutdoor: .outdoor),
+            weather: StylingSceneWeather(
+                temperatureRange: StylingTemperatureRange(minimumCelsius: 2, maximumCelsius: 25),
+                humidityPercent: 90,
+                precipitation: StylingPrecipitation(probabilityPercent: 90, amountMillimeters: 12, isRaining: true),
+                wind: StylingWind(speedKPH: 42, gustKPH: 52),
+                fieldEvidence: weatherEvidence(["temperatureRange", "humidityPercent", "precipitation", "wind"])
+            ),
+            season: StylingSeasonContext(season: .summer, evidence: StylingSceneFieldEvidence(source: .systemDerived, confidence: 0.9))
+        )
+        let request = StylingSceneEnvironmentAdapter.applying(environment, to: StylingRequest())
+        let evaluator = StylingRuleEvaluator()
+        func score(_ garments: [StylingGarment]) async throws -> Double {
+            let result = try await evaluator.evaluate(
+                candidate, garments: garments, preferences: StylingPreferenceProfile(), body: nil, request: request
+            )
+            return result.dimensionScores.first { $0.dimension == .lifestyleFit }?.score ?? 0
+        }
+        let uncertainScore = try await score(all)
+        let neutralScore = try await score(neutral)
+        let legacyScore = try await score(legacy)
+        #expect(uncertainScore == neutralScore)
+        #expect(legacyScore < neutralScore)
+    }
 }

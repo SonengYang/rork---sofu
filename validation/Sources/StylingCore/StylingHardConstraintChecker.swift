@@ -153,7 +153,8 @@ enum StylingHardConstraintChecker {
         to findings: inout [StylingConstraintFinding]
     ) {
         guard let feelsLike = weather.feelsLikeCelsius else { return }
-        if let minimum = garment.minimumComfortTemperature, feelsLike < Double(minimum) {
+        if let minimum = confirmedTemperature(garment.minimumComfortTemperature, key: "minTemp", garment: garment),
+           feelsLike < Double(minimum) {
             findings.append(finding(
                 severity: .soft,
                 code: "below_comfort_temperature",
@@ -162,7 +163,8 @@ enum StylingHardConstraintChecker {
                 resolvable: true
             ))
         }
-        if let maximum = garment.maximumComfortTemperature, feelsLike > Double(maximum) {
+        if let maximum = confirmedTemperature(garment.maximumComfortTemperature, key: "maxTemp", garment: garment),
+           feelsLike > Double(maximum) {
             findings.append(finding(
                 severity: .soft,
                 code: "above_comfort_temperature",
@@ -171,6 +173,11 @@ enum StylingHardConstraintChecker {
                 resolvable: true
             ))
         }
+    }
+
+    private static func confirmedTemperature(_ value: Int?, key: String, garment: StylingGarment) -> Int? {
+        guard StylingAttributeConfirmation.isConfirmed(key, for: garment) else { return nil }
+        return value
     }
 
     private static func appendCommuteFinding(
