@@ -40,8 +40,12 @@ enum StylingKnowledgeEvidenceBuilder {
         var seen = Set<String>()
         for id in relatedGarmentIDs {
             guard seen.insert(id).inserted else { throw StylingKnowledgeEvidenceBuilderError.duplicateGarmentID(id) }
-            guard let garment = garments.first(where: { $0.id == id }) else {
+            let matches = garments.filter { $0.id == id }
+            guard !matches.isEmpty else {
                 throw StylingKnowledgeEvidenceBuilderError.unknownGarment(id)
+            }
+            guard matches.count == 1, let garment = matches.first else {
+                throw StylingKnowledgeEvidenceBuilderError.duplicateGarmentID(id)
             }
             guard garment.isOwned && garment.isCategoryKnown && garment.availability == .available && !garment.isMutedByUser else {
                 throw StylingKnowledgeEvidenceBuilderError.garmentNotEligible(id)
