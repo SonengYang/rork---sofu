@@ -183,8 +183,10 @@ extension StylingFeedbackLearner {
                       record.garmentIDs.contains(id) else { return nil }
                 return (record, .personalStyle)
             case .outfit:
-                guard record.outfitSignature == candidate.signature ||
-                      record.candidateID == candidate.id else { return nil }
+                guard record.candidateID == candidate.id,
+                      record.outfitSignature == candidate.signature,
+                      Set(record.garmentIDs).count == record.garmentIDs.count,
+                      Set(record.garmentIDs) == selectedIDs else { return nil }
                 return (record, .personalStyle)
             case .scene:
                 guard let key = record.target.identifier,

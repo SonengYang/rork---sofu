@@ -119,4 +119,47 @@ struct StylingFeedbackEvaluationTests {
         #expect(blocked.weightedScore == 0)
         #expect(blocked.feedbackEvidence == base.feedbackEvidence)
     }
+
+    @Test func outfitFeedbackRequiresCandidateSignatureAndSelectedGarmentIDsToAllMatch() {
+        let outfit = candidate()
+        func result(candidateID: String, signature: String, garmentIDs: [String]) -> StylingFeedbackLearningResult {
+            StylingFeedbackLearningResult(records: [
+                StylingFeedbackLearningRecord(
+                    feedbackID: "outfit-feedback",
+                    candidateID: candidateID,
+                    outfitSignature: signature,
+                    garmentIDs: garmentIDs,
+                    target: StylingFeedbackTarget(level: .outfit),
+                    scene: "通勤",
+                    occurredAt: now,
+                    confidence: 1,
+                    preferenceSignal: 0.6,
+                    decay: 1,
+                    effectiveSignal: 0.6
+                )
+            ])
+        }
+
+        let valid = StylingFeedbackLearner.evaluationEvidence(
+            from: result(candidateID: outfit.id, signature: outfit.signature, garmentIDs: outfit.garmentIDs),
+            candidate: outfit, garments: garments(), scene: "通勤"
+        )
+        let wrongCandidateID = StylingFeedbackLearner.evaluationEvidence(
+            from: result(candidateID: "other-candidate", signature: outfit.signature, garmentIDs: outfit.garmentIDs),
+            candidate: outfit, garments: garments(), scene: "通勤"
+        )
+        let wrongSignature = StylingFeedbackLearner.evaluationEvidence(
+            from: result(candidateID: outfit.id, signature: "other-signature", garmentIDs: outfit.garmentIDs),
+            candidate: outfit, garments: garments(), scene: "通勤"
+        )
+        let wrongGarments = StylingFeedbackLearner.evaluationEvidence(
+            from: result(candidateID: outfit.id, signature: outfit.signature, garmentIDs: ["top", "other"]),
+            candidate: outfit, garments: garments(), scene: "通勤"
+        )
+
+        #expect(valid.count == 1)
+        #expect(wrongCandidateID.isEmpty)
+        #expect(wrongSignature.isEmpty)
+        #expect(wrongGarments.isEmpty)
+    }
 }

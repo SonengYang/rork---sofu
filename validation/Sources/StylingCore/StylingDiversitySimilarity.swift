@@ -246,14 +246,14 @@ enum StylingDiversitySimilarityCalculator {
         _ profile: StylingDiversityProfile,
         dimension: StylingDiversityDimension
     ) -> [StylingGarmentRole: [StylingDiversityEvidence]] {
-        let roleByID = Dictionary(
-            uniqueKeysWithValues: (profile.evidence ?? []).compactMap { item -> (String, StylingGarmentRole)? in
-                guard item.dimension == .layering, item.isGrounded,
-                      let id = item.garmentID, id == item.originalItemID,
-                      let role = StylingGarmentRole(rawValue: item.value) else { return nil }
-                return (id, role)
-            }
-        )
+        let roleRows = (profile.evidence ?? []).compactMap { item -> (String, StylingGarmentRole)? in
+            guard item.dimension == .layering, item.isGrounded,
+                  let id = item.garmentID, id == item.originalItemID,
+                  let role = StylingGarmentRole(rawValue: item.value) else { return nil }
+            return (id, role)
+        }
+        let roleByID = Dictionary(grouping: roleRows, by: \.0)
+            .compactMapValues { $0.first?.1 }
         let facts = (profile.evidence ?? []).filter {
             $0.dimension == dimension && $0.isGrounded &&
             $0.garmentID != nil && $0.garmentID == $0.originalItemID

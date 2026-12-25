@@ -219,4 +219,44 @@ struct StylingFeedbackModelTests {
         #expect(invalid.confidence == 0)
         #expect(invalid.rating == 1)
     }
+
+    @Test func missingFeedbackIDDecodesEmptyAndFailsClosed() throws {
+        let json = """
+        {
+          "userID": "user-1",
+          "candidateID": "candidate-1",
+          "outfitSignature": "shirt",
+          "garmentIDs": ["shirt"],
+          "action": "liked"
+        }
+        """.data(using: .utf8)!
+        let decoded = try JSONDecoder().decode(StylingFeedbackEvent.self, from: json)
+
+        #expect(decoded.feedbackID.isEmpty)
+        #expect(!decoded.hasValidIdentity)
+        #expect(decoded.resolvingCandidate(in: [
+            StylingCandidate(id: "candidate-1", garmentIDs: ["shirt"], styleDirection: "日常")
+        ]) == nil)
+        var ledger = StylingFeedbackLedger()
+        #expect(ledger.append(decoded) == .invalid)
+    }
+
+    @Test func duplicateGarmentIDsRemainVisibleAndFailClosedWithoutCrashing() {
+        let duplicated = StylingFeedbackEvent(
+            feedbackID: "duplicate-garments",
+            userID: "user-1",
+            candidateID: "candidate-1",
+            outfitSignature: "shirt|trousers",
+            garmentIDs: ["trousers", "shirt", "shirt"],
+            action: .liked
+        )
+
+        #expect(duplicated.garmentIDs == ["shirt", "shirt", "trousers"])
+        #expect(!duplicated.hasValidIdentity)
+        #expect(duplicated.resolvingCandidate(in: [
+            StylingCandidate(id: "candidate-1", garmentIDs: ["shirt", "trousers"], styleDirection: "日常")
+        ]) == nil)
+        #expect(duplicated.resolvingOriginalItems(from: sourceItems()) == nil)
+        #expect(StylingFeedbackLedger(events: [duplicated]).events.isEmpty)
+    }
 }

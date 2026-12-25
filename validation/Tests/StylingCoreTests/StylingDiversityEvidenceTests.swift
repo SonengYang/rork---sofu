@@ -176,4 +176,83 @@ struct StylingDiversityEvidenceTests {
         #expect(decoded.evidence == nil)
         #expect(decoded.styleDirection == nil)
     }
+
+    @Test func legacyNonEmptyGarmentFactsRemainGroundedWithoutFieldMetadata() {
+        let legacy = StylingGarment(
+            id: "legacy-top",
+            name: "旧负载白衬衫",
+            role: .top,
+            colorFamily: "白",
+            styleCues: ["极简"],
+            silhouette: "宽松",
+            fabric: "棉"
+        )
+        let profile = StylingDiversityEvidenceBuilder.build(for: [legacy], styleDirection: "极简")
+        let facts = profile.evidence ?? []
+
+        #expect(facts.contains { $0.dimension == .color && $0.value == "白" && $0.isGrounded })
+        #expect(facts.contains { $0.dimension == .silhouette && $0.value == "宽松" && $0.isGrounded })
+        #expect(facts.contains { $0.dimension == .material && $0.value == "棉" && $0.isGrounded })
+        #expect(facts.contains { $0.dimension == .styleDirection && $0.value == "极简" && $0.isGrounded })
+        #expect(facts.filter { [.color, .silhouette, .material, .styleDirection].contains($0.dimension) }
+            .allSatisfy { $0.source == "legacy_wardrobe_payload" && $0.confidence == 1 })
+    }
+
+    @Test func positiveFieldConfidenceCanGroundFactsWhenFieldEvidenceIsAbsent() {
+        let garment = StylingGarment(
+            id: "confidence-top",
+            name: "有字段置信度的上衣",
+            role: .top,
+            colorFamily: "蓝",
+            styleCues: ["通勤"],
+            silhouette: "直筒",
+            fabric: "羊毛",
+            fieldConfidence: [
+                "colorName": 0.8,
+                "style": 0.7,
+                "silhouette": 0.9,
+                "fabric": 0.6
+            ]
+        )
+        let profile = StylingDiversityEvidenceBuilder.build(for: [garment], styleDirection: "通勤")
+        let facts = profile.evidence ?? []
+
+        #expect(facts.contains { $0.dimension == .color && $0.value == "蓝" && $0.source == "field_confidence" })
+        #expect(facts.contains { $0.dimension == .styleDirection && $0.value == "通勤" && $0.source == "field_confidence" })
+        #expect(facts.contains { $0.dimension == .silhouette && $0.value == "直筒" && $0.source == "field_confidence" })
+        #expect(facts.contains { $0.dimension == .material && $0.value == "羊毛" && $0.source == "field_confidence" })
+    }
+
+    @Test func aiUnconfirmedZeroConfidenceAndEmptyFactsAreNeverRevivedByFallback() {
+        let garment = StylingGarment(
+            id: "unconfirmed-top",
+            name: "待确认上衣",
+            role: .top,
+            colorFamily: "红",
+            styleCues: ["街头"],
+            silhouette: "修身",
+            fabric: "皮革",
+            length: " ",
+            fieldConfidence: [
+                "colorName": 1,
+                "style": 1,
+                "silhouette": 1,
+                "fabric": 1,
+                "length": 0
+            ],
+            fieldEvidence: [
+                "colorName": field("colorName", state: "ai_unconfirmed", confidence: 0, originalItemID: "unconfirmed-top"),
+                "style": field("style", state: "ai_unconfirmed", confidence: 0, originalItemID: "unconfirmed-top"),
+                "silhouette": field("silhouette", state: "ai_unconfirmed", confidence: 0, originalItemID: "unconfirmed-top"),
+                "fabric": field("fabric", state: "ai_unconfirmed", confidence: 0, originalItemID: "unconfirmed-top"),
+                "length": field("length", state: "manually_confirmed", confidence: 1, originalItemID: "unconfirmed-top")
+            ]
+        )
+        let profile = StylingDiversityEvidenceBuilder.build(for: [garment], styleDirection: "街头")
+        let facts = profile.evidence ?? []
+        let attributeDimensions: Set<StylingDiversityDimension> = [.color, .silhouette, .material, .styleDirection]
+
+        #expect(facts.allSatisfy { !attributeDimensions.contains($0.dimension) })
+        #expect(!facts.contains { $0.attribute == "length" })
+    }
 }

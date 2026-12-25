@@ -122,28 +122,17 @@ enum StylingDiversityEvidenceBuilder {
                 attribute: "knit", garment: garment, into: &evidence
             )
 
-            if styleDirectionMatches(styleDirection, garment: garment) {
-                if let styleEvidence = validEvidence(for: "style", garment: garment) {
-                    evidence.append(record(
-                        dimension: .styleDirection,
-                        value: styleDirection,
-                        garment: garment,
-                        attribute: "style",
-                        source: styleEvidence.source,
-                        confirmationState: styleEvidence.confirmationState,
-                        confidence: styleEvidence.confidence
-                    ))
-                } else if let nameEvidence = validEvidence(for: "styleName", garment: garment) {
-                    evidence.append(record(
-                        dimension: .styleDirection,
-                        value: styleDirection,
-                        garment: garment,
-                        attribute: "styleName",
-                        source: nameEvidence.source,
-                        confirmationState: nameEvidence.confirmationState,
-                        confidence: nameEvidence.confidence
-                    ))
-                }
+            if let styleAttribute = matchingStyleAttribute(styleDirection, garment: garment),
+               let styleEvidence = validEvidence(for: styleAttribute, garment: garment) {
+                evidence.append(record(
+                    dimension: .styleDirection,
+                    value: styleDirection,
+                    garment: garment,
+                    attribute: styleAttribute,
+                    source: styleEvidence.source,
+                    confirmationState: styleEvidence.confirmationState,
+                    confidence: styleEvidence.confidence
+                ))
             }
         }
 
@@ -199,27 +188,76 @@ enum StylingDiversityEvidenceBuilder {
         for attribute: String,
         garment: StylingGarment
     ) -> StylingAttributeEvidence? {
-        guard let field = garment.fieldEvidence?[attribute],
-              field.attribute == attribute,
-              field.originalItemID == garment.id,
-              field.confidence.isFinite,
-              field.confidence > 0,
-              field.confidence <= 1,
-              !field.source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        let state = field.confirmationState.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard [
-            "manually_confirmed", "user_confirmed", "confirmed", "verified",
-            "source_unverified"
-        ].contains(state) else { return nil }
-        return field
+        let aliases: [String]
+        switch attribute {
+        case "colorName":
+            aliases = ["colorFamily"]
+        case "color":
+            aliases = ["colorName", "colorFamily"]
+        default:
+            aliases = []
+        }
+        let keys = [attribute] + aliases
+        guard StylingAttributeConfirmation.isConfirmed(attribute, aliases: aliases, for: garment) else {
+            return nil
+        }
+
+        if let match = keys.compactMap({ key in
+            garment.fieldEvidence?[key].map { (key, $0) }
+        }).first {
+            let (key, field) = match
+            guard field.attribute == key,
+                  field.originalItemID == garment.id,
+                  field.confidence.isFinite,
+                  field.confidence > 0,
+                  field.confidence <= 1,
+                  !field.source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            let state = field.confirmationState.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard [
+                "manually_confirmed", "user_confirmed", "confirmed", "verified",
+                "source_unverified"
+            ].contains(state) else { return nil }
+            return field
+        }
+
+        if let match = keys.compactMap({ key in
+            garment.fieldConfidence[key].map { (key, $0) }
+        }).first {
+            let (key, confidence) = match
+            guard confidence.isFinite, confidence > 0 else { return nil }
+            return StylingAttributeEvidence(
+                attribute: key,
+                source: "field_confidence",
+                confirmationState: "confirmed",
+                confidence: min(1, max(0, confidence)),
+                originalItemID: garment.id
+            )
+        }
+
+        // Legacy garments predate field metadata. A non-empty stored value retains
+        // its historical confirmed semantics; empty values are filtered by the caller.
+        return StylingAttributeEvidence(
+            attribute: attribute,
+            source: "legacy_wardrobe_payload",
+            confirmationState: "confirmed",
+            confidence: 1,
+            originalItemID: garment.id
+        )
     }
 
-    private static func styleDirectionMatches(_ direction: String, garment: StylingGarment) -> Bool {
-        guard !direction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-        return garment.styleCues.contains {
-            $0.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(direction) == .orderedSame
-        } || garment.styleName?.trimmingCharacters(in: .whitespacesAndNewlines)
-            .caseInsensitiveCompare(direction) == .orderedSame
+    private static func matchingStyleAttribute(_ direction: String, garment: StylingGarment) -> String? {
+        let expected = direction.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !expected.isEmpty else { return nil }
+        if garment.styleCues.contains(where: {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(expected) == .orderedSame
+        }) {
+            return "style"
+        }
+        if garment.styleName?.trimmingCharacters(in: .whitespacesAndNewlines)
+            .caseInsensitiveCompare(expected) == .orderedSame {
+            return "styleName"
+        }
+        return nil
     }
 
     private static func record(

@@ -121,7 +121,7 @@ struct StylingFeedbackEvent: Codable, Hashable, Sendable, Identifiable {
         self.userID = userID
         self.candidateID = candidateID
         self.outfitSignature = outfitSignature
-        self.garmentIDs = Array(Set(garmentIDs)).sorted()
+        self.garmentIDs = garmentIDs.sorted()
         self.action = action
         self.target = target
         self.context = context
@@ -141,6 +141,7 @@ struct StylingFeedbackEvent: Codable, Hashable, Sendable, Identifiable {
         !candidateID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
         !outfitSignature.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
         !garmentIDs.isEmpty &&
+        Set(garmentIDs).count == garmentIDs.count &&
         garmentIDs.allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 
@@ -210,7 +211,7 @@ struct StylingFeedbackEvent: Codable, Hashable, Sendable, Identifiable {
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
-            feedbackID: try values.decodeIfPresent(String.self, forKey: .feedbackID) ?? UUID().uuidString,
+            feedbackID: try values.decodeIfPresent(String.self, forKey: .feedbackID) ?? "",
             userID: try values.decodeIfPresent(String.self, forKey: .userID) ?? "",
             candidateID: try values.decodeIfPresent(String.self, forKey: .candidateID) ?? "",
             outfitSignature: try values.decodeIfPresent(String.self, forKey: .outfitSignature) ?? "",

@@ -167,4 +167,29 @@ struct StylingDiversitySimilarityTests {
         #expect(result.colorDifference == 0)
         #expect(result.materialDifference == 0)
     }
+
+    @Test func duplicateLayeringGarmentIDsAreGroupedWithoutRuntimeTrap() {
+        let duplicate = StylingDiversityProfile(
+            coreGarmentIDs: ["shared-top"],
+            silhouette: "",
+            palette: "",
+            materials: "",
+            layering: "",
+            evidence: [
+                evidence(.coreGarments, "top", id: "shared-top", attribute: "identity"),
+                evidence(.layering, "top", id: "shared-top", attribute: "role"),
+                evidence(.layering, "bottom", id: "shared-top", attribute: "role"),
+                evidence(.color, "#FFFFFF", id: "shared-top", attribute: "color")
+            ]
+        )
+        let reference = profile(
+            ids: [("reference-top", .top)],
+            colors: [("reference-top", "color", "#FFFFFF")]
+        )
+
+        let result = StylingDiversitySimilarityCalculator.compare(duplicate, reference)
+        #expect(result.overallDifference.isFinite)
+        #expect(result.evidenceCoverage.isFinite)
+        #expect(result.hasComparableEvidence)
+    }
 }
