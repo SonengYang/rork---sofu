@@ -18,7 +18,7 @@ enum StylingStyleBookEvaluator {
         result.append(contentsOf: accessories(observedGarments))
         result.append(contentsOf: footwearAndBag(observedGarments))
         result.append(contentsOf: genderInclusive(observedGarments, body))
-        result.append(contentsOf: appearance(request.appearance, observedGarments, request.lifestyle.occasion))
+        result.append(contentsOf: appearance(request.appearance, observedGarments, request))
         return result
     }
 
@@ -315,9 +315,47 @@ enum StylingStyleBookEvaluator {
         return out
     }
 
+    /// Structured scene evidence wins over display-only legacy labels.
+    private static func isUsableSceneEvidence(_ evidence: StylingSceneFieldEvidence?) -> Bool {
+        guard let evidence else { return false }
+        return evidence.source == .userSelected ||
+            (evidence.confidence >= 0.5 && evidence.isValid())
+    }
+
+    private static func structuredOccasion(_ request: StylingRequest) -> StylingOccasionContext? {
+        guard let occasion = request.sceneEnvironment?.occasion,
+              occasion.resolvedCategory != .unknown,
+              isUsableSceneEvidence(occasion.evidence) else { return nil }
+        return occasion
+    }
+
+    private static func structuredVenue(_ request: StylingRequest) -> StylingVenueContext? {
+        guard let venue = request.sceneEnvironment?.venue,
+              venue.category != nil, venue.category != .unknown,
+              isUsableSceneEvidence(venue.evidence) else { return nil }
+        return venue
+    }
+
     private static func occasion(_ g:[StylingGarment],_ request:StylingRequest)->[StylingStyleBookEvidence] {
-        if request.sceneEnvironment?.occasion.resolvedCategory == .unknown { return [] }
-        let key=norm(request.lifestyle.occasion), main=g.filter{[.top,.bottom,.onePiece,.outerwear].contains($0.role)}
+        let structured = structuredOccasion(request)
+        let key: String
+        if let structured {
+            switch structured.resolvedCategory {
+            case .businessMeeting, .businessFormal, .interview: key = "business"
+            case .date: key = "date"
+            case .wedding: key = "wedding"
+            case .outdoorActivity, .sports: key = "outdoor"
+            case .commute: key = "commute"
+            default:
+                let level = structured.formalityLevel.flatMap { $0 == .unknown ? nil : $0 }
+                    ?? structured.attireIntensity?.formalityLevel
+                key = (level?.score ?? 0) >= 3 ||
+                    (structured.requirements ?? []).contains(.polishedFootwear) ? "business" : ""
+            }
+        } else {
+            key = norm(request.lifestyle.occasion)
+        }
+        let main=g.filter{[.top,.bottom,.onePiece,.outerwear].contains($0.role)}
         guard !main.isEmpty else{return []}
         if has(key,["见客户","面试","商务正装","client","interview","business"]) {
             let neutral=main.filter{has(norm($0.colorFamily ?? ""),["黑","白","灰","藏青","米","棕","navy","black","white","grey","beige"])}.count
@@ -340,7 +378,13 @@ enum StylingStyleBookEvaluator {
             return [evidence("occasion-wedding-guest-colors","occasion",.occasionFit,all ? 48:88,0.72,main,
                 main.compactMap{$0.colorFamily},"婚礼宾客避免整套全白或全黑，以免抢新人。")]
         }
-        if has(key,["海边","户外","beach","outdoor"]) || has(norm(request.lifestyle.venue ?? ""),["海边","户外","beach","outdoor"]) {
+        let venue = structuredVenue(request)
+        let structuredOutdoorVenue = venue.map {
+            $0.resolvedIndoorOutdoor == .outdoor || $0.resolvedIndoorOutdoor == .mixed
+        } ?? false
+        let legacyOutdoorVenue = venue == nil &&
+            has(norm(request.lifestyle.venue ?? ""),["海边","户外","beach","outdoor"])
+        if has(key,["海边","户外","beach","outdoor"]) || structuredOutdoorVenue || legacyOutdoorVenue {
             let breathable=g.filter{has(norm($0.fabric ?? ""),["棉","麻","亚麻","linen","cotton"])}
             if !breathable.isEmpty {
                 return [evidence("occasion-outdoor-breathable","occasion",.occasionFit,90,0.66,breathable,
@@ -354,31 +398,7 @@ enum StylingStyleBookEvaluator {
         return []
     }
 
-    private static func accessories(_ g:[StylingGarment])->[StylingStyleBookEvidence] {
-        let acc=g.filter{$0.role == .accessory}
-        guard !acc.isEmpty else{return []}
-        let clothingAccent=g.filter{$0.role != .accessory && $0.isAccent}.count
-        let focal=acc.filter{x in has(norm(x.jewelrySubtype ?? ""),["chain_thick","ear_long","ring_bold","bangle","brooch"]) || x.hatStyle=="wide" || x.isAccent}
-        let busy=clothingAccent>0 || g.contains{($0.legacyTags ?? []).contains{["print","floral","pattern"].contains(norm($0))}}
-        let score=busy && !focal.isEmpty ? 56.0 : (focal.count<=1 ? 91.0:72.0)
-        return [evidence("accessory-one-focal-point","accessory",.simplicity,score,0.7,acc,
-            acc.map{"\($0.id):\($0.jewelrySubtype ?? $0.hatStyle ?? "accessory")"}+["clothingAccents=\(clothingAccent)","focal=\(focal.count)"],
-            busy && !focal.isEmpty ? "衣物已有明显重点，配饰应减量，保留一处焦点。" :
-            focal.count<=1 ? "配饰重点不超过一处，整体留白清晰。" : "多个配饰重点并存，可采用大耳环不叠项链、显眼围巾不再加帽子的原则。")]
-    }
-
-    private static func genderInclusive(_ g:[StylingGarment],_ body:BodyProportionProfile?)->[StylingStyleBookEvidence] {
-        let labeled=g.filter{$0.garmentLine != nil}
-        guard !labeled.isEmpty else{return []}
-        let fitted=g.filter{$0.fit != nil || $0.fitObservation != .unknown}
-        return [evidence("gender-inclusive-fit-over-label","genderInclusive",nil,nil,
-            fitted.isEmpty ? 0.35:min(0.78,0.45+(body?.confidence ?? 0)*0.3),labeled,
-            labeled.map{"\($0.id):line=\($0.garmentLine ?? "")"}+fitted.map{"\($0.id):fit=\($0.fit ?? $0.fitObservation.rawValue)"},
-            fitted.isEmpty ? "男女装标签不作为排除条件；肩线、袖长与实际合身信息不足，本项中性。" :
-                "男女装标签不作为排除条件；优先参考已记录合身反馈/版型，而非性别标签。")]
-    }
-
-    private static func appearance(_ profile:StylingAppearanceProfile?,_ garments:[StylingGarment],_ occasion:String)->[StylingStyleBookEvidence] {
+    private static func appearance(_ profile:StylingAppearanceProfile?,_ garments:[StylingGarment],_ request:StylingRequest)->[StylingStyleBookEvidence] {
         guard let p=profile else{return []}
         var out:[StylingStyleBookEvidence]=[]
         if let face=p.faceShape {
@@ -416,7 +436,17 @@ enum StylingStyleBookEvaluator {
             }
         }
         if p.finishingPreferences.contains("hair"),let length=p.hairLength {
-            let formal=has(norm(occasion),["见客户","面试","商务正装","婚礼"])
+            let structured = structuredOccasion(request)
+            let knownFormality = structured.flatMap { occasion -> StylingFormalityLevel? in
+                if let level = occasion.formalityLevel, level != .unknown { return level }
+                return occasion.attireIntensity?.formalityLevel
+            }
+            let formal: Bool
+            if let knownFormality {
+                formal = (knownFormality.score ?? 0) >= 3
+            } else {
+                formal = has(norm(request.lifestyle.occasion),["见客户","面试","商务正装","婚礼"])
+            }
             let advice:String
             switch (norm(length),formal) {
             case ("long",true): advice="长发正式场合可选择低盘发或低马尾，整理碎发。"
@@ -426,7 +456,7 @@ enum StylingStyleBookEvaluator {
             default: advice="按当前发长和场合整理发型；缺少发质信息，不推断卷直或具体造型。"
             }
             out.append(evidence("appearance-hair-length-occasion","hair",nil,nil,0.58,[],
-                ["hairLength=\(length)","occasion=\(occasion)"],advice))
+                ["hairLength=\(length)","occasion=\(structured?.resolvedCategory.rawValue ?? request.lifestyle.occasion)"],advice))
         }
         return out
     }

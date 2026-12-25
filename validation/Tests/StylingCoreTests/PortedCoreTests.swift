@@ -1497,3 +1497,155 @@ extension StylingCoreTests {
         #expect(legacy.styleProfileEvidence?.map(\.id) == manuallyConfirmed.styleProfileEvidence?.map(\.id))
     }
 }
+
+
+extension StylingCoreTests {
+    private func sceneEvidence(
+        source: StylingSceneEvidenceSource = .userSelected,
+        confidence: Double = 1,
+        validUntil: Date? = nil
+    ) -> StylingSceneFieldEvidence {
+        StylingSceneFieldEvidence(
+            source: source, confidence: confidence,
+            validUntil: validUntil
+        )
+    }
+
+    private func styleBookOccasionEvidence(
+        _ request: StylingRequest,
+        garments: [StylingGarment]
+    ) -> [StylingStyleBookEvidence] {
+        StylingStyleBookEvaluator.evaluate(garments: garments, body: nil, request: request)
+    }
+
+    @Test func structuredWeddingCategoryOverridesConflictingDisplayOccasionText() {
+        let garments = [
+            StylingGarment(id: "wedding-top", name: "红色上衣", role: .top, colorFamily: "红色"),
+            StylingGarment(id: "wedding-bottom", name: "蓝色长裤", role: .bottom, colorFamily: "蓝色")
+        ]
+        let request = StylingRequest(
+            lifestyle: StylingLifestyleContext(occasion: "约会"),
+            sceneEnvironment: StylingSceneEnvironment(
+                occasion: StylingOccasionContext(
+                    name: "约会", category: .wedding,
+                    evidence: sceneEvidence()
+                )
+            )
+        )
+        let evidence = styleBookOccasionEvidence(request, garments: garments)
+        #expect(evidence.contains { $0.id == "occasion-wedding-guest-colors" })
+        #expect(!evidence.contains { $0.id == "occasion-date-soft-detail" })
+    }
+
+    @Test func structuredOutdoorActivityAndVenueCategoryOverrideDisplayVenueText() {
+        let garments = [
+            StylingGarment(id: "outdoor-linen-top", name: "亚麻上衣", role: .top, fabric: "亚麻"),
+            StylingGarment(id: "outdoor-bottom", name: "长裤", role: .bottom)
+        ]
+        let request = StylingRequest(
+            lifestyle: StylingLifestyleContext(occasion: "商务正装", venue: "办公室"),
+            sceneEnvironment: StylingSceneEnvironment(
+                occasion: StylingOccasionContext(
+                    name: "商务正装", category: .outdoorActivity,
+                    evidence: sceneEvidence()
+                ),
+                venue: StylingVenueContext(
+                    name: "办公室", venueType: "室内会议室",
+                    category: .outdoorAttraction,
+                    evidence: sceneEvidence()
+                )
+            )
+        )
+        let evidence = styleBookOccasionEvidence(request, garments: garments)
+        #expect(evidence.contains { $0.id == "occasion-outdoor-breathable" })
+        #expect(!evidence.contains { $0.id == "occasion-client-interview-polish" })
+    }
+
+    @Test func missingOrUnknownStructuredOccasionRetainsLegacyTextMatching() {
+        let garments = [
+            StylingGarment(id: "legacy-wedding-top", name: "红色上衣", role: .top, colorFamily: "红色"),
+            StylingGarment(id: "legacy-wedding-bottom", name: "蓝色长裤", role: .bottom, colorFamily: "蓝色")
+        ]
+        let missing = StylingRequest(lifestyle: StylingLifestyleContext(occasion: "婚礼"))
+        let unknown = StylingRequest(
+            lifestyle: StylingLifestyleContext(occasion: "婚礼"),
+            sceneEnvironment: StylingSceneEnvironment(
+                occasion: StylingOccasionContext(name: "其他", category: .unknown, evidence: sceneEvidence())
+            )
+        )
+        for request in [missing, unknown] {
+            let evidence = styleBookOccasionEvidence(request, garments: garments)
+            #expect(evidence.contains { $0.id == "occasion-wedding-guest-colors" })
+        }
+    }
+
+    @Test func expiredOrLowConfidenceStructuredOccasionFallsBackToLegacyText() {
+        let garments = [
+            StylingGarment(id: "fallback-wedding-top", name: "红色上衣", role: .top, colorFamily: "红色"),
+            StylingGarment(id: "fallback-wedding-bottom", name: "蓝色长裤", role: .bottom, colorFamily: "蓝色")
+        ]
+        let expired = StylingOccasionContext(
+            name: "商务会议", category: .businessFormal,
+            evidence: sceneEvidence(
+                source: .aiEstimated, confidence: 0.95,
+                validUntil: Date(timeIntervalSince1970: 1)
+            )
+        )
+        let lowConfidence = StylingOccasionContext(
+            name: "商务会议", category: .businessFormal,
+            evidence: sceneEvidence(source: .aiEstimated, confidence: 0.3)
+        )
+        for occasion in [expired, lowConfidence] {
+            let request = StylingRequest(
+                lifestyle: StylingLifestyleContext(occasion: "婚礼"),
+                sceneEnvironment: StylingSceneEnvironment(occasion: occasion)
+            )
+            let evidence = styleBookOccasionEvidence(request, garments: garments)
+            #expect(evidence.contains { $0.id == "occasion-wedding-guest-colors" })
+            #expect(!evidence.contains { $0.id == "occasion-client-interview-polish" })
+        }
+    }
+
+    @Test func structuredFormalityOverridesDisplayTextForHairGuidance() {
+        let request = StylingRequest(
+            lifestyle: StylingLifestyleContext(occasion: "日常休闲"),
+            sceneEnvironment: StylingSceneEnvironment(
+                occasion: StylingOccasionContext(
+                    name: "日常休闲", category: .commute,
+                    formalityLevel: .businessCasual,
+                    evidence: sceneEvidence()
+                )
+            ),
+            appearance: StylingAppearanceProfile(
+                hairLength: "long", finishingPreferences: ["hair"]
+            )
+        )
+        let evidence = styleBookOccasionEvidence(request, garments: [])
+        let hair = evidence.first { $0.id == "appearance-hair-length-occasion" }
+        #expect(hair?.guidance.contains("正式场合") == true)
+    }
+}
+
+
+extension StylingCoreTests {
+    @Test func structuredOutdoorVenueOverridesConflictingLegacyVenueLabel() {
+        let garments = [
+            StylingGarment(id: "venue-linen-top", name: "棉麻上衣", role: .top, fabric: "棉麻"),
+            StylingGarment(id: "venue-bottom", name: "长裤", role: .bottom)
+        ]
+        let request = StylingRequest(
+            lifestyle: StylingLifestyleContext(occasion: "日常", venue: "办公室"),
+            sceneEnvironment: StylingSceneEnvironment(
+                occasion: StylingOccasionContext(
+                    name: "日常", category: .everyday, evidence: sceneEvidence()
+                ),
+                venue: StylingVenueContext(
+                    name: "办公室", venueType: "办公室", category: .outdoorAttraction,
+                    evidence: sceneEvidence()
+                )
+            )
+        )
+        let evidence = styleBookOccasionEvidence(request, garments: garments)
+        #expect(evidence.contains { $0.id == "occasion-outdoor-breathable" })
+    }
+}
