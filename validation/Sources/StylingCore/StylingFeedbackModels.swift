@@ -304,12 +304,13 @@ struct StylingFeedbackDeduplicator {
         _ event: StylingFeedbackEvent,
         within window: TimeInterval = 3
     ) -> Bool {
-        guard !acceptedFeedbackIDs.contains(event.feedbackID) else { return false }
+        guard event.occurredAt.timeIntervalSinceReferenceDate.isFinite,
+              !acceptedFeedbackIDs.contains(event.feedbackID) else { return false }
 
         if !event.isReverted {
             let key = StylingFeedbackDuplicateKey(event)
             let dates = acceptedDatesByKey[key] ?? []
-            let tolerance = max(0, window)
+            let tolerance = window.isFinite && window >= 0 ? window : 3
             let lower = event.occurredAt.timeIntervalSinceReferenceDate - tolerance
             var low = 0
             var high = dates.count
