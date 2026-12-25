@@ -374,9 +374,9 @@ extension StylingStyleBookTests {
             StylingGarment(
                 id: "top", name: "上衣", role: .top,
                 colorHex: "#FF0000", colorFamily: "红色", colorTone: "warm",
-                fit: "oversized", silhouette: "relaxed", length: "cropped",
-                fabric: "麂皮", materialFeel: "crisp", structure: "structured",
-                sheen: "glossy", knit: "chunky", thickness: "light",
+                silhouette: "relaxed", fit: "oversized", length: "cropped",
+                fabric: "麂皮", materialFeel: "crisp", thickness: "light",
+                structure: "structured", sheen: "glossy", knit: "chunky",
                 fieldConfidence: [
                     "color": 0, "fit": 0, "silhouette": 0, "length": 0,
                     "fabric": 0, "materialFeel": 0, "structure": 0,
@@ -408,8 +408,7 @@ extension StylingStyleBookTests {
             StylingGarment(
                 id: "bottom", name: "下装", role: .bottom,
                 colorHex: "#0000FF", colorFamily: "蓝色", colorTone: "cool",
-                fit: "slim", waistRise: "high",
-                materialFeel: "soft", thickness: "heavy",
+                fit: "slim", materialFeel: "soft", thickness: "heavy", waistRise: "high",
                 fieldConfidence: ["color": 0, "fit": 0, "waistRise": 0, "materialFeel": 0, "thickness": 0],
                 fieldEvidence: [
                     "color": StylingAttributeEvidence(attribute: "color", source: "ai_recognition",
@@ -426,7 +425,7 @@ extension StylingStyleBookTests {
             ),
             StylingGarment(
                 id: "coat", name: "外套", role: .outerwear,
-                thickness: "heavy", materialFeel: "structured",
+                materialFeel: "structured", thickness: "heavy",
                 fieldConfidence: ["thickness": 0, "materialFeel": 0],
                 fieldEvidence: [
                     "thickness": StylingAttributeEvidence(attribute: "thickness", source: "ai_recognition",
