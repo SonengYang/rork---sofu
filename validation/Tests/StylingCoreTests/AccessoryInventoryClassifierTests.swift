@@ -344,3 +344,31 @@ struct AccessoryInventoryClassifierTests {
         #expect(decoded.role == .accessory)
     }
 }
+
+
+extension AccessoryInventoryClassifierTests {
+    @Test func unknownCategoryPreservesOnlyNormalizedManualAccessoryKindConfirmation() {
+        func garment(state: String) -> StylingGarment {
+            StylingGarment(
+                id: "normalized-manual-kind", name: "待确认配饰", role: .accessory,
+                accessoryKind: .jewelry, isCategoryKnown: false,
+                fieldEvidence: ["accessoryKind": StylingAttributeEvidence(
+                    attribute: "accessoryKind", source: "manual", confirmationState: state,
+                    confidence: 1, originalItemID: "normalized-manual-kind"
+                )]
+            )
+        }
+        let normalizedManual = AccessoryInventoryClassifier.classify(
+            garment(state: "  MANUALLY_CONFIRMED  "),
+            aiInference: AccessoryRecognitionInference(accessoryKind: .scarf)
+        )
+        #expect(normalizedManual.accessoryKind == .jewelry)
+
+        let unconfirmed = AccessoryInventoryClassifier.classify(
+            garment(state: " AI_UNCONFIRMED "),
+            aiInference: AccessoryRecognitionInference(accessoryKind: .scarf)
+        )
+        #expect(unconfirmed.accessoryKind == nil)
+        #expect(unconfirmed.fieldEvidence?["accessoryKind"]?.confirmationState == "ai_unconfirmed")
+    }
+}
