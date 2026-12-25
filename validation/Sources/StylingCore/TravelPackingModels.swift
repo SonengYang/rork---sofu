@@ -67,6 +67,22 @@ struct TravelPackingRequest: Codable, Hashable, Sendable {
         self.requestTemplate = requestTemplate
         self.requestedLookCountPerDay = min(5, max(1, requestedLookCountPerDay))
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case tripDays, destination, dailyPlans, requestTemplate, requestedLookCountPerDay
+    }
+
+    /// Keep decoded requests on the same bounded path as programmatic construction.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            tripDays: try container.decode(Int.self, forKey: .tripDays),
+            destination: try container.decodeIfPresent(StylingDestinationContext.self, forKey: .destination),
+            dailyPlans: try container.decode([TravelPackingDayInput].self, forKey: .dailyPlans),
+            requestTemplate: try container.decodeIfPresent(StylingRequest.self, forKey: .requestTemplate) ?? StylingRequest(),
+            requestedLookCountPerDay: try container.decodeIfPresent(Int.self, forKey: .requestedLookCountPerDay) ?? 3
+        )
+    }
 }
 
 struct TravelPackingEvidenceReference: Codable, Hashable, Sendable {

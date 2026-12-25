@@ -38,7 +38,8 @@ enum LegacyItemAdapter {
         let colorIsConfirmed = !unresolved.contains("color") && !unresolved.contains("colorName")
 
         let role: StylingGarmentRole
-        if item.isOnePiece {
+        // A one-piece override is authoritative only when the legacy tags fact is confirmed.
+        if !unresolved.contains("tags") && item.isOnePiece {
             role = .onePiece
         } else {
             switch item.slot {
@@ -154,7 +155,7 @@ enum LegacyItemAdapter {
             id: item.id,
             name: item.name,
             role: role,
-            isCategoryKnown: !unresolved.contains("slot"),
+            isCategoryKnown: !unresolved.contains("slot") && !unresolved.contains("tags"),
             colorHex: colorIsConfirmed ? nonEmpty(item.color) : nil,
             secondaryColorHex: colorIsConfirmed ? nonEmpty(item.color2) : nil,
             colorFamily: colorIsConfirmed ? nonEmpty(item.colorName) : nil,

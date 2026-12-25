@@ -222,6 +222,29 @@ struct StylingCoreTests {
         #expect(LegacyItemAdapter.project(dress).role == .onePiece)
     }
 
+    @Test func unconfirmedOnePieceTagDoesNotOverrideSlotDerivedRoleOrCategoryGate() {
+        var item = legacyWardrobeItem("unconfirmed-onepiece-tag", slot: .top)
+        item.tags = ["onepiece"]
+        item.unconfirmedAttributes = ["tags"]
+
+        let projected = LegacyItemAdapter.project(item)
+        #expect(projected.role == .top)
+        #expect(projected.legacyTags == nil)
+        #expect(!projected.isCategoryKnown)
+        #expect(LegacyItemAdapter.snapshot([item]).candidatePool.isEmpty)
+    }
+
+    @Test func confirmedOnePieceTagRemainsAuthoritative() {
+        var item = legacyWardrobeItem("confirmed-onepiece-tag", slot: .top)
+        item.tags = ["onepiece"]
+        item.unconfirmedAttributes = []
+
+        let projected = LegacyItemAdapter.project(item)
+        #expect(projected.role == .onePiece)
+        #expect(projected.isCategoryKnown)
+        #expect(LegacyItemAdapter.snapshot([item]).candidatePool.map(\\.id) == ["confirmed-onepiece-tag"])
+    }
+
     @Test func legacyItemAdapterPreservesPerItemTaste() {
         var item = Item(id: "taste-item", name: "棕色针织上衣", slot: .top, color: "#8B4513", colorName: "棕", tone: .warm, isAccent: false, style: [], tags: [], formality: 2, minTemp: 0, maxTemp: 0, owned: true, img: "taste-item")
         let taste = ItemTaste(silhouette: 0.45, formality: 0.2, ornament: -0.1, energy: 0.3,

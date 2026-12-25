@@ -77,6 +77,24 @@ struct TravelPackingPlannerTests {
         result.groups.flatMap(\.items)
     }
 
+    @Test func decodingClampsRequestedLookCountPerDayToOneThroughFive() throws {
+        let baseRequest = request(days: 1, plans: [day(1)])
+        let encoded = try JSONEncoder().encode(baseRequest)
+        let original = try JSONSerialization.jsonObject(with: encoded) as! [String: Any]
+
+        var belowRange = original
+        belowRange["requestedLookCountPerDay"] = -4
+        let belowData = try JSONSerialization.data(withJSONObject: belowRange)
+        let below = try JSONDecoder().decode(TravelPackingRequest.self, from: belowData)
+        #expect(below.requestedLookCountPerDay == 1)
+
+        var aboveRange = original
+        aboveRange["requestedLookCountPerDay"] = 99
+        let aboveData = try JSONSerialization.data(withJSONObject: aboveRange)
+        let above = try JSONDecoder().decode(TravelPackingRequest.self, from: aboveData)
+        #expect(above.requestedLookCountPerDay == 5)
+    }
+
     @Test func rejectsTripDurationOutsideOneToFourteenDays() async {
         for days in [0, -1, 15] {
             do {
