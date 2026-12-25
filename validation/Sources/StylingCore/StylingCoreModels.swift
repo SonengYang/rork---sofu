@@ -176,7 +176,7 @@ struct StylingGarment: Codable, Hashable, Sendable, Identifiable {
         seasonTags = try c.decodeIfPresent([String].self, forKey: .seasonTags) ?? []; occasionTags = try c.decodeIfPresent([String].self, forKey: .occasionTags) ?? []
         availability = try c.decodeIfPresent(GarmentAvailability.self, forKey: .availability) ?? .available
         isOwned = try c.decodeIfPresent(Bool.self, forKey: .isOwned) ?? true; isMutedByUser = try c.decodeIfPresent(Bool.self, forKey: .isMutedByUser) ?? false
-        isWishlistEntry = try c.decodeIfPresent(Bool.self, forKey: .isWishlistEntry) ?? false
+        isWishlistEntry = try c.decodeIfPresent(Bool.self, forKey: .isWishlistEntry)
         let values = try c.decodeIfPresent([String: Double].self, forKey: .fieldConfidence) ?? [:]
         fieldConfidence = values.mapValues { $0.isFinite ? min(1, max(0, $0)) : 0 }
         fieldEvidence = try c.decodeIfPresent([String: StylingAttributeEvidence].self, forKey: .fieldEvidence)
