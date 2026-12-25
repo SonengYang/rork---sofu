@@ -423,6 +423,7 @@ extension StylingDiversityRankingTests {
             ),
             weights: StylingWeights()
         )
+        #expect(result.candidates.map(\.id) == ["quality-best", "quality-outside"])
         let adjustments = result.audit.adjustments.filter { $0.candidateID == outsideWindow.id }
         #expect(!adjustments.contains { $0.kind == .similarity })
         #expect(!adjustments.contains { $0.kind == .repeatedStyleDirection })
