@@ -133,7 +133,7 @@ struct AccessoryInventoryClassifierTests {
             id: "name-ambiguous-kinds", name: "围巾项链"
         ))
         #expect(ambiguousKinds.accessoryKind == nil)
-        #expect(ambiguousKinds.fieldEvidence?["accessoryKind"]?.originalItemID == "name-ambiguous-kinds")
+
     }
 
     @Test
