@@ -1058,13 +1058,19 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             notes.append("地点环境提示：\(climateNotes.joined(separator: "、"))")
         }
 
+        let precipitationHasLeaf = precipitation.map {
+            $0.probabilityPercent != nil || $0.amountMillimeters != nil || $0.isRaining != nil
+        } ?? false
+        let windHasLeaf = wind.map {
+            $0.speedKPH != nil || $0.gustKPH != nil
+        } ?? false
         let relevantEvidence: [Double] = {
             guard let sceneWeather else { return [] }
             let keys = [
                 temperatureRange != nil ? "temperatureRange" : (feelsLikeRange != nil ? "feelsLikeRange" : nil),
                 humidityPercent != nil ? "humidityPercent" : nil,
-                precipitation != nil ? "precipitation" : nil,
-                wind != nil ? "wind" : nil
+                precipitationHasLeaf ? "precipitation" : nil,
+                windHasLeaf ? "wind" : nil
             ].compactMap { $0 }
             return keys.compactMap { key in
                 guard let evidence = sceneWeather.fieldEvidence[key], evidence.isValid() else { return nil }
