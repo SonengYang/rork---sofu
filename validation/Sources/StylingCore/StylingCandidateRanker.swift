@@ -270,7 +270,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
                 comparedCandidateID: sameDirection.candidate.id
             ))
         }
-        if let snapshot = entry.diversitySnapshot {
+        if isQualityQualified, let snapshot = entry.diversitySnapshot {
             let comparisons = selected.compactMap { prior -> (RankedCandidate, StylingDiversitySimilarity)? in
                 guard let priorSnapshot = prior.diversitySnapshot else { return nil }
                 let result = StylingDiversitySimilarityCalculator.compare(snapshot, priorSnapshot)
