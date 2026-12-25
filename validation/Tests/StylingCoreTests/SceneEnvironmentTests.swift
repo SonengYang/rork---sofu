@@ -1495,18 +1495,18 @@ struct SceneEnvironmentTests {
     @Test func unconfirmedProportionFactsAndInvalidRatiosDoNotChangeProportionScore() async throws {
         let top = StylingGarment(
             id: "ratio-top", name: "上衣", role: .top, length: "short", fit: "slim", structure: "soft", materialFeel: "drape",
+            fieldConfidence: ["structure": 0, "materialFeel": 0],
             fieldEvidence: [
                 "length": StylingAttributeEvidence(attribute: "length", source: "ai", confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "ratio-top"),
                 "fit": StylingAttributeEvidence(attribute: "fit", source: "ai", confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "ratio-top")
-            ],
-            fieldConfidence: ["structure": 0, "materialFeel": 0]
+            ]
         )
         let bottom = StylingGarment(
             id: "ratio-bottom", name: "下装", role: .bottom, waistRise: "high", silhouette: "wide", fit: "loose",
+            fieldConfidence: ["silhouette": 0, "fit": 0],
             fieldEvidence: [
                 "waistRise": StylingAttributeEvidence(attribute: "waistRise", source: "ai", confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "ratio-bottom")
-            ],
-            fieldConfidence: ["silhouette": 0, "fit": 0]
+            ]
         )
         let candidate = StylingCandidate(id: "ratio-gate", garmentIDs: [top.id, bottom.id], styleDirection: "日常")
         let evaluator = StylingRuleEvaluator()
@@ -1543,7 +1543,7 @@ struct SceneEnvironmentTests {
         let neutral = StylingGarment(id: uncertain.id, name: uncertain.name, role: .bottom)
         let observed = StylingGarment(
             id: uncertain.id, name: uncertain.name, role: .bottom, fitObservation: .tooSmall,
-            length: "floor", fit: "tight", fieldEvidence: uncertain.fieldEvidence, fieldConfidence: ["fit": 0]
+            length: "floor", fit: "tight", fieldConfidence: ["fit": 0], fieldEvidence: uncertain.fieldEvidence
         )
         let candidate = StylingCandidate(id: "practical-gate", garmentIDs: [uncertain.id], styleDirection: "日常")
         let evaluator = StylingRuleEvaluator()
@@ -1569,19 +1569,19 @@ struct SceneEnvironmentTests {
         )
         let shoes = StylingGarment(
             id: "weather-shoes", name: "麂皮鞋", role: .shoes, fabric: "麂皮", legacyTags: ["麂皮"], styleCues: ["麂皮"],
+            fieldConfidence: ["tags": 0, "style": 0],
             fieldEvidence: [
                 "fabric": StylingAttributeEvidence(attribute: "fabric", source: "ai", confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "weather-shoes")
-            ],
-            fieldConfidence: ["tags": 0, "style": 0]
+            ]
         )
         let outer = StylingGarment(
             id: "weather-outer", name: "厚外套", role: .outerwear,
             minimumComfortTemperature: 15, maximumComfortTemperature: 10, warmthLevel: 5, thickness: "厚", seasonTags: ["winter"],
+            fieldConfidence: ["maxTemp": 0, "thickness": 0, "seasons": 0],
             fieldEvidence: [
                 "minTemp": StylingAttributeEvidence(attribute: "minTemp", source: "ai", confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "weather-outer"),
                 "warmth": StylingAttributeEvidence(attribute: "warmth", source: "ai", confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "weather-outer")
-            ],
-            fieldConfidence: ["maxTemp": 0, "thickness": 0, "seasons": 0]
+            ]
         )
         let all = [bottom, shoes, outer]
         let neutral = [
