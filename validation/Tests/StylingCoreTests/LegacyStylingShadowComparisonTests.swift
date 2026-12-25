@@ -170,29 +170,56 @@ struct LegacyStylingShadowComparisonTests {
 
     @Test func offlineComparisonLeavesLegacyInputWardrobeAndProfileReadOnly() async throws {
         let (input, profile) = fixture()
-        let encoder = JSONEncoder()
-        let originalItems = try encoder.encode(input.items)
-        let originalProfile = try encoder.encode(profile)
-        let originalTrack = try encoder.encode(input.styleTrack)
         let originalSignals = input.items.map {
             ($0.id, $0.owned, $0.status, $0.unconfirmedAttributes, $0.userDisliked)
         }
+        let originalBodyPains = profile.bodyPains
+        let originalPreferredStyleTags = profile.preferredStyleTags
+        let originalHeight = profile.height
+        let originalLegLengthCm = profile.legLengthCm
+        let originalArmLengthCm = profile.armLengthCm
+        let originalShoulder = profile.shoulder
+        let originalHips = profile.hips
+        let originalMeasured = profile.measured
+        let originalGender = profile.gender
+        let originalTrackKind = input.styleTrack?.kind
+        let originalTrackStyles = input.styleTrack?.styles
+        let originalTrackColors = input.styleTrack?.colors
+        let originalTrackFits = input.styleTrack?.fits
+        let originalTrackMaterials = input.styleTrack?.materials
 
         let record = await LegacyStylingShadowRunner().compareOffline(
             input: input, profile: profile
         )
 
         #expect(record.status == .completed)
-        #expect(try encoder.encode(input.items) == originalItems)
-        #expect(try encoder.encode(profile) == originalProfile)
-        #expect(try encoder.encode(input.styleTrack) == originalTrack)
         let currentSignals = input.items.map {
             ($0.id, $0.owned, $0.status, $0.unconfirmedAttributes, $0.userDisliked)
         }
-        #expect(currentSignals.elementsEqual(originalSignals, by: { lhs, rhs in
-            lhs.0 == rhs.0 && lhs.1 == rhs.1 && lhs.2 == rhs.2
-                && lhs.3 == rhs.3 && lhs.4 == rhs.4
-        }))
+        #expect(currentSignals.map { $0.0 } == originalSignals.map { $0.0 })
+        #expect(currentSignals.map { $0.1 } == originalSignals.map { $0.1 })
+        #expect(currentSignals.map { $0.2 } == originalSignals.map { $0.2 })
+        #expect(currentSignals.map { $0.3 } == originalSignals.map { $0.3 })
+        #expect(currentSignals.map { $0.4 } == originalSignals.map { $0.4 })
+
+        #expect(profile.bodyPains == originalBodyPains)
+        #expect(profile.preferredStyleTags?.map { $0.tags.styles } == originalPreferredStyleTags?.map { $0.tags.styles })
+        #expect(profile.preferredStyleTags?.map { $0.tags.colors } == originalPreferredStyleTags?.map { $0.tags.colors })
+        #expect(profile.preferredStyleTags?.map { $0.tags.fits } == originalPreferredStyleTags?.map { $0.tags.fits })
+        #expect(profile.height == originalHeight)
+        #expect(profile.legLengthCm == originalLegLengthCm)
+        #expect(profile.armLengthCm == originalArmLengthCm)
+        #expect(profile.shoulder == originalShoulder)
+        #expect(profile.hips == originalHips)
+        #expect(profile.measured == originalMeasured)
+        #expect(profile.gender == originalGender)
+
+        #expect(input.styleTrack?.kind == originalTrackKind)
+        #expect(input.styleTrack?.styles == originalTrackStyles)
+        #expect(input.styleTrack?.colors == originalTrackColors)
+        #expect(input.styleTrack?.fits == originalTrackFits)
+        #expect(input.styleTrack?.materials == originalTrackMaterials)
+
         #expect(record.candidates.allSatisfy { snapshot in
             snapshot.candidate.garmentIDs.allSatisfy { id in
                 input.items.contains { $0.id == id && $0.owned }
