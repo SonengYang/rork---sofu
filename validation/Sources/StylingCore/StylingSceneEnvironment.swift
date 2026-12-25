@@ -26,7 +26,7 @@ struct StylingSceneFieldEvidence: Codable, Hashable, Sendable {
         validUntil: Date? = nil
     ) {
         self.source = source
-        self.confidence = min(1, max(0, confidence))
+        self.confidence = confidence.isFinite ? min(1, max(0, confidence)) : 0
         self.sourceName = sourceName
         self.capturedAt = capturedAt
         self.validFrom = validFrom
@@ -86,8 +86,8 @@ struct StylingPrecipitation: Codable, Hashable, Sendable {
         isRaining = try c.decodeIfPresent(Bool.self, forKey: .isRaining)
     }
     init(probabilityPercent: Double? = nil, amountMillimeters: Double? = nil, isRaining: Bool? = nil) {
-        self.probabilityPercent = probabilityPercent.map { min(100, max(0, $0)) }
-        self.amountMillimeters = amountMillimeters.map { max(0, $0) }
+        self.probabilityPercent = probabilityPercent.flatMap { $0.isFinite ? min(100, max(0, $0)) : nil }
+        self.amountMillimeters = amountMillimeters.flatMap { $0.isFinite ? max(0, $0) : nil }
         self.isRaining = isRaining
     }
 }
@@ -108,8 +108,8 @@ struct StylingWind: Codable, Hashable, Sendable {
         beaufortForce = f.map { min(12, max(0, $0)) }
     }
     init(speedKPH: Double? = nil, gustKPH: Double? = nil, beaufortForce: Int? = nil) {
-        self.speedKPH = speedKPH.map { max(0, $0) }
-        self.gustKPH = gustKPH.map { max(0, $0) }
+        self.speedKPH = speedKPH.flatMap { $0.isFinite ? max(0, $0) : nil }
+        self.gustKPH = gustKPH.flatMap { $0.isFinite ? max(0, $0) : nil }
         self.beaufortForce = beaufortForce.map { min(12, max(0, $0)) }
     }
 }
@@ -149,7 +149,7 @@ struct StylingSceneWeather: Codable, Hashable, Sendable {
     ) {
         self.temperatureRange = temperatureRange
         self.feelsLikeRange = feelsLikeRange
-        self.humidityPercent = humidityPercent.map { min(100, max(0, $0)) }
+        self.humidityPercent = humidityPercent.flatMap { $0.isFinite ? min(100, max(0, $0)) : nil }
         self.precipitation = precipitation
         self.wind = wind
         self.observedAt = observedAt

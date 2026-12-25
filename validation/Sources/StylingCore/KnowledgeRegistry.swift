@@ -202,6 +202,9 @@ struct KnowledgeRegistry: KnowledgeProviding, Sendable {
     ) throws {
         let id = metadata.id.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !id.isEmpty else { throw KnowledgeRegistryError.emptyID(library: expectedLibrary) }
+        guard id == metadata.id else {
+            throw KnowledgeRegistryError.invalidMetadata(id: metadata.id)
+        }
         guard metadata.library == expectedLibrary else {
             throw KnowledgeRegistryError.wrongLibrary(id: metadata.id, expected: expectedLibrary, actual: metadata.library)
         }

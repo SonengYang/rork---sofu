@@ -1668,4 +1668,54 @@ struct SceneEnvironmentTests {
         #expect(uncertainScore == neutralScore)
         #expect(legacyScore < neutralScore)
     }
+
+    @Test func sceneEvidenceMemberInitializerRejectsNonFiniteConfidence() {
+        for invalid in [Double.infinity, -Double.infinity, Double.nan] {
+            let evidence = StylingSceneFieldEvidence(source: .weatherAPI, confidence: invalid)
+            #expect(evidence.confidence == 0)
+        }
+
+        let finite = [-0.5, 0.4, 1.5].map {
+            StylingSceneFieldEvidence(source: .weatherAPI, confidence: $0).confidence
+        }
+        #expect(finite == [0, 0.4, 1])
+    }
+
+    @Test func weatherMemberInitializersRejectNonFiniteValuesAndPreserveFiniteClamping() {
+        let invalidValues = [Double.infinity, -Double.infinity, Double.nan]
+        for invalid in invalidValues {
+            let precipitation = StylingPrecipitation(
+                probabilityPercent: invalid, amountMillimeters: invalid
+            )
+            #expect(precipitation.probabilityPercent == nil)
+            #expect(precipitation.amountMillimeters == nil)
+
+            let wind = StylingWind(speedKPH: invalid, gustKPH: invalid)
+            #expect(wind.speedKPH == nil)
+            #expect(wind.gustKPH == nil)
+
+            let weather = StylingSceneWeather(humidityPercent: invalid)
+            #expect(weather.humidityPercent == nil)
+        }
+
+        let precipitation = StylingPrecipitation(probabilityPercent: 140, amountMillimeters: -3)
+        #expect(precipitation.probabilityPercent == 100)
+        #expect(precipitation.amountMillimeters == 0)
+        let negativePrecipitation = StylingPrecipitation(probabilityPercent: -12, amountMillimeters: 2)
+        #expect(negativePrecipitation.probabilityPercent == 0)
+        #expect(negativePrecipitation.amountMillimeters == 2)
+
+        let wind = StylingWind(speedKPH: -8, gustKPH: 42)
+        #expect(wind.speedKPH == 0)
+        #expect(wind.gustKPH == 42)
+        let negativeGust = StylingWind(speedKPH: 12, gustKPH: -2)
+        #expect(negativeGust.speedKPH == 12)
+        #expect(negativeGust.gustKPH == 0)
+
+        let weather = StylingSceneWeather(humidityPercent: 125)
+        #expect(weather.humidityPercent == 100)
+        let negativeHumidity = StylingSceneWeather(humidityPercent: -5)
+        #expect(negativeHumidity.humidityPercent == 0)
+    }
+
 }

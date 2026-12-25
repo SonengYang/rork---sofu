@@ -305,4 +305,55 @@ struct KnowledgeRegistryTests {
         }
     }
 
+
+    @Test func nonCanonicalKnowledgeRecordIDIsRejectedWithoutNormalization() throws {
+        var value = snapshot()
+        value.techniques[0].metadata.id = " technique-color-001 "
+        #expect(throws: KnowledgeRegistryError.invalidMetadata(id: " technique-color-001 ")) {
+            try KnowledgeRegistry(snapshot: value)
+        }
+    }
+
+    @Test func nonCanonicalRelationTargetIDIsRejectedWithoutNormalization() throws {
+        var value = snapshot()
+        value.accessories[0].metadata.relations = [
+            KnowledgeRelation(
+                targetLibrary: .anchor,
+                targetID: " anchor-open-style-001 ",
+                relationType: "complements"
+            )
+        ]
+        #expect(throws: KnowledgeRegistryError.invalidRelation(
+            sourceID: "accessory-rule-002",
+            targetID: " anchor-open-style-001 "
+        )) {
+            try KnowledgeRegistry(snapshot: value)
+        }
+    }
+
+    @Test func canonicalKnowledgeIDsStillLoadAndResolveRelations() throws {
+        var value = snapshot()
+        value.accessories[0].metadata.relations = [
+            KnowledgeRelation(
+                targetLibrary: .anchor,
+                targetID: "anchor-open-style-001",
+                relationType: "complements"
+            )
+        ]
+
+        let registry = try KnowledgeRegistry(snapshot: value)
+        let encoded = try JSONEncoder().encode(value)
+        let loaded = try KnowledgeLoader.load(from: encoded)
+
+        for current in [registry, loaded] {
+            let hits = try current.related(to: "accessory-rule-002", in: .accessory)
+            #expect(hits.count == 1)
+            if case let .anchor(anchor)? = hits.first {
+                #expect(anchor.id == "anchor-open-style-001")
+            } else {
+                #expect(Bool(false))
+            }
+        }
+    }
+
 }
