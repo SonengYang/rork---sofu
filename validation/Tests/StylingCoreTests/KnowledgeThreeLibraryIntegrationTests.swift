@@ -110,7 +110,7 @@ struct KnowledgeThreeLibraryIntegrationTests {
                     category: "accessory-rule"
                 ),
                 triggerCondition: ["scene": "commute"],
-                suggestedType: "belt",
+                suggestedType: "皮带",
                 priorityLevel: 7
             )
         ]
