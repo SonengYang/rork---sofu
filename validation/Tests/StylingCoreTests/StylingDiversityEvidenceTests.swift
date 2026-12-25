@@ -231,8 +231,8 @@ struct StylingDiversityEvidenceTests {
             colorFamily: "红",
             styleCues: ["街头"],
             silhouette: "修身",
-            fabric: "皮革",
             length: " ",
+            fabric: "皮革",
             fieldConfidence: [
                 "colorName": 1,
                 "style": 1,
