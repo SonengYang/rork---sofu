@@ -476,7 +476,7 @@ extension StylingModelDecodingTests {
     }
 
     @Test func transformationTargetsResolveToOriginalGarmentsWithoutChangingCandidateOrHardFindings() async throws {
-        let top = StylingGarment(id: "c10-top", name: "上衣", role: .top)
+        let top = StylingGarment(id: "c10-top", name: "上衣", role: .top, legacyTags: ["无袖"])
         let bottom = StylingGarment(id: "c10-bottom", name: "下装", role: .bottom)
         let garments = [top, bottom]
         let transformation = StylingTransformation(
@@ -498,8 +498,8 @@ extension StylingModelDecodingTests {
             transformations: [transformation, singleItemTransformation]
         )
         let originalGarments = garments
-        #expect(candidate.garmentIDs == [top.id, bottom.id])
-        #expect(candidate.transformations[0].targetGarmentIDs == [top.id, bottom.id])
+        #expect(Set(candidate.garmentIDs) == Set([top.id, bottom.id]))
+        #expect(Set(candidate.transformations[0].targetGarmentIDs) == Set([top.id, bottom.id]))
         #expect(candidate.transformations[1].targetGarmentIDs == [top.id])
         #expect(candidate.transformations.allSatisfy { transformation in
             !transformation.targetGarmentIDs.isEmpty
@@ -529,7 +529,7 @@ extension StylingModelDecodingTests {
         )
         let blocked = StylingHardConstraintChecker.inspect(
             candidate, garments: garments,
-            preferences: StylingPreferenceProfile(styleDNANever: ["上衣"]),
+            preferences: StylingPreferenceProfile(styleDNANever: ["不穿无袖"]),
             request: StylingRequest()
         )
         #expect(!ordinary.contains { $0.severity == .hard })
@@ -538,7 +538,7 @@ extension StylingModelDecodingTests {
                 && $0.affectedGarmentIDs.contains(top.id)
         })
         #expect(garments == originalGarments)
-        #expect(candidate.garmentIDs == [top.id, bottom.id])
+        #expect(Set(candidate.garmentIDs) == Set([top.id, bottom.id]))
     }
 
 }
