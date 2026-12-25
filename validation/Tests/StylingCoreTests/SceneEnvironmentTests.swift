@@ -1964,8 +1964,8 @@ struct SceneEnvironmentTests {
         let engineReversed = try await StylingEngine(weights: weights(reverse: true)).recommend(
             garments: wardrobe, preferences: StylingPreferenceProfile(), request: engineRequest
         )
-        #expect(engineReversed.candidates.map(\\.id) == engineForward.candidates.map(\\.id))
-        #expect(engineReversed.evaluations.map(\\.weightedScore) == engineForward.evaluations.map(\\.weightedScore))
+        #expect(engineReversed.candidates.map(\.id) == engineForward.candidates.map(\.id))
+        #expect(engineReversed.evaluations.map(\.weightedScore) == engineForward.evaluations.map(\.weightedScore))
     }
 
 }
