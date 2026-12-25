@@ -236,4 +236,54 @@ extension StylingFeedbackLearningTests {
         #expect(result.positiveStyles.isEmpty)
         #expect(result.negativeStyles.isEmpty)
     }
+
+    @Test func positiveAndNegativeFeedbackProjectToExistingSoftPreferenceFieldsWithoutHardening() {
+        let positiveStyle = event("c14-style-positive", action: .liked)
+        let negativeStyle = event(
+            "c14-style-negative", action: .disliked,
+            target: StylingFeedbackTarget(level: .style, identifier: "不羁")
+        )
+        let positiveColor = event(
+            "c14-color-positive",
+            target: StylingFeedbackTarget(level: .detail, identifier: "黑", attribute: "color")
+        )
+        let negativeColor = event(
+            "c14-color-negative", action: .disliked,
+            target: StylingFeedbackTarget(level: .detail, identifier: "白", attribute: "color")
+        )
+        let texture = event(
+            "c14-texture", target: StylingFeedbackTarget(level: .detail, identifier: "挺括", attribute: "texture")
+        )
+        let fit = event(
+            "c14-fit", target: StylingFeedbackTarget(level: .detail, identifier: "宽松", attribute: "fit")
+        )
+        let material = event(
+            "c14-material", target: StylingFeedbackTarget(level: .detail, identifier: "棉", attribute: "material")
+        )
+        let events = [positiveStyle, negativeStyle, positiveColor, negativeColor, texture, fit, material]
+        let preferences = LegacyStylingInputAdapter.preferences(
+            profile: Profile(), feedbackEvents: events, feedbackUserID: "user-1",
+            feedbackScene: "通勤", feedbackAsOf: now
+        )
+
+        #expect(preferences.styleTrackStyleWeights?["干练"]?.isFinite == true)
+        #expect(preferences.dislikedStyleFamilies.contains("不羁"))
+        #expect(preferences.styleTrackColorWeights?["黑"]?.isFinite == true)
+        #expect(preferences.dislikedColors.contains("白"))
+        #expect((preferences.styleTrackStyleWeights ?? [:]).values.allSatisfy { $0.isFinite })
+        #expect((preferences.styleTrackColorWeights ?? [:]).values.allSatisfy { $0.isFinite })
+        #expect(preferences.styleDNANever?.isEmpty != false)
+        #expect(preferences.explicitlyAvoidedGarmentIDs.isEmpty)
+
+        let learned = StylingFeedbackLearner.learn(
+            events: events, userID: "user-1", scene: "通勤", asOf: now
+        )
+        #expect(learned.negativeStyles["不羁"] != nil)
+        #expect(learned.negativeColors["白"] != nil)
+        #expect(learned.tasteCategories.values.allSatisfy {
+            $0.values.allSatisfy { $0.isFinite }
+        })
+        #expect(learned.records.allSatisfy { $0.effectiveSignal.isFinite })
+    }
+
 }
