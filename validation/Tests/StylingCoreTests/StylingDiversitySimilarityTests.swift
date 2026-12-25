@@ -222,9 +222,9 @@ struct StylingDiversitySimilarityTests {
         #expect(forward.evidenceCoverage == reverse.evidenceCoverage)
 
         var reorderedFirst = first
-        reorderedFirst.evidence = first.evidence?.reversed()
+        reorderedFirst.evidence = first.evidence?.reversed().map { $0 }
         var reorderedSecond = second
-        reorderedSecond.evidence = second.evidence?.reversed()
+        reorderedSecond.evidence = second.evidence?.reversed().map { $0 }
         let reordered = StylingDiversitySimilarityCalculator.compare(reorderedFirst, reorderedSecond)
         #expect(reordered.overallDifference == forward.overallDifference)
         #expect(reordered.coreItemDifference == forward.coreItemDifference)
