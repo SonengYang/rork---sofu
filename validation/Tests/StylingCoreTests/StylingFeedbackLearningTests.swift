@@ -300,7 +300,7 @@ extension StylingFeedbackLearningTests {
                 halfLifeDays: 90, maximumAgeDays: 365, minimumEvidenceWeight: value
             )
             let result = StylingFeedbackLearner.learn(
-                events: [event("minimum-weight-\\(index)")],
+                events: [event("minimum-weight-\(index)")],
                 userID: "user-1", scene: "通勤", asOf: now, configuration: configuration
             )
             if value == 1.01 {
@@ -319,7 +319,7 @@ extension StylingFeedbackLearningTests {
             Date(timeIntervalSinceReferenceDate: -.infinity)
         ]
         let invalid = invalidDates.enumerated().map { index, date -> StylingFeedbackEvent in
-            var value = event("nonfinite-date-\\(index)")
+            var value = event("nonfinite-date-\(index)")
             value.occurredAt = date
             return value
         }
@@ -339,15 +339,15 @@ extension StylingFeedbackLearningTests {
         ]
         for (index, date) in invalidDates.enumerated() {
             var deduplicator = StylingFeedbackDeduplicator()
-            var invalid = event("invalid-index-\\(index)")
+            var invalid = event("invalid-index-\(index)")
             invalid.occurredAt = date
             let rejected = deduplicator.insertIfUnique(invalid)
             #expect(!rejected)
-            let valid = event("valid-index-\\(index)")
-            var retry = event("valid-retry-\\(index)")
+            let valid = event("valid-index-\(index)")
+            var retry = event("valid-retry-\(index)")
             retry.candidateID = valid.candidateID
             retry.occurredAt = valid.occurredAt.addingTimeInterval(1)
-            var outside = event("valid-outside-\\(index)")
+            var outside = event("valid-outside-\(index)")
             outside.candidateID = valid.candidateID
             outside.occurredAt = valid.occurredAt.addingTimeInterval(3.001)
             let acceptedValid = deduplicator.insertIfUnique(valid)
@@ -363,8 +363,8 @@ extension StylingFeedbackLearningTests {
         let invalidWindows: [Double] = [.nan, .infinity, -.infinity, -1]
         for (index, window) in invalidWindows.enumerated() {
             var deduplicator = StylingFeedbackDeduplicator()
-            let first = event("window-first-\\(index)")
-            var retry = event("window-retry-\\(index)")
+            let first = event("window-first-\(index)")
+            var retry = event("window-retry-\(index)")
             retry.candidateID = first.candidateID
             retry.occurredAt = first.occurredAt.addingTimeInterval(3)
             let acceptedFirst = deduplicator.insertIfUnique(first, within: window)
