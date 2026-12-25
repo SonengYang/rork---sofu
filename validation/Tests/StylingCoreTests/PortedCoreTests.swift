@@ -1856,6 +1856,42 @@ extension StylingCoreTests {
         #expect(finiteCold < neutral)
     }
 
+    @Test func legacyUnconfirmedAttributeMarkersAreTrimmedBeforeEveryConfirmationGate() {
+        var item = legacyWardrobeItem("normalized-unconfirmed-markers")
+        item.color = "#FF0000"
+        item.color2 = "#00FF00"
+        item.colorName = "红色"
+        item.fit = "slim"
+        item.unconfirmedAttributes = [" color ", "\tfit\n", "slot "]
+
+        let unresolved = LegacyItemAdapter.project(item)
+        #expect(unresolved.colorHex == nil)
+        #expect(unresolved.secondaryColorHex == nil)
+        #expect(unresolved.colorFamily == nil)
+        #expect(unresolved.fit == nil)
+        #expect(unresolved.isCategoryKnown == false)
+
+        item.unconfirmedAttributes = [" colorName "]
+        let unresolvedColorAlias = LegacyItemAdapter.project(item)
+        #expect(unresolvedColorAlias.colorHex == nil)
+        #expect(unresolvedColorAlias.secondaryColorHex == nil)
+        #expect(unresolvedColorAlias.colorFamily == nil)
+
+        item.unconfirmedAttributes = ["tags\t"]
+        item.tags = ["onePiece"]
+        let unresolvedTags = LegacyItemAdapter.project(item)
+        #expect(unresolvedTags.role != .onePiece)
+        #expect(unresolvedTags.isCategoryKnown == false)
+
+        item.unconfirmedAttributes = [" \t\n "]
+        let confirmed = LegacyItemAdapter.project(item)
+        #expect(confirmed.colorHex == "#FF0000")
+        #expect(confirmed.secondaryColorHex == "#00FF00")
+        #expect(confirmed.colorFamily == "红色")
+        #expect(confirmed.fit == "slim")
+        #expect(confirmed.isCategoryKnown)
+    }
+
     @Test func nonFiniteTasteScalarsAndCategoryWeightsAreIgnored() async throws {
         let garment = StylingGarment(
             id: "taste-finite-garment", name: "宽松红色上衣", role: .top,

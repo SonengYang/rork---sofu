@@ -116,10 +116,8 @@ enum AccessoryInventoryClassifier {
                 )
             } else if let nameEvidence = evidence["name"],
                       StylingAttributeConfirmation.isConfirmed("name", for: garment),
-                      let match = nameKeywords.first(where: { pair in
-                          pair.1.contains(where: { result.name.contains($0) })
-                      }) {
-                result.accessoryKind = match.0
+                      let nameMatch = uniqueNameKind(in: result.name) {
+                result.accessoryKind = nameMatch
                 evidence["accessoryKind"] = StylingAttributeEvidence(
                     attribute: "accessoryKind",
                     source: nameEvidence.source,
@@ -160,6 +158,15 @@ enum AccessoryInventoryClassifier {
 
         result.fieldEvidence = evidence.isEmpty ? nil : evidence
         return result
+    }
+
+    private static func uniqueNameKind(in name: String) -> StylingAccessoryKind? {
+        let matches = nameKeywords.compactMap { kind, keywords in
+            keywords.contains(where: { name.contains($0) }) ? kind : nil
+        }
+        let unique = Set(matches)
+        guard unique.count == 1 else { return nil }
+        return unique.first
     }
 
     private static func aiEvidence(_ attribute: String, itemID: String) -> StylingAttributeEvidence {

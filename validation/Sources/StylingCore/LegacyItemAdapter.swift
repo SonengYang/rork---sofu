@@ -24,7 +24,10 @@ struct LegacyWardrobeSnapshot: Sendable {
 
 enum LegacyItemAdapter {
     static func project(_ item: Item) -> StylingGarment {
-        let unresolved = Set(item.unconfirmedAttributes ?? [])
+        let unresolved = Set((item.unconfirmedAttributes ?? []).compactMap { marker -> String? in
+            let normalized = marker.trimmingCharacters(in: .whitespacesAndNewlines)
+            return normalized.isEmpty ? nil : normalized
+        })
         func known<T>(_ value: T?, _ field: String) -> T? { unresolved.contains(field) ? nil : value }
         func isFieldUnconfirmed(_ field: String, aliases: [String] = []) -> Bool {
             ([field] + aliases).contains { unresolved.contains($0) }

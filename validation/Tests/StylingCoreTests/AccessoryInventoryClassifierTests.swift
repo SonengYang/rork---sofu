@@ -118,6 +118,25 @@ struct AccessoryInventoryClassifierTests {
     }
 
     @Test
+    func nameClassificationRequiresExactlyOneUniqueAccessoryKind() {
+        let singleKind = LegacyItemAdapter.project(item(
+            id: "name-single-kind", name: "羊毛围巾"
+        ))
+        #expect(singleKind.accessoryKind == .scarf)
+
+        let multipleKeywordsSameKind = LegacyItemAdapter.project(item(
+            id: "name-same-kind", name: "围巾披肩丝巾"
+        ))
+        #expect(multipleKeywordsSameKind.accessoryKind == .scarf)
+
+        let ambiguousKinds = LegacyItemAdapter.project(item(
+            id: "name-ambiguous-kinds", name: "围巾项链"
+        ))
+        #expect(ambiguousKinds.accessoryKind == nil)
+        #expect(ambiguousKinds.fieldEvidence?["accessoryKind"]?.originalItemID == "name-ambiguous-kinds")
+    }
+
+    @Test
     func manuallyConfirmedAccessoryAttributesWinOverConflictingAIInference() {
         let garment = LegacyItemAdapter.project(item(
             id: "manual-priority-01",
