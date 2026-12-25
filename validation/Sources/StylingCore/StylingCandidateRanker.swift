@@ -173,7 +173,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         for evaluation: StylingEvaluation,
         weights: StylingWeights
     ) -> Double {
-        let totalWeight = weights.values.values.reduce(0, +)
+        let totalWeight = weights.values.sorted { $0.key.rawValue < $1.key.rawValue }.reduce(0) { $0 + $1.value }
         guard totalWeight > 0, let evidence = evaluation.feedbackEvidence, !evidence.isEmpty else {
             return evaluation.weightedScore
         }
