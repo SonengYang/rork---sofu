@@ -10,6 +10,7 @@ enum StylingKnowledgeEvidenceBuilderError: Error, Equatable, Sendable {
     case unknownGarment(String)
     case garmentNotEligible(String)
     case applicabilityMismatch(String)
+    case invalidConfidence
 }
 
 /// Converts caller-supplied, already-observed links into traceable knowledge evidence.
@@ -24,6 +25,9 @@ enum StylingKnowledgeEvidenceBuilder {
         confidence: Double = 0.7,
         explanation: String
     ) throws -> StylingKnowledgeMatchEvidence {
+        guard confidence.isFinite, (0...1).contains(confidence) else {
+            throw StylingKnowledgeEvidenceBuilderError.invalidConfidence
+        }
         let normalizedKnowledgeID = metadata.id.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalizedKnowledgeID.isEmpty, normalizedKnowledgeID == metadata.id else {
             throw StylingKnowledgeEvidenceBuilderError.emptyKnowledgeID
