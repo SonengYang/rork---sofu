@@ -177,7 +177,7 @@ enum StylingDiversitySimilarityCalculator {
     ) -> WeightedDimension {
         // Garments need not share IDs between candidates. Compare confirmed facts by
         // equivalent wardrobe role (top-to-top, bottom-to-bottom, etc.), not by identity.
-        let commonRoles = Set(left.keys).intersection(right.keys)
+        let commonRoles = Set(left.keys).intersection(right.keys).sorted { $0.rawValue < $1.rawValue }
         var total = 0.0
         var weight = 0.0
 
@@ -321,7 +321,7 @@ enum StylingDiversitySimilarityCalculator {
         guard !left.isEmpty, !right.isEmpty else {
             return WeightedDimension(difference: 0, coverage: 0)
         }
-        let roles = Set(left.keys).union(right.keys)
+        let roles = Set(left.keys).union(right.keys).sorted { $0.rawValue < $1.rawValue }
         let total = roles.reduce(0.0) { sum, role in
             let a = Double(left[role] ?? 0)
             let b = Double(right[role] ?? 0)
