@@ -236,8 +236,8 @@ struct StyleCritic: Sendable {
         for garment in garments {
             // Never pass unconfirmed/zero-confidence legacy values to the visual model.
             let facts = [
-                confirmedValue(garment, "colorFamily", garment.colorFamily).map { "颜色=\($0)" },
-                confirmedValue(garment, "colorTone", garment.colorTone).map { "色调=\($0)" },
+                confirmedValue(garment, "color", garment.colorFamily, aliases: ["colorName", "colorFamily"]).map { "颜色=\($0)" },
+                confirmedValue(garment, "color", garment.colorTone, aliases: ["colorName", "colorFamily"]).map { "色调=\($0)" },
                 confirmedValue(garment, "silhouette", garment.silhouette).map { "廓形=\($0)" },
                 confirmedValue(garment, "fit", garment.fit).map { "版型=\($0)" },
                 confirmedValue(garment, "length", garment.length).map { "长度=\($0)" },
@@ -373,11 +373,14 @@ struct StyleCritic: Sendable {
 
     /// A field with explicit zero confidence or AI-unconfirmed provenance is not evidence.
     /// Legacy fixtures without provenance remain compatible with their existing confirmed values.
-    private static func confirmedValue(_ garment: StylingGarment, _ field: String, _ value: String?) -> String? {
-        guard let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        if let evidence = garment.fieldEvidence?[field] {
-            guard evidence.confidence > 0, evidence.confirmationState != "ai_unconfirmed" else { return nil }
-        } else if let confidence = garment.fieldConfidence[field], confidence <= 0 {
+    private static func confirmedValue(
+        _ garment: StylingGarment,
+        _ field: String,
+        _ value: String?,
+        aliases: [String] = []
+    ) -> String? {
+        guard let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              StylingAttributeConfirmation.isConfirmed(field, aliases: aliases, for: garment) else {
             return nil
         }
         return value

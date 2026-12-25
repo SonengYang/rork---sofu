@@ -3,6 +3,58 @@ import Testing
 @testable import StylingCore
 
 struct StylingStyleBookTests {
+    @Test func outfitAestheticColorNameAliasRequiresConfirmedEvidence() {
+        func evidence(_ key: String, _ id: String) -> StylingAttributeEvidence {
+            StylingAttributeEvidence(
+                attribute: key, source: "ai_recognition",
+                confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: id
+            )
+        }
+        let zeroConfidence = [
+            StylingGarment(
+                id: "top", name: "上衣", role: .top, colorHex: "#000000",
+                fieldConfidence: ["colorName": 0]
+            ),
+            StylingGarment(
+                id: "bottom", name: "下装", role: .bottom, colorHex: "#FFFFFF",
+                fieldConfidence: ["colorName": 0]
+            )
+        ]
+        let zeroResult = StylingOutfitAestheticEvaluator.evaluate(
+            candidate: StylingCandidate(garmentIDs: ["top", "bottom"], styleDirection: "日常"),
+            garments: zeroConfidence, body: nil, preferences: StylingPreferenceProfile(),
+            profileEvidence: []
+        )
+        #expect(!zeroResult.contains { $0.id == "outfit-color-hierarchy" })
+
+        let unconfirmed = [
+            StylingGarment(
+                id: "top", name: "上衣", role: .top, colorHex: "#000000",
+                fieldEvidence: ["colorName": evidence("colorName", "top")]
+            ),
+            StylingGarment(
+                id: "bottom", name: "下装", role: .bottom, colorHex: "#FFFFFF",
+                fieldEvidence: ["colorName": evidence("colorName", "bottom")]
+            )
+        ]
+        let unconfirmedResult = StylingOutfitAestheticEvaluator.evaluate(
+            candidate: StylingCandidate(garmentIDs: ["top", "bottom"], styleDirection: "日常"),
+            garments: unconfirmed, body: nil, preferences: StylingPreferenceProfile(),
+            profileEvidence: []
+        )
+        #expect(!unconfirmedResult.contains { $0.id == "outfit-color-hierarchy" })
+
+        let legacy = StylingOutfitAestheticEvaluator.evaluate(
+            candidate: StylingCandidate(garmentIDs: ["legacy-top", "legacy-bottom"], styleDirection: "日常"),
+            garments: [
+                StylingGarment(id: "legacy-top", name: "旧上衣", role: .top, colorHex: "#000000"),
+                StylingGarment(id: "legacy-bottom", name: "旧下装", role: .bottom, colorHex: "#FFFFFF")
+            ],
+            body: nil, preferences: StylingPreferenceProfile(), profileEvidence: []
+        )
+        #expect(legacy.contains { $0.id == "outfit-color-hierarchy" })
+    }
+
     @Test func structuredRulesAreInvokedAndTraceable() async throws {
         let garments=[
             StylingGarment(id:"top",name:"短棕衬衫",role:.top,colorFamily:"棕",colorTone:"warm",isAccent:true,fit:"loose",length:"short",fabric:"棉",materialFeel:"crisp",structure:"crisp"),
@@ -88,6 +140,54 @@ struct StylingStyleBookTests {
         #expect(acc?.score == 91)
         #expect(acc?.observedFacts.contains { $0.contains("chain_thick") || $0.contains("wide") || $0.contains("floral") } == false)
         #expect(e.first { $0.id == "occasion-client-interview-polish" }?.observedFacts.contains("recordedCollars=0") == true)
+    }
+
+    @Test func styleBookDropsUnconfirmedStyleCuesAndStyleNameFromShoeBagEcho() {
+        let unconfirmed = StylingAttributeEvidence(
+            attribute: "style", source: "ai_recognition",
+            confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "shoe"
+        )
+        var shoe = StylingGarment(
+            id: "shoe", name: "鞋", role: .shoes,
+            styleCues: ["minimal"], styleName: "minimal"
+        )
+        shoe.fieldConfidence = ["style": 0, "styleName": 0]
+        shoe.fieldEvidence = [
+            "style": unconfirmed,
+            "styleName": StylingAttributeEvidence(
+                attribute: "styleName", source: "ai_recognition",
+                confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "shoe"
+            )
+        ]
+        var bag = StylingGarment(
+            id: "bag", name: "包", role: .bag,
+            styleCues: ["minimal"], styleName: "minimal"
+        )
+        bag.fieldConfidence = ["style": 0, "styleName": 0]
+        bag.fieldEvidence = [
+            "style": StylingAttributeEvidence(
+                attribute: "style", source: "ai_recognition",
+                confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "bag"
+            ),
+            "styleName": StylingAttributeEvidence(
+                attribute: "styleName", source: "ai_recognition",
+                confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "bag"
+            )
+        ]
+
+        let rejected = StylingStyleBookEvaluator.evaluate(
+            garments: [shoe, bag], body: nil, request: StylingRequest()
+        )
+        #expect(!rejected.contains { $0.id == "shoe-bag-style-echo" })
+
+        let legacy = StylingStyleBookEvaluator.evaluate(
+            garments: [
+                StylingGarment(id: "legacy-shoe", name: "旧鞋", role: .shoes, styleCues: ["minimal"]),
+                StylingGarment(id: "legacy-bag", name: "旧包", role: .bag, styleName: "minimal")
+            ],
+            body: nil, request: StylingRequest()
+        )
+        #expect(legacy.contains { $0.id == "shoe-bag-style-echo" })
     }
 
     @Test func colorRelationChangesAreScoredFromMeasuredValueAndChromaEvidence() async throws {

@@ -200,6 +200,32 @@ struct StyleCriticTests {
         #expect(topEvidence?.statement.contains("假定真丝") == false)
     }
 
+    @Test func unconfirmedColorNameAliasIsNotPassedAsStyleCriticEvidence() async throws {
+        let (candidate, garments, evaluation) = try await fixture()
+        var updated = garments
+        updated[0].colorFamily = "假定红色"
+        updated[0].colorTone = "假定暖色"
+        updated[0].fieldConfidence = ["colorName": 0]
+        updated[0].fieldEvidence = [
+            "colorName": StylingAttributeEvidence(
+                attribute: "colorName", source: "ai_recognition",
+                confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "top"
+            )
+        ]
+        let assessor = FixedStyleCriticAssessor(output: [])
+        _ = await StyleCritic(assessor: assessor).evaluate(
+            candidate: candidate, garments: updated, ruleEvaluation: evaluation,
+            visualReferences: [StyleCriticVisualReference(
+                id: "photo-color-alias", garmentIDs: ["top", "bottom"],
+                payloadReference: "opaque-photo"
+            )]
+        )
+        let request = await assessor.receivedRequest
+        let topEvidence = request?.evidence.first { $0.id == "garment-top" }
+        #expect(topEvidence?.statement.contains("假定红色") == false)
+        #expect(topEvidence?.statement.contains("假定暖色") == false)
+    }
+
     @Test func ruleVisualDifferenceHasExplanationAndDoesNotChangeRuleEvaluation() async throws {
         let (candidate, garments, evaluation) = try await fixture()
         let originalRuleEvaluation = evaluation

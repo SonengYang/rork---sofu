@@ -66,6 +66,12 @@ enum StylingStyleBookEvaluator {
         if !StylingAttributeConfirmation.isConfirmed("knit", for: source) {
             garment.knit = nil
         }
+        if !StylingAttributeConfirmation.isConfirmed("style", for: source) {
+            garment.styleCues = []
+        }
+        if !StylingAttributeConfirmation.isConfirmed("styleName", for: source) {
+            garment.styleName = nil
+        }
         if !StylingAttributeConfirmation.isConfirmed("metal", for: source) { garment.metal = nil }
         if !StylingAttributeConfirmation.isConfirmed("tags", for: source) { garment.legacyTags = [] }
         if !StylingAttributeConfirmation.isConfirmed("jewelrySubtype", for: source) { garment.jewelrySubtype = nil }

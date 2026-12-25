@@ -149,7 +149,12 @@ enum StylingOutfitAestheticEvaluator {
                 dimension: .materialHarmony,
                 score: progression ? 84 : 78,
                 confidence: orderedThickness.count >= 2 ? 0.7 : 0.55,
-                garmentIDs: ids.isEmpty ? garments.filter { $0.materialFeel != nil || $0.structure != nil || $0.sheen != nil || $0.knit != nil }.map(\.id) : ids,
+                garmentIDs: ids.isEmpty ? garments.filter {
+                    (known($0, "materialFeel") && $0.materialFeel != nil)
+                        || (known($0, "structure") && $0.structure != nil)
+                        || (known($0, "sheen") && $0.sheen != nil)
+                        || (known($0, "knit") && $0.knit != nil)
+                }.map(\.id) : ids,
                 facts: facts,
                 explanation: orderedThickness.count >= 2
                     ? "依据已知厚薄和材质触感观察层次；厚度递增是一种可用结构，反向或混合层次也可能是有意表达，不作硬性扣分。"
@@ -225,6 +230,9 @@ enum StylingOutfitAestheticEvaluator {
     /// Older direct fixtures without provenance remain compatible; adapters with provenance
     /// must provide a positive-confidence record for the relevant field.
     private static func known(_ garment: StylingGarment, _ field: String) -> Bool {
+        if field == "color" {
+            return StylingAttributeConfirmation.isConfirmed("color", aliases: ["colorName"], for: garment)
+        }
         if let evidence = garment.fieldEvidence?[field] {
             return evidence.confidence > 0 && evidence.confirmationState != "ai_unconfirmed"
         }
