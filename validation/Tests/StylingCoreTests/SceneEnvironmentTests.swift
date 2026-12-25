@@ -1904,7 +1904,7 @@ struct SceneEnvironmentTests {
     }
 
 
-    @Test func rankerFeedbackAndCandidateOrderAreStableAcrossWeightInsertionOrders() {
+    @Test func rankerFeedbackAndCandidateOrderAreStableAcrossWeightInsertionOrders() async throws {
         let dimensions: [(StylingScoreDimension, Double)] = [
             (.personalStyle, 0.11), (.visualHarmony, 0.19), (.materialHarmony, 0.07),
             (.proportion, 0.13), (.lifestyleFit, 0.17), (.occasionFit, 0.09),
@@ -1951,6 +1951,21 @@ struct SceneEnvironmentTests {
         let forwardPenalty = forward.audit.adjustments.filter { $0.kind == .feedbackPreference }.map(\.amount)
         let reversedPenalty = reversed.audit.adjustments.filter { $0.kind == .feedbackPreference }.map(\.amount)
         #expect(reversedPenalty == forwardPenalty)
+
+        let wardrobe = [
+            StylingGarment(id: "engine-top", name: "衬衫", role: .top, formality: 2),
+            StylingGarment(id: "engine-bottom", name: "长裤", role: .bottom, formality: 2),
+            StylingGarment(id: "engine-shoes", name: "鞋履", role: .shoes, formality: 2)
+        ]
+        let engineRequest = StylingRequest(requestedLookCount: 2)
+        let engineForward = try await StylingEngine(weights: weights(reverse: false)).recommend(
+            garments: wardrobe, preferences: StylingPreferenceProfile(), request: engineRequest
+        )
+        let engineReversed = try await StylingEngine(weights: weights(reverse: true)).recommend(
+            garments: wardrobe, preferences: StylingPreferenceProfile(), request: engineRequest
+        )
+        #expect(engineReversed.candidates.map(\\.id) == engineForward.candidates.map(\\.id))
+        #expect(engineReversed.evaluations.map(\\.weightedScore) == engineForward.evaluations.map(\\.weightedScore))
     }
 
 }
