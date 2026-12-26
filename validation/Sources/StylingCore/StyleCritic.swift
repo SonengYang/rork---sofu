@@ -40,6 +40,20 @@ struct StyleCriticVisualReference: Codable, Hashable, Sendable, Identifiable {
         self.payloadReference = payloadReference
         self.description = description
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, garmentIDs, payloadReference, description
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try container.decode(String.self, forKey: .id),
+            garmentIDs: try container.decode([String].self, forKey: .garmentIDs),
+            payloadReference: try container.decode(String.self, forKey: .payloadReference),
+            description: try container.decodeIfPresent(String.self, forKey: .description)
+        )
+    }
 }
 
 struct StyleCriticEvidence: Codable, Hashable, Sendable, Identifiable {

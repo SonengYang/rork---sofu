@@ -283,4 +283,51 @@ struct AccessoryInventoryEvidenceTests {
         #expect(cleanEvidence.assessmentState == .missing)
         #expect(cleanEvidence.evidenceKind == .inventoryAbsent)
     }
+
+
+    @Test func inventoryEvidenceDecodingUsesCanonicalArrayOrderingLikeDirectInitialization() throws {
+        let baseEvidence = try build(items: [item("owned-belt", name: "皮带", tag: "belt")])
+        let expected = AccessoryInventoryEvidence(
+            id: baseEvidence.id,
+            ruleID: baseEvidence.ruleID,
+            dataVersion: baseEvidence.dataVersion,
+            ruleProvenance: baseEvidence.ruleProvenance,
+            triggerCondition: baseEvidence.triggerCondition,
+            suggestedType: baseEvidence.suggestedType,
+            matchedKind: baseEvidence.matchedKind,
+            matchedGarmentIDs: ["garment-z", "garment-a"],
+            coverageReferences: [
+                AccessoryInventoryCoverageReference(
+                    coverageEvidenceID: "coverage-z", source: "synthetic",
+                    confirmationState: "manually_confirmed", statement: "区域 Z", scope: "全部配饰"
+                ),
+                AccessoryInventoryCoverageReference(
+                    coverageEvidenceID: "coverage-a", source: "synthetic",
+                    confirmationState: "manually_confirmed", statement: "区域 A", scope: "全部配饰"
+                )
+            ],
+            assessmentState: baseEvidence.assessmentState,
+            evidenceKind: baseEvidence.evidenceKind
+        )
+        let encoded = try JSONEncoder().encode(expected)
+        var object = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        object["matchedGarmentIDs"] = ["garment-z", "garment-a"]
+        object["coverageReferences"] = [
+            [
+                "coverageEvidenceID": "coverage-z", "source": "synthetic",
+                "confirmationState": "manually_confirmed", "statement": "区域 Z", "scope": "全部配饰"
+            ],
+            [
+                "coverageEvidenceID": "coverage-a", "source": "synthetic",
+                "confirmationState": "manually_confirmed", "statement": "区域 A", "scope": "全部配饰"
+            ]
+        ]
+        let unorderedData = try JSONSerialization.data(withJSONObject: object)
+        let decoded = try JSONDecoder().decode(AccessoryInventoryEvidence.self, from: unorderedData)
+
+        #expect(decoded == expected)
+        #expect(decoded.matchedGarmentIDs == ["garment-a", "garment-z"])
+        #expect(decoded.coverageReferences.map(\.coverageEvidenceID) == ["coverage-a", "coverage-z"])
+    }
+
 }

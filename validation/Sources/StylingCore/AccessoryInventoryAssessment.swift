@@ -114,4 +114,28 @@ struct AccessoryInventoryAssessment: Codable, Hashable, Sendable, Identifiable {
         self.coverage = coverage
         self.garmentEvidence = garmentEvidence
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case ruleID, suggestedType, matchedKind, state, matchedGarmentIDs
+        case ambiguousGarmentIDs, unavailableReasons, unknownReasons
+        case triggerCondition, ruleProvenance, coverage, garmentEvidence
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            ruleID: try container.decode(String.self, forKey: .ruleID),
+            suggestedType: try container.decode(String.self, forKey: .suggestedType),
+            matchedKind: try container.decodeIfPresent(StylingAccessoryKind.self, forKey: .matchedKind),
+            state: try container.decode(AccessoryInventoryState.self, forKey: .state),
+            matchedGarmentIDs: try container.decode([String].self, forKey: .matchedGarmentIDs),
+            ambiguousGarmentIDs: try container.decode([String].self, forKey: .ambiguousGarmentIDs),
+            unavailableReasons: try container.decode([String].self, forKey: .unavailableReasons),
+            unknownReasons: try container.decode([String].self, forKey: .unknownReasons),
+            triggerCondition: try container.decode([String: String].self, forKey: .triggerCondition),
+            ruleProvenance: try container.decode(KnowledgeProvenance.self, forKey: .ruleProvenance),
+            coverage: try container.decode(AccessoryInventoryCoverage.self, forKey: .coverage),
+            garmentEvidence: try container.decodeIfPresent([StylingAttributeEvidence].self, forKey: .garmentEvidence) ?? []
+        )
+    }
 }

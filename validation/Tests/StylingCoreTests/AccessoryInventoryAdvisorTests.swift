@@ -471,3 +471,39 @@ extension AccessoryInventoryAdvisorTests {
         #expect(originalFacts["priority-belt"]?.1 == reorderedFacts["priority-belt"]?.1)
     }
 }
+
+
+extension AccessoryInventoryAdvisorTests {
+    @Test func assessmentDecodingUsesCanonicalArrayOrderingLikeDirectInitialization() throws {
+        let expected = AccessoryInventoryAssessment(
+            ruleID: "decode-order-rule",
+            suggestedType: "围巾",
+            matchedKind: .scarf,
+            state: .missing,
+            matchedGarmentIDs: ["garment-z", "garment-a"],
+            ambiguousGarmentIDs: ["ambiguous-z", "ambiguous-a"],
+            unavailableReasons: ["reason-z", "reason-a"],
+            unknownReasons: ["unknown-z", "unknown-a"],
+            triggerCondition: ["scene": "通勤"],
+            ruleProvenance: KnowledgeProvenance(
+                source: "synthetic-test",
+                reference: "fixture://decode-order"
+            ),
+            coverage: completeCoverage()
+        )
+        let encoded = try JSONEncoder().encode(expected)
+        var object = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        object["matchedGarmentIDs"] = ["garment-z", "garment-a"]
+        object["ambiguousGarmentIDs"] = ["ambiguous-z", "ambiguous-a"]
+        object["unavailableReasons"] = ["reason-z", "reason-a"]
+        object["unknownReasons"] = ["unknown-z", "unknown-a"]
+        let unorderedData = try JSONSerialization.data(withJSONObject: object)
+        let decoded = try JSONDecoder().decode(AccessoryInventoryAssessment.self, from: unorderedData)
+
+        #expect(decoded == expected)
+        #expect(decoded.matchedGarmentIDs == ["garment-a", "garment-z"])
+        #expect(decoded.ambiguousGarmentIDs == ["ambiguous-a", "ambiguous-z"])
+        #expect(decoded.unavailableReasons == ["reason-a", "reason-z"])
+        #expect(decoded.unknownReasons == ["unknown-a", "unknown-z"])
+    }
+}

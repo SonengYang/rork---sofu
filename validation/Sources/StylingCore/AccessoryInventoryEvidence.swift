@@ -58,6 +58,28 @@ struct AccessoryInventoryEvidence: Codable, Hashable, Sendable, Identifiable {
         self.assessmentState = assessmentState
         self.evidenceKind = evidenceKind
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, ruleID, dataVersion, ruleProvenance, triggerCondition, suggestedType
+        case matchedKind, matchedGarmentIDs, coverageReferences, assessmentState, evidenceKind
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try container.decode(String.self, forKey: .id),
+            ruleID: try container.decode(String.self, forKey: .ruleID),
+            dataVersion: try container.decode(String.self, forKey: .dataVersion),
+            ruleProvenance: try container.decode(KnowledgeProvenance.self, forKey: .ruleProvenance),
+            triggerCondition: try container.decode([String: String].self, forKey: .triggerCondition),
+            suggestedType: try container.decode(String.self, forKey: .suggestedType),
+            matchedKind: try container.decodeIfPresent(StylingAccessoryKind.self, forKey: .matchedKind),
+            matchedGarmentIDs: try container.decode([String].self, forKey: .matchedGarmentIDs),
+            coverageReferences: try container.decode([AccessoryInventoryCoverageReference].self, forKey: .coverageReferences),
+            assessmentState: try container.decode(AccessoryInventoryState.self, forKey: .assessmentState),
+            evidenceKind: try container.decode(AccessoryInventoryEvidenceKind.self, forKey: .evidenceKind)
+        )
+    }
 }
 
 enum AccessoryInventoryEvidenceBuilderError: Error, Equatable, Sendable {

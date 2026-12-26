@@ -418,4 +418,23 @@ extension StyleCriticTests {
         #expect(evaluation == originalEvaluation)
     }
 
+
+
+    @Test func visualReferenceDecodingDeduplicatesAndSortsGarmentIDsLikeDirectInitialization() throws {
+        let expected = StyleCriticVisualReference(
+            id: "visual-reference",
+            garmentIDs: ["top-z", "bottom-a", "top-z", "middle-m"],
+            payloadReference: "opaque-payload",
+            description: "synthetic visual reference"
+        )
+        let encoded = try JSONEncoder().encode(expected)
+        var object = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        object["garmentIDs"] = ["top-z", "middle-m", "top-z", "bottom-a"]
+        let unorderedData = try JSONSerialization.data(withJSONObject: object)
+        let decoded = try JSONDecoder().decode(StyleCriticVisualReference.self, from: unorderedData)
+
+        #expect(decoded == expected)
+        #expect(decoded.garmentIDs == ["bottom-a", "middle-m", "top-z"])
+    }
+
 }
