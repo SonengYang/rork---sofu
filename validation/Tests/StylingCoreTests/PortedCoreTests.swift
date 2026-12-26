@@ -2004,9 +2004,10 @@ extension StylingCoreTests {
         var slotUnknown = legacyWardrobeItem("slot-unknown")
         slotUnknown.unconfirmedAttributes = ["slot"]
         let duplicate = legacyWardrobeItem("duplicate-resolve")
-        let candidateWithDuplicateIDs = StylingCandidate(
-            garmentIDs: ["duplicate-resolve", "duplicate-resolve"], styleDirection: "测试"
+        var candidateWithDuplicateIDs = StylingCandidate(
+            garmentIDs: ["duplicate-resolve"], styleDirection: "测试"
         )
+        candidateWithDuplicateIDs.garmentIDs = ["duplicate-resolve", "duplicate-resolve"]
 
         #expect(LegacyStylingShadowRunner.resolveItems(
             for: StylingCandidate(garmentIDs: ["tags-unknown"], styleDirection: "测试"),

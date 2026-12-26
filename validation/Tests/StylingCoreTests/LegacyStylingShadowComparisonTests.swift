@@ -274,7 +274,7 @@ extension LegacyStylingShadowComparisonTests {
         let unrelatedEvaluation = record.candidates.compactMap(\.evaluation).first
         let index = unrelatedEvaluation.map { [ "unrelated-id": $0 ] } ?? [:]
         #expect(LegacyShadowEvaluationIndex.missingCandidateIDs(
-            [StylingCandidate(garmentIDs: ["shadow-top-a"], styleDirection: "test", id: firstID)],
+            [StylingCandidate(id: firstID, garmentIDs: ["shadow-top-a"], styleDirection: "test")],
             evaluations: index
         ) == [firstID])
         #expect(record.unavailableDimensions == LegacyShadowComparisonRecord.unavailableOldAIDimensions)
