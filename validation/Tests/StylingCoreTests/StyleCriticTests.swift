@@ -281,6 +281,82 @@ private enum StyleCriticTestError: Error {
 
 
 extension StyleCriticTests {
+
+    @Test func duplicateVisualReferenceIDsAreAcceptedOnlyOnce() async throws {
+        let (candidate, garments, evaluation) = try await fixture()
+        let references = [
+            StyleCriticVisualReference(
+                id: "duplicate-payload", garmentIDs: ["top"],
+                payloadReference: "payload-first"
+            ),
+            StyleCriticVisualReference(
+                id: "duplicate-payload", garmentIDs: ["bottom"],
+                payloadReference: "payload-second"
+            ),
+            StyleCriticVisualReference(
+                id: "duplicate-garments", garmentIDs: ["top"],
+                payloadReference: "garments-first"
+            ),
+            StyleCriticVisualReference(
+                id: "duplicate-garments", garmentIDs: ["bottom"],
+                payloadReference: "garments-second"
+            ),
+            StyleCriticVisualReference(
+                id: " padded-id ", garmentIDs: ["top", "not-selected"],
+                payloadReference: "trimmed-first"
+            ),
+            StyleCriticVisualReference(
+                id: "padded-id", garmentIDs: ["bottom"],
+                payloadReference: "trimmed-second"
+            ),
+            StyleCriticVisualReference(
+                id: "unique-reference", garmentIDs: ["bottom", "not-selected"],
+                payloadReference: "unique-payload"
+            )
+        ]
+        let assessor = FixedStyleCriticAssessor(output: [
+            StyleCriticModelAssessment(
+                dimension: .color, visualScore: 91, confidence: 0.9,
+                summary: "仅评价去重后的有效视觉引用。",
+                evidenceIDs: [
+                    "duplicate-payload", "duplicate-garments",
+                    "padded-id", "unique-reference"
+                ]
+            )
+        ])
+        let report = await StyleCritic(assessor: assessor).evaluate(
+            candidate: candidate, garments: garments,
+            ruleEvaluation: evaluation, visualReferences: references
+        )
+
+        let request = await assessor.receivedRequest
+        let accepted = try #require(request?.visualReferences)
+        #expect(accepted.map(\.id) == [
+            "duplicate-payload", "duplicate-garments",
+            "padded-id", "unique-reference"
+        ])
+        #expect(accepted.map(\.payloadReference) == [
+            "payload-first", "garments-first",
+            "trimmed-first", "unique-payload"
+        ])
+        #expect(accepted.allSatisfy {
+            Set($0.garmentIDs).isSubset(of: Set(candidate.garmentIDs))
+        })
+        #expect(accepted.first { $0.id == "padded-id" }?.garmentIDs == ["top"])
+        #expect(accepted.first { $0.id == "unique-reference" }?.garmentIDs == ["bottom"])
+
+        let color = report.dimensions.first { $0.dimension == .color }
+        #expect(color?.visualScore == 91)
+        #expect(color?.evidenceIDs == [
+            "duplicate-garments", "duplicate-payload",
+            "padded-id", "unique-reference"
+        ])
+        #expect(color?.garmentIDs == ["bottom", "top"])
+        #expect(report.dimensions.filter { $0.visualScore != nil }.count == 1)
+        #expect(report.isEligible == evaluation.isEligible)
+        #expect(report.hasHardViolation == evaluation.hasHardViolation)
+    }
+
     @Test func knowledgeEvidenceSourceIsDistinctFromVisualReference() {
         #expect(StyleCriticEvidenceSource.knowledge != .visualReference)
     }

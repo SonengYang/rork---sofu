@@ -662,6 +662,67 @@ extension StylingStyleBookTests {
 
 
 extension StylingStyleBookTests {
+
+    @Test func styleBookLayeringEvidenceIsStableAcrossInputPermutations() {
+        func evidence(_ garments: [StylingGarment]) -> StylingStyleBookEvidence? {
+            StylingStyleBookEvaluator.evaluate(
+                garments: garments, body: nil, request: StylingRequest()
+            ).first { $0.id == "layering-thickness-progression" }
+        }
+
+        let lightTop = StylingGarment(
+            id: "top-b", name: "轻薄上衣", role: .top, thickness: "轻薄"
+        )
+        let heavyTop = StylingGarment(
+            id: "top-a", name: "厚重上衣", role: .top, thickness: "厚重"
+        )
+        let differentThickness = [
+            [lightTop, heavyTop],
+            [heavyTop, lightTop]
+        ].compactMap(evidence)
+        #expect(differentThickness.count == 2)
+        #expect(differentThickness.allSatisfy { $0.garmentIDs == ["top-a", "top-b"] })
+        #expect(differentThickness.allSatisfy {
+            $0.observedFacts == ["top-a:thickness=3", "top-b:thickness=1"]
+        })
+        #expect(differentThickness.allSatisfy { $0.score == 90 })
+
+        let sameThickness = [
+            StylingGarment(id: "same-c", name: "中等上衣C", role: .top, thickness: "中等"),
+            StylingGarment(id: "same-a", name: "中等上衣A", role: .top, thickness: "中等"),
+            StylingGarment(id: "same-b", name: "中等上衣B", role: .top, thickness: "中等")
+        ]
+        let sameThicknessPermutations = [
+            sameThickness,
+            Array(sameThickness.reversed()),
+            [sameThickness[1], sameThickness[2], sameThickness[0]]
+        ].compactMap(evidence)
+        #expect(sameThicknessPermutations.count == 3)
+        #expect(sameThicknessPermutations.allSatisfy {
+            $0.garmentIDs == ["same-a", "same-b", "same-c"]
+        })
+        #expect(sameThicknessPermutations.allSatisfy {
+            $0.observedFacts == [
+                "same-a:thickness=2", "same-b:thickness=2", "same-c:thickness=2"
+            ]
+        })
+        #expect(sameThicknessPermutations.allSatisfy { $0.score == 90 })
+
+        let outerwear = StylingGarment(
+            id: "coat-a", name: "轻薄外套", role: .outerwear, thickness: "轻薄"
+        )
+        let mixedRole = [
+            [outerwear, heavyTop],
+            [heavyTop, outerwear]
+        ].compactMap(evidence)
+        #expect(mixedRole.count == 2)
+        #expect(mixedRole.allSatisfy { $0.garmentIDs == ["top-a", "coat-a"] })
+        #expect(mixedRole.allSatisfy {
+            $0.observedFacts == ["top-a:thickness=3", "coat-a:thickness=1"]
+        })
+        #expect(mixedRole.allSatisfy { $0.score == 72 })
+    }
+
     @Test func styleBookColorFamiliesExcludeWhitespaceAndKeepRealGarmentIDs() {
         func colorEvidence(_ garments: [StylingGarment]) -> StylingStyleBookEvidence? {
             StylingStyleBookEvaluator.evaluate(

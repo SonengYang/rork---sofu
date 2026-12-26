@@ -215,6 +215,81 @@ extension StylingModelDecodingTests {
         }
         #expect(StylingAnchorEvaluator.anchorBonus(for: principle, preferences: StylingPreferenceProfile(styleFamilyWeights: [FamilyWeight(id: "cleanfit", weight: 0.8)])) == 0.96)
     }
+
+    @Test func nonFiniteBodyConfidenceDoesNotChangeCandidateExplorationOrder() async throws {
+        let garments = [
+            StylingGarment(
+                id: "short-top", name: "短款上衣", role: .top, length: "short",
+                fieldEvidence: ["length": StylingAttributeEvidence(
+                    attribute: "length", source: "manual",
+                    confirmationState: "manually_confirmed", confidence: 1,
+                    originalItemID: "short-top"
+                )]
+            ),
+            StylingGarment(
+                id: "long-top", name: "长款上衣", role: .top, length: "long",
+                fieldEvidence: ["length": StylingAttributeEvidence(
+                    attribute: "length", source: "manual",
+                    confirmationState: "manually_confirmed", confidence: 1,
+                    originalItemID: "long-top"
+                )]
+            ),
+            StylingGarment(id: "bottom", name: "下装", role: .bottom)
+        ]
+        let generator = StylingCandidateGenerator(maximumCandidates: 100)
+        let request = StylingRequest(requestID: "r41-body-confidence")
+
+        func signatures(_ body: BodyProportionProfile?) async throws -> [String] {
+            try await generator.generate(
+                garments: garments, preferences: StylingPreferenceProfile(),
+                body: body, request: request, principles: []
+            ).map(\.signature)
+        }
+
+        let baseline = try await signatures(nil)
+        #expect(!baseline.isEmpty)
+
+        for invalid in [Double.infinity, -Double.infinity, Double.nan] {
+            var mutated = BodyProportionProfile(torsoToLegs: 1.2, confidence: 0.9)
+            mutated.confidence = invalid
+            #expect(try await signatures(mutated) == baseline)
+        }
+
+        let valid = try await signatures(
+            BodyProportionProfile(torsoToLegs: 1.2, confidence: 0.9)
+        )
+        let shortIndex = try #require(valid.firstIndex { $0.contains("short-top") })
+        let longIndex = try #require(valid.firstIndex { $0.contains("long-top") })
+        #expect(shortIndex < longIndex)
+    }
+
+    @Test func ruleEvaluationConfidenceNormalizesMutatedFieldConfidenceValues() async throws {
+        func evaluatedConfidence(_ fieldConfidence: [String: Double]) async throws -> Double {
+            let garment = StylingGarment(
+                id: "confidence-top", name: "上衣", role: .top,
+                fieldConfidence: fieldConfidence
+            )
+            let candidate = StylingCandidate(
+                garmentIDs: ["confidence-top"], styleDirection: "日常"
+            )
+            let evaluation = try await StylingRuleEvaluator().evaluate(
+                candidate, garments: [garment],
+                preferences: StylingPreferenceProfile(), body: nil,
+                request: StylingRequest()
+            )
+            return evaluation.confidence
+        }
+
+        for invalid in [Double.infinity, -Double.infinity, Double.nan] {
+            #expect(try await evaluatedConfidence(["fit": invalid]) == 0.35)
+        }
+        #expect(try await evaluatedConfidence(["fit": 1.5]) == 0.95)
+        #expect(try await evaluatedConfidence(["fit": -0.5]) == 0.35)
+        #expect(abs(try await evaluatedConfidence(["fit": 0.5]) - 0.65) < 0.000_001)
+        #expect(try await evaluatedConfidence(["fit": 1.0]) == 0.95)
+        #expect(try await evaluatedConfidence([:]) == 0.45)
+    }
+
     @Test func nonFiniteBodyVolumesDoNotChangeCandidateExplorationOrder() async throws {
         let gs = [StylingGarment(id: "t", name: "上衣", role: .top), StylingGarment(id: "b1", name: "阔腿裤", role: .bottom, fit: "wide"), StylingGarment(id: "b2", name: "直筒裤", role: .bottom, fit: "straight")]
         let generator = StylingCandidateGenerator(maximumCandidates: 100)
