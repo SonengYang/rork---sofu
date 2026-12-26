@@ -160,7 +160,7 @@ enum StylingRecommendationReasonGenerator {
         }
 
         for item in evaluation.feedbackEvidence ?? [] {
-            guard item.scoreDelta.isFinite, abs(item.scoreDelta) >= 0.15,
+            guard item.scoreDelta.isFinite, (-1.5...1.5).contains(item.scoreDelta), abs(item.scoreDelta) >= 0.15,
                   item.confidence.isFinite, (0...1).contains(item.confidence),
                   let sourceScore = score(item.dimension),
                   sourceScore.confidence.isFinite else { continue }

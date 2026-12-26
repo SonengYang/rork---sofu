@@ -56,7 +56,7 @@ enum StylingHardConstraintChecker {
                 severity: .hard,
                 code: "required_garment_missing",
                 message: "搭配没有包含用户指定要穿的单品。",
-                garmentIDs: Array(missing),
+                garmentIDs: missing.sorted(),
                 resolvable: false
             ))
         }

@@ -193,4 +193,38 @@ extension StylingHardConstraintConfirmationTests {
             }
         }
     }
+
+    @Test func missingRequiredGarmentIDsRemainStableAcrossSetConstructionOrders() {
+        let wardrobe = [
+            StylingGarment(id: "owned-item", name: "已有上衣", role: .top)
+        ]
+        let look = StylingCandidate(garmentIDs: ["owned-item"], styleDirection: "日常")
+        let requiredOrders = [
+            ["missing-z", "missing-a", "missing-m"],
+            ["missing-m", "missing-z", "missing-a"]
+        ]
+
+        var results: [[String]] = []
+        for order in requiredOrders {
+            let request = StylingRequest(preferredGarmentIDs: Set(order))
+            let findings = StylingHardConstraintChecker.inspect(
+                look, garments: wardrobe,
+                preferences: StylingPreferenceProfile(), request: request
+            )
+            let missing = findings.first { $0.code == "required_garment_missing" }
+            #expect(missing?.severity == .hard)
+            #expect(missing?.affectedGarmentIDs == ["missing-a", "missing-m", "missing-z"])
+            #expect(Set(missing?.affectedGarmentIDs ?? []) == request.preferredGarmentIDs.subtracting(look.garmentIDs))
+            #expect(findings.contains { $0.severity == .hard })
+
+            let eligible = StylingCandidatePreFilter.eligibleCandidates(
+                [look], garments: wardrobe,
+                preferences: StylingPreferenceProfile(), request: request
+            )
+            #expect(eligible.isEmpty)
+            results.append(missing?.affectedGarmentIDs ?? [])
+        }
+        #expect(results.count == 2)
+        #expect(results[0] == results[1])
+    }
 }

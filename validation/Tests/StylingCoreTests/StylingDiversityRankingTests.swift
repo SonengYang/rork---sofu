@@ -450,4 +450,37 @@ extension StylingDiversityRankingTests {
             $0.candidateID == "boundary-subject" && $0.kind == .feedbackPreference && $0.amount == 0.25
         })
     }
+
+    @Test func feedbackPenaltyIgnoresMutatedScoreDeltaOutsideGeneratedRange() {
+        func penalty(for delta: Double) -> Double? {
+            let look = candidate("feedback-range-look", garments: ["top-range", "bottom-range"])
+            var report = evaluation(
+                "feedback-range-look",
+                score: 90,
+                feedbackEvidence: [feedbackEvidence("range-event", delta: -1.5)]
+            )
+            var mutated = report.feedbackEvidence![0]
+            mutated.scoreDelta = delta
+            report.feedbackEvidence = [mutated]
+
+            let result = StylingCandidateRanker().rankWithAudit(
+                [look],
+                evaluations: [report],
+                request: StylingRequest(requestedLookCount: 1),
+                weights: StylingWeights()
+            )
+            return result.audit.adjustments.first {
+                $0.kind == .feedbackPreference && $0.candidateID == look.id
+            }?.amount
+        }
+
+        let boundaryPenalty = penalty(for: -1.5)
+        #expect(boundaryPenalty != nil)
+        #expect((boundaryPenalty ?? 0) > 0)
+        #expect((boundaryPenalty ?? 0) <= 0.25)
+        #expect(penalty(for: -1.5001) == nil)
+        #expect(penalty(for: -10) == nil)
+        #expect(penalty(for: .nan) == nil)
+        #expect(penalty(for: -.infinity) == nil)
+    }
 }

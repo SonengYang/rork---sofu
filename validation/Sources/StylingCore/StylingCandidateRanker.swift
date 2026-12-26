@@ -201,7 +201,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         let totalWeight = weights.values.sorted { $0.key.rawValue < $1.key.rawValue }.reduce(0) { $0 + $1.value }
         guard totalWeight > 0, let evidence = evaluation.feedbackEvidence else { return 0 }
         let weightedNegative = evidence.reduce(0.0) { total, item in
-            guard item.scoreDelta.isFinite, item.scoreDelta < 0 else { return total }
+            guard item.scoreDelta.isFinite, (-1.5...1.5).contains(item.scoreDelta), item.scoreDelta < 0 else { return total }
             return total + (-item.scoreDelta) * (weights.values[item.dimension] ?? 0)
         } / totalWeight
         guard weightedNegative.isFinite else { return 0 }

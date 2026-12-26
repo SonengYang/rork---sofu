@@ -421,4 +421,44 @@ extension StylingRecommendationReasonTests {
         let feedbackBoundary = StylingFeedbackEvaluationEvidence(id: "feedback-range-boundary", feedbackIDs: ["event-range-boundary"], target: StylingFeedbackTarget(level: .style, identifier: "极简"), dimension: .personalStyle, scene: "通勤", occurredAt: Date(), confidence: 1, scoreDelta: 0.6, explanation: "反馈")
         #expect(containsReason(evaluation(feedback: [feedbackBoundary], scores: [personal]), .feedbackPreference))
     }
+
+    @Test func recommendationReasonsRejectMutatedOutOfRangeFeedbackScoreDelta() {
+        let personal = StylingDimensionScore(
+            dimension: .personalStyle, score: 84, confidence: 0.9, explanation: "个人评价"
+        )
+
+        func feedbackReason(for delta: Double) -> StylingReasonEvidence? {
+            var item = StylingFeedbackEvaluationEvidence(
+                id: "feedback-mutated-range",
+                feedbackIDs: ["feedback-mutated-range"],
+                target: StylingFeedbackTarget(level: .style, identifier: "极简"),
+                dimension: .personalStyle,
+                scene: "通勤",
+                occurredAt: Date(),
+                confidence: 0.8,
+                scoreDelta: 0.6,
+                explanation: "反馈"
+            )
+            item.scoreDelta = delta
+            let reasons = StylingRecommendationReasonGenerator.generate(
+                candidate: candidate(),
+                evaluation: evaluation(feedback: [item], scores: [personal]),
+                request: StylingRequest()
+            )
+            return reasons.first { $0.reasonKind == .feedbackPreference }
+        }
+
+        for (delta, direction) in [(1.5, "正向"), (-1.5, "负向")] {
+            let reason = feedbackReason(for: delta)
+            #expect(reason != nil)
+            #expect(reason?.detail?.contains("呈\\(direction)倾向") == true)
+            #expect(reason?.sourceLabel == "用户反馈（独立偏好证据）")
+            #expect(reason?.sourceEvidenceIDs == ["feedback:feedback-mutated-range"])
+            #expect(reason?.detail == "与本套相关的用户反馈在「\\(StylingScoreDimension.personalStyle.rawValue)」维度呈\\(direction)倾向；这是独立软偏好信号，不是硬性要求，也不代表仅凭行为次数认定喜好。")
+        }
+
+        for delta in [1.5001, -1.5001, 100, -100, .nan, .infinity, -.infinity] {
+            #expect(feedbackReason(for: delta) == nil)
+        }
+    }
 }
