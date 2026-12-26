@@ -322,3 +322,89 @@ extension StylingFeedbackEvaluationTests {
         }
     }
 }
+
+
+extension StylingFeedbackEvaluationTests {
+    @Test func feedbackEvaluationEvidenceKeepsDistinctTargetsWithinSameDimension() {
+        let outfit = candidate()
+        func record(
+            _ id: String,
+            target: StylingFeedbackTarget,
+            confidence: Double = 0.9,
+            decay: Double = 0.8,
+            signal: Double = 0.6,
+            offset: TimeInterval = 0
+        ) -> StylingFeedbackLearningRecord {
+            StylingFeedbackLearningRecord(
+                feedbackID: id,
+                candidateID: outfit.id,
+                outfitSignature: outfit.signature,
+                garmentIDs: outfit.garmentIDs,
+                target: target,
+                scene: "通勤",
+                occurredAt: now.addingTimeInterval(offset),
+                confidence: confidence,
+                preferenceSignal: signal,
+                decay: decay,
+                effectiveSignal: signal * decay
+            )
+        }
+
+        let records = [
+            record("style-a", target: StylingFeedbackTarget(level: .style, identifier: "干练")),
+            record("style-b", target: StylingFeedbackTarget(level: .style, identifier: "干练"), offset: 1),
+            record("garment-a", target: StylingFeedbackTarget(level: .garment, identifier: "top")),
+            record("outfit-a", target: StylingFeedbackTarget(level: .outfit)),
+            record("scene-a", target: StylingFeedbackTarget(level: .scene, identifier: "通勤")),
+            record("color-a", target: StylingFeedbackTarget(level: .detail, identifier: "黑", attribute: "color"))
+        ]
+        var confirmedGarments = garments()
+        confirmedGarments[0].fieldEvidence = [
+            "colorName": StylingAttributeEvidence(
+                attribute: "colorName",
+                source: "manual",
+                confirmationState: "manually_confirmed",
+                confidence: 1,
+                originalItemID: "top"
+            )
+        ]
+        let permutations = [
+            records,
+            Array(records.reversed()),
+            [records[3], records[1], records[5], records[0], records[4], records[2]]
+        ]
+        let outputs = permutations.map {
+            StylingFeedbackLearner.evaluationEvidence(
+                from: StylingFeedbackLearningResult(records: $0),
+                candidate: outfit,
+                garments: confirmedGarments,
+                scene: "通勤"
+            )
+        }
+
+        #expect(outputs.allSatisfy { $0.count == 5 })
+        let evidence = outputs[0]
+        let personalStyle = evidence.filter { $0.dimension == .personalStyle }
+        #expect(personalStyle.count == 3)
+        #expect(personalStyle.map { $0.target.level.rawValue }.sorted() == ["garment", "outfit", "style"])
+
+        let styleEvidence = personalStyle.first { $0.target.level == .style }
+        #expect(styleEvidence?.target.identifier == "干练")
+        #expect(styleEvidence?.feedbackIDs == ["style-a", "style-b"])
+        #expect(personalStyle.first { $0.target.level == .garment }?.feedbackIDs == ["garment-a"])
+        #expect(personalStyle.first { $0.target.level == .outfit }?.feedbackIDs == ["outfit-a"])
+
+        let sceneEvidence = evidence.first { $0.dimension == .occasionFit }
+        #expect(sceneEvidence?.target.level == .scene)
+        #expect(sceneEvidence?.feedbackIDs == ["scene-a"])
+
+        let colorEvidence = evidence.first { $0.dimension == .visualHarmony }
+        #expect(colorEvidence?.target.level == .detail)
+        #expect(colorEvidence?.target.attribute == "color")
+        #expect(colorEvidence?.feedbackIDs == ["color-a"])
+
+        for output in outputs.dropFirst() {
+            #expect(output == evidence)
+        }
+    }
+}

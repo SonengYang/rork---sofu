@@ -507,3 +507,72 @@ extension AccessoryInventoryAdvisorTests {
         #expect(decoded.unknownReasons == ["unknown-a", "unknown-z"])
     }
 }
+
+
+extension AccessoryInventoryAdvisorTests {
+    @Test func nonFiniteEvidenceConfidenceUsesDeterministicOrdering() throws {
+        let nanLowBitPattern = Double(bitPattern: 0x7ff8000000000001)
+        let nanHighBitPattern = Double(bitPattern: 0x7ff8000000000002)
+        let evidenceRows: [(String, Double)] = [
+            ("nan-low", nanLowBitPattern),
+            ("nan-high", nanHighBitPattern),
+            ("negative-infinity", -Double.infinity),
+            ("positive-infinity", Double.infinity),
+            ("finite-low", 0.25),
+            ("finite-high", 0.75)
+        ]
+        let expectedBitPatterns = [
+            nanLowBitPattern.bitPattern,
+            nanHighBitPattern.bitPattern,
+            (-Double.infinity).bitPattern,
+            Double.infinity.bitPattern,
+            0.25.bitPattern,
+            0.75.bitPattern
+        ]
+        let insertionOrders = [
+            Array(evidenceRows.indices),
+            Array(evidenceRows.indices.reversed()),
+            [3, 0, 5, 2, 1, 4],
+            [4, 2, 1, 5, 0, 3]
+        ]
+
+        for order in insertionOrders {
+            var fields: [String: StylingAttributeEvidence] = [
+                "kind": StylingAttributeEvidence(
+                    attribute: "accessoryKind",
+                    source: "manual-kind",
+                    confirmationState: "manually_confirmed",
+                    confidence: 1,
+                    originalItemID: "non-finite-scarf"
+                )
+            ]
+            for index in order {
+                let row = evidenceRows[index]
+                fields[row.0] = StylingAttributeEvidence(
+                    attribute: "color",
+                    source: "synthetic-source",
+                    confirmationState: "manually_confirmed",
+                    confidence: row.1,
+                    originalItemID: "non-finite-scarf"
+                )
+            }
+            let garment = StylingGarment(
+                id: "non-finite-scarf",
+                name: "测试围巾",
+                role: .accessory,
+                accessoryKind: .scarf,
+                fieldEvidence: fields
+            )
+            let result = try #require(AccessoryInventoryAdvisor().assess(
+                registry: try registry(),
+                garments: [garment],
+                observedValues: ["scene": "通勤"],
+                coverage: completeCoverage()
+            ).first)
+
+            let colorEvidence = result.garmentEvidence.filter { $0.attribute == "color" }
+            #expect(colorEvidence.count == evidenceRows.count)
+            #expect(colorEvidence.map { $0.confidence.bitPattern } == expectedBitPatterns)
+        }
+    }
+}

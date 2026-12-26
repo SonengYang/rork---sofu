@@ -231,21 +231,24 @@ extension StylingFeedbackLearner {
                 (rhs.0.target.identifier ?? "") + "|" + (rhs.0.target.attribute ?? "")
             return lhsTargetKey < rhsTargetKey
         }
-        let grouped = Dictionary(grouping: orderedMatched, by: { $0.1 })
-        let dimensions: [StylingScoreDimension] = grouped.keys.sorted {
-            $0.rawValue < $1.rawValue
-        }
+        let grouped = Dictionary(grouping: orderedMatched, by: { entry in
+            let targetKey = entry.0.target.level.rawValue + "|" +
+                (entry.0.target.identifier ?? "") + "|" + (entry.0.target.attribute ?? "")
+            return entry.1.rawValue + "\u{1F}" + targetKey
+        })
+        let groupKeys = grouped.keys.sorted()
         var evidence: [StylingFeedbackEvaluationEvidence] = []
 
-        for dimension in dimensions {
-            guard let items = grouped[dimension], !items.isEmpty else { continue }
+        for groupKey in groupKeys {
+            guard let items = grouped[groupKey], let firstItem = items.first else { continue }
+            let dimension = firstItem.1
+            let target = firstItem.0.target
 
             var totalWeight = 0.0
             var weightedSignal = 0.0
             var confidenceTotal = 0.0
             var newest = Date.distantPast
             var feedbackIDs: [String] = []
-            var targetByKey: [String: StylingFeedbackTarget] = [:]
 
             for (record, _) in items {
                 let weight = record.decay * record.confidence
@@ -254,9 +257,6 @@ extension StylingFeedbackLearner {
                 confidenceTotal += weight
                 if record.occurredAt > newest { newest = record.occurredAt }
                 feedbackIDs.append(record.feedbackID)
-                let targetKey = record.target.level.rawValue + "|" +
-                    (record.target.identifier ?? "") + "|" + (record.target.attribute ?? "")
-                targetByKey[targetKey] = record.target
             }
 
             guard totalWeight > 0 else { continue }
@@ -265,9 +265,6 @@ extension StylingFeedbackLearner {
 
             let delta = min(1.5, max(-1.5, mean * 1.5))
             let confidence = min(1, max(0, confidenceTotal / Double(items.count)))
-            let sortedTargetKeys = targetByKey.keys.sorted()
-            guard let firstTargetKey = sortedTargetKeys.first,
-                  let target = targetByKey[firstTargetKey] else { continue }
             let ids = feedbackIDs.sorted()
 
             let item = StylingFeedbackEvaluationEvidence(
