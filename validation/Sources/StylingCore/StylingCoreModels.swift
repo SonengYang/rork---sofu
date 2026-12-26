@@ -332,10 +332,10 @@ struct BodyProportionProfile: Codable, Hashable, Sendable {
         avoidEmphasis: [String] = [],
         confidence: Double = 0
     ) {
-        self.torsoToLegs = torsoToLegs
-        self.shoulderToHip = shoulderToHip
-        self.visualUpperBodyVolume = visualUpperBodyVolume
-        self.visualLowerBodyVolume = visualLowerBodyVolume
+        self.torsoToLegs = torsoToLegs.flatMap { $0.isFinite ? $0 : nil }
+        self.shoulderToHip = shoulderToHip.flatMap { $0.isFinite ? $0 : nil }
+        self.visualUpperBodyVolume = visualUpperBodyVolume.flatMap { $0.isFinite ? $0 : nil }
+        self.visualLowerBodyVolume = visualLowerBodyVolume.flatMap { $0.isFinite ? $0 : nil }
         self.preferredEmphasis = preferredEmphasis
         self.avoidEmphasis = avoidEmphasis
         self.confidence = confidence.isFinite ? min(1, max(0, confidence)) : 0
