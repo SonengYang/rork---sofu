@@ -17,7 +17,8 @@ enum KnowledgeValidator {
             for relation in relations {
                 let targetID = relation.targetID.trimmingCharacters(in: .whitespacesAndNewlines)
                 let relationType = relation.relationType.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !targetID.isEmpty, targetID == relation.targetID, !relationType.isEmpty,
+                guard !targetID.isEmpty, targetID == relation.targetID,
+                      !relationType.isEmpty, relationType == relation.relationType,
                       relation.strength.map({ $0.isFinite && (0.0...1.0).contains($0) }) ?? true
                 else {
                     throw KnowledgeRegistryError.invalidRelation(sourceID: sourceID, targetID: relation.targetID)
