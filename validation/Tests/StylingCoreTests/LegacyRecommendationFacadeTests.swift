@@ -87,3 +87,89 @@ extension LegacyRecommendationFacadeTests {
         #expect(ninetyMinutes.lifestyle.expectedOutdoorExposureMinutes == 90)
     }
 }
+
+
+
+private struct FacadeEmptyGenerator: StylingCandidateGenerating {
+    func generate(
+        garments: [StylingGarment], preferences: StylingPreferenceProfile,
+        body: BodyProportionProfile?, request: StylingRequest,
+        principles: [StylePrinciple]
+    ) async throws -> [StylingCandidate] { [] }
+}
+
+private struct FacadeFailingGenerator: StylingCandidateGenerating {
+    func generate(
+        garments: [StylingGarment], preferences: StylingPreferenceProfile,
+        body: BodyProportionProfile?, request: StylingRequest,
+        principles: [StylePrinciple]
+    ) async throws -> [StylingCandidate] { throw ShadowTestFailure.expected }
+}
+
+extension LegacyRecommendationFacadeTests {
+    @Test func facadeRejectsMissingProfileBlankDateAndBlankItemIDBeforeEngineExecution() async {
+        let missingProfile = await LegacyRecommendationFacade().recommend(
+            input: input(items: wardrobe()), profile: nil
+        )
+        #expect(missingProfile.status == .failed)
+        #expect(missingProfile.failure != nil)
+
+        for dateKey in ["", "   ", "\t\n"] {
+            var badInput = input(items: wardrobe())
+            badInput.dateKey = dateKey
+            let response = await LegacyRecommendationFacade().recommend(
+                input: badInput, profile: Profile()
+            )
+            #expect(response.status == .failed)
+            #expect(response.failure == .invalidInput("dateKey 不能为空。"))
+        }
+
+        var blankIDItems = wardrobe()
+        blankIDItems[0].id = " \t "
+        let blankID = await LegacyRecommendationFacade().recommend(
+            input: input(items: blankIDItems), profile: Profile()
+        )
+        #expect(blankID.status == .failed)
+        #expect(blankID.failure == .invalidInput("衣橱中存在空 Item ID，已停止推荐以避免错误回溯。"))
+    }
+
+    @Test func facadeRejectsNonPositiveLookCountsAndCapsPositiveRequestsAtFive() async {
+        for count in [0, -1, -20] {
+            let response = await LegacyRecommendationFacade().recommend(
+                input: input(items: wardrobe()), profile: Profile(), requestedLookCount: count
+            )
+            #expect(response.status == .failed)
+            #expect(response.failure == .invalidInput("requestedLookCount 必须大于 0。"))
+        }
+
+        let response = await LegacyRecommendationFacade().recommend(
+            input: input(items: wardrobe()), profile: Profile(), requestedLookCount: 99
+        )
+        #expect(response.status != .failed)
+        #expect(response.candidates.count <= 5)
+    }
+
+    @Test func facadeDistinguishesEmptyEngineResultFromThrownEngineFailure() async {
+        let empty = LegacyRecommendationFacade(
+            runner: LegacyStylingShadowRunner(engine: StylingEngine(generator: FacadeEmptyGenerator()))
+        )
+        let noCandidates = await empty.recommend(
+            input: input(items: wardrobe()), profile: Profile()
+        )
+        #expect(noCandidates.status == .noCandidates)
+        #expect(noCandidates.failure == nil)
+        #expect(noCandidates.candidates.isEmpty)
+        #expect(noCandidates.evaluations.isEmpty)
+
+        let failing = LegacyRecommendationFacade(
+            runner: LegacyStylingShadowRunner(engine: StylingEngine(generator: FacadeFailingGenerator()))
+        )
+        let failure = await failing.recommend(
+            input: input(items: wardrobe()), profile: Profile()
+        )
+        #expect(failure.status == .failed)
+        #expect(failure.failure != nil)
+        #expect(failure.candidates.isEmpty)
+        #expect(failure.evaluations.isEmpty)
+    }
+}

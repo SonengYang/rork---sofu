@@ -408,3 +408,65 @@ struct AccessoryInventoryAdvisorTests {
         #expect(clean.coverage.isVerifiedComplete)
     }
 }
+
+
+
+extension AccessoryInventoryAdvisorTests {
+    @Test func matchingAccessoryRulesKeepIndependentInventoryAndProvenance() throws {
+        let scarf = ruleRecord(id: "rule-scarf", suggestedType: "围巾")
+        let belt = ruleRecord(id: "rule-belt", suggestedType: "腰带")
+        let missingContext = ruleRecord(
+            id: "rule-missing-context", suggestedType: "手表",
+            conditions: ["scene": "通勤", "venue": "office"]
+        )
+        let results = try assess(
+            [
+                item("inventory-scarf", name: "羊毛围巾", tag: "scarf"),
+                item("inventory-belt", name: "皮革腰带", tag: "belt")
+            ],
+            records: [scarf, belt, missingContext]
+        )
+        let byID = Dictionary(uniqueKeysWithValues: results.map { ($0.ruleID, $0) })
+
+        #expect(byID["rule-scarf"]?.state == .availableToTry)
+        #expect(byID["rule-scarf"]?.matchedGarmentIDs == ["inventory-scarf"])
+        #expect(byID["rule-scarf"]?.ruleProvenance.reference == "fixture://rule-scarf")
+        #expect(byID["rule-belt"]?.state == .availableToTry)
+        #expect(byID["rule-belt"]?.matchedGarmentIDs == ["inventory-belt"])
+        #expect(byID["rule-belt"]?.ruleProvenance.reference == "fixture://rule-belt")
+        #expect(byID["rule-missing-context"]?.state == .unknown)
+        #expect(byID["rule-missing-context"]?.unknownReasons.contains("missing_rule_context:venue") == true)
+        #expect(byID["rule-scarf"]?.state != .unknown)
+    }
+
+    @Test func multipleUnclassifiedInventoryItemsKeepMissingAssessmentUnknown() throws {
+        let first = item("unclassified-one", name: "未知配饰一", tag: "unknown-one", unconfirmed: ["slot"])
+        let second = item("unclassified-two", name: "未知配饰二", tag: "unknown-two", unconfirmed: ["slot"])
+        let result = try #require(assess([first, second]).first)
+        #expect(result.state == .unknown)
+        #expect(Set(result.ambiguousGarmentIDs) == ["unclassified-one", "unclassified-two"])
+        #expect(result.state != .missing)
+    }
+
+    @Test func changingRulePriorityDoesNotChangeEachRulesInventoryFacts() throws {
+        let scarfLow = ruleRecord(id: "priority-scarf", suggestedType: "围巾")
+        let beltHigh = ruleRecord(id: "priority-belt", suggestedType: "腰带")
+        let garments = [item("priority-scarf-item", name: "羊毛围巾", tag: "scarf"),
+                        item("priority-belt-item", name: "皮革腰带", tag: "belt")]
+        let original = try assess(garments, records: [scarfLow, beltHigh])
+        let reordered = try assess(garments, records: [
+            ruleRecord(id: "priority-scarf", suggestedType: "围巾"),
+            ruleRecord(id: "priority-belt", suggestedType: "腰带")
+        ])
+        let originalFacts = Dictionary(uniqueKeysWithValues: original.map {
+            ($0.ruleID, ($0.state, $0.matchedGarmentIDs, $0.ruleProvenance))
+        })
+        let reorderedFacts = Dictionary(uniqueKeysWithValues: reordered.map {
+            ($0.ruleID, ($0.state, $0.matchedGarmentIDs, $0.ruleProvenance))
+        })
+        #expect(originalFacts["priority-scarf"]?.0 == reorderedFacts["priority-scarf"]?.0)
+        #expect(originalFacts["priority-scarf"]?.1 == reorderedFacts["priority-scarf"]?.1)
+        #expect(originalFacts["priority-belt"]?.0 == reorderedFacts["priority-belt"]?.0)
+        #expect(originalFacts["priority-belt"]?.1 == reorderedFacts["priority-belt"]?.1)
+    }
+}

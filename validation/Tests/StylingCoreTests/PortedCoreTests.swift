@@ -1974,3 +1974,60 @@ extension StylingCoreTests {
         #expect(forwardTaste?.explanation == reverseTaste?.explanation)
     }
 }
+
+
+
+extension StylingCoreTests {
+    @Test func unconfirmedKindDoesNotLeakIntoGarmentKindOrEvidenceFacts() {
+        var item = legacyWardrobeItem("unconfirmed-kind")
+        item.kind = "衬衫"
+        item.unconfirmedAttributes = ["kind"]
+
+        let projected = LegacyItemAdapter.project(item)
+
+        #expect(projected.garmentKind == nil)
+        #expect(!StylingAttributeConfirmation.isConfirmed("kind", for: projected))
+        #expect(projected.fieldEvidence?["kind"]?.source == "unknown")
+        #expect(projected.fieldEvidence?["kind"]?.confirmationState == "ai_unconfirmed")
+        #expect(projected.fieldEvidence?["kind"]?.confidence == 0)
+
+        item.unconfirmedAttributes = nil
+        let confirmed = LegacyItemAdapter.project(item)
+        #expect(confirmed.garmentKind == "衬衫")
+    }
+
+    @Test func resolverRejectsUnconfirmedTagsAndCombinedCategoryMarkers() {
+        var tagsUnknown = legacyWardrobeItem("tags-unknown")
+        tagsUnknown.unconfirmedAttributes = ["tags"]
+        var bothUnknown = legacyWardrobeItem("both-unknown")
+        bothUnknown.unconfirmedAttributes = ["slot", "tags"]
+        var slotUnknown = legacyWardrobeItem("slot-unknown")
+        slotUnknown.unconfirmedAttributes = ["slot"]
+        let duplicate = legacyWardrobeItem("duplicate-resolve")
+        let candidateWithDuplicateIDs = StylingCandidate(
+            garmentIDs: ["duplicate-resolve", "duplicate-resolve"], styleDirection: "测试"
+        )
+
+        #expect(LegacyStylingShadowRunner.resolveItems(
+            for: StylingCandidate(garmentIDs: ["tags-unknown"], styleDirection: "测试"),
+            from: [tagsUnknown]
+        ) == nil)
+        #expect(LegacyStylingShadowRunner.resolveItems(
+            for: StylingCandidate(garmentIDs: ["both-unknown"], styleDirection: "测试"),
+            from: [bothUnknown]
+        ) == nil)
+        #expect(LegacyStylingShadowRunner.resolveItems(
+            for: StylingCandidate(garmentIDs: ["slot-unknown"], styleDirection: "测试"),
+            from: [slotUnknown]
+        ) == nil)
+        #expect(LegacyStylingShadowRunner.resolveItems(
+            for: candidateWithDuplicateIDs, from: [duplicate]
+        ) == nil)
+        #expect(LegacyStylingShadowRunner.resolveItems(
+            for: StylingCandidate(garmentIDs: ["confirmed-original"], styleDirection: "测试"),
+            from: [legacyWardrobeItem("confirmed-original")]
+        )?.map(\.id) == ["confirmed-original"])
+        #expect(tagsUnknown.unconfirmedAttributes == ["tags"])
+        #expect(bothUnknown.unconfirmedAttributes == ["slot", "tags"])
+    }
+}

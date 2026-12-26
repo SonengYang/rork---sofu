@@ -79,3 +79,41 @@ struct LegacyStyleAnchorAdapterTests {
         }
     }
 }
+
+
+
+extension LegacyStyleAnchorAdapterTests {
+    @Test func structuredAnchorPreservesSceneAndDesignParameterEntriesVerbatim() throws {
+        let structured = """
+        {"id":"anchor-boundary-01","anchorHash":"","gender":"unisex","category":"结构化锚点","scene":["日常","  ","周末","日常"],"bodyType":["直线型","直线型"],"designParams":{"colorStrategy":"earth_tone","":"保留原始空 key","fitType":""},"slots":[{"slot":"top","type":"衬衫","color":"棕","fit":"宽松"},{"slot":"top","type":"针织","color":"米色","fit":"合身"}],"tips":"保留明确说明。"}
+        """
+        let decoded = try LegacyStyleAnchorAdapter.decodeStructuredRecord(from: Data(structured.utf8))
+        let mapped = try LegacyStyleAnchorAdapter.adapt(
+            decoded, schemaVersion: 1, dataVersion: "1.0.0",
+            provenance: KnowledgeProvenance(source: "fixture")
+        )
+
+        #expect(mapped.id == "anchor-boundary-01")
+        #expect(mapped.anchorHash == "")
+        #expect(mapped.scene == ["日常", "  ", "周末", "日常"])
+        #expect(mapped.bodyType == ["直线型", "直线型"])
+        #expect(mapped.designParams[""] == "保留原始空 key")
+        #expect(mapped.designParams["fitType"] == "")
+        #expect(mapped.slots.count == 2)
+        #expect(mapped.slots[0].slot == "top")
+        #expect(mapped.slots[1].type == "针织")
+    }
+
+    @Test func missingAnchorHashRemainsNilWithoutManufacturingIdentity() throws {
+        let structured = """
+        {"id":"anchor-no-hash","gender":"unisex","category":"自然风格","scene":["日常"],"bodyType":[],"designParams":{},"slots":[],"tips":"说明"}
+        """
+        let decoded = try LegacyStyleAnchorAdapter.decodeStructuredRecord(from: Data(structured.utf8))
+        let mapped = try LegacyStyleAnchorAdapter.adapt(
+            decoded, schemaVersion: 1, dataVersion: "1.0.0",
+            provenance: KnowledgeProvenance(source: "fixture")
+        )
+        #expect(mapped.id == "anchor-no-hash")
+        #expect(mapped.anchorHash == nil)
+    }
+}

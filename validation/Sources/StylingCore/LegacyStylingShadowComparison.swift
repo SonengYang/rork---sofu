@@ -68,10 +68,21 @@ struct LegacyShadowComparisonRecord: Codable, Hashable, Sendable {
 
 enum LegacyShadowEvaluationIndex {
     /// Returns nil for duplicate evaluation identities; never chooses or merges a winner.
+    static func hasUniqueIDs(_ ids: [String]) -> Bool {
+        Set(ids).count == ids.count
+    }
+
     static func make(_ evaluations: [StylingEvaluation]) -> [String: StylingEvaluation]? {
         let ids = evaluations.map(\.candidateID)
-        guard Set(ids).count == ids.count else { return nil }
+        guard hasUniqueIDs(ids) else { return nil }
         return Dictionary(uniqueKeysWithValues: evaluations.map { ($0.candidateID, $0) })
+    }
+
+    static func missingCandidateIDs(
+        _ candidates: [StylingCandidate],
+        evaluations: [String: StylingEvaluation]
+    ) -> [String] {
+        candidates.filter { evaluations[$0.id] == nil }.map(\.id)
     }
 }
 
@@ -206,9 +217,9 @@ extension LegacyStylingShadowRunner {
                     mismatchExplanation: explanation
                 )
             }
-            let missingEvaluationDiagnostics = result.candidates
-                .filter { evaluationByID[$0.id] == nil }
-                .map { "Shadow comparison unavailable: evaluation missing for candidate \($0.id)." }
+            let missingEvaluationDiagnostics = LegacyShadowEvaluationIndex
+                .missingCandidateIDs(result.candidates, evaluations: evaluationByID)
+                .map { "Shadow comparison unavailable: evaluation missing for candidate \($0)." }
             let ownershipMismatches = ownership.filter { !$0.eligibleUnderLegacyModel }
                 .map { "Wardrobe garment \($0.garmentID) is not one uniquely owned, clean, category-confirmed legacy Item." }
             let hardMismatches = hardComparisons.compactMap(\.mismatchExplanation)

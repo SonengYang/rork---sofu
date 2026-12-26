@@ -228,3 +228,58 @@ struct LegacyStylingShadowComparisonTests {
     }
 
 }
+
+
+
+extension LegacyStylingShadowComparisonTests {
+    @Test func tagsConfirmationIsReflectedInShadowOwnershipSignals() async {
+        var input = fixture().0
+        let profile = fixture().1
+        input.items[0].unconfirmedAttributes = ["tags"]
+        let record = await LegacyStylingShadowRunner().compareOffline(input: input, profile: profile)
+
+        let signal = record.ownershipSignals.first { $0.garmentID == input.items[0].id }
+        let projected = LegacyItemAdapter.project(input.items[0])
+        #expect(projected.isCategoryKnown == false)
+        #expect(signal?.categoryConfirmed == false)
+        #expect(signal?.eligibleUnderLegacyModel == false)
+    }
+
+    @Test func missingEvaluationIsNotConvertedIntoHardConstraintPassAndDuplicateIDsAreRejected() async throws {
+        let (input, profile) = fixture()
+        let record = await LegacyStylingShadowRunner().compareOffline(input: input, profile: profile)
+        let candidateIDs = record.candidates.map(\.candidate)
+        let availableEvaluations = Dictionary(uniqueKeysWithValues: record.candidates.compactMap {
+            snapshot in snapshot.evaluation.map { ($0.candidateID, $0) }
+        })
+        let missing = LegacyShadowEvaluationIndex.missingCandidateIDs(
+            candidateIDs, evaluations: [:]
+        )
+        #expect(missing == candidateIDs.map(\.id))
+        #expect(record.hardConstraintComparisons.allSatisfy {
+            availableEvaluations[$0.candidateID] != nil
+        })
+        #expect(!LegacyShadowEvaluationIndex.hasUniqueIDs(["duplicate", "duplicate"]))
+        #expect(LegacyShadowEvaluationIndex.hasUniqueIDs(["one", "two"]))
+        #expect(LegacyShadowEvaluationIndex.make([]) != nil)
+        #expect(LegacyShadowEvaluationIndex.missingCandidateIDs(
+            candidateIDs, evaluations: availableEvaluations
+        ).isEmpty)
+    }
+
+    @Test func evaluationIdentityMismatchRemainsMissingRatherThanBorrowingAnotherEvaluation() async {
+        let (input, profile) = fixture()
+        let record = await LegacyStylingShadowRunner().compareOffline(input: input, profile: profile)
+        let firstID = record.candidates.first?.candidate.id ?? "missing-candidate"
+        let unrelatedEvaluation = record.candidates.compactMap(\.evaluation).first
+        let index = unrelatedEvaluation.map { [ "unrelated-id": $0 ] } ?? [:]
+        #expect(LegacyShadowEvaluationIndex.missingCandidateIDs(
+            [StylingCandidate(garmentIDs: ["shadow-top-a"], styleDirection: "test", id: firstID)],
+            evaluations: index
+        ) == [firstID])
+        #expect(record.unavailableDimensions == LegacyShadowComparisonRecord.unavailableOldAIDimensions)
+        #expect(record.ruleScoreDifferences.isEmpty)
+        #expect(record.rankingDifferences.isEmpty)
+        #expect(record.reasonEvidenceDifferences.isEmpty)
+    }
+}

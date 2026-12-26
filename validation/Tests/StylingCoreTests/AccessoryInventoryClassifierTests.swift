@@ -391,3 +391,57 @@ extension AccessoryInventoryClassifierTests {
         #expect(unconfirmed.fieldEvidence?["accessoryKind"]?.confirmationState == "ai_unconfirmed")
     }
 }
+
+
+
+extension AccessoryInventoryClassifierTests {
+    @Test func unknownTopLevelCategoryQuarantinesUnconfirmedSecondaryAttributes() {
+        let source = item(
+            id: "unknown-slot-secondaries",
+            name: "未确认配饰",
+            source: "ai",
+            jewelrySub: "chain_fine",
+            metal: "silver",
+            hatStyle: "baseball",
+            glassesStyle: "round",
+            unconfirmed: ["slot"]
+        )
+        let projected = LegacyItemAdapter.project(source)
+
+        #expect(!projected.isCategoryKnown)
+        #expect(projected.jewelrySubtype == nil)
+        #expect(projected.metal == nil)
+        #expect(projected.hatStyle == nil)
+        #expect(projected.glassesStyle == nil)
+        for key in ["jewelrySubtype", "metal", "hatStyle", "glassesStyle"] {
+            #expect(projected.fieldEvidence?[key]?.confirmationState == "ai_unconfirmed")
+            #expect(projected.fieldEvidence?[key]?.confidence == 0)
+            #expect(projected.fieldEvidence?[key]?.source == "ai_inference")
+            #expect(!StylingAttributeConfirmation.isConfirmed(key, for: projected))
+        }
+    }
+
+    @Test func manuallyConfirmedSecondaryAttributesSurviveUnknownTopLevelCategory() {
+        let source = item(
+            id: "manual-secondaries-unknown-slot",
+            name: "手动确认二级属性",
+            source: "手动",
+            jewelrySub: "chain_fine",
+            metal: "gold",
+            hatStyle: "wide",
+            glassesStyle: "thin",
+            unconfirmed: ["slot"]
+        )
+        let projected = LegacyItemAdapter.project(source)
+
+        #expect(!projected.isCategoryKnown)
+        #expect(projected.jewelrySubtype == "chain_fine")
+        #expect(projected.metal == "gold")
+        #expect(projected.hatStyle == "wide")
+        #expect(projected.glassesStyle == "thin")
+        for key in ["jewelrySubtype", "metal", "hatStyle", "glassesStyle"] {
+            #expect(projected.fieldEvidence?[key]?.confirmationState == "manually_confirmed")
+            #expect(StylingAttributeConfirmation.isConfirmed(key, for: projected))
+        }
+    }
+}
