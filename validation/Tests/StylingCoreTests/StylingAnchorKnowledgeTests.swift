@@ -536,3 +536,58 @@ struct StylingAnchorKnowledgeTests {
         #expect(!evidence.contains { $0.parameterKey == "colorStrategy" })
     }
 }
+
+
+extension StylingAnchorKnowledgeTests {
+    @Test func anchorPaletteAssessmentExcludesWhitespaceColorsAndPreservesRealGarmentEvidence() {
+        let principle = StylePrinciple(
+            id: "palette-whitespace-boundary",
+            family: "自然",
+            visualPrinciples: [],
+            silhouetteRelationships: [],
+            colorRelationships: [],
+            materialRelationships: [],
+            everydayTranslation: "按已确认色系评估配色覆盖率。",
+            expression: .understated,
+            designProfile: StyleAnchorDesignProfile(category: "自然", palette: ["红", "蓝"])
+        )
+        func paletteEvidence(_ garments: [StylingGarment]) -> StylingAnchorEvidence? {
+            StylingAnchorEvaluator.evidence(
+                for: [principle],
+                candidate: StylingCandidate(
+                    id: "palette-whitespace-candidate",
+                    garmentIDs: garments.map(\.id),
+                    styleDirection: "自然"
+                ),
+                garments: garments,
+                preferences: StylingPreferenceProfile()
+            ).first { $0.parameterKey == "palette" }
+        }
+
+        let whitespaceOnly = paletteEvidence([
+            StylingGarment(id: "blank-a", name: "空色A", role: .top, colorFamily: " \t "),
+            StylingGarment(id: "blank-b", name: "空色B", role: .bottom, colorFamily: "\n")
+        ])
+        let mixedOneReal = paletteEvidence([
+            StylingGarment(id: "blank-mixed", name: "空色", role: .top, colorFamily: "  "),
+            StylingGarment(id: "real-red", name: "红色上衣", role: .bottom, colorFamily: "红")
+        ])
+        let multipleWhitespace = paletteEvidence([
+            StylingGarment(id: "blank-a", name: "空色A", role: .top, colorFamily: " "),
+            StylingGarment(id: "blank-b", name: "空色B", role: .bottom, colorFamily: "\t"),
+            StylingGarment(id: "real-red", name: "红色上衣", role: .top, colorFamily: "红")
+        ])
+        let realColors = paletteEvidence([
+            StylingGarment(id: "real-red", name: "红色上衣", role: .top, colorFamily: " 红 "),
+            StylingGarment(id: "real-blue", name: "蓝色下装", role: .bottom, colorFamily: "蓝")
+        ])
+
+        #expect(whitespaceOnly == nil)
+        #expect(mixedOneReal?.score == 96)
+        #expect(mixedOneReal?.observedValues == ["real-red:红"])
+        #expect(multipleWhitespace?.score == 96)
+        #expect(multipleWhitespace?.observedValues == ["real-red:红"])
+        #expect(realColors?.score == 96)
+        #expect(realColors?.observedValues == ["real-red:红", "real-blue:蓝"])
+    }
+}
