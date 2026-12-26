@@ -942,13 +942,13 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         let feelsLikeRange = sceneWeather.flatMap {
             $0.isFieldFresh("feelsLikeRange") ? $0.feelsLikeRange : nil
         }
-        let humidityPercent = sceneWeather.flatMap {
-            guard $0.isFieldFresh("humidityPercent"), let value = $0.humidityPercent,
+        let humidityPercent = sceneWeather.flatMap { weather -> Double? in
+            guard weather.isFieldFresh("humidityPercent"), let value = weather.humidityPercent,
                   value.isFinite, (0...100).contains(value) else { return nil }
             return value
         }
-        let precipitation = sceneWeather.flatMap {
-            guard $0.isFieldFresh("precipitation"), let value = $0.precipitation else { return nil }
+        let precipitation = sceneWeather.flatMap { weather -> StylingPrecipitation? in
+            guard weather.isFieldFresh("precipitation"), let value = weather.precipitation else { return nil }
             let probability = value.probabilityPercent.flatMap { $0.isFinite && (0...100).contains($0) ? $0 : nil }
             let amount = value.amountMillimeters.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
             return StylingPrecipitation(
@@ -957,8 +957,8 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
                 isRaining: value.isRaining
             )
         }
-        let wind = sceneWeather.flatMap {
-            guard $0.isFieldFresh("wind"), let value = $0.wind else { return nil }
+        let wind = sceneWeather.flatMap { weather -> StylingWind? in
+            guard weather.isFieldFresh("wind"), let value = weather.wind else { return nil }
             let speed = value.speedKPH.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
             let gust = value.gustKPH.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
             return StylingWind(speedKPH: speed, gustKPH: gust, beaufortForce: value.beaufortForce)
