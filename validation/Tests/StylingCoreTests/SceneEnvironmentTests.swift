@@ -2066,9 +2066,19 @@ extension SceneEnvironmentTests {
             minimumComfortTemperature: 10, maximumComfortTemperature: 20
         )
         let preferences = StylingPreferenceProfile()
-        let baselineRequest = StylingRequest()
+        let baselineRequest = StylingSceneEnvironmentAdapter.applying(
+            StylingSceneEnvironment(
+                occasion: StylingOccasionContext(name: "户外"),
+                venue: StylingVenueContext(category: .outdoorAttraction, indoorOutdoor: .outdoor),
+                weather: baselineWeather
+            ), to: StylingRequest()
+        )
         let baseline = try await StylingRuleEvaluator().evaluate(
             candidate, garments: [garment], preferences: preferences, body: nil, request: baselineRequest
+        )
+        let baselineCandidates = try await StylingCandidateGenerator().generate(
+            garments: [garment], preferences: preferences, body: nil,
+            request: baselineRequest, principles: []
         )
 
         for invalid in [1.01, -0.01, Double.nan, Double.infinity, -Double.infinity] {
@@ -2090,10 +2100,6 @@ extension SceneEnvironmentTests {
                 candidate, garments: [garment], preferences: preferences, body: nil, request: request
             )
             #expect(result.dimensionScores == baseline.dimensionScores)
-            let baselineCandidates = try await StylingCandidateGenerator().generate(
-                garments: [garment], preferences: preferences, body: nil,
-                request: StylingRequest(), principles: []
-            )
             let generated = try await StylingCandidateGenerator().generate(
                 garments: [garment], preferences: preferences, body: nil,
                 request: request, principles: []
@@ -2110,7 +2116,24 @@ extension SceneEnvironmentTests {
         ]
         let candidate = StylingCandidate(garmentIDs: ["weather-bottom"], styleDirection: "日常")
         let preferences = StylingPreferenceProfile()
-        let baselineRequest = StylingRequest()
+        let baselineWeather = StylingSceneWeather(
+            humidityPercent: 55,
+            precipitation: StylingPrecipitation(probabilityPercent: 40, amountMillimeters: 1),
+            wind: StylingWind(speedKPH: 10, gustKPH: 12),
+            fieldEvidence: weatherEvidence(["humidityPercent", "precipitation", "wind"])
+        )
+        let baselineLegacyWeather = StylingWeather(
+            feelsLikeCelsius: 18, humidityPercent: 55,
+            precipitationProbability: 40, windSpeedKPH: 10
+        )
+        let baselineRequest = StylingRequest(
+            lifestyle: StylingLifestyleContext(weather: baselineLegacyWeather),
+            sceneEnvironment: StylingSceneEnvironment(
+                occasion: StylingOccasionContext(name: "户外"),
+                venue: StylingVenueContext(category: .outdoorAttraction, indoorOutdoor: .outdoor),
+                weather: baselineWeather
+            )
+        )
         let baselineEvaluation = try await StylingRuleEvaluator().evaluate(
             candidate, garments: [garments[1]], preferences: preferences, body: nil, request: baselineRequest
         )
