@@ -407,4 +407,59 @@ extension StylingFeedbackEvaluationTests {
             #expect(output == evidence)
         }
     }
+    @Test func feedbackEvaluationEvidenceDoesNotMergeTargetsWhoseComponentsContainSeparators() {
+        let outfit = StylingCandidate(
+            id: "separator-look",
+            garmentIDs: ["a|b", "a"],
+            styleDirection: "干练"
+        )
+        let targetA = StylingFeedbackTarget(level: .garment, identifier: "a|b")
+        let targetB = StylingFeedbackTarget(level: .garment, identifier: "a", attribute: "b|")
+
+        func record(_ feedbackID: String, target: StylingFeedbackTarget) -> StylingFeedbackLearningRecord {
+            StylingFeedbackLearningRecord(
+                feedbackID: feedbackID,
+                candidateID: outfit.id,
+                outfitSignature: outfit.signature,
+                garmentIDs: outfit.garmentIDs,
+                target: target,
+                scene: "通勤",
+                occurredAt: now,
+                confidence: 1,
+                preferenceSignal: 0.8,
+                decay: 1,
+                effectiveSignal: 0.8
+            )
+        }
+
+        let recordA = record("feedback-a", target: targetA)
+        let recordB = record("feedback-b", target: targetB)
+
+        func evidence(_ records: [StylingFeedbackLearningRecord]) -> [StylingFeedbackEvaluationEvidence] {
+            var result = StylingFeedbackLearningResult()
+            result.records = records
+            return StylingFeedbackLearner.evaluationEvidence(
+                from: result,
+                candidate: outfit,
+                garments: [
+                    StylingGarment(id: "a|b", name: "单品 A", role: .top),
+                    StylingGarment(id: "a", name: "单品 B", role: .bottom)
+                ],
+                scene: "通勤"
+            )
+        }
+
+        let forward = evidence([recordA, recordB])
+        let reverse = evidence([recordB, recordA])
+
+        #expect(forward.count == 2)
+        #expect(forward == reverse)
+
+        let evidenceByTarget = Dictionary(uniqueKeysWithValues: forward.map { ($0.target, $0) })
+        #expect(evidenceByTarget[targetA]?.feedbackIDs == ["feedback-a"])
+        #expect(evidenceByTarget[targetB]?.feedbackIDs == ["feedback-b"])
+        #expect(evidenceByTarget[targetA]?.target == targetA)
+        #expect(evidenceByTarget[targetB]?.target == targetB)
+    }
+
 }

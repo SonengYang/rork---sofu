@@ -2267,3 +2267,33 @@ extension SceneEnvironmentTests {
         }
     }
 }
+
+extension SceneEnvironmentTests {
+    @Test func occasionFormalityTargetClampsToExistingBoundsInInitAndDecode() throws {
+        let cases: [(input: Int, expected: Int)] = [
+            (-3, 1),
+            (9, 5),
+            (3, 3)
+        ]
+
+        for item in cases {
+            let initialized = StylingOccasionContext(
+                name: "边界测试",
+                formalityTarget: item.input
+            )
+            #expect(initialized.formalityTarget == item.expected)
+            #expect(initialized.resolvedFormalityTarget == item.expected)
+
+            let payload: [String: Any] = [
+                "name": "边界测试",
+                "formalityTarget": item.input
+            ]
+            let decoded = try JSONDecoder().decode(
+                StylingOccasionContext.self,
+                from: JSONSerialization.data(withJSONObject: payload)
+            )
+            #expect(decoded.formalityTarget == item.expected)
+            #expect(decoded.resolvedFormalityTarget == item.expected)
+        }
+    }
+}

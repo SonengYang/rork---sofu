@@ -170,6 +170,47 @@ struct StylingFeedbackEvaluationEvidence: Codable, Hashable, Sendable, Identifia
     var explanation: String
 }
 
+private struct StylingFeedbackEvaluationGroupKey: Hashable {
+    let dimension: StylingScoreDimension
+    let level: StylingFeedbackTargetLevel
+    let identifier: String?
+    let attribute: String?
+
+    init(dimension: StylingScoreDimension, target: StylingFeedbackTarget) {
+        self.dimension = dimension
+        self.level = target.level
+        self.identifier = target.identifier
+        self.attribute = target.attribute
+    }
+
+    func precedes(_ other: Self) -> Bool {
+        if dimension.rawValue != other.dimension.rawValue {
+            return dimension.rawValue < other.dimension.rawValue
+        }
+        if level.rawValue != other.level.rawValue {
+            return level.rawValue < other.level.rawValue
+        }
+        if identifier != other.identifier {
+            return Self.optionalStringPrecedes(identifier, other.identifier)
+        }
+        if attribute != other.attribute {
+            return Self.optionalStringPrecedes(attribute, other.attribute)
+        }
+        return false
+    }
+
+    private static func optionalStringPrecedes(_ lhs: String?, _ rhs: String?) -> Bool {
+        switch (lhs, rhs) {
+        case (nil, nil), (.some, nil):
+            return false
+        case (nil, .some):
+            return true
+        case let (.some(left), .some(right)):
+            return left < right
+        }
+    }
+}
+
 extension StylingFeedbackLearner {
     /// Projects only feedback that is demonstrably relevant to this exact candidate,
     /// its selected garments, or its current scene. Weighted means prevent event count
@@ -225,18 +266,14 @@ extension StylingFeedbackLearner {
             if lhs.0.feedbackID != rhs.0.feedbackID {
                 return lhs.0.feedbackID < rhs.0.feedbackID
             }
-            let lhsTargetKey = lhs.0.target.level.rawValue + "|" +
-                (lhs.0.target.identifier ?? "") + "|" + (lhs.0.target.attribute ?? "")
-            let rhsTargetKey = rhs.0.target.level.rawValue + "|" +
-                (rhs.0.target.identifier ?? "") + "|" + (rhs.0.target.attribute ?? "")
-            return lhsTargetKey < rhsTargetKey
+            let lhsKey = StylingFeedbackEvaluationGroupKey(dimension: lhs.1, target: lhs.0.target)
+            let rhsKey = StylingFeedbackEvaluationGroupKey(dimension: rhs.1, target: rhs.0.target)
+            return lhsKey.precedes(rhsKey)
         }
         let grouped = Dictionary(grouping: orderedMatched, by: { entry in
-            let targetKey = entry.0.target.level.rawValue + "|" +
-                (entry.0.target.identifier ?? "") + "|" + (entry.0.target.attribute ?? "")
-            return entry.1.rawValue + "\u{1F}" + targetKey
+            StylingFeedbackEvaluationGroupKey(dimension: entry.1, target: entry.0.target)
         })
-        let groupKeys = grouped.keys.sorted()
+        let groupKeys = grouped.keys.sorted { $0.precedes($1) }
         var evidence: [StylingFeedbackEvaluationEvidence] = []
 
         for groupKey in groupKeys {
