@@ -239,3 +239,93 @@ struct StylingEvaluatorEvidenceTests {
         #expect(aesthetic([top, bottom]).first { $0.id == "outfit-profile-continuity" } == nil)
     }
 }
+
+
+extension StylingEvaluatorEvidenceTests {
+    @Test func personalFitRequiresBothRelevantBodyAndGarmentEvidence() {
+        let bodyOnly = BodyProportionProfile(
+            torsoToLegs: 1.1, preferredEmphasis: ["腰线"], confidence: 0.8
+        )
+        let unobservedTop = garment("body-only-top", role: .top)
+        let unobservedBottom = garment("body-only-bottom", role: .bottom)
+        #expect(personalFit([unobservedTop, unobservedBottom], body: bodyOnly).isEmpty)
+
+        let observedTop = garment(
+            "observed-top", role: .top, length: "短款", confirmedFields: ["length"]
+        )
+        let observedBottom = garment(
+            "observed-bottom", role: .bottom, waistRise: "高腰",
+            confirmedFields: ["waistRise"]
+        )
+        let bodyWithoutDirection = BodyProportionProfile(
+            torsoToLegs: 1.1, confidence: 0.8
+        )
+        #expect(personalFit(
+            [observedTop, observedBottom], body: bodyWithoutDirection
+        ).isEmpty)
+        #expect(personalFit(
+            [observedTop, observedBottom], body: nil,
+            preferences: StylingPreferenceProfile()
+        ).isEmpty)
+    }
+
+    @Test func personalPreferenceAndHistoricalFitRemainSeparateEvidenceSources() {
+        let fit = garment(
+            "separate-fit-sources", role: .top, fit: "relaxed",
+            confirmedFields: ["fit"]
+        )
+        var preferences = StylingPreferenceProfile()
+        preferences.preferredSilhouettes = ["relaxed"]
+        preferences.styleTrackFitWeights = ["relaxed": 0.8]
+
+        let evidence = personalFit([fit], preferences: preferences)
+        let personal = evidence.first { $0.id == "personal-fit-silhouette-preference-separate-fit-sources" }
+        let historical = evidence.first { $0.id == "personal-fit-history-separate-fit-sources" }
+
+        #expect(personal?.domain == "silhouettePreference")
+        #expect(personal?.preferenceFacts == ["relaxed"])
+        #expect(historical?.domain == "historicalFit")
+        #expect(historical?.preferenceFacts == ["historicalFit=relaxed", "weight=0.80"])
+        #expect(personal?.garmentIDs == ["separate-fit-sources"])
+        #expect(historical?.garmentIDs == ["separate-fit-sources"])
+    }
+
+    @Test func materialLayeringEvidenceIsStableAcrossSameRoleInputPermutations() {
+        let thinTop = garment(
+            "a-thin-top", role: .top, thickness: "轻薄",
+            confirmedFields: ["thickness"]
+        )
+        let heavyTop = garment(
+            "b-heavy-top", role: .top, thickness: "厚重",
+            confirmedFields: ["thickness"]
+        )
+        let mediumOuter = garment(
+            "z-medium-outer", role: .outerwear, thickness: "中等",
+            confirmedFields: ["thickness"]
+        )
+
+        let permutations = [
+            [thinTop, heavyTop, mediumOuter],
+            [mediumOuter, heavyTop, thinTop],
+            [heavyTop, thinTop, mediumOuter]
+        ]
+        let results = permutations.compactMap { items in
+            aesthetic(items).first { $0.id == "outfit-material-layering" }
+        }
+
+        #expect(results.count == permutations.count)
+        for result in results {
+            #expect(Array(result.observedFacts.prefix(3)) == [
+                "a-thin-top:thickness=1",
+                "b-heavy-top:thickness=3",
+                "z-medium-outer:thickness=2"
+            ])
+            #expect(result.garmentIDs == ["a-thin-top", "b-heavy-top", "z-medium-outer"])
+        }
+        #expect(results.dropFirst().allSatisfy {
+            $0.observedFacts == results[0].observedFacts
+                && $0.score == results[0].score
+                && $0.confidence == results[0].confidence
+        })
+    }
+}

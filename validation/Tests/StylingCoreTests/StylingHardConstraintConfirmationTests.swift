@@ -141,3 +141,56 @@ struct StylingHardConstraintConfirmationTests {
         #expect(inspect(at: 30).contains { $0.code == "above_comfort_temperature" && $0.severity == .soft })
     }
 }
+
+
+extension StylingHardConstraintConfirmationTests {
+    @Test func duplicateGarmentIdentitiesAreQuarantinedForBothInputOrders() {
+        let clean = StylingGarment(id: "clean-item", name: "正常上衣", role: .top)
+        let conflicts: [[StylingGarment]] = [
+            [
+                StylingGarment(id: "conflict-item", name: "可用记录", role: .bottom, availability: .available),
+                StylingGarment(id: "conflict-item", name: "脏衣记录", role: .bottom, availability: .dirty)
+            ],
+            [
+                StylingGarment(id: "conflict-item", name: "拥有记录", role: .bottom, isOwned: true),
+                StylingGarment(id: "conflict-item", name: "非拥有记录", role: .bottom, isOwned: false)
+            ],
+            [
+                StylingGarment(id: "conflict-item", name: "静音记录", role: .bottom, isMutedByUser: true),
+                StylingGarment(id: "conflict-item", name: "非静音记录", role: .bottom, isMutedByUser: false)
+            ]
+        ]
+
+        for pair in conflicts {
+            for orderedPair in [pair, Array(pair.reversed())] {
+                let wardrobe = [clean] + orderedPair
+                let originalWardrobe = wardrobe
+                let candidate = StylingCandidate(
+                    garmentIDs: ["clean-item", "conflict-item"],
+                    styleDirection: "日常"
+                )
+                let findings = StylingHardConstraintChecker.inspect(
+                    candidate, garments: wardrobe,
+                    preferences: StylingPreferenceProfile(), request: StylingRequest()
+                )
+                let duplicate = findings.filter { $0.code == "duplicate_garment_identity" }
+                #expect(duplicate.count == 1)
+                #expect(duplicate.first?.severity == .hard)
+                #expect(duplicate.first?.affectedGarmentIDs == ["conflict-item"])
+                #expect(duplicate.first?.canBeResolvedByTransformation == false)
+                #expect(!findings.contains {
+                    ["unknown_garment", "not_owned_or_unavailable", "garment_unavailable", "muted_by_user"]
+                        .contains($0.code) && $0.affectedGarmentIDs.contains("conflict-item")
+                })
+                #expect(!findings.contains { $0.affectedGarmentIDs.contains("clean-item") })
+
+                let filtered = StylingCandidatePreFilter.eligibleCandidates(
+                    [candidate], garments: wardrobe,
+                    preferences: StylingPreferenceProfile(), request: StylingRequest()
+                )
+                #expect(filtered.isEmpty == findings.contains { $0.severity == .hard })
+                #expect(wardrobe == originalWardrobe)
+            }
+        }
+    }
+}

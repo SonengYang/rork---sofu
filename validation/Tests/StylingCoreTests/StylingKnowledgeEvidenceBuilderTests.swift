@@ -116,3 +116,71 @@ extension StylingKnowledgeEvidenceBuilderTests {
     }
 
 }
+
+
+extension StylingKnowledgeEvidenceBuilderTests {
+    @Test func unknownCategoryAndAIUnconfirmedCategoryCannotBuildKnowledgeEvidence() throws {
+        let unknown = StylingGarment(
+            id: "unknown-category", name: "未知类别", role: .top,
+            isCategoryKnown: false
+        )
+        #expect(throws: StylingKnowledgeEvidenceBuilderError.garmentNotEligible("unknown-category")) {
+            try StylingKnowledgeEvidenceBuilder.build(
+                metadata: metadata(), relatedGarmentIDs: ["unknown-category"],
+                garments: [unknown], observedFacts: ["unknown-category:role=top"],
+                explanation: "类别未确认"
+            )
+        }
+
+        let aiUnconfirmed = StylingGarment(
+            id: "ai-category", name: "AI识别类别", role: .top,
+            isCategoryKnown: false, garmentKind: "衬衫",
+            fieldEvidence: ["kind": StylingAttributeEvidence(
+                attribute: "kind", source: "ai_recognition",
+                confirmationState: "ai_unconfirmed", confidence: 0,
+                originalItemID: "ai-category"
+            )]
+        )
+        #expect(throws: StylingKnowledgeEvidenceBuilderError.garmentNotEligible("ai-category")) {
+            try StylingKnowledgeEvidenceBuilder.build(
+                metadata: metadata(), relatedGarmentIDs: ["ai-category"],
+                garments: [aiUnconfirmed], observedFacts: ["ai-category:role=top"],
+                explanation: "类别尚未确认"
+            )
+        }
+
+        let manuallyConfirmed = StylingGarment(
+            id: "manual-category", name: "手动确认类别", role: .top,
+            isCategoryKnown: true, garmentKind: "衬衫",
+            fieldEvidence: ["kind": StylingAttributeEvidence(
+                attribute: "kind", source: "manual",
+                confirmationState: "manually_confirmed", confidence: 1,
+                originalItemID: "manual-category"
+            )]
+        )
+        let evidence = try StylingKnowledgeEvidenceBuilder.build(
+            metadata: metadata(), relatedGarmentIDs: ["manual-category"],
+            garments: [manuallyConfirmed],
+            observedFacts: ["manual-category:kind=衬衫"],
+            explanation: "类别已手动确认"
+        )
+        #expect(evidence.reference.relatedGarmentIDs == ["manual-category"])
+    }
+
+    @Test func knowledgeEvidencePreservesExplicitObservationIDsSeparatelyFromGarmentLinks() throws {
+        let linked = StylingGarment(id: "linked-top", name: "关联上衣", role: .top)
+        let other = StylingGarment(id: "other-top", name: "另一件上衣", role: .top)
+        let evidence = try StylingKnowledgeEvidenceBuilder.build(
+            metadata: metadata(),
+            relatedGarmentIDs: ["linked-top"],
+            garments: [linked, other],
+            observedFacts: ["other-top:role=top"],
+            explanation: "调用方明确提供的观察事实"
+        )
+
+        #expect(evidence.reference.relatedGarmentIDs == ["linked-top"])
+        #expect(evidence.reference.observationIDs == ["other-top:role=top"])
+        #expect(evidence.observedFacts == ["other-top:role=top"])
+        #expect(!evidence.observedFacts.contains("linked-top:role=top"))
+    }
+}
