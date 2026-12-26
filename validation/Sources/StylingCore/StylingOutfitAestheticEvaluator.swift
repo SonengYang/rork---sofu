@@ -119,9 +119,11 @@ enum StylingOutfitAestheticEvaluator {
             }
         }
         let orderedThickness = thickness.sorted { lhs, rhs in
-            let left = lhs.0.role == .top ? 0 : 1
-            let right = rhs.0.role == .top ? 0 : 1
-            return left < right
+            let leftRole = lhs.0.role == .top ? 0 : 1
+            let rightRole = rhs.0.role == .top ? 0 : 1
+            if leftRole != rightRole { return leftRole < rightRole }
+            if lhs.0.id != rhs.0.id { return lhs.0.id < rhs.0.id }
+            return lhs.1 < rhs.1
         }
         let feelFamilies = Set(garments.compactMap { garment -> String? in
             let raw = normalized([

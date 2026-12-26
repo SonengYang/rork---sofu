@@ -9,13 +9,36 @@ enum StylingHardConstraintChecker {
         preferences: StylingPreferenceProfile,
         request: StylingRequest
     ) -> [StylingConstraintFinding] {
-        inspect(
+        let groupedGarments = Dictionary(grouping: garments, by: \.id)
+        let ambiguousIDs = Set(groupedGarments.compactMap { entry in
+            entry.value.count > 1 ? entry.key : nil
+        })
+        let byID = Dictionary(uniqueKeysWithValues: groupedGarments.compactMap { entry -> (String, StylingGarment)? in
+            guard entry.value.count == 1, let garment = entry.value.first else { return nil }
+            return (entry.key, garment)
+        })
+
+        var findings = inspect(
             candidate,
             garments: garments,
-            garmentByID: Dictionary(garments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
+            garmentByID: byID,
             preferences: preferences,
             request: request
-        )
+        ).filter { finding in
+            !(finding.code == "unknown_garment"
+                && finding.affectedGarmentIDs.contains(where: { ambiguousIDs.contains($0) }))
+        }
+
+        for id in ambiguousIDs.sorted() {
+            findings.append(finding(
+                severity: .hard,
+                code: "duplicate_garment_identity",
+                message: "该单品存在身份冲突记录，未采用其中任何一个版本。",
+                garmentIDs: [id],
+                resolvable: false
+            ))
+        }
+        return deduplicated(findings)
     }
 
     static func inspect(
