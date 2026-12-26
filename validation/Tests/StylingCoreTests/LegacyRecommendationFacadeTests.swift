@@ -90,6 +90,8 @@ extension LegacyRecommendationFacadeTests {
 
 
 
+private enum FacadeTestFailure: Error { case expected }
+
 private struct FacadeEmptyGenerator: StylingCandidateGenerating {
     func generate(
         garments: [StylingGarment], preferences: StylingPreferenceProfile,
@@ -103,7 +105,7 @@ private struct FacadeFailingGenerator: StylingCandidateGenerating {
         garments: [StylingGarment], preferences: StylingPreferenceProfile,
         body: BodyProportionProfile?, request: StylingRequest,
         principles: [StylePrinciple]
-    ) async throws -> [StylingCandidate] { throw ShadowTestFailure.expected }
+    ) async throws -> [StylingCandidate] { throw FacadeTestFailure.expected }
 }
 
 extension LegacyRecommendationFacadeTests {

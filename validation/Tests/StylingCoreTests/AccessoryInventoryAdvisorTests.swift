@@ -25,12 +25,13 @@ struct AccessoryInventoryAdvisorTests {
     private func ruleRecord(
         id: String = "synthetic-scarf-rule",
         suggestedType: String = "围巾",
-        conditions: [String: String] = ["scene": "通勤"]
+        conditions: [String: String] = ["scene": "通勤"],
+        priority: Int = 3
     ) -> LegacyAccessoryRuleRecord {
         LegacyAccessoryRuleRecord(
             id: id, name: "合成围巾规则", category: "颈部配饰",
             description: "仅用于测试。", tags: ["synthetic"],
-            triggerCondition: conditions, suggestedType: suggestedType, priorityLevel: 3,
+            triggerCondition: conditions, suggestedType: suggestedType, priorityLevel: priority,
             absenceTips: ["可不佩戴"], visualObservations: [], expectedEffects: [],
             imagePromptModifier: nil,
             applicability: KnowledgeApplicability(scenes: ["通勤"]),
@@ -449,14 +450,14 @@ extension AccessoryInventoryAdvisorTests {
     }
 
     @Test func changingRulePriorityDoesNotChangeEachRulesInventoryFacts() throws {
-        let scarfLow = ruleRecord(id: "priority-scarf", suggestedType: "围巾")
-        let beltHigh = ruleRecord(id: "priority-belt", suggestedType: "腰带")
+        let scarfLow = ruleRecord(id: "priority-scarf", suggestedType: "围巾", priority: 1)
+        let beltHigh = ruleRecord(id: "priority-belt", suggestedType: "腰带", priority: 5)
         let garments = [item("priority-scarf-item", name: "羊毛围巾", tag: "scarf"),
                         item("priority-belt-item", name: "皮革腰带", tag: "belt")]
         let original = try assess(garments, records: [scarfLow, beltHigh])
         let reordered = try assess(garments, records: [
-            ruleRecord(id: "priority-scarf", suggestedType: "围巾"),
-            ruleRecord(id: "priority-belt", suggestedType: "腰带")
+            ruleRecord(id: "priority-scarf", suggestedType: "围巾", priority: 5),
+            ruleRecord(id: "priority-belt", suggestedType: "腰带", priority: 1)
         ])
         let originalFacts = Dictionary(uniqueKeysWithValues: original.map {
             ($0.ruleID, ($0.state, $0.matchedGarmentIDs, $0.ruleProvenance))

@@ -82,28 +82,44 @@ enum AccessoryInventoryClassifier {
                 && StylingAttributeConfirmation.isConfirmed("jewelrySubtype", for: garment)
             if !manuallyConfirmedJewelrySubtype {
                 result.jewelrySubtype = nil
-                evidence["jewelrySubtype"] = aiEvidence("jewelrySubtype", itemID: result.id)
+                let priorSource = evidence["jewelrySubtype"]?.source ?? "unknown"
+                evidence["jewelrySubtype"] = StylingAttributeEvidence(
+                    attribute: "jewelrySubtype", source: priorSource,
+                    confirmationState: aiUnconfirmed, confidence: 0, originalItemID: result.id
+                )
             }
             let manuallyConfirmedMetal =
                 StylingAttributeConfirmation.normalizedState(evidence["metal"]?.confirmationState) == manuallyConfirmed
                 && StylingAttributeConfirmation.isConfirmed("metal", for: garment)
             if !manuallyConfirmedMetal {
                 result.metal = nil
-                evidence["metal"] = aiEvidence("metal", itemID: result.id)
+                let priorSource = evidence["metal"]?.source ?? "unknown"
+                evidence["metal"] = StylingAttributeEvidence(
+                    attribute: "metal", source: priorSource,
+                    confirmationState: aiUnconfirmed, confidence: 0, originalItemID: result.id
+                )
             }
             let manuallyConfirmedHatStyle =
                 StylingAttributeConfirmation.normalizedState(evidence["hatStyle"]?.confirmationState) == manuallyConfirmed
                 && StylingAttributeConfirmation.isConfirmed("hatStyle", for: garment)
             if !manuallyConfirmedHatStyle {
                 result.hatStyle = nil
-                evidence["hatStyle"] = aiEvidence("hatStyle", itemID: result.id)
+                let priorSource = evidence["hatStyle"]?.source ?? "unknown"
+                evidence["hatStyle"] = StylingAttributeEvidence(
+                    attribute: "hatStyle", source: priorSource,
+                    confirmationState: aiUnconfirmed, confidence: 0, originalItemID: result.id
+                )
             }
             let manuallyConfirmedGlassesStyle =
                 StylingAttributeConfirmation.normalizedState(evidence["glassesStyle"]?.confirmationState) == manuallyConfirmed
                 && StylingAttributeConfirmation.isConfirmed("glassesStyle", for: garment)
             if !manuallyConfirmedGlassesStyle {
                 result.glassesStyle = nil
-                evidence["glassesStyle"] = aiEvidence("glassesStyle", itemID: result.id)
+                let priorSource = evidence["glassesStyle"]?.source ?? "unknown"
+                evidence["glassesStyle"] = StylingAttributeEvidence(
+                    attribute: "glassesStyle", source: priorSource,
+                    confirmationState: aiUnconfirmed, confidence: 0, originalItemID: result.id
+                )
             }
             result.fieldEvidence = evidence.isEmpty ? nil : evidence
             return result
