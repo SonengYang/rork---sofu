@@ -268,3 +268,78 @@ struct StylingProfileTests {
     }
 
 }
+
+
+extension StylingProfileTests {
+    @Test func garmentKindConfirmationGatesPersonalProfileAndAnchorRelationshipPaths() async throws {
+        let principle = StylePrinciple(
+            id: "kind-confirmation-anchor",
+            family: "日常",
+            visualPrinciples: [],
+            silhouetteRelationships: ["fitType:a字"],
+            colorRelationships: [],
+            materialRelationships: [],
+            everydayTranslation: "保留单品本身的廓形表达",
+            expression: .understated
+        )
+        let candidate = StylingCandidate(
+            id: "kind-confirmation-look",
+            garmentIDs: ["kind-item"],
+            styleDirection: "日常",
+            principleIDs: [principle.id]
+        )
+        let preferences = StylingPreferenceProfile(
+            styleDNAKeep: ["a字"],
+            styleTrackStyleWeights: ["a字": 0.8]
+        )
+        func garment(evidence: StylingAttributeEvidence? = nil) -> StylingGarment {
+            StylingGarment(
+                id: "kind-item",
+                name: "单品",
+                role: .onePiece,
+                garmentKind: "a字连衣裙",
+                fieldEvidence: evidence.map { ["kind": $0] }
+            )
+        }
+        let manualGarment = garment(evidence: StylingAttributeEvidence(
+            attribute: "kind", source: "manual",
+            confirmationState: "manually_confirmed", confidence: 1,
+            originalItemID: "kind-item"
+        ))
+        let aiGarment = garment(evidence: StylingAttributeEvidence(
+            attribute: "kind", source: "ai_recognition",
+            confirmationState: "ai_unconfirmed", confidence: 0,
+            originalItemID: "kind-item"
+        ))
+        let legacyGarment = garment()
+        func evaluate(_ item: StylingGarment) async throws -> StylingEvaluation {
+            try await StylingRuleEvaluator().evaluate(
+                candidate,
+                garments: [item],
+                preferences: preferences,
+                body: nil,
+                request: StylingRequest(stylePrinciples: [principle])
+            )
+        }
+
+        let manual = try await evaluate(manualGarment)
+        let aiUnconfirmed = try await evaluate(aiGarment)
+        let legacy = try await evaluate(legacyGarment)
+        let manualPersonalScore = manual.dimensionScores.first { $0.dimension == .personalStyle }?.score
+        let aiPersonalScore = aiUnconfirmed.dimensionScores.first { $0.dimension == .personalStyle }?.score
+        let legacyPersonalScore = legacy.dimensionScores.first { $0.dimension == .personalStyle }?.score
+        let manualProportionScore = manual.dimensionScores.first { $0.dimension == .proportion }?.score
+        let aiProportionScore = aiUnconfirmed.dimensionScores.first { $0.dimension == .proportion }?.score
+        let legacyProportionScore = legacy.dimensionScores.first { $0.dimension == .proportion }?.score
+
+        #expect(manual.styleProfileEvidence?.contains { $0.id == "profile-history-style-track" } == true)
+        #expect(legacy.styleProfileEvidence?.contains { $0.id == "profile-history-style-track" } == true)
+        #expect(aiUnconfirmed.styleProfileEvidence?.contains { $0.id == "profile-history-style-track" } != true)
+        #expect((manualPersonalScore ?? 0) > 75)
+        #expect(aiPersonalScore == 75)
+        #expect(legacyPersonalScore == manualPersonalScore)
+        #expect((manualProportionScore ?? 0) > (aiProportionScore ?? 0))
+        #expect(legacyProportionScore == manualProportionScore)
+        #expect(!manual.hasHardViolation && !aiUnconfirmed.hasHardViolation && !legacy.hasHardViolation)
+    }
+}

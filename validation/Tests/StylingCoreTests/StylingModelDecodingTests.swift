@@ -542,3 +542,35 @@ extension StylingModelDecodingTests {
     }
 
 }
+
+
+extension StylingModelDecodingTests {
+    @Test func kindConfirmationGatePreservesManualAndLegacyCompatibility() {
+        let manual = StylingGarment(
+            id: "kind-manual", name: "连衣裙", role: .onePiece,
+            garmentKind: "a字连衣裙",
+            fieldEvidence: ["kind": StylingAttributeEvidence(
+                attribute: "kind", source: "manual",
+                confirmationState: "manually_confirmed", confidence: 1,
+                originalItemID: "kind-manual"
+            )]
+        )
+        let aiUnconfirmed = StylingGarment(
+            id: "kind-ai", name: "连衣裙", role: .onePiece,
+            garmentKind: "a字连衣裙",
+            fieldEvidence: ["kind": StylingAttributeEvidence(
+                attribute: "kind", source: "ai_recognition",
+                confirmationState: "ai_unconfirmed", confidence: 0,
+                originalItemID: "kind-ai"
+            )]
+        )
+        let legacy = StylingGarment(
+            id: "kind-legacy", name: "连衣裙", role: .onePiece,
+            garmentKind: "a字连衣裙"
+        )
+
+        #expect(StylingAttributeConfirmation.isConfirmed("kind", for: manual))
+        #expect(!StylingAttributeConfirmation.isConfirmed("kind", for: aiUnconfirmed))
+        #expect(StylingAttributeConfirmation.isConfirmed("kind", for: legacy))
+    }
+}

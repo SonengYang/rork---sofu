@@ -1,8 +1,9 @@
 /// Read-only projection used only by soft preference matching.
-/// Identity fields (name and garmentKind) and on-device ItemTaste are retained;
-/// descriptive garment facts require their legacy evidence key to be confirmed.
+/// The name remains an identity field; garmentKind is retained only when its evidence is confirmed.
+/// Other descriptive garment facts require their legacy evidence key to be confirmed.
 private func confirmedPreferenceFacts(_ source: StylingGarment) -> StylingGarment {
     var garment = source
+    if !StylingAttributeConfirmation.isConfirmed("kind", for: source) { garment.garmentKind = nil }
     if !StylingAttributeConfirmation.isConfirmed("styleName", for: source) { garment.styleName = nil }
     if !StylingAttributeConfirmation.isConfirmed("silhouette", for: source) { garment.silhouette = nil }
     if !StylingAttributeConfirmation.isConfirmed("fit", for: source) {
@@ -25,9 +26,10 @@ private func confirmedPreferenceFacts(_ source: StylingGarment) -> StylingGarmen
 
 import Foundation
 
-/// Confirmed projection for legacy StylePrinciple relationships; name and garmentKind remain identity fields.
+/// Confirmed projection for legacy StylePrinciple relationships; name remains, while garmentKind is confirmation-gated.
 private func confirmedRelationshipFacts(_ source: StylingGarment) -> StylingGarment {
     var g = source
+    if !StylingAttributeConfirmation.isConfirmed("kind", for: source) { g.garmentKind = nil }
     if !StylingAttributeConfirmation.isConfirmed("color", aliases: StylingAttributeConfirmation.canonicalAliases(for: "color"), for: source) { g.colorHex = nil; g.colorFamily = nil; g.colorTone = nil }
     if !StylingAttributeConfirmation.isConfirmed("silhouette", for: source) { g.silhouette = nil }
     if !StylingAttributeConfirmation.isConfirmed("fit", for: source) { g.fit = nil }
