@@ -80,6 +80,7 @@ enum StylingFeedbackLearner {
         for event in sorted {
             guard event.hasValidIdentity, event.userID == userID, !event.isReverted,
                   event.context.occasion == scene, event.isEligibleForPreferenceLearning,
+                  event.confidence.isFinite, (0...1).contains(event.confidence),
                   event.occurredAt <= asOf else {
                 result.ignoredEventCount += 1
                 continue
