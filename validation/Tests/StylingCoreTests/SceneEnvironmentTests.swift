@@ -2340,3 +2340,47 @@ extension SceneEnvironmentTests {
         #expect(StylingSceneWeather().isFresh(at: now))
     }
 }
+
+
+extension SceneEnvironmentTests {
+    @Test func sceneFieldEvidenceValidityUsesInclusiveBoundariesAndRejectsReversedIntervals() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let start = now.addingTimeInterval(-60)
+        let end = now.addingTimeInterval(60)
+        let beforeStart = now.addingTimeInterval(-61)
+        let afterEnd = now.addingTimeInterval(61)
+
+        // Both endpoints are inclusive.
+        #expect(StylingSceneFieldEvidence(
+            source: .weatherAPI, confidence: 1, validFrom: now
+        ).isValid(at: now))
+        #expect(StylingSceneFieldEvidence(
+            source: .weatherAPI, confidence: 1, validUntil: now
+        ).isValid(at: now))
+
+        // A date inside a normal interval remains valid.
+        #expect(StylingSceneFieldEvidence(
+            source: .weatherAPI, confidence: 1, validFrom: start, validUntil: end
+        ).isValid(at: now))
+
+        // Dates outside either side of the interval are invalid.
+        #expect(!StylingSceneFieldEvidence(
+            source: .weatherAPI, confidence: 1, validFrom: start
+        ).isValid(at: beforeStart))
+        #expect(!StylingSceneFieldEvidence(
+            source: .weatherAPI, confidence: 1, validUntil: end
+        ).isValid(at: afterEnd))
+
+        // A reversed interval cannot contain any date.
+        #expect(!StylingSceneFieldEvidence(
+            source: .weatherAPI, confidence: 1, validFrom: end, validUntil: start
+        ).isValid(at: now))
+
+        // Explicit normal-range control: the established validity semantics are unchanged.
+        #expect(StylingSceneFieldEvidence(
+            source: .weatherAPI, confidence: 1,
+            validFrom: now.addingTimeInterval(-300),
+            validUntil: now.addingTimeInterval(300)
+        ).isValid(at: now))
+    }
+}
