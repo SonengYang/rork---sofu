@@ -778,3 +778,41 @@ extension StylingStyleBookTests {
         #expect(confidence(validBody) != neutral)
     }
 }
+
+
+extension StylingStyleBookTests {
+    @Test func styleBookGenderInclusiveEvidenceRequiresConfirmedGarmentLine() {
+        let zeroConfidence = StylingGarment(
+            id: "line-zero", name: "未确认线别", role: .top, garmentLine: "mens",
+            fieldConfidence: ["line": 0]
+        )
+        let aiUnconfirmed = StylingGarment(
+            id: "line-ai", name: "AI未确认线别", role: .top, garmentLine: "womens",
+            fieldEvidence: ["line": StylingAttributeEvidence(
+                attribute: "line", source: "ai_recognition",
+                confirmationState: "ai_unconfirmed", confidence: 0, originalItemID: "line-ai"
+            )]
+        )
+        let manuallyConfirmed = StylingGarment(
+            id: "line-confirmed", name: "已确认线别", role: .top, garmentLine: "mens",
+            fieldEvidence: ["line": StylingAttributeEvidence(
+                attribute: "line", source: "manual",
+                confirmationState: "manually_confirmed", confidence: 1, originalItemID: "line-confirmed"
+            )]
+        )
+        let legacyWithoutEvidence = StylingGarment(
+            id: "line-legacy", name: "旧数据线别", role: .top, garmentLine: "womens"
+        )
+
+        func evidence(_ garment: StylingGarment) -> StylingStyleBookEvidence? {
+            StylingStyleBookEvaluator.evaluate(
+                garments: [garment], body: nil, request: StylingRequest()
+            ).first { $0.id == "gender-inclusive-fit-over-label" }
+        }
+
+        #expect(evidence(zeroConfidence) == nil)
+        #expect(evidence(aiUnconfirmed) == nil)
+        #expect(evidence(manuallyConfirmed)?.observedFacts == ["line-confirmed:line=mens", "line-confirmed:fit=unknown"])
+        #expect(evidence(legacyWithoutEvidence)?.observedFacts.contains("line-legacy:line=womens") == true)
+    }
+}

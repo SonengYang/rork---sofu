@@ -30,13 +30,18 @@ struct LegacyStylingShadowRunner: Sendable {
         let counts = Dictionary(grouping: items, by: \.id).mapValues(\.count)
         let resolvableByID = Dictionary(
             items.filter {
-                !$0.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-                counts[$0.id] == 1 &&
-                $0.owned &&
-                $0.status == .clean &&
-                $0.unconfirmedAttributes?.contains("slot") != true &&
-                $0.unconfirmedAttributes?.contains("tags") != true &&
-                $0.userDisliked != true
+                let unconfirmedAttributes = Set(
+                    ($0.unconfirmedAttributes ?? []).map {
+                        $0.trimmingCharacters(in: .whitespacesAndNewlines)
+                    }.filter { !$0.isEmpty }
+                )
+                return !$0.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+                    counts[$0.id] == 1 &&
+                    $0.owned &&
+                    $0.status == .clean &&
+                    !unconfirmedAttributes.contains("slot") &&
+                    !unconfirmedAttributes.contains("tags") &&
+                    $0.userDisliked != true
             }.map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first }
         )

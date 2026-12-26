@@ -462,3 +462,52 @@ extension StylingRecommendationReasonTests {
         }
     }
 }
+
+
+extension StylingRecommendationReasonTests {
+    @Test func diversityTradeoffReasonsRequireMatchingCandidateAndFinitePositiveAmounts() {
+        let look = candidate()
+        let diversity = StylingDimensionScore(
+            dimension: .diversity, score: 75, confidence: 0.8, explanation: "多样性维度评价"
+        )
+        func reasons(_ adjustments: [StylingRankingAdjustment]) -> [StylingReasonEvidence] {
+            StylingRecommendationReasonGenerator.generate(
+                candidate: look,
+                evaluation: evaluation(scores: [diversity]),
+                rankingAdjustments: adjustments,
+                request: StylingRequest()
+            ).filter { $0.reasonKind == .diversityTradeoff }
+        }
+        func adjustment(
+            candidateID: String = "reason-look",
+            amount: Double,
+            kind: StylingRankingAdjustment.Kind = .diversity,
+            reason: String
+        ) -> StylingRankingAdjustment {
+            StylingRankingAdjustment(candidateID: candidateID, kind: kind, amount: amount, reason: reason)
+        }
+
+        let validA = adjustment(amount: 1, reason: "有效调整A")
+        let validB = adjustment(amount: 2, reason: "有效调整B")
+        let inputs = [
+            validA,
+            validB,
+            adjustment(candidateID: "another-look", amount: 3, reason: "跨候选"),
+            adjustment(amount: 0, reason: "零"),
+            adjustment(amount: -1, reason: "负数"),
+            adjustment(amount: .infinity, reason: "正无穷"),
+            adjustment(amount: -.infinity, reason: "负无穷"),
+            adjustment(amount: .nan, reason: "非数字"),
+            adjustment(amount: 4, kind: .feedbackPreference, reason: "反馈类别")
+        ]
+        let forward = reasons(inputs)
+        let reverse = reasons(Array(inputs.reversed()))
+        #expect(forward.count == 2)
+        #expect(Set(forward.compactMap { $0.detail }) == Set([
+            "多样性排序取舍：有效调整A", "多样性排序取舍：有效调整B"
+        ]))
+        #expect(reverse.count == forward.count)
+        #expect(Set(reverse.compactMap { $0.detail }) == Set(forward.compactMap { $0.detail }))
+        #expect(forward.allSatisfy { $0.sourceEvidenceIDs?.allSatisfy { $0.contains("reason-look") } == true })
+    }
+}

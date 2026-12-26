@@ -260,3 +260,22 @@ extension StylingKnowledgeEvidenceBuilderTests {
         #expect(second.confidence == 1)
     }
 }
+
+
+extension StylingKnowledgeEvidenceBuilderTests {
+    @Test func buildsEvidenceForManyDistinctGarmentsThroughIndexedLookup() throws {
+        let garments = (0..<64).map { index in
+            StylingGarment(id: "top-\(index)", name: "上衣\(index)", role: .top)
+        }
+        let ids = garments.map(\.id)
+        let evidence = try StylingKnowledgeEvidenceBuilder.build(
+            metadata: metadata(),
+            relatedGarmentIDs: ids,
+            garments: garments,
+            observedFacts: ["64件衣物均已逐项核实"],
+            explanation: "批量关联保持原有证据语义"
+        )
+        #expect(evidence.reference.relatedGarmentIDs == ids.sorted())
+        #expect(evidence.reference.relatedGarmentIDs.count == 64)
+    }
+}

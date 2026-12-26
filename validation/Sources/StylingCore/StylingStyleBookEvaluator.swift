@@ -78,6 +78,7 @@ enum StylingStyleBookEvaluator {
         if !StylingAttributeConfirmation.isConfirmed("hatStyle", for: source) { garment.hatStyle = nil }
         if !StylingAttributeConfirmation.isConfirmed("collar", for: source) { garment.collar = nil }
         if !StylingAttributeConfirmation.isConfirmed("neckline", for: source) { garment.neckline = nil }
+        if !StylingAttributeConfirmation.isConfirmed("line", for: source) { garment.garmentLine = nil }
         return garment
     }
 

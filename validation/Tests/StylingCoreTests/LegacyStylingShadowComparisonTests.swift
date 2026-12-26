@@ -304,3 +304,24 @@ extension LegacyStylingShadowComparisonTests {
         }
     }
 }
+
+
+extension LegacyStylingShadowComparisonTests {
+    @Test func resolveItemsNormalizesUnconfirmedMarkersAndStillRejectsDuplicateIDs() {
+        var input = fixture().0
+        let itemID = input.items[0].id
+        let candidate = StylingCandidate(garmentIDs: [itemID], styleDirection: "test")
+
+        input.items[0].unconfirmedAttributes = [" slot "]
+        #expect(LegacyStylingShadowRunner.resolveItems(for: candidate, from: input.items) == nil)
+
+        input.items[0].unconfirmedAttributes = ["tags "]
+        #expect(LegacyStylingShadowRunner.resolveItems(for: candidate, from: input.items) == nil)
+
+        input.items[0].unconfirmedAttributes = []
+        #expect(LegacyStylingShadowRunner.resolveItems(for: candidate, from: input.items)?.map(\.id) == [itemID])
+
+        input.items.append(input.items[0])
+        #expect(LegacyStylingShadowRunner.resolveItems(for: candidate, from: input.items) == nil)
+    }
+}

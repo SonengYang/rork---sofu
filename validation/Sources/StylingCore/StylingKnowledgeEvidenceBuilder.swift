@@ -50,10 +50,11 @@ enum StylingKnowledgeEvidenceBuilder {
         guard cleanObservedFacts.allSatisfy({ !$0.isEmpty }) else {
             throw StylingKnowledgeEvidenceBuilderError.emptyObservedFact
         }
+        let garmentsByID = Dictionary(grouping: garments, by: \.id)
         var seen = Set<String>()
         for id in relatedGarmentIDs {
             guard seen.insert(id).inserted else { throw StylingKnowledgeEvidenceBuilderError.duplicateGarmentID(id) }
-            let matches = garments.filter { $0.id == id }
+            let matches = garmentsByID[id] ?? []
             guard !matches.isEmpty else {
                 throw StylingKnowledgeEvidenceBuilderError.unknownGarment(id)
             }

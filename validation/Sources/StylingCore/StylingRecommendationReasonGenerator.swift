@@ -172,7 +172,8 @@ enum StylingRecommendationReasonGenerator {
                 item.feedbackIDs.map { "feedback:\($0)" }, confidence)
         }
 
-        for item in rankingAdjustments where item.amount > 0 && item.kind != .feedbackPreference {
+        for item in rankingAdjustments where item.candidateID == candidate.id &&
+            item.amount.isFinite && item.amount > 0 && item.kind != .feedbackPreference {
             guard let sourceScore = score(.diversity) else { continue }
             add(.diversityTradeoff, sourceScore, .recommendationHistory, "多样性排序取舍",
                 "多样性排序取舍：\(item.reason)",
