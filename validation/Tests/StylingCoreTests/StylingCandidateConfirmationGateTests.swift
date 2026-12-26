@@ -81,7 +81,38 @@ struct StylingCandidateConfirmationGateTests {
         })
     }
 
-    private func weatherExplorationCandidates(sceneConfidence: Double?) async throws -> [StylingCandidate] {
+    private func weatherExplorationCandidates(
+        sceneConfidence: Double?,
+        humidityPercent: Double = 95,
+        precipitation: StylingPrecipitation = StylingPrecipitation(
+            probabilityPercent: 95, isRaining: true
+        )
+    ) async throws -> [StylingCandidate] {
+        let evidence: [String: StylingSceneFieldEvidence]
+        if let sceneConfidence {
+            let value = StylingSceneFieldEvidence(source: .weatherAPI, confidence: sceneConfidence)
+            evidence = [
+                "feelsLikeRange": value,
+                "humidityPercent": value,
+                "precipitation": value
+            ]
+        } else {
+            evidence = [:]
+        }
+        return try await weatherExplorationCandidates(
+            fieldEvidence: evidence,
+            humidityPercent: humidityPercent,
+            precipitation: precipitation
+        )
+    }
+
+    private func weatherExplorationCandidates(
+        fieldEvidence: [String: StylingSceneFieldEvidence],
+        humidityPercent: Double = 95,
+        precipitation: StylingPrecipitation = StylingPrecipitation(
+            probabilityPercent: 95, isRaining: true
+        )
+    ) async throws -> [StylingCandidate] {
         let garments = [
             StylingGarment(
                 id: "weather-light-top", name: "轻薄亚麻上衣", role: .top,
@@ -94,22 +125,11 @@ struct StylingCandidateConfirmationGateTests {
             StylingGarment(id: "weather-bottom", name: "长裤", role: .bottom),
             StylingGarment(id: "weather-shoes", name: "日常鞋", role: .shoes)
         ]
-        let evidence: [String: StylingSceneFieldEvidence]
-        if let sceneConfidence {
-            let value = StylingSceneFieldEvidence(source: .weatherAPI, confidence: sceneConfidence)
-            evidence = [
-                "feelsLikeRange": value,
-                "humidityPercent": value,
-                "precipitation": value
-            ]
-        } else {
-            evidence = [:]
-        }
         let sceneWeather = StylingSceneWeather(
             feelsLikeRange: StylingTemperatureRange(minimumCelsius: 28, maximumCelsius: 32),
-            humidityPercent: 95,
-            precipitation: StylingPrecipitation(probabilityPercent: 95, isRaining: true),
-            fieldEvidence: evidence
+            humidityPercent: humidityPercent,
+            precipitation: precipitation,
+            fieldEvidence: fieldEvidence
         )
         var request = StylingRequest(
             requestID: "scene-weather-confirmation-gate",
@@ -208,5 +228,102 @@ extension StylingCandidateConfirmationGateTests {
             preferences: preferences, profileEvidence: []
         )
         #expect(!outfitEvidence.contains { $0.id == "outfit-color-hierarchy" })
+    }
+}
+
+
+extension StylingCandidateConfirmationGateTests {
+    @Test func mixedWeatherFieldEvidenceOverridesOnlySupportedFieldsForExploration() async throws {
+        let temperatureEvidence = StylingSceneFieldEvidence(source: .weatherAPI, confidence: 0.9)
+        let lowHumidityEvidence = StylingSceneFieldEvidence(source: .weatherAPI, confidence: 0.2)
+        let mixed = try await weatherExplorationCandidates(
+            fieldEvidence: [
+                "feelsLikeRange": temperatureEvidence,
+                "humidityPercent": lowHumidityEvidence
+            ]
+        )
+        let temperatureOnlyControl = try await weatherExplorationCandidates(
+            fieldEvidence: ["feelsLikeRange": temperatureEvidence],
+            humidityPercent: 20,
+            precipitation: StylingPrecipitation(probabilityPercent: 0, isRaining: false)
+        )
+        let legacy = try await legacyWeatherExplorationCandidates()
+
+        #expect(!mixed.isEmpty && !temperatureOnlyControl.isEmpty && !legacy.isEmpty)
+        #expect(mixed.map(\.id) == temperatureOnlyControl.map(\.id))
+        #expect(mixed.map(\.id) != legacy.map(\.id))
+        #expect(mixed.first?.garmentIDs.contains("weather-light-top") == true)
+    }
+
+    @Test func expiredWeatherFieldEvidenceFallsBackWithoutAffectingOtherFields() async throws {
+        let expiredHumidityEvidence = StylingSceneFieldEvidence(
+            source: .weatherAPI,
+            confidence: 0.9,
+            validUntil: Date(timeIntervalSinceNow: -3600)
+        )
+        let activeTemperatureEvidence = StylingSceneFieldEvidence(source: .weatherAPI, confidence: 0.9)
+        let activePrecipitationEvidence = StylingSceneFieldEvidence(source: .weatherAPI, confidence: 0.9)
+        let mixed = try await weatherExplorationCandidates(
+            fieldEvidence: [
+                "feelsLikeRange": activeTemperatureEvidence,
+                "humidityPercent": expiredHumidityEvidence,
+                "precipitation": activePrecipitationEvidence
+            ]
+        )
+        let activeFieldsControl = try await weatherExplorationCandidates(
+            fieldEvidence: [
+                "feelsLikeRange": activeTemperatureEvidence,
+                "precipitation": activePrecipitationEvidence
+            ],
+            humidityPercent: 20
+        )
+
+        #expect(!mixed.isEmpty && !activeFieldsControl.isEmpty)
+        #expect(mixed.map(\.id) == activeFieldsControl.map(\.id))
+        #expect(mixed.first?.garmentIDs.contains("weather-light-top") == true)
+    }
+
+    @Test func missingWeatherFieldEvidenceFallsBackWithoutAffectingOtherFields() async throws {
+        let activeTemperatureEvidence = StylingSceneFieldEvidence(source: .weatherAPI, confidence: 0.9)
+        let activePrecipitationEvidence = StylingSceneFieldEvidence(source: .weatherAPI, confidence: 0.9)
+        let missingHumidityEvidence = try await weatherExplorationCandidates(
+            fieldEvidence: [
+                "feelsLikeRange": activeTemperatureEvidence,
+                "precipitation": activePrecipitationEvidence
+            ]
+        )
+        let activeFieldsControl = try await weatherExplorationCandidates(
+            fieldEvidence: [
+                "feelsLikeRange": activeTemperatureEvidence,
+                "precipitation": activePrecipitationEvidence
+            ],
+            humidityPercent: 20
+        )
+
+        #expect(!missingHumidityEvidence.isEmpty && !activeFieldsControl.isEmpty)
+        #expect(missingHumidityEvidence.map(\.id) == activeFieldsControl.map(\.id))
+        #expect(missingHumidityEvidence.first?.garmentIDs.contains("weather-light-top") == true)
+    }
+
+    @Test func weatherFieldConfidenceBoundaryDoesNotOverrideAt049ButDoesAt05() async throws {
+        let belowThresholdEvidence = StylingSceneFieldEvidence(source: .weatherAPI, confidence: 0.49)
+        let thresholdEvidence = StylingSceneFieldEvidence(source: .weatherAPI, confidence: 0.5)
+        let belowThreshold = try await weatherExplorationCandidates(
+            fieldEvidence: ["feelsLikeRange": belowThresholdEvidence],
+            humidityPercent: 20,
+            precipitation: StylingPrecipitation(probabilityPercent: 0, isRaining: false)
+        )
+        let atThreshold = try await weatherExplorationCandidates(
+            fieldEvidence: ["feelsLikeRange": thresholdEvidence],
+            humidityPercent: 20,
+            precipitation: StylingPrecipitation(probabilityPercent: 0, isRaining: false)
+        )
+        let legacy = try await legacyWeatherExplorationCandidates()
+
+        #expect(!belowThreshold.isEmpty && !atThreshold.isEmpty && !legacy.isEmpty)
+        #expect(belowThreshold.map(\.id) == legacy.map(\.id))
+        #expect(atThreshold.map(\.id) != legacy.map(\.id))
+        #expect(belowThreshold.first?.garmentIDs.contains("weather-warm-top") == true)
+        #expect(atThreshold.first?.garmentIDs.contains("weather-light-top") == true)
     }
 }
