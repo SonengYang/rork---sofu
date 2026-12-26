@@ -165,7 +165,10 @@ struct StylingSceneWeather: Codable, Hashable, Sendable {
     }
 
     func isFresh(at date: Date = Date()) -> Bool {
-        validUntil.map { date <= $0 } ?? true
+        guard date.timeIntervalSinceReferenceDate.isFinite else { return false }
+        guard let validUntil else { return true }
+        guard validUntil.timeIntervalSinceReferenceDate.isFinite else { return false }
+        return date <= validUntil
     }
 
     /// Structured weather facts are usable only when their own field evidence exists

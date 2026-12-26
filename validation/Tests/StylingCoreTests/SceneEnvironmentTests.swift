@@ -2311,3 +2311,32 @@ extension SceneEnvironmentTests {
         #expect(!StylingSceneFieldEvidence(source: .weatherAPI, confidence: 1, validFrom: now.addingTimeInterval(60)).isValid(at: now))
     }
 }
+
+
+extension SceneEnvironmentTests {
+    @Test func weatherSnapshotRejectsMutatedNonFiniteValidityDates() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let future = now.addingTimeInterval(60)
+        let past = now.addingTimeInterval(-60)
+        let nan = Date(timeIntervalSinceReferenceDate: .nan)
+        let positiveInfinity = Date(timeIntervalSinceReferenceDate: .infinity)
+        let negativeInfinity = Date(timeIntervalSinceReferenceDate: -.infinity)
+
+        #expect(StylingSceneWeather(validUntil: future).isFresh(at: now))
+        #expect(StylingSceneWeather(validUntil: now).isFresh(at: now))
+        #expect(!StylingSceneWeather(validUntil: past).isFresh(at: now))
+
+        #expect(!StylingSceneWeather(validUntil: nan).isFresh(at: now))
+        #expect(!StylingSceneWeather(validUntil: positiveInfinity).isFresh(at: now))
+        #expect(!StylingSceneWeather(validUntil: negativeInfinity).isFresh(at: now))
+
+        var mutated = StylingSceneWeather(validUntil: future)
+        mutated.validUntil = positiveInfinity
+        #expect(!mutated.isFresh(at: now))
+
+        #expect(!StylingSceneWeather().isFresh(at: nan))
+        #expect(!StylingSceneWeather().isFresh(at: positiveInfinity))
+        #expect(!StylingSceneWeather().isFresh(at: negativeInfinity))
+        #expect(StylingSceneWeather().isFresh(at: now))
+    }
+}
