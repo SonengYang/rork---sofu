@@ -374,3 +374,26 @@ extension StylingFeedbackLearningTests {
         }
     }
 }
+
+
+extension StylingFeedbackLearningTests {
+    @Test func mutatedOutOfRangeConfidenceCannotCreateLearningRecords() {
+        let invalidConfidences: [Double] = [
+            1.01, -0.01, .nan, .infinity, -.infinity
+        ]
+        let events = invalidConfidences.enumerated().map { index, confidence in
+            var mutated = event("mutated-confidence-\(index)")
+            mutated.confidence = confidence
+            return mutated
+        }
+
+        let result = StylingFeedbackLearner.learn(
+            events: events, userID: "user-1", scene: "通勤", asOf: now
+        )
+
+        #expect(result.records.isEmpty)
+        #expect(result.ignoredEventCount == invalidConfidences.count)
+        #expect(result.positiveStyles.isEmpty)
+        #expect(result.negativeStyles.isEmpty)
+    }
+}
