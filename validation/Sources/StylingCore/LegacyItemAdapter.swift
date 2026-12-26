@@ -173,7 +173,7 @@ enum LegacyItemAdapter {
             length: length,
             fabric: unresolved.contains("fabric") ? nil : (nonEmpty(item.material) ?? nonEmpty(item.fabric)),
             materialFeel: known(nonEmpty(item.materialFeel), "materialFeel"),
-            garmentKind: item.kind,
+            garmentKind: known(nonEmpty(item.kind), "kind"),
             styleName: known(nonEmpty(item.styleName), "styleName"),
             legacyTags: unresolved.contains("tags") ? nil : item.tags,
             collar: known(nonEmpty(item.collar), "collar"),

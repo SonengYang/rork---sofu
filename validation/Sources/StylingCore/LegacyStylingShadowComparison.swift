@@ -66,6 +66,15 @@ struct LegacyShadowComparisonRecord: Codable, Hashable, Sendable {
     ]
 }
 
+enum LegacyShadowEvaluationIndex {
+    /// Returns nil for duplicate evaluation identities; never chooses or merges a winner.
+    static func make(_ evaluations: [StylingEvaluation]) -> [String: StylingEvaluation]? {
+        let ids = evaluations.map(\.candidateID)
+        guard Set(ids).count == ids.count else { return nil }
+        return Dictionary(uniqueKeysWithValues: evaluations.map { ($0.candidateID, $0) })
+    }
+}
+
 /// Offline shadow comparison. This opt-in validation API is not used by production routing
 /// and never writes new-engine output into legacy state.
 extension LegacyStylingShadowRunner {
@@ -149,6 +158,7 @@ extension LegacyStylingShadowRunner {
                 let clean = unique?.status == .clean
                 let categoryConfirmed = unique.map {
                     $0.unconfirmedAttributes?.contains("slot") != true
+                        && $0.unconfirmedAttributes?.contains("tags") != true
                 } ?? false
                 return LegacyShadowOwnershipSignal(
                     garmentID: id, sourceRecordCount: records.count,
@@ -159,7 +169,17 @@ extension LegacyStylingShadowRunner {
                 )
             }
 
-            let evaluationByID = Dictionary(uniqueKeysWithValues: result.evaluations.map { ($0.candidateID, $0) })
+            guard let evaluationByID = LegacyShadowEvaluationIndex.make(result.evaluations) else {
+                return LegacyShadowComparisonRecord(
+                    status: .failed, requestID: result.requestID,
+                    comparableDimensions: comparable,
+                    unavailableDimensions: LegacyShadowComparisonRecord.unavailableOldAIDimensions,
+                    candidates: [], profileSignal: nil, ownershipSignals: [], hardConstraintComparisons: [],
+                    ruleScoreDifferences: [], rankingDifferences: [], reasonEvidenceDifferences: [],
+                    diagnostics: ["Offline shadow comparison rejected duplicate evaluation candidate IDs."],
+                    failure: "Duplicate evaluation candidate IDs."
+                )
+            }
             let snapshots = result.candidates.map { candidate in
                 LegacyShadowCandidateSnapshot(
                     candidate: candidate,
@@ -168,11 +188,12 @@ extension LegacyStylingShadowRunner {
                 )
             }
             let ownershipByID = Dictionary(uniqueKeysWithValues: ownership.map { ($0.garmentID, $0) })
-            let hardComparisons = result.candidates.map { candidate -> LegacyShadowHardConstraintComparison in
+            let hardComparisons = result.candidates.compactMap { candidate -> LegacyShadowHardConstraintComparison? in
+                guard let evaluation = evaluationByID[candidate.id] else { return nil }
                 let legacyEligible = !candidate.garmentIDs.isEmpty && candidate.garmentIDs.allSatisfy {
                     ownershipByID[$0]?.eligibleUnderLegacyModel == true
                 }
-                let newHasHardViolation = evaluationByID[candidate.id]?.hasHardViolation ?? false
+                let newHasHardViolation = evaluation.hasHardViolation
                 let mismatch = legacyEligible != !newHasHardViolation
                 let explanation = mismatch
                     ? "legacyModelEligible=\(legacyEligible), newEngineEligible=\(!newHasHardViolation); the two eligibility signals disagree."
@@ -185,6 +206,9 @@ extension LegacyStylingShadowRunner {
                     mismatchExplanation: explanation
                 )
             }
+            let missingEvaluationDiagnostics = result.candidates
+                .filter { evaluationByID[$0.id] == nil }
+                .map { "Shadow comparison unavailable: evaluation missing for candidate \($0.id)." }
             let ownershipMismatches = ownership.filter { !$0.eligibleUnderLegacyModel }
                 .map { "Wardrobe garment \($0.garmentID) is not one uniquely owned, clean, category-confirmed legacy Item." }
             let hardMismatches = hardComparisons.compactMap(\.mismatchExplanation)
@@ -197,7 +221,7 @@ extension LegacyStylingShadowRunner {
                 ownershipSignals: ownership, hardConstraintComparisons: hardComparisons,
                 // Empty means not comparable, not equal: no old AI score/order/reason is fabricated.
                 ruleScoreDifferences: [], rankingDifferences: [], reasonEvidenceDifferences: [],
-                diagnostics: result.diagnostics + ownershipMismatches + hardMismatches,
+                diagnostics: result.diagnostics + ownershipMismatches + hardMismatches + missingEvaluationDiagnostics,
                 failure: nil
             )
         } catch {

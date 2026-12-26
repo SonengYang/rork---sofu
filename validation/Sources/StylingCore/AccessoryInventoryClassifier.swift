@@ -77,16 +77,32 @@ enum AccessoryInventoryClassifier {
                     originalItemID: result.id
                 )
             }
-            if aiInference?.jewelrySubtype != nil, result.jewelrySubtype == nil, evidence["jewelrySubtype"] == nil {
+            let manuallyConfirmedJewelrySubtype =
+                StylingAttributeConfirmation.normalizedState(evidence["jewelrySubtype"]?.confirmationState) == manuallyConfirmed
+                && StylingAttributeConfirmation.isConfirmed("jewelrySubtype", for: garment)
+            if !manuallyConfirmedJewelrySubtype {
+                result.jewelrySubtype = nil
                 evidence["jewelrySubtype"] = aiEvidence("jewelrySubtype", itemID: result.id)
             }
-            if aiInference?.metal != nil, result.metal == nil, evidence["metal"] == nil {
+            let manuallyConfirmedMetal =
+                StylingAttributeConfirmation.normalizedState(evidence["metal"]?.confirmationState) == manuallyConfirmed
+                && StylingAttributeConfirmation.isConfirmed("metal", for: garment)
+            if !manuallyConfirmedMetal {
+                result.metal = nil
                 evidence["metal"] = aiEvidence("metal", itemID: result.id)
             }
-            if aiInference?.hatStyle != nil, result.hatStyle == nil, evidence["hatStyle"] == nil {
+            let manuallyConfirmedHatStyle =
+                StylingAttributeConfirmation.normalizedState(evidence["hatStyle"]?.confirmationState) == manuallyConfirmed
+                && StylingAttributeConfirmation.isConfirmed("hatStyle", for: garment)
+            if !manuallyConfirmedHatStyle {
+                result.hatStyle = nil
                 evidence["hatStyle"] = aiEvidence("hatStyle", itemID: result.id)
             }
-            if aiInference?.glassesStyle != nil, result.glassesStyle == nil, evidence["glassesStyle"] == nil {
+            let manuallyConfirmedGlassesStyle =
+                StylingAttributeConfirmation.normalizedState(evidence["glassesStyle"]?.confirmationState) == manuallyConfirmed
+                && StylingAttributeConfirmation.isConfirmed("glassesStyle", for: garment)
+            if !manuallyConfirmedGlassesStyle {
+                result.glassesStyle = nil
                 evidence["glassesStyle"] = aiEvidence("glassesStyle", itemID: result.id)
             }
             result.fieldEvidence = evidence.isEmpty ? nil : evidence

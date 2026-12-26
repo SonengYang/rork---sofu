@@ -35,6 +35,7 @@ struct LegacyStylingShadowRunner: Sendable {
                 $0.owned &&
                 $0.status == .clean &&
                 $0.unconfirmedAttributes?.contains("slot") != true &&
+                $0.unconfirmedAttributes?.contains("tags") != true &&
                 $0.userDisliked != true
             }.map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first }
