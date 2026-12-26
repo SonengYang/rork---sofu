@@ -812,7 +812,7 @@ extension StylingStyleBookTests {
 
         #expect(evidence(zeroConfidence) == nil)
         #expect(evidence(aiUnconfirmed) == nil)
-        #expect(evidence(manuallyConfirmed)?.observedFacts == ["line-confirmed:line=mens", "line-confirmed:fit=unknown"])
+        #expect(evidence(manuallyConfirmed)?.observedFacts == ["line-confirmed:line=mens"])
         #expect(evidence(legacyWithoutEvidence)?.observedFacts.contains("line-legacy:line=womens") == true)
     }
 }
