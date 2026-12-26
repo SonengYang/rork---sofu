@@ -1,0 +1,219 @@
+import Foundation
+import Testing
+@testable import StylingCore
+
+struct StylingEvaluatorEvidenceTests {
+    private func confirmed(_ field: String, itemID: String) -> StylingAttributeEvidence {
+        StylingAttributeEvidence(
+            attribute: field, source: "manual",
+            confirmationState: "manually_confirmed", confidence: 1,
+            originalItemID: itemID
+        )
+    }
+
+    private func garment(
+        _ id: String,
+        role: StylingGarmentRole,
+        fit: String? = nil,
+        length: String? = nil,
+        waistRise: String? = nil,
+        thickness: String? = nil,
+        materialFeel: String? = nil,
+        colorHex: String? = nil,
+        isAccent: Bool = false,
+        styleCues: [String] = [],
+        confirmedFields: [String] = [],
+        unconfirmedFields: [String] = []
+    ) -> StylingGarment {
+        var value = StylingGarment(id: id, name: id, role: role)
+        value.fit = fit
+        value.length = length
+        value.waistRise = waistRise
+        value.thickness = thickness
+        value.materialFeel = materialFeel
+        value.colorHex = colorHex
+        value.isAccent = isAccent
+        value.styleCues = styleCues
+        var evidence = Dictionary(uniqueKeysWithValues: confirmedFields.map {
+            ($0, confirmed($0, itemID: id))
+        })
+        for field in unconfirmedFields {
+            evidence[field] = StylingAttributeEvidence(
+                attribute: field, source: "ai_recognition",
+                confirmationState: "ai_unconfirmed", confidence: 0,
+                originalItemID: id
+            )
+        }
+        value.fieldEvidence = evidence.isEmpty ? nil : evidence
+        return value
+    }
+
+    private func personalFit(
+        _ garments: [StylingGarment],
+        body: BodyProportionProfile? = nil,
+        preferences: StylingPreferenceProfile = StylingPreferenceProfile()
+    ) -> [StylingPersonalFitEvidence] {
+        StylingPersonalFitEvaluator.evaluate(garments: garments, body: body, preferences: preferences)
+    }
+
+    private func aesthetic(
+        _ garments: [StylingGarment],
+        body: BodyProportionProfile? = nil,
+        preferences: StylingPreferenceProfile = StylingPreferenceProfile(),
+        profileEvidence: [StylingProfileEvidence] = []
+    ) -> [StylingOutfitAestheticEvidence] {
+        StylingOutfitAestheticEvaluator.evaluate(
+            candidate: StylingCandidate(garmentIDs: garments.map(\.id), styleDirection: "日常"),
+            garments: garments, body: body, preferences: preferences,
+            profileEvidence: profileEvidence
+        )
+    }
+
+    @Test func personalFitBodyConfidenceBoundaryAndMissingProfileRemainEvidenceBased() {
+        let top = garment("fit-top", role: .top, length: "短款", confirmedFields: ["length"])
+        let bottom = garment("fit-bottom", role: .bottom, waistRise: "高腰", confirmedFields: ["waistRise"])
+        let low = BodyProportionProfile(torsoToLegs: 1.1, preferredEmphasis: ["腰线"], confidence: 0.44)
+        let boundary = BodyProportionProfile(torsoToLegs: 1.1, preferredEmphasis: ["腰线"], confidence: 0.45)
+
+        #expect(personalFit([top, bottom], body: nil).isEmpty)
+        #expect(personalFit([top, bottom], body: low).isEmpty)
+        let waist = personalFit([top, bottom], body: boundary).first { $0.id == "personal-fit-waistline" }
+        #expect(waist?.garmentIDs == ["fit-top", "fit-bottom"])
+        #expect(waist?.bodyFacts == ["torsoToLegs=1.10"])
+        #expect(waist?.garmentFacts == ["fit-top:length=短款", "fit-bottom:waistRise=高腰"])
+        #expect(waist?.preferenceFacts == ["preferredEmphasis=waist"])
+    }
+
+    @Test func personalFitRequiresConfirmedLengthAndWaistRiseAndKeepsPreferenceDirectionSoft() {
+        let top = garment("waist-top", role: .top, length: "短款", confirmedFields: ["length"])
+        let aiBottom = garment("waist-bottom", role: .bottom, waistRise: "高腰", unconfirmedFields: ["waistRise"])
+        let body = BodyProportionProfile(torsoToLegs: 1.05, preferredEmphasis: ["腰线"], confidence: 0.8)
+        #expect(personalFit([top, aiBottom], body: body).first { $0.id == "personal-fit-waistline" } == nil)
+
+        let manualBottom = garment("waist-bottom", role: .bottom, waistRise: "高腰", confirmedFields: ["waistRise"])
+        let preferred = personalFit([top, manualBottom], body: body).first { $0.id == "personal-fit-waistline" }
+        #expect(preferred?.garmentIDs == ["waist-top", "waist-bottom"])
+        #expect(preferred?.garmentFacts.contains("waist-bottom:waistRise=高腰") == true)
+        #expect(preferred?.preferenceFacts == ["preferredEmphasis=waist"])
+
+        let avoidBody = BodyProportionProfile(torsoToLegs: 1.05, avoidEmphasis: ["腰线"], confidence: 0.8)
+        let avoided = personalFit([top, manualBottom], body: avoidBody).first { $0.id == "personal-fit-waistline" }
+        #expect(avoided?.preferenceFacts == ["avoidEmphasis=waist"])
+        #expect(avoided?.suggestion.contains("弱化腰线") == true)
+        #expect(avoided?.garmentIDs == preferred?.garmentIDs)
+    }
+
+    @Test func personalFitHistoricalWeightBoundaryAndGrowthRequireConfirmedMatchingFacts() {
+        let fit = garment("history-fit", role: .top, fit: "relaxed", confirmedFields: ["fit"])
+        let below = personalFit([fit], preferences: StylingPreferenceProfile(styleTrackFitWeights: ["relaxed": 0.199]))
+        let at = personalFit([fit], preferences: StylingPreferenceProfile(
+            styleTrackFitWeights: ["relaxed": 0.2], styleDNAGrowth: ["relaxed"]
+        ))
+        #expect(below.isEmpty)
+        let history = at.first { $0.id == "personal-fit-history-history-fit" }
+        let growth = at.first { $0.id == "personal-fit-growth-history-fit" }
+        #expect(history?.garmentIDs == ["history-fit"])
+        #expect(history?.garmentFacts == ["history-fit:fit=relaxed"])
+        #expect(history?.preferenceFacts == ["historicalFit=relaxed", "weight=0.20"])
+        #expect(growth?.garmentIDs == ["history-fit"])
+        #expect(growth?.garmentFacts == ["history-fit:relaxed"])
+        #expect(growth?.preferenceFacts == ["relaxed"])
+        let unmatched = personalFit([fit], preferences: StylingPreferenceProfile(styleDNAGrowth: ["formal"]))
+        #expect(unmatched.first { $0.id == "personal-fit-growth-history-fit" } == nil)
+
+        let aiFit = garment("ai-fit", role: .top, fit: "relaxed", unconfirmedFields: ["fit"])
+        let aiEvidence = personalFit([aiFit], preferences: StylingPreferenceProfile(
+            styleTrackFitWeights: ["relaxed": 0.8], styleDNAGrowth: ["relaxed"]
+        ))
+        #expect(aiEvidence.isEmpty)
+    }
+
+    @Test func outfitVisualCenterAndColorHierarchyRequireObservedFacts() {
+        let plain = garment("plain-top", role: .top)
+        #expect(aesthetic([plain]).first { $0.id == "outfit-visual-center" } == nil)
+        let accentOne = garment("accent-one", role: .top, isAccent: true)
+        let one = aesthetic([accentOne]).first { $0.id == "outfit-visual-center" }
+        #expect(one?.garmentIDs == ["accent-one"])
+        #expect(one?.observedFacts == ["accent-one:isAccent=true"])
+        let accentTwo = garment("accent-two", role: .bottom, isAccent: true)
+        let many = aesthetic([accentOne, accentTwo]).first { $0.id == "outfit-visual-center" }
+        #expect(many?.garmentIDs == ["accent-one", "accent-two"])
+        #expect(many?.observedFacts == ["accent-one:isAccent=true", "accent-two:isAccent=true"])
+
+        #expect(aesthetic([garment("single-color", role: .top, colorHex: "#000000")])
+            .first { $0.id == "outfit-color-hierarchy" } == nil)
+        #expect(aesthetic([
+            garment("valid-color", role: .top, colorHex: "#000000"),
+            garment("invalid-color", role: .bottom, colorHex: "not-a-hex-color")
+        ]).first { $0.id == "outfit-color-hierarchy" } == nil)
+    }
+
+    @Test func outfitSilhouetteAndProfileProportionUseOnlyConfirmedGarmentFacts() {
+        let topOnly = garment("rhythm-top", role: .top, fit: "relaxed", confirmedFields: ["fit"])
+        let lowerUnknown = garment("rhythm-bottom", role: .bottom)
+        let oneSided = aesthetic([topOnly, lowerUnknown]).first { $0.id == "outfit-silhouette-rhythm" }
+        #expect(oneSided?.garmentIDs == ["rhythm-top", "rhythm-bottom"])
+        #expect(oneSided?.observedFacts.contains("rhythm-top:fit=relaxed,length=unknown") == true)
+        #expect(oneSided?.observedFacts.contains("rhythm-bottom:fit=unknown,waistRise=unknown") == true)
+        #expect(aesthetic([garment("empty-top", role: .top), garment("empty-bottom", role: .bottom)])
+            .first { $0.id == "outfit-silhouette-rhythm" } == nil)
+
+        let top = garment("proportion-top", role: .top, length: "短款", confirmedFields: ["length"])
+        let bottom = garment("proportion-bottom", role: .bottom, waistRise: "高腰", confirmedFields: ["waistRise"])
+        let body = BodyProportionProfile(torsoToLegs: 1.1, preferredEmphasis: ["腰线"], confidence: 0.7)
+        let proportion = aesthetic([top, bottom], body: body)
+            .first { $0.id == "outfit-profile-proportion-context" }
+        #expect(proportion?.garmentIDs == ["proportion-top", "proportion-bottom"])
+        #expect(proportion?.observedFacts.contains("proportion-top:length=短款") == true)
+        #expect(proportion?.observedFacts.contains("proportion-bottom:waistRise=高腰") == true)
+        #expect(proportion?.observedFacts.contains("torsoToLegs=1.10") == true)
+        #expect(aesthetic([top, bottom], body: nil)
+            .first { $0.id == "outfit-profile-proportion-context" } == nil)
+    }
+
+    @Test func outfitMaterialLayeringCoversThicknessProgressionMixedAndTouchOnly() {
+        let lightTop = garment("layer-top", role: .top, thickness: "轻薄", confirmedFields: ["thickness"])
+        let mediumOuter = garment("layer-outer", role: .outerwear, thickness: "中等", confirmedFields: ["thickness"])
+        let progression = aesthetic([lightTop, mediumOuter]).first { $0.id == "outfit-material-layering" }
+        #expect(progression?.garmentIDs == ["layer-top", "layer-outer"])
+        #expect(progression?.observedFacts.contains("layer-top:thickness=1") == true)
+        #expect(progression?.observedFacts.contains("layer-outer:thickness=2") == true)
+
+        let heavyTop = garment("mixed-top", role: .top, thickness: "厚重", confirmedFields: ["thickness"])
+        let thinOuter = garment("mixed-outer", role: .outerwear, thickness: "轻薄", confirmedFields: ["thickness"])
+        let mixed = aesthetic([heavyTop, thinOuter]).first { $0.id == "outfit-material-layering" }
+        #expect(mixed?.garmentIDs == ["mixed-top", "mixed-outer"])
+        #expect(mixed?.observedFacts.contains("mixed-top:thickness=3") == true)
+        #expect(mixed?.observedFacts.contains("mixed-outer:thickness=1") == true)
+
+        let crisp = garment("feel-crisp", role: .top, materialFeel: "crisp", confirmedFields: ["materialFeel"])
+        let soft = garment("feel-soft", role: .bottom, materialFeel: "soft", confirmedFields: ["materialFeel"])
+        let touchOnly = aesthetic([crisp, soft]).first { $0.id == "outfit-material-layering" }
+        #expect(touchOnly?.garmentIDs == ["feel-crisp", "feel-soft"])
+        #expect(touchOnly?.observedFacts.contains("materialFeelFamilies=fluid,structured") == true)
+    }
+
+    @Test func outfitStyleFusionAndProfileContinuityRemainEvidenceOnly() {
+        let top = garment("fusion-top", role: .top, styleCues: ["极简"])
+        let bottom = garment("fusion-bottom", role: .bottom, styleCues: ["复古"])
+        let fusion = aesthetic([top, bottom]).first { $0.id == "outfit-style-fusion" }
+        #expect(fusion?.garmentIDs == ["fusion-top", "fusion-bottom"])
+        #expect(fusion?.observedFacts.contains("fusion-top:styleCues=极简") == true)
+        #expect(fusion?.observedFacts.contains("fusion-bottom:styleCues=复古") == true)
+        #expect(aesthetic([top, garment("no-cue", role: .bottom)])
+            .first { $0.id == "outfit-style-fusion" } == nil)
+
+        let history = StylingProfileEvidence(
+            id: "profile-history-style-track", domain: "historicalStyle",
+            scoreDelta: 0, confidence: 0.8,
+            matchedFacts: ["history-fit=relaxed"], explanation: "历史偏好证据。"
+        )
+        let continuity = aesthetic([top, bottom], profileEvidence: [history])
+            .first { $0.id == "outfit-profile-continuity" }
+        #expect(continuity?.score == nil)
+        #expect(continuity?.dimension == .personalStyle)
+        #expect(continuity?.garmentIDs == ["fusion-top", "fusion-bottom"])
+        #expect(continuity?.observedFacts == ["history-fit=relaxed"])
+        #expect(aesthetic([top, bottom]).first { $0.id == "outfit-profile-continuity" } == nil)
+    }
+}

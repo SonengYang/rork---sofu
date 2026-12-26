@@ -297,7 +297,9 @@ enum LegacyStylingInputAdapter {
         let source = [outdoor, commuteLength].compactMap { $0 }.joined(separator: " ")
         let digits = source.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
         guard let value = digits.first, value > 0 else { return nil }
-        if source.contains("小时") || source.lowercased().contains("hour") { return min(1440, value * 60) }
+        if source.contains("小时") || source.lowercased().contains("hour") {
+            return value >= 24 ? 1440 : min(1440, value * 60)
+        }
         return min(1440, value)
     }
 

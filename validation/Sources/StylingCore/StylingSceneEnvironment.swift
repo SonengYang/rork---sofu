@@ -476,6 +476,20 @@ struct StylingTravelContext: Codable, Hashable, Sendable {
     var expectedOutdoorExposureMinutes: Int?
     var evidence: [String: StylingSceneFieldEvidence]
 
+    private enum CodingKeys: String, CodingKey {
+        case commuteMode, activityLevel, expectedOutdoorExposureMinutes, evidence
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            commuteMode: try container.decode(CommuteMode.self, forKey: .commuteMode),
+            activityLevel: try container.decode(ActivityLevel.self, forKey: .activityLevel),
+            expectedOutdoorExposureMinutes: try container.decodeIfPresent(Int.self, forKey: .expectedOutdoorExposureMinutes),
+            evidence: try container.decode([String: StylingSceneFieldEvidence].self, forKey: .evidence)
+        )
+    }
+
     init(
         commuteMode: CommuteMode = .unknown,
         activityLevel: ActivityLevel = .unknown,

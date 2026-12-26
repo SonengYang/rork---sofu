@@ -207,7 +207,12 @@ struct TravelPackingPlanner: Sendable {
 
         for assessment in accessoryAssessments.sorted(by: { $0.ruleID < $1.ruleID }) {
             guard assessment.state == .missing || assessment.state == .unknown else { continue }
-            let verifiedMissing = assessment.state == .missing && assessment.coverage.isVerifiedComplete
+            let classifiedKind = AccessoryInventoryClassifier.kind(forSuggestedType: assessment.suggestedType)
+            let verifiedMissing = assessment.state == .missing
+                && assessment.coverage.isVerifiedComplete
+                && assessment.matchedKind != nil
+                && classifiedKind == assessment.matchedKind
+                && assessment.matchedGarmentIDs.isEmpty
             let certainty: TravelPackingMissingCertainty = verifiedMissing ? .confirmed : .unknown
             let evidenceIDs = (
                 ["accessory-rule:\(assessment.ruleID)"]

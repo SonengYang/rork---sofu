@@ -2019,3 +2019,35 @@ struct SceneEnvironmentTests {
         }
     }
 }
+
+
+extension SceneEnvironmentTests {
+    @Test func travelContextCodableDecodeUsesSameOutdoorExposureBoundsAsInitializer() throws {
+        let encoded = try JSONEncoder().encode(StylingTravelContext(expectedOutdoorExposureMinutes: 25))
+        var payload = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+
+        payload["expectedOutdoorExposureMinutes"] = -60
+        let negative = try JSONDecoder().decode(
+            StylingTravelContext.self,
+            from: JSONSerialization.data(withJSONObject: payload)
+        )
+        #expect(negative.expectedOutdoorExposureMinutes == 0)
+
+        payload["expectedOutdoorExposureMinutes"] = 2000
+        let excessive = try JSONDecoder().decode(
+            StylingTravelContext.self,
+            from: JSONSerialization.data(withJSONObject: payload)
+        )
+        #expect(excessive.expectedOutdoorExposureMinutes == 1440)
+
+        payload["expectedOutdoorExposureMinutes"] = 25
+        let normal = try JSONDecoder().decode(
+            StylingTravelContext.self,
+            from: JSONSerialization.data(withJSONObject: payload)
+        )
+        #expect(normal.expectedOutdoorExposureMinutes == 25)
+        #expect(normal.commuteMode == .unknown)
+        #expect(normal.activityLevel == .unknown)
+        #expect(normal.evidence.isEmpty)
+    }
+}

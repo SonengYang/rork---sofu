@@ -544,3 +544,48 @@ struct TravelPackingPlannerTests {
     }
 
 }
+
+
+extension TravelPackingPlannerTests {
+    @Test func accessoryMissingCertaintyRequiresMatchedKindAndNoMatchedGarments() async throws {
+        let coverage = AccessoryInventoryCoverage(state: .complete, scope: "全部衣橱配饰", evidence: [
+            AccessoryInventoryCoverageEvidence(
+                source: "synthetic-user-confirmation",
+                statement: "已逐项核对配饰库存。",
+                confirmationState: "manually_confirmed",
+                id: "coverage-valid-1"
+            )
+        ])
+        let invalidAssessments = [
+            AccessoryInventoryAssessment(
+                ruleID: "missing-kind", suggestedType: "围巾", matchedKind: nil,
+                state: .missing, triggerCondition: [:],
+                ruleProvenance: KnowledgeProvenance(source: "synthetic-test"),
+                coverage: coverage
+            ),
+            AccessoryInventoryAssessment(
+                ruleID: "mismatched-kind", suggestedType: "围巾", matchedKind: .belt,
+                state: .missing, triggerCondition: [:],
+                ruleProvenance: KnowledgeProvenance(source: "synthetic-test"),
+                coverage: coverage
+            ),
+            AccessoryInventoryAssessment(
+                ruleID: "matched-garment-present", suggestedType: "围巾", matchedKind: .scarf,
+                state: .missing, matchedGarmentIDs: ["scarf-item"],
+                triggerCondition: [:],
+                ruleProvenance: KnowledgeProvenance(source: "synthetic-test"),
+                coverage: coverage
+            )
+        ]
+
+        let result = try await TravelPackingPlanner().plan(
+            garments: basicWardrobe(),
+            preferences: StylingPreferenceProfile(),
+            request: request(days: 1, plans: [day(1)]),
+            accessoryAssessments: invalidAssessments
+        )
+        #expect(result.missingHints.count == 3)
+        #expect(result.missingHints.allSatisfy { $0.certainty == .unknown })
+        #expect(result.missingHints.allSatisfy { $0.message.contains("暂不能判断是否缺少") })
+    }
+}
