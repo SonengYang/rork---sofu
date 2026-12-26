@@ -96,4 +96,27 @@ struct StylingFeedbackCodableBoundaryTests {
         let decoded = try decoder.decode(StylingGarment.self, from: encoder.encode(garment))
         #expect(decoded.fieldConfidence["vision"] == 0)
     }
+    @Test func feedbackTargetDecodingNormalizesBlankIdentifierAndAttribute() throws {
+        var payload = try eventPayload()
+        let target = try #require(payload["target"] as? [String: Any])
+        var changed = target
+        changed["identifier"] = "  \n "
+        changed["attribute"] = " \t "
+        let blankDecoded = try JSONDecoder().decode(
+            StylingFeedbackTarget.self,
+            from: JSONSerialization.data(withJSONObject: changed)
+        )
+        #expect(blankDecoded.identifier == nil)
+        #expect(blankDecoded.attribute == nil)
+
+        changed["identifier"] = "  Cityboy  "
+        changed["attribute"] = " silhouette "
+        let populatedDecoded = try JSONDecoder().decode(
+            StylingFeedbackTarget.self,
+            from: JSONSerialization.data(withJSONObject: changed)
+        )
+        #expect(populatedDecoded.identifier == "Cityboy")
+        #expect(populatedDecoded.attribute == "silhouette")
+    }
+
 }

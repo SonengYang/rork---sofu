@@ -329,3 +329,59 @@ extension StylingEvaluatorEvidenceTests {
         })
     }
 }
+
+
+extension StylingEvaluatorEvidenceTests {
+    @Test func mutatedNonFiniteBodyConfidenceCannotEnableBodyEvidence() async throws {
+        let top = garment(
+            "finite-body-top", role: .top, fit: "regular", length: "短款",
+            confirmedFields: ["fit", "length"]
+        )
+        let bottom = garment(
+            "finite-body-bottom", role: .bottom, fit: "regular", waistRise: "高腰",
+            confirmedFields: ["fit", "waistRise"]
+        )
+        let garments = [top, bottom]
+        let candidate = StylingCandidate(garmentIDs: garments.map(\.id), styleDirection: "日常")
+        let request = StylingRequest()
+        let preferences = StylingPreferenceProfile()
+
+        for confidence in [Double.infinity, Double.nan, -Double.infinity] {
+            var body = BodyProportionProfile(
+                torsoToLegs: 1.1, preferredEmphasis: ["腰线"], confidence: 0.8
+            )
+            body.confidence = confidence
+            #expect(personalFit(garments, body: body).isEmpty)
+            #expect(aesthetic(garments, body: body)
+                .first { $0.id == "outfit-profile-proportion-context" } == nil)
+            #expect(StylingStyleBookEvaluator.evaluate(
+                garments: garments, body: body, request: request
+            ).first { $0.id == "proportion-measured-body-context" } == nil)
+
+            let evaluation = try await StylingRuleEvaluator().evaluate(
+                candidate, garments: garments, preferences: preferences,
+                body: body, request: request
+            )
+            let proportion = try #require(evaluation.dimensionScores.first { $0.dimension == .proportion })
+            #expect(!proportion.explanation.contains("实测腿身比例"))
+        }
+
+        let validBody = BodyProportionProfile(
+            torsoToLegs: 1.1, preferredEmphasis: ["腰线"], confidence: 0.8
+        )
+        #expect(personalFit(garments, body: validBody)
+            .contains { $0.id == "personal-fit-waistline" })
+        #expect(aesthetic(garments, body: validBody)
+            .contains { $0.id == "outfit-profile-proportion-context" })
+        #expect(StylingStyleBookEvaluator.evaluate(
+            garments: garments, body: validBody, request: request
+        ).contains { $0.id == "proportion-measured-body-context" })
+
+        let validEvaluation = try await StylingRuleEvaluator().evaluate(
+            candidate, garments: garments, preferences: preferences,
+            body: validBody, request: request
+        )
+        let validProportion = try #require(validEvaluation.dimensionScores.first { $0.dimension == .proportion })
+        #expect(validProportion.explanation.contains("实测腿身比例"))
+    }
+}

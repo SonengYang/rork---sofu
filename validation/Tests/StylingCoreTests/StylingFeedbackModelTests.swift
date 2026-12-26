@@ -259,4 +259,44 @@ struct StylingFeedbackModelTests {
         #expect(duplicated.resolvingOriginalItems(from: sourceItems()) == nil)
         #expect(StylingFeedbackLedger(events: [duplicated]).events.isEmpty)
     }
+    @Test func feedbackLedgerDecodingReappliesIdentityAndDeduplicationGuards() throws {
+        let original = event()
+        var duplicateID = event(id: original.feedbackID, target: StylingFeedbackTarget(level: .detail, identifier: "color"))
+        duplicateID.occurredAt = original.occurredAt.addingTimeInterval(10)
+        var semanticRetry = event(id: "semantic-retry")
+        semanticRetry.occurredAt = original.occurredAt.addingTimeInterval(1)
+        let invalidIdentity = StylingFeedbackEvent(
+            feedbackID: "invalid-identity", userID: "", candidateID: "candidate-1",
+            outfitSignature: "shirt|trousers", garmentIDs: ["shirt", "trousers"],
+            action: .liked, occurredAt: original.occurredAt
+        )
+        let sourceEvents = [original, duplicateID, semanticRetry, invalidIdentity]
+        let encodedEvents = try sourceEvents.map {
+            try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode($0)) as? [String: Any])
+        }
+        let data = try JSONSerialization.data(withJSONObject: ["events": encodedEvents])
+        let decoded = try JSONDecoder().decode(StylingFeedbackLedger.self, from: data)
+        let directlyInitialized = StylingFeedbackLedger(events: sourceEvents)
+        #expect(decoded.events == directlyInitialized.events)
+        #expect(decoded.events == [original])
+    }
+
+    @Test func feedbackLedgerAppendRejectsNonFiniteOccurredAt() {
+        let invalidDates = [
+            Date(timeIntervalSinceReferenceDate: .infinity),
+            Date(timeIntervalSinceReferenceDate: -.infinity),
+            Date(timeIntervalSinceReferenceDate: .nan)
+        ]
+        for (index, date) in invalidDates.enumerated() {
+            var invalid = event(id: "non-finite-\(index)")
+            invalid.occurredAt = date
+            var ledger = StylingFeedbackLedger()
+            #expect(ledger.append(invalid) == .invalid)
+            #expect(ledger.events.isEmpty)
+        }
+        var validLedger = StylingFeedbackLedger()
+        #expect(validLedger.append(event(id: "finite-event")) == .inserted)
+        #expect(validLedger.events.count == 1)
+    }
+
 }
