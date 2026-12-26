@@ -574,3 +574,19 @@ extension StylingModelDecodingTests {
         #expect(StylingAttributeConfirmation.isConfirmed("kind", for: legacy))
     }
 }
+
+
+extension StylingModelDecodingTests {
+    @Test func confirmationGateRejectsOutOfRangeMutatedFieldConfidence() {
+        func garment(_ confidence: Double) -> StylingGarment {
+            var item = StylingGarment(id: "mutated-confidence", name: "上衣", role: .top, silhouette: "relaxed")
+            item.fieldConfidence["silhouette"] = confidence
+            return item
+        }
+        #expect(!StylingAttributeConfirmation.isConfirmed("silhouette", for: garment(0)))
+        #expect(StylingAttributeConfirmation.isConfirmed("silhouette", for: garment(0.5)))
+        #expect(StylingAttributeConfirmation.isConfirmed("silhouette", for: garment(1)))
+        #expect(!StylingAttributeConfirmation.isConfirmed("silhouette", for: garment(1.01)))
+        #expect(!StylingAttributeConfirmation.isConfirmed("silhouette", for: garment(-0.01)))
+    }
+}

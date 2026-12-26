@@ -157,3 +157,118 @@ extension StylingRecommendationReasonTests {
         #expect(reason != nil)
     }
 }
+
+
+extension StylingRecommendationReasonTests {
+    @Test func recommendationReasonsRejectNonFiniteSourceEvidenceConfidence() {
+        let visual = StylingDimensionScore(dimension: .visualHarmony, score: 82, confidence: 0.9, explanation: "视觉评价")
+        let personal = StylingDimensionScore(dimension: .personalStyle, score: 84, confidence: 0.9, explanation: "个人评价")
+        let proportion = StylingDimensionScore(dimension: .proportion, score: 80, confidence: 0.9, explanation: "比例评价")
+
+        let badBook = StylingStyleBookEvidence(id: "bad-book", domain: "color", dimension: .visualHarmony,
+            score: 88, confidence: .nan, garmentIDs: ["top-1"], observedFacts: ["top-1:white"], guidance: "配色清晰")
+        let goodBook = StylingStyleBookEvidence(id: "good-book", domain: "color", dimension: .visualHarmony,
+            score: 88, confidence: 0.8, garmentIDs: ["top-1"], observedFacts: ["top-1:white"], guidance: "配色清晰")
+        let badAnchor = StylingAnchorEvidence(anchorID: "bad-anchor", dimension: .visualHarmony,
+            parameterKey: "palette", expectedValue: "light", observedValues: ["top-1:white"], score: 90,
+            confidence: .infinity, explanation: "色彩匹配")
+        let goodAnchor = StylingAnchorEvidence(anchorID: "good-anchor", dimension: .visualHarmony,
+            parameterKey: "palette", expectedValue: "light", observedValues: ["top-1:white"], score: 90,
+            confidence: 0.8, explanation: "色彩匹配")
+        let badProfile = StylingProfileEvidence(id: "bad-profile", domain: "history", scoreDelta: 2,
+            confidence: -.infinity, matchedFacts: ["极简"], explanation: "档案匹配")
+        let goodProfile = StylingProfileEvidence(id: "good-profile", domain: "history", scoreDelta: 2,
+            confidence: 0.8, matchedFacts: ["极简"], explanation: "档案匹配")
+        let badFit = StylingPersonalFitEvidence(id: "bad-fit", domain: "proportion", confidence: .nan,
+            garmentIDs: ["top-1"], bodyFacts: ["torsoToLegs=0.7"], garmentFacts: ["top:length=short"],
+            preferenceFacts: [], suggestion: "短上衣形成腰线")
+        let goodFit = StylingPersonalFitEvidence(id: "good-fit", domain: "proportion", confidence: 0.8,
+            garmentIDs: ["top-1"], bodyFacts: ["torsoToLegs=0.7"], garmentFacts: ["top:length=short"],
+            preferenceFacts: [], suggestion: "短上衣形成腰线")
+        let badFeedback = StylingFeedbackEvaluationEvidence(id: "bad-feedback", feedbackIDs: ["bad-event"],
+            target: StylingFeedbackTarget(level: .style, identifier: "极简"), dimension: .personalStyle,
+            scene: "通勤", occurredAt: Date(), confidence: .infinity, scoreDelta: 0.6, explanation: "反馈")
+        let goodFeedback = StylingFeedbackEvaluationEvidence(id: "good-feedback", feedbackIDs: ["good-event"],
+            target: StylingFeedbackTarget(level: .style, identifier: "极简"), dimension: .personalStyle,
+            scene: "通勤", occurredAt: Date(), confidence: 0.8, scoreDelta: 0.6, explanation: "反馈")
+
+        func generate(book: [StylingStyleBookEvidence]? = nil, anchors: [StylingAnchorEvidence]? = nil,
+                      profile: [StylingProfileEvidence]? = nil, fit: [StylingPersonalFitEvidence]? = nil,
+                      feedback: [StylingFeedbackEvaluationEvidence]? = nil,
+                      scores: [StylingDimensionScore]) -> [StylingReasonEvidence] {
+            StylingRecommendationReasonGenerator.generate(candidate: candidate(),
+                evaluation: evaluation(styleBook: book, anchors: anchors, profile: profile, fit: fit,
+                                       feedback: feedback, scores: scores), request: StylingRequest())
+        }
+
+        let badBookReasons = generate(book: [badBook], feedback: [goodFeedback], scores: [visual, personal])
+        #expect(!badBookReasons.contains { $0.sourceEvidenceIDs?.contains("stylebook:bad-book") == true })
+        #expect(badBookReasons.contains { $0.sourceEvidenceIDs == ["feedback:good-event"] })
+        #expect(generate(book: [goodBook], scores: [visual]).contains { $0.sourceEvidenceIDs == ["stylebook:good-book"] })
+        #expect(!generate(anchors: [badAnchor], scores: [visual]).contains { $0.reasonKind == .styleAnchorMatch })
+        #expect(generate(anchors: [goodAnchor], scores: [visual]).contains { $0.sourceEvidenceIDs == ["anchor:good-anchor:palette"] })
+        #expect(!generate(profile: [badProfile], scores: [personal]).contains { $0.reasonKind == .personalProfileMatch })
+        #expect(generate(profile: [goodProfile], scores: [personal]).contains { $0.sourceEvidenceIDs == ["style-profile:good-profile"] })
+        #expect(!generate(fit: [badFit], scores: [proportion]).contains { $0.reasonKind == .personalFit })
+        #expect(generate(fit: [goodFit], scores: [proportion]).contains { $0.sourceEvidenceIDs == ["personal-fit:good-fit"] })
+        #expect(!generate(feedback: [badFeedback], scores: [personal]).contains { $0.reasonKind == .feedbackPreference })
+        #expect(generate(feedback: [goodFeedback], scores: [personal]).contains { $0.sourceEvidenceIDs == ["feedback:good-event"] })
+    }
+
+    @Test func recommendationReasonsRejectNonFiniteEvidenceScoresAndDeltas() {
+        let visual = StylingDimensionScore(dimension: .visualHarmony, score: 82, confidence: 0.9, explanation: "视觉评价")
+        let personal = StylingDimensionScore(dimension: .personalStyle, score: 84, confidence: 0.9, explanation: "个人评价")
+        for value in [Double.infinity, Double.nan] {
+            let book = StylingStyleBookEvidence(id: "bad-book", domain: "color", dimension: .visualHarmony,
+                score: value, confidence: 0.8, garmentIDs: ["top-1"], observedFacts: ["top-1:white"], guidance: "配色清晰")
+            #expect(!StylingRecommendationReasonGenerator.generate(candidate: candidate(),
+                evaluation: evaluation(styleBook: [book], scores: [visual]), request: StylingRequest())
+                .contains { $0.reasonKind == .styleKnowledgeMatch })
+            let anchor = StylingAnchorEvidence(anchorID: "bad-anchor", dimension: .visualHarmony,
+                parameterKey: "palette", expectedValue: "light", observedValues: ["top-1:white"],
+                score: value, confidence: 0.8, explanation: "色彩匹配")
+            #expect(!StylingRecommendationReasonGenerator.generate(candidate: candidate(),
+                evaluation: evaluation(anchors: [anchor], scores: [visual]), request: StylingRequest())
+                .contains { $0.reasonKind == .styleAnchorMatch })
+            let profile = StylingProfileEvidence(id: "bad-profile", domain: "history", scoreDelta: value,
+                confidence: 0.8, matchedFacts: ["极简"], explanation: "档案匹配")
+            #expect(!StylingRecommendationReasonGenerator.generate(candidate: candidate(),
+                evaluation: evaluation(profile: [profile], scores: [personal]), request: StylingRequest())
+                .contains { $0.reasonKind == .personalProfileMatch })
+        }
+
+        let goodBook = StylingStyleBookEvidence(id: "good-book-score", domain: "color", dimension: .visualHarmony,
+            score: 88, confidence: 0.8, garmentIDs: ["top-1"], observedFacts: ["top-1:white"], guidance: "配色清晰")
+        let goodAnchor = StylingAnchorEvidence(anchorID: "good-anchor-score", dimension: .visualHarmony,
+            parameterKey: "palette", expectedValue: "light", observedValues: ["top-1:white"],
+            score: 90, confidence: 0.8, explanation: "色彩匹配")
+        let goodProfile = StylingProfileEvidence(id: "good-profile-delta", domain: "history", scoreDelta: 2,
+            confidence: 0.8, matchedFacts: ["极简"], explanation: "档案匹配")
+        #expect(StylingRecommendationReasonGenerator.generate(candidate: candidate(),
+            evaluation: evaluation(styleBook: [goodBook], scores: [visual]), request: StylingRequest())
+            .contains { $0.sourceEvidenceIDs == ["stylebook:good-book-score"] })
+        #expect(StylingRecommendationReasonGenerator.generate(candidate: candidate(),
+            evaluation: evaluation(anchors: [goodAnchor], scores: [visual]), request: StylingRequest())
+            .contains { $0.sourceEvidenceIDs == ["anchor:good-anchor-score:palette"] })
+        #expect(StylingRecommendationReasonGenerator.generate(candidate: candidate(),
+            evaluation: evaluation(profile: [goodProfile], scores: [personal]), request: StylingRequest())
+            .contains { $0.sourceEvidenceIDs == ["style-profile:good-profile-delta"] })
+
+        for value in [Double.infinity, -Double.infinity, Double.nan] {
+            let feedback = StylingFeedbackEvaluationEvidence(id: "bad-feedback", feedbackIDs: ["bad-event"],
+                target: StylingFeedbackTarget(level: .style, identifier: "极简"), dimension: .personalStyle,
+                scene: "通勤", occurredAt: Date(), confidence: 0.8, scoreDelta: value, explanation: "反馈")
+            #expect(!StylingRecommendationReasonGenerator.generate(candidate: candidate(),
+                evaluation: evaluation(feedback: [feedback], scores: [personal]), request: StylingRequest())
+                .contains { $0.reasonKind == .feedbackPreference })
+        }
+        for (delta, expected) in [(0.6, "正向倾向"), (-0.6, "负向倾向")] {
+            let feedback = StylingFeedbackEvaluationEvidence(id: "good-feedback", feedbackIDs: ["good-event"],
+                target: StylingFeedbackTarget(level: .style, identifier: "极简"), dimension: .personalStyle,
+                scene: "通勤", occurredAt: Date(), confidence: 0.8, scoreDelta: delta, explanation: "反馈")
+            let reasons = StylingRecommendationReasonGenerator.generate(candidate: candidate(),
+                evaluation: evaluation(feedback: [feedback], scores: [personal]), request: StylingRequest())
+            #expect(reasons.first { $0.reasonKind == .feedbackPreference }?.detail?.contains(expected) == true)
+        }
+    }
+}
