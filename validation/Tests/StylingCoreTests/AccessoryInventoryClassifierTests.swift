@@ -416,7 +416,7 @@ extension AccessoryInventoryClassifierTests {
         for key in ["jewelrySubtype", "metal", "hatStyle", "glassesStyle"] {
             #expect(projected.fieldEvidence?[key]?.confirmationState == "ai_unconfirmed")
             #expect(projected.fieldEvidence?[key]?.confidence == 0)
-            #expect(projected.fieldEvidence?[key]?.source == "ai_inference")
+            #expect(projected.fieldEvidence?[key]?.source == "ai")
             #expect(!StylingAttributeConfirmation.isConfirmed(key, for: projected))
         }
     }
