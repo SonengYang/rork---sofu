@@ -262,10 +262,10 @@ struct KnowledgeThreeLibraryIntegrationTests {
             request: StylingRequest()
         )
         let techniqueReason = reasons.first {
-            $0.sourceEvidenceIDs?.contains("knowledge:technique:b6-tech-layer-01:b6-fixture-1.0") == true
+            $0.sourceEvidenceIDs?.contains(StylingKnowledgeEvidenceBuilder.stableEvidenceID(library: .technique, knowledgeID: "b6-tech-layer-01", dataVersion: "b6-fixture-1.0")) == true
         }
         let anchorReason = reasons.first {
-            $0.sourceEvidenceIDs?.contains("knowledge:anchor:b6-anchor-open-01:b6-fixture-1.0") == true
+            $0.sourceEvidenceIDs?.contains(StylingKnowledgeEvidenceBuilder.stableEvidenceID(library: .anchor, knowledgeID: "b6-anchor-open-01", dataVersion: "b6-fixture-1.0")) == true
         }
 
         #expect(techniqueReason != nil)
@@ -392,7 +392,7 @@ struct KnowledgeThreeLibraryIntegrationTests {
             candidate: candidate, evaluation: evaluation, request: StylingRequest()
         ).first {
             $0.sourceEvidenceIDs?.contains(
-                "knowledge:accessory:b6-accessory-rule-03:b6-fixture-1.0"
+                StylingKnowledgeEvidenceBuilder.stableEvidenceID(library: .accessory, knowledgeID: "b6-accessory-rule-03", dataVersion: "b6-fixture-1.0")
             ) == true
         }
         #expect(reason != nil)

@@ -127,6 +127,15 @@ struct StyleCriticReport: Codable, Hashable, Sendable {
     var providerUnavailable: Bool
 }
 
+enum StyleCriticEvidenceIdentity {
+    static func id(source: StyleCriticEvidenceSource, components: [String]) -> String {
+        func component(_ value: String) -> String {
+            value.isEmpty ? "N" : "S\(value.utf8.count):\(value)"
+        }
+        return "style-critic-v1-\(source.rawValue)-" + components.map(component).joined()
+    }
+}
+
 struct StyleCritic: Sendable {
     var assessor: any StyleCriticAssessing
 
@@ -155,7 +164,8 @@ struct StyleCritic: Sendable {
             guard !id.isEmpty, !payload.isEmpty, !associatedIDs.isEmpty,
                   seenReferenceIDs.insert(id).inserted else { return nil }
             return StyleCriticVisualReference(
-                id: id, garmentIDs: associatedIDs, payloadReference: payload,
+                id: StyleCriticEvidenceIdentity.id(source: .visualReference, components: [id]),
+                garmentIDs: associatedIDs, payloadReference: payload,
                 description: reference.description
             )
         }
@@ -210,7 +220,7 @@ struct StyleCritic: Sendable {
             }
             for dimension in dimensions {
                 result.append(StyleCriticEvidence(
-                    id: "rule-\(score.dimension.rawValue)",
+                    id: StyleCriticEvidenceIdentity.id(source: .ruleScore, components: [score.dimension.rawValue, dimension.rawValue]),
                     source: .ruleScore, dimension: dimension,
                     garmentIDs: candidate.garmentIDs,
                     statement: "规则评分 \(score.dimension.rawValue)=\(String(format: "%.1f", score.score))；\(score.explanation)"
@@ -219,14 +229,14 @@ struct StyleCritic: Sendable {
         }
         for item in evaluation.styleBookEvidence ?? [] {
             result.append(StyleCriticEvidence(
-                id: "stylebook-\(item.id)", source: .styleBook,
+                id: StyleCriticEvidenceIdentity.id(source: .styleBook, components: [item.id]), source: .styleBook,
                 dimension: styleCriticDimension(item.dimension), garmentIDs: item.garmentIDs,
                 statement: item.guidance + " 观察事实：" + item.observedFacts.joined(separator: "、")
             ))
         }
         for item in evaluation.anchorEvidence ?? [] {
             result.append(StyleCriticEvidence(
-                id: "anchor-\(item.anchorID)-\(item.parameterKey)",
+                id: StyleCriticEvidenceIdentity.id(source: .anchor, components: [item.anchorID, item.parameterKey]),
                 source: .anchor, dimension: styleCriticDimension(item.dimension),
                 garmentIDs: candidate.garmentIDs,
                 statement: item.explanation + " 观察事实：" + item.observedValues.joined(separator: "、")
@@ -242,7 +252,7 @@ struct StyleCritic: Sendable {
         }
         for item in evaluation.styleProfileEvidence ?? [] {
             result.append(StyleCriticEvidence(
-                id: "profile-\(item.id)", source: .personalProfile,
+                id: StyleCriticEvidenceIdentity.id(source: .personalProfile, components: [item.id]), source: .personalProfile,
                 dimension: .overallHarmony, garmentIDs: candidate.garmentIDs,
                 statement: item.explanation + " 匹配事实：" + item.matchedFacts.joined(separator: "、")
             ))
@@ -265,7 +275,7 @@ struct StyleCritic: Sendable {
             ].compactMap { $0 }
             if !facts.isEmpty {
                 result.append(StyleCriticEvidence(
-                    id: "garment-\(garment.id)", source: .garmentFact,
+                    id: StyleCriticEvidenceIdentity.id(source: .garmentFact, components: [garment.id]), source: .garmentFact,
                     dimension: nil, garmentIDs: [garment.id],
                     statement: "\(garment.id)（\(garment.name)）：" + facts.joined(separator: "；")
                 ))

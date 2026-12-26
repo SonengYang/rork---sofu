@@ -73,7 +73,7 @@ enum StylingRecommendationReasonGenerator {
                   sourceScore.confidence.isFinite else { continue }
             add(.styleKnowledgeMatch, sourceScore, .wardrobeFacts, "知识库关联证据",
                 item.explanation + "；观察事实：" + item.observedFacts.joined(separator: "、") + "。",
-                ["knowledge:\(item.reference.library.rawValue):\(item.reference.knowledgeID):\(item.reference.dataVersion)"],
+                [StylingKnowledgeEvidenceBuilder.stableEvidenceID(library: item.reference.library, knowledgeID: item.reference.knowledgeID, dataVersion: item.reference.dataVersion)],
                 min(sourceScore.confidence, item.confidence), item.reference.relatedGarmentIDs)
         }
 

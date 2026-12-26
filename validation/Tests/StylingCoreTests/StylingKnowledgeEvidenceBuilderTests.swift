@@ -205,6 +205,58 @@ extension StylingKnowledgeEvidenceBuilderTests {
             observedFacts: ["top-1:role=top"], explanation: "版本有效"
         )
         #expect(evidence.reference.dataVersion == version)
-        #expect(evidence.id == "\(evidence.reference.library.rawValue):technique-42:\(version)")
+        #expect(evidence.id == StylingKnowledgeEvidenceBuilder.stableEvidenceID(library: evidence.reference.library, knowledgeID: "technique-42", dataVersion: version))
+    }
+}
+
+extension StylingKnowledgeEvidenceBuilderTests {
+    @Test func knowledgeEvidenceIDsDoNotCollideAcrossColonDelimitedComponents() throws {
+        let garment = StylingGarment(id: "top-1", name: "衬衫", role: .top)
+        let first = try StylingKnowledgeEvidenceBuilder.build(
+            metadata: metadata(id: "coat:summer", dataVersion: "v1"),
+            relatedGarmentIDs: ["top-1"], garments: [garment],
+            observedFacts: ["top-1:role=top"], confidence: 0, explanation: "第一条知识记录"
+        )
+        let repeatedFirst = try StylingKnowledgeEvidenceBuilder.build(
+            metadata: metadata(id: "coat:summer", dataVersion: "v1"),
+            relatedGarmentIDs: ["top-1"], garments: [garment],
+            observedFacts: ["top-1:role=top"], confidence: 0, explanation: "第一条知识记录"
+        )
+        #expect(repeatedFirst.id == first.id)
+        let second = try StylingKnowledgeEvidenceBuilder.build(
+            metadata: metadata(id: "coat", dataVersion: "summer:v1"),
+            relatedGarmentIDs: ["top-1"], garments: [garment],
+            observedFacts: ["top-1:role=top"], confidence: 1, explanation: "第二条知识记录"
+        )
+        #expect(first.id != second.id)
+        #expect(first.id == StylingKnowledgeEvidenceBuilder.stableEvidenceID(library: .technique, knowledgeID: "coat:summer", dataVersion: "v1"))
+        #expect(second.id == StylingKnowledgeEvidenceBuilder.stableEvidenceID(library: .technique, knowledgeID: "coat", dataVersion: "summer:v1"))
+        let uuid = "550e8400-e29b-41d4-a716-446655440000"
+        let uuidEvidence = try StylingKnowledgeEvidenceBuilder.build(
+            metadata: metadata(id: uuid, dataVersion: "release:2026.12"),
+            relatedGarmentIDs: ["top-1"], garments: [garment],
+            observedFacts: ["top-1:role=top"], explanation: "UUID 样式知识 ID"
+        )
+        #expect(uuidEvidence.id == StylingKnowledgeEvidenceBuilder.stableEvidenceID(library: .technique, knowledgeID: uuid, dataVersion: "release:2026.12"))
+        let reversed = [
+            try StylingKnowledgeEvidenceBuilder.build(metadata: metadata(id: "coat", dataVersion: "summer:v1"),
+                relatedGarmentIDs: ["top-1"], garments: [garment], observedFacts: ["top-1:role=top"],
+                confidence: 1, explanation: "第二条知识记录"),
+            try StylingKnowledgeEvidenceBuilder.build(metadata: metadata(id: "coat:summer", dataVersion: "v1"),
+                relatedGarmentIDs: ["top-1"], garments: [garment], observedFacts: ["top-1:role=top"],
+                confidence: 0, explanation: "第一条知识记录")
+        ]
+        #expect(reversed.map(\.id) == [second.id, first.id])
+        #expect(first.reference.knowledgeID == "coat:summer")
+        #expect(first.reference.dataVersion == "v1")
+        #expect(first.reference.library == .technique)
+        #expect(first.reference.relatedGarmentIDs == ["top-1"])
+        #expect(first.reference.observationIDs == ["top-1:role=top"])
+        #expect(second.reference.knowledgeID == "coat")
+        #expect(second.reference.dataVersion == "summer:v1")
+        #expect(second.reference.relatedGarmentIDs == ["top-1"])
+        #expect(second.reference.observationIDs == ["top-1:role=top"])
+        #expect(first.confidence == 0)
+        #expect(second.confidence == 1)
     }
 }

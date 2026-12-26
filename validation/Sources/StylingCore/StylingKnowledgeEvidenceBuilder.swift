@@ -16,6 +16,13 @@ enum StylingKnowledgeEvidenceBuilderError: Error, Equatable, Sendable {
 /// Converts caller-supplied, already-observed links into traceable knowledge evidence.
 /// It does not infer colors/materials/body facts, load a knowledge store, score a look, or rank it.
 enum StylingKnowledgeEvidenceBuilder {
+    static func stableEvidenceID(library: KnowledgeLibrary, knowledgeID: String, dataVersion: String) -> String {
+        func component(_ value: String) -> String {
+            value.isEmpty ? "N" : "S\(value.utf8.count):\(value)"
+        }
+        return "knowledge-v1-" + [library.rawValue, knowledgeID, dataVersion].map(component).joined()
+    }
+
     static func build(
         metadata: KnowledgeEntryMetadata,
         relatedGarmentIDs: [String],
@@ -69,7 +76,7 @@ enum StylingKnowledgeEvidenceBuilder {
             relatedGarmentIDs: sortedIDs, observationIDs: cleanObservedFacts
         )
         return StylingKnowledgeMatchEvidence(
-            id: "\(metadata.library.rawValue):\(metadata.id):\(metadata.dataVersion)",
+            id: stableEvidenceID(library: metadata.library, knowledgeID: metadata.id, dataVersion: metadata.dataVersion),
             reference: reference, dimension: dimension, confidence: confidence,
             observedFacts: cleanObservedFacts, explanation: cleanExplanation
         )

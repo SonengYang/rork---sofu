@@ -47,7 +47,7 @@ struct StyleCriticTests {
             StyleCriticModelAssessment(
                 dimension: dimension, visualScore: 84, confidence: 0.82,
                 summary: "\(dimension.rawValue) 的视觉表现评价。",
-                evidenceIDs: ["look-photo-1", "garment-top", "garment-bottom"],
+                evidenceIDs: [StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["look-photo-1"]), StyleCriticEvidenceIdentity.id(source: .garmentFact, components: ["top"]), StyleCriticEvidenceIdentity.id(source: .garmentFact, components: ["bottom"])],
                 recommendation: "保留现有搭配方向，检查细节完成度。"
             )
         }
@@ -60,7 +60,7 @@ struct StyleCriticTests {
         #expect(report.dimensions.count == 5)
         #expect(report.dimensions.allSatisfy { $0.visualScore == 84 })
         #expect(report.dimensions.allSatisfy { $0.difference == 84 - ($0.ruleScore ?? 84) })
-        #expect(report.dimensions.allSatisfy { $0.evidenceIDs.contains("look-photo-1") })
+        #expect(report.dimensions.allSatisfy { $0.evidenceIDs.contains(StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["look-photo-1"])) })
         #expect(report.dimensions.first { $0.dimension == .proportion }?.garmentIDs == ["bottom", "top"])
         #expect(report.hasHardViolation == evaluation.hasHardViolation)
         #expect(report.isEligible == evaluation.isEligible)
@@ -124,7 +124,7 @@ struct StyleCriticTests {
         )
         let assessor = FixedStyleCriticAssessor(output: [
             StyleCriticModelAssessment(dimension: .color, visualScore: 98, confidence: 0.9,
-                summary: "颜色协调。", evidenceIDs: ["photo"])
+                summary: "颜色协调。", evidenceIDs: [StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["photo"])])
         ])
         let report = await StyleCritic(assessor: assessor).evaluate(
             candidate: candidate, garments: garments, ruleEvaluation: blockedEvaluation,
@@ -158,7 +158,7 @@ struct StyleCriticTests {
         let (candidate, garments, evaluation) = try await fixture()
         let assessor = FixedStyleCriticAssessor(output: [
             StyleCriticModelAssessment(dimension: .color, visualScore: 91, confidence: 0.9,
-                summary: "颜色视觉判断。", evidenceIDs: ["top-only-photo", "garment-bottom"])
+                summary: "颜色视觉判断。", evidenceIDs: [StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["top-only-photo"]), StyleCriticEvidenceIdentity.id(source: .garmentFact, components: ["bottom"])])
         ])
         let report = await StyleCritic(assessor: assessor).evaluate(
             candidate: candidate, garments: garments, ruleEvaluation: evaluation,
@@ -170,7 +170,7 @@ struct StyleCriticTests {
         let color = report.dimensions.first { $0.dimension == .color }
         #expect(color?.visualScore == 91)
         #expect(color?.garmentIDs == ["top"])
-        #expect(color?.evidenceIDs == ["top-only-photo"])
+        #expect(color?.evidenceIDs == [StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["top-only-photo"])])
         let request = await assessor.receivedRequest
         #expect(request?.visualReferences.first?.garmentIDs == ["top"])
     }
@@ -195,7 +195,7 @@ struct StyleCriticTests {
             )]
         )
         let request = await assessor.receivedRequest
-        let topEvidence = request?.evidence.first { $0.id == "garment-top" }
+        let topEvidence = request?.evidence.first { $0.id == StyleCriticEvidenceIdentity.id(source: .garmentFact, components: ["top"]) }
         #expect(topEvidence?.statement.contains("假定红色") == false)
         #expect(topEvidence?.statement.contains("假定真丝") == false)
     }
@@ -221,7 +221,7 @@ struct StyleCriticTests {
             )]
         )
         let request = await assessor.receivedRequest
-        let topEvidence = request?.evidence.first { $0.id == "garment-top" }
+        let topEvidence = request?.evidence.first { $0.id == StyleCriticEvidenceIdentity.id(source: .garmentFact, components: ["top"]) }
         #expect(topEvidence?.statement.contains("假定红色") == false)
         #expect(topEvidence?.statement.contains("假定暖色") == false)
     }
@@ -231,7 +231,7 @@ struct StyleCriticTests {
         let originalRuleEvaluation = evaluation
         let assessor = FixedStyleCriticAssessor(output: [
             StyleCriticModelAssessment(dimension: .color, visualScore: 95, confidence: 0.88,
-                summary: "照片中颜色关系清晰。", evidenceIDs: ["photo", "garment-top", "garment-bottom"])
+                summary: "照片中颜色关系清晰。", evidenceIDs: [StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["photo"]), StyleCriticEvidenceIdentity.id(source: .garmentFact, components: ["top"]), StyleCriticEvidenceIdentity.id(source: .garmentFact, components: ["bottom"])])
         ])
         let report = await StyleCritic(assessor: assessor).evaluate(
             candidate: candidate, garments: garments, ruleEvaluation: evaluation,
@@ -319,8 +319,8 @@ extension StyleCriticTests {
                 dimension: .color, visualScore: 91, confidence: 0.9,
                 summary: "仅评价去重后的有效视觉引用。",
                 evidenceIDs: [
-                    "duplicate-payload", "duplicate-garments",
-                    "padded-id", "unique-reference"
+                    StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["duplicate-payload"]), StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["duplicate-garments"]),
+                    StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["padded-id"]), StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["unique-reference"])
                 ]
             )
         ])
@@ -332,8 +332,8 @@ extension StyleCriticTests {
         let request = await assessor.receivedRequest
         let accepted = try #require(request?.visualReferences)
         #expect(accepted.map(\.id) == [
-            "duplicate-payload", "duplicate-garments",
-            "padded-id", "unique-reference"
+            StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["duplicate-payload"]), StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["duplicate-garments"]),
+            StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["padded-id"]), StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["unique-reference"])
         ])
         #expect(accepted.map(\.payloadReference) == [
             "payload-first", "garments-first",
@@ -342,14 +342,14 @@ extension StyleCriticTests {
         #expect(accepted.allSatisfy {
             Set($0.garmentIDs).isSubset(of: Set(candidate.garmentIDs))
         })
-        #expect(accepted.first { $0.id == "padded-id" }?.garmentIDs == ["top"])
-        #expect(accepted.first { $0.id == "unique-reference" }?.garmentIDs == ["bottom"])
+        #expect(accepted.first { $0.id == StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["padded-id"]) }?.garmentIDs == ["top"])
+        #expect(accepted.first { $0.id == StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["unique-reference"]) }?.garmentIDs == ["bottom"])
 
         let color = report.dimensions.first { $0.dimension == .color }
         #expect(color?.visualScore == 91)
         #expect(color?.evidenceIDs == [
-            "duplicate-garments", "duplicate-payload",
-            "padded-id", "unique-reference"
+            StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["duplicate-garments"]), StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["duplicate-payload"]),
+            StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["padded-id"]), StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["unique-reference"])
         ])
         #expect(color?.garmentIDs == ["bottom", "top"])
         #expect(report.dimensions.filter { $0.visualScore != nil }.count == 1)
@@ -372,11 +372,11 @@ extension StyleCriticTests {
             let assessor = FixedStyleCriticAssessor(output: [
                 StyleCriticModelAssessment(
                     dimension: .color, visualScore: invalid, confidence: 0.9,
-                    summary: "非有限视觉分数", evidenceIDs: ["c11-photo"]
+                    summary: "非有限视觉分数", evidenceIDs: [StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["c11-photo"])]
                 ),
                 StyleCriticModelAssessment(
                     dimension: .proportion, visualScore: 90, confidence: invalid,
-                    summary: "非有限置信度", evidenceIDs: ["c11-photo"]
+                    summary: "非有限置信度", evidenceIDs: [StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["c11-photo"])]
                 )
             ])
             let report = await StyleCritic(assessor: assessor).evaluate(
@@ -400,11 +400,11 @@ extension StyleCriticTests {
         let boundedAssessor = FixedStyleCriticAssessor(output: [
             StyleCriticModelAssessment(
                 dimension: .color, visualScore: -12, confidence: -0.5,
-                summary: "有限值低于下界", evidenceIDs: ["c11-photo"]
+                summary: "有限值低于下界", evidenceIDs: [StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["c11-photo"])]
             ),
             StyleCriticModelAssessment(
                 dimension: .material, visualScore: 130, confidence: 1.8,
-                summary: "有限值高于上界", evidenceIDs: ["c11-photo"]
+                summary: "有限值高于上界", evidenceIDs: [StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["c11-photo"])]
             )
         ])
         let bounded = await StyleCritic(assessor: boundedAssessor).evaluate(
@@ -444,7 +444,7 @@ extension StyleCriticTests {
         let (candidate, garments, evaluation) = try await fixture()
         let visual = StyleCriticVisualReference(id: "rule-score-range-photo", garmentIDs: ["top", "bottom"], payloadReference: "rule-score-range-image")
         let assessor = FixedStyleCriticAssessor(output: [
-            StyleCriticModelAssessment(dimension: .color, visualScore: 84, confidence: 0.8, summary: "视觉观察", evidenceIDs: ["rule-score-range-photo"])
+            StyleCriticModelAssessment(dimension: .color, visualScore: 84, confidence: 0.8, summary: "视觉观察", evidenceIDs: [StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["rule-score-range-photo"])])
         ])
         for invalid in [Double.nan, Double.infinity, 101, -1] {
             var mutated = evaluation
@@ -468,5 +468,100 @@ extension StyleCriticTests {
         #expect(neutral.dimensions.first { $0.dimension == .overallHarmony }?.ruleScore == nil)
         #expect(neutral.dimensions.first { $0.dimension == .overallHarmony }?.difference == nil)
         #expect(neutral.dimensions.first { $0.dimension == .overallHarmony }?.differenceExplanation == nil)
+    }
+}
+
+extension StyleCriticTests {
+    @Test func styleCriticEvidenceIDsRemainUniqueAcrossSourceNamespaces() async throws {
+        let (candidate, garments, baseEvaluation) = try await fixture()
+        var evaluation = baseEvaluation
+        evaluation.styleProfileEvidence = [
+            StylingProfileEvidence(id: "xxx", domain: "history", scoreDelta: 0.5,
+                confidence: 0.8, matchedFacts: ["top"], explanation: "个人档案匹配")
+        ]
+        let feedbackID = "feedback-v2-S12:personalStyle"
+        evaluation.feedbackEvidence = [
+            StylingFeedbackEvaluationEvidence(id: feedbackID, feedbackIDs: ["event-1"],
+                target: StylingFeedbackTarget(level: .style, identifier: "日常"),
+                dimension: .visualHarmony, scene: "日常", occurredAt: Date(),
+                confidence: 0.8, scoreDelta: 0.5, explanation: "反馈证据")
+        ]
+        let visualID = StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["garment-top"])
+        let garmentID = StyleCriticEvidenceIdentity.id(source: .garmentFact, components: ["top"])
+        let profileID = StyleCriticEvidenceIdentity.id(source: .personalProfile, components: ["xxx"])
+        let profileCollisionVisualID = StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["profile-xxx"])
+        let assessor = FixedStyleCriticAssessor(output: [
+            StyleCriticModelAssessment(dimension: .color, visualScore: 91, confidence: 0.9,
+                summary: "命名空间隔离后仍可追溯。",
+                evidenceIDs: [visualID, profileCollisionVisualID, garmentID, profileID, feedbackID])
+        ])
+        let report = await StyleCritic(assessor: assessor).evaluate(
+            candidate: candidate, garments: garments, ruleEvaluation: evaluation,
+            visualReferences: [
+                StyleCriticVisualReference(id: "garment-top", garmentIDs: ["top", "bottom"], payloadReference: "opaque-photo"),
+                StyleCriticVisualReference(id: "profile-xxx", garmentIDs: ["top"], payloadReference: "profile-photo")
+            ]
+        )
+        let request = await assessor.receivedRequest
+        let evidence = try #require(request?.evidence)
+        #expect(Set(evidence.map(\.id)).count == evidence.count)
+        #expect(evidence.contains { $0.id == visualID && $0.source == .visualReference })
+        #expect(evidence.contains { $0.id == garmentID && $0.source == .garmentFact })
+        #expect(evidence.contains { $0.id == profileID && $0.source == .personalProfile })
+        #expect(evidence.contains { $0.id == feedbackID && $0.source == .feedback })
+        #expect(request?.visualReferences.first?.id == visualID)
+        #expect(request?.visualReferences.contains { $0.id == profileCollisionVisualID } == true)
+        #expect(report.dimensions.first { $0.dimension == .color }?.visualScore == 91)
+        #expect(report.dimensions.first { $0.dimension == .color }?.evidenceIDs == [feedbackID, garmentID, profileID, visualID, profileCollisionVisualID].sorted())
+        #expect(report.dimensions.first { $0.dimension == .color }?.garmentIDs == ["bottom", "top"])
+    }
+
+    @Test func styleCriticAnchorEvidenceIDsDoNotCollideAcrossComponents() async throws {
+        let (candidate, garments, baseEvaluation) = try await fixture()
+        let anchors = [
+            StylingAnchorEvidence(anchorID: "style-main", dimension: .visualHarmony,
+                parameterKey: "color", expectedValue: "warm", observedValues: ["top:warm"],
+                score: 82, confidence: 0.8, explanation: "第一条锚点证据"),
+            StylingAnchorEvidence(anchorID: "style", dimension: .visualHarmony,
+                parameterKey: "main-color", expectedValue: "cool", observedValues: ["bottom:cool"],
+                score: 83, confidence: 0.8, explanation: "第二条锚点证据")
+        ]
+        let firstID = StyleCriticEvidenceIdentity.id(source: .anchor, components: ["style-main", "color"])
+        let secondID = StyleCriticEvidenceIdentity.id(source: .anchor, components: ["style", "main-color"])
+        #expect(firstID != secondID)
+        func run(_ ordered: [StylingAnchorEvidence]) async throws -> (StyleCriticReport, [StyleCriticEvidence]) {
+            var evaluation = baseEvaluation
+            evaluation.anchorEvidence = ordered
+            let assessor = FixedStyleCriticAssessor(output: [
+                StyleCriticModelAssessment(dimension: .color, visualScore: 89, confidence: 0.9,
+                    summary: "两条锚点证据均可分别引用。",
+                    evidenceIDs: [firstID, secondID,
+                        StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["anchor-photo"])])
+            ])
+            let report = await StyleCritic(assessor: assessor).evaluate(
+                candidate: candidate, garments: garments, ruleEvaluation: evaluation,
+                visualReferences: [StyleCriticVisualReference(id: "anchor-photo",
+                    garmentIDs: ["top", "bottom"], payloadReference: "anchor-image")]
+            )
+            let request = await assessor.receivedRequest
+            return (report, try #require(request?.evidence))
+        }
+        let forward = try await run(anchors)
+        let reverse = try await run(Array(anchors.reversed()))
+        for evidence in [forward.1, reverse.1] {
+            let anchorEvidence = evidence.filter { $0.source == .anchor }
+            #expect(anchorEvidence.count == 2)
+            #expect(Set(anchorEvidence.map(\.id)) == Set([firstID, secondID]))
+            #expect(anchorEvidence.first { $0.id == firstID }?.statement.contains("第一条锚点证据") == true)
+            #expect(anchorEvidence.first { $0.id == secondID }?.statement.contains("第二条锚点证据") == true)
+            #expect(evidence.first { $0.id == firstID }?.garmentIDs == candidate.garmentIDs)
+            #expect(evidence.first { $0.id == secondID }?.garmentIDs == candidate.garmentIDs)
+        }
+        #expect(forward.0.dimensions.first { $0.dimension == .color }?.visualScore == 89)
+        #expect(reverse.0.dimensions.first { $0.dimension == .color }?.visualScore == 89)
+        #expect(forward.0.dimensions.first { $0.dimension == .color }?.evidenceIDs ==
+            reverse.0.dimensions.first { $0.dimension == .color }?.evidenceIDs)
+        #expect(forward.0.dimensions.first { $0.dimension == .color }?.garmentIDs == ["bottom", "top"])
+        #expect(reverse.0.dimensions.first { $0.dimension == .color }?.garmentIDs == ["bottom", "top"])
     }
 }
