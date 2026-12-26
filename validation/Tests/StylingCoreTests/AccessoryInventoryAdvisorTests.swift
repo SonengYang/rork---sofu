@@ -522,12 +522,12 @@ extension AccessoryInventoryAdvisorTests {
             ("finite-high", 0.75)
         ]
         let expectedBitPatterns: [UInt64] = [
-            18_442_240_474_082_181_120,
-            4_598_175_219_545_276_416,
-            4_604_930_618_985_276_160,
-            9_218_868_437_227_407_312,
-            9_221_120_237_041_090_561,
-            9_221_120_237_041_090_562
+            (-Double.infinity).bitPattern,
+            Double.infinity.bitPattern,
+            0.25.bitPattern,
+            0.75.bitPattern,
+            nanLowBitPattern.bitPattern,
+            nanHighBitPattern.bitPattern
         ]
         let insertionOrders = [
             Array(evidenceRows.indices),
