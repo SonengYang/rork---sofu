@@ -68,7 +68,7 @@ struct StyleCriticTests {
         let received = await assessor.receivedRequest
         #expect(received?.ruleEvaluation == evaluation)
         #expect(received?.garments == garments)
-        #expect(received?.evidence.contains { $0.id == "stylebook-silhouette-short-top-high-rise" } == true)
+        #expect(received?.evidence.contains { $0.id == StyleCriticEvidenceIdentity.id(source: .styleBook, components: ["silhouette-short-top-high-rise"]) } == true)
     }
 
     @Test func missingVisualReferenceReturnsNeutralScoresWithoutCallingAI() async throws {
@@ -348,8 +348,10 @@ extension StyleCriticTests {
         let color = report.dimensions.first { $0.dimension == .color }
         #expect(color?.visualScore == 91)
         #expect(color?.evidenceIDs == [
-            StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["duplicate-garments"]), StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["duplicate-payload"]),
-            StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["padded-id"]), StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["unique-reference"])
+            StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["unique-reference"]),
+            StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["duplicate-payload"]),
+            StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["duplicate-garments"]),
+            StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["padded-id"])
         ])
         #expect(color?.garmentIDs == ["bottom", "top"])
         #expect(report.dimensions.filter { $0.visualScore != nil }.count == 1)
