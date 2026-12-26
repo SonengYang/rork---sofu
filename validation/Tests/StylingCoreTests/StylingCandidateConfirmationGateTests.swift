@@ -336,11 +336,11 @@ extension StylingCandidateConfirmationGateTests {
         let garments = [
             StylingGarment(
                 id: "weight-target-top", name: "linen black classic 上衣", role: .top,
-                styleName: "classic", colorFamily: "black"
+                colorFamily: "black", styleName: "classic"
             ),
             StylingGarment(
                 id: "weight-control-top", name: "plain blue 上衣", role: .top,
-                styleName: "casual", colorFamily: "blue"
+                colorFamily: "blue", styleName: "casual"
             ),
             StylingGarment(id: "weight-bottom", name: "下装", role: .bottom),
             StylingGarment(id: "weight-shoes", name: "鞋", role: .shoes)

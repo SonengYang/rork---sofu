@@ -659,3 +659,35 @@ extension StylingStyleBookTests {
         #expect(validEvidence.contains { $0.id == "proportion-measured-body-context" })
     }
 }
+
+
+extension StylingStyleBookTests {
+    @Test func styleBookColorFamiliesExcludeWhitespaceAndKeepRealGarmentIDs() {
+        func colorEvidence(_ garments: [StylingGarment]) -> StylingStyleBookEvidence? {
+            StylingStyleBookEvaluator.evaluate(
+                garments: garments, body: nil, request: StylingRequest()
+            ).first { $0.id == "color.maximum-three-families" }
+        }
+
+        let whitespaceOnly = colorEvidence([
+            StylingGarment(id: "blank-a", name: "空色A", role: .top, colorFamily: "  "),
+            StylingGarment(id: "blank-b", name: "空色B", role: .bottom, colorFamily: "\t\n")
+        ])
+        let blankMixedWithOneRealColor = colorEvidence([
+            StylingGarment(id: "blank-mixed", name: "空色", role: .top, colorFamily: " "),
+            StylingGarment(id: "real-red", name: "红色下装", role: .bottom, colorFamily: "红")
+        ])
+        let multipleWhitespaceAndRealColors = colorEvidence([
+            StylingGarment(id: "blank-a", name: "空色A", role: .top, colorFamily: " "),
+            StylingGarment(id: "blank-b", name: "空色B", role: .outerwear, colorFamily: "\n"),
+            StylingGarment(id: "real-red", name: "红色上衣", role: .top, colorFamily: " 红 "),
+            StylingGarment(id: "real-blue", name: "蓝色下装", role: .bottom, colorFamily: "蓝")
+        ])
+
+        #expect(whitespaceOnly == nil)
+        #expect(blankMixedWithOneRealColor == nil)
+        #expect(multipleWhitespaceAndRealColors?.score == 92)
+        #expect(multipleWhitespaceAndRealColors?.garmentIDs == ["real-red", "real-blue"])
+        #expect(multipleWhitespaceAndRealColors?.observedFacts == ["real-red:红", "real-blue:蓝"])
+    }
+}

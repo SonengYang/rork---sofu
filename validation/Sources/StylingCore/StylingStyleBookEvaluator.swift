@@ -93,7 +93,10 @@ enum StylingStyleBookEvaluator {
     private static func color(_ g: [StylingGarment]) -> [StylingStyleBookEvidence] {
         var out: [StylingStyleBookEvidence] = []
         let known = g.compactMap { x -> (StylingGarment, String)? in
-            guard let c = x.colorFamily, !c.isEmpty else { return nil }; return (x,c)
+            guard let c = x.colorFamily else { return nil }
+            let trimmedColor = c.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmedColor.isEmpty else { return nil }
+            return (x, trimmedColor)
         }
         let families = Set(known.map { norm($0.1) })
         if families.count >= 2 {

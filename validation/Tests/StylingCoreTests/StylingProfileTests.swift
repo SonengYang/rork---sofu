@@ -276,7 +276,7 @@ extension StylingProfileTests {
             id: "kind-confirmation-anchor",
             family: "日常",
             visualPrinciples: [],
-            silhouetteRelationships: ["fitType:a字"],
+            silhouetteRelationships: ["廓形"],
             colorRelationships: [],
             materialRelationships: [],
             everydayTranslation: "保留单品本身的廓形表达",
@@ -297,7 +297,7 @@ extension StylingProfileTests {
                 id: "kind-item",
                 name: "单品",
                 role: .onePiece,
-                garmentKind: "a字连衣裙",
+                garmentKind: "廓形连衣裙",
                 fieldEvidence: evidence.map { ["kind": $0] }
             )
         }
@@ -328,9 +328,10 @@ extension StylingProfileTests {
         let manualPersonalScore = manual.dimensionScores.first { $0.dimension == .personalStyle }?.score
         let aiPersonalScore = aiUnconfirmed.dimensionScores.first { $0.dimension == .personalStyle }?.score
         let legacyPersonalScore = legacy.dimensionScores.first { $0.dimension == .personalStyle }?.score
-        let manualProportionScore = manual.dimensionScores.first { $0.dimension == .proportion }?.score
-        let aiProportionScore = aiUnconfirmed.dimensionScores.first { $0.dimension == .proportion }?.score
+        let manualProportionExplanation = manual.dimensionScores.first { $0.dimension == .proportion }?.explanation ?? ""
+        let aiProportionExplanation = aiUnconfirmed.dimensionScores.first { $0.dimension == .proportion }?.explanation ?? ""
         let legacyProportionScore = legacy.dimensionScores.first { $0.dimension == .proportion }?.score
+        let legacyProportionExplanation = legacy.dimensionScores.first { $0.dimension == .proportion }?.explanation ?? ""
 
         #expect(manual.styleProfileEvidence?.contains { $0.id == "profile-history-style-track" } == true)
         #expect(legacy.styleProfileEvidence?.contains { $0.id == "profile-history-style-track" } == true)
@@ -338,8 +339,10 @@ extension StylingProfileTests {
         #expect((manualPersonalScore ?? 0) > 75)
         #expect(aiPersonalScore == 75)
         #expect(legacyPersonalScore == manualPersonalScore)
-        #expect((manualProportionScore ?? 0) > (aiProportionScore ?? 0))
-        #expect(legacyProportionScore == manualProportionScore)
+        #expect(manualProportionExplanation.contains("锚点关系参与评价"))
+        #expect(!aiProportionExplanation.contains("锚点关系参与评价"))
+        #expect(legacyProportionScore == manual.dimensionScores.first { $0.dimension == .proportion }?.score)
+        #expect(legacyProportionExplanation.contains("锚点关系参与评价"))
         #expect(!manual.hasHardViolation && !aiUnconfirmed.hasHardViolation && !legacy.hasHardViolation)
     }
 }

@@ -199,8 +199,10 @@ enum StylingAnchorEvaluator {
         garments: [StylingGarment]
     ) -> (Double, Double, String, [String])? {
         let actual = garments.compactMap { garment -> (String, String)? in
-            guard let family = garment.colorFamily, !family.isEmpty else { return nil }
-            return (garment.id, normalized(family))
+            guard let family = garment.colorFamily else { return nil }
+            let trimmedFamily = family.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmedFamily.isEmpty else { return nil }
+            return (garment.id, normalized(trimmedFamily))
         }
         guard !actual.isEmpty else { return nil }
         let expected = Set(palette.map(normalized))
