@@ -508,17 +508,17 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         if containsAny([itemText], keepSignals) { score += 0.65 }
         if containsAny(observed.styleCues, preferences.preferredStyleFamilies) { score += 0.7 }
         if let weight = preferences.styleFamilyWeights?
-            .filter({ $0.id.caseInsensitiveCompare(observed.styleName ?? "") == .orderedSame && $0.weight.isFinite })
+            .filter({ $0.id.caseInsensitiveCompare(observed.styleName ?? "") == .orderedSame && $0.weight.isFinite && $0.weight >= 0.2 })
             .map(\.weight).max() {
             score += min(1, max(0, weight))
         }
         if let weight = preferences.styleTrackFitWeights?.filter({ key, value in
-            value.isFinite && containsAny([itemText], [key])
+            value.isFinite && value >= 0.2 && containsAny([itemText], [key])
         }).map(\.value).max() {
             score += min(0.8, max(0, weight))
         }
         if let weight = preferences.styleTrackColorWeights?.filter({ key, value in
-            value.isFinite && containsAny([observed.colorFamily ?? "", observed.colorTone ?? ""], [key])
+            value.isFinite && value >= 0.2 && containsAny([observed.colorFamily ?? "", observed.colorTone ?? ""], [key])
         }).map(\.value).max() {
             score += min(0.5, max(0, weight))
         }

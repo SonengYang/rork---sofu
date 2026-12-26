@@ -327,3 +327,129 @@ extension StylingCandidateConfirmationGateTests {
         #expect(atThreshold.first?.garmentIDs.contains("weather-light-top") == true)
     }
 }
+
+
+extension StylingCandidateConfirmationGateTests {
+    private func firstWeightMatchedTop(
+        preferences: StylingPreferenceProfile
+    ) async throws -> String? {
+        let garments = [
+            StylingGarment(
+                id: "weight-target-top", name: "linen black classic 上衣", role: .top,
+                styleName: "classic", colorFamily: "black"
+            ),
+            StylingGarment(
+                id: "weight-control-top", name: "plain blue 上衣", role: .top,
+                styleName: "casual", colorFamily: "blue"
+            ),
+            StylingGarment(id: "weight-bottom", name: "下装", role: .bottom),
+            StylingGarment(id: "weight-shoes", name: "鞋", role: .shoes)
+        ]
+        let candidates = try await StylingCandidateGenerator(maximumCandidates: 100).generate(
+            garments: garments,
+            preferences: preferences,
+            body: nil,
+            request: StylingRequest(requestID: "candidate-weight-threshold"),
+            principles: []
+        )
+        return candidates.first?.garmentIDs.first(where: {
+            $0 == "weight-target-top" || $0 == "weight-control-top"
+        })
+    }
+
+    @Test func styleFamilyExplorationWeightUsesFinitePointTwoThreshold() async throws {
+        let baseline = try await firstWeightMatchedTop(preferences: StylingPreferenceProfile())
+        let below = try await firstWeightMatchedTop(preferences: StylingPreferenceProfile(
+            styleFamilyWeights: [FamilyWeight(id: "classic", weight: 0.19)]
+        ))
+        let atThreshold = try await firstWeightMatchedTop(preferences: StylingPreferenceProfile(
+            styleFamilyWeights: [FamilyWeight(id: "classic", weight: 0.2)]
+        ))
+        let above = try await firstWeightMatchedTop(preferences: StylingPreferenceProfile(
+            styleFamilyWeights: [FamilyWeight(id: "classic", weight: 0.21)]
+        ))
+        let nan = try await firstWeightMatchedTop(preferences: StylingPreferenceProfile(
+            styleFamilyWeights: [FamilyWeight(id: "classic", weight: .nan)]
+        ))
+        let infinity = try await firstWeightMatchedTop(preferences: StylingPreferenceProfile(
+            styleFamilyWeights: [FamilyWeight(id: "classic", weight: .infinity)]
+        ))
+
+        #expect(baseline != nil)
+        #expect(below == baseline)
+        #expect(atThreshold == "weight-target-top")
+        #expect(above == "weight-target-top")
+        #expect(nan == baseline)
+        #expect(infinity == baseline)
+    }
+
+    @Test func styleTrackFitExplorationWeightUsesFinitePointTwoThresholdAndStableDictionaryOrder() async throws {
+        let baseline = try await firstWeightMatchedTop(preferences: StylingPreferenceProfile())
+        let below = try await firstWeightMatchedTop(preferences: StylingPreferenceProfile(
+            styleTrackFitWeights: ["linen": 0.19]
+        ))
+        let atThreshold = try await firstWeightMatchedTop(preferences: StylingPreferenceProfile(
+            styleTrackFitWeights: ["linen": 0.2]
+        ))
+        let above = try await firstWeightMatchedTop(preferences: StylingPreferenceProfile(
+            styleTrackFitWeights: ["linen": 0.21]
+        ))
+        let nan = try await firstWeightMatchedTop(preferences: StylingPreferenceProfile(
+            styleTrackFitWeights: ["linen": .nan]
+        ))
+        let infinity = try await firstWeightMatchedTop(preferences: StylingPreferenceProfile(
+            styleTrackFitWeights: ["linen": .infinity]
+        ))
+        let forward = Dictionary(uniqueKeysWithValues: [("linen", 0.4), ("black", 0.4)])
+        let reverse = Dictionary(uniqueKeysWithValues: [("black", 0.4), ("linen", 0.4)])
+        let forwardOrder = try await firstWeightMatchedTop(preferences: StylingPreferenceProfile(
+            styleTrackFitWeights: forward
+        ))
+        let reverseOrder = try await firstWeightMatchedTop(preferences: StylingPreferenceProfile(
+            styleTrackFitWeights: reverse
+        ))
+
+        #expect(baseline != nil)
+        #expect(below == baseline)
+        #expect(atThreshold == "weight-target-top")
+        #expect(above == "weight-target-top")
+        #expect(nan == baseline)
+        #expect(infinity == baseline)
+        #expect(forwardOrder == reverseOrder)
+    }
+
+    @Test func styleTrackColorExplorationWeightUsesFinitePointTwoThresholdAndStableDictionaryOrder() async throws {
+        let baseline = try await firstWeightMatchedTop(preferences: StylingPreferenceProfile())
+        let below = try await firstWeightMatchedTop(preferences: StylingPreferenceProfile(
+            styleTrackColorWeights: ["black": 0.19]
+        ))
+        let atThreshold = try await firstWeightMatchedTop(preferences: StylingPreferenceProfile(
+            styleTrackColorWeights: ["black": 0.2]
+        ))
+        let above = try await firstWeightMatchedTop(preferences: StylingPreferenceProfile(
+            styleTrackColorWeights: ["black": 0.21]
+        ))
+        let nan = try await firstWeightMatchedTop(preferences: StylingPreferenceProfile(
+            styleTrackColorWeights: ["black": .nan]
+        ))
+        let infinity = try await firstWeightMatchedTop(preferences: StylingPreferenceProfile(
+            styleTrackColorWeights: ["black": .infinity]
+        ))
+        let forward = Dictionary(uniqueKeysWithValues: [("black", 0.4), ("dark", 0.4)])
+        let reverse = Dictionary(uniqueKeysWithValues: [("dark", 0.4), ("black", 0.4)])
+        let forwardOrder = try await firstWeightMatchedTop(preferences: StylingPreferenceProfile(
+            styleTrackColorWeights: forward
+        ))
+        let reverseOrder = try await firstWeightMatchedTop(preferences: StylingPreferenceProfile(
+            styleTrackColorWeights: reverse
+        ))
+
+        #expect(baseline != nil)
+        #expect(below == baseline)
+        #expect(atThreshold == "weight-target-top")
+        #expect(above == "weight-target-top")
+        #expect(nan == baseline)
+        #expect(infinity == baseline)
+        #expect(forwardOrder == reverseOrder)
+    }
+}
