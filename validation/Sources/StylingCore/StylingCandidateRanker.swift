@@ -156,8 +156,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
             overlapRatio(entry.nonReusableGarmentIDs, $0.nonReusableGarmentIDs)
         }.max() ?? 0
         let overlapAdjustment = max(0, overlap * overlapPenalty * 100)
-        let repeatAdjustment = request.recentOutfitSignatures.contains(candidate.signature)
-            ? max(0, recentRepeatPenalty) : 0
+        let repeatAdjustment = recentRepeatAdjustment(for: candidate, request: request)
         let styleAdjustment = selected.contains {
             $0.normalizedStyleDirection == entry.normalizedStyleDirection
         } ? 4.0 : 0.0
@@ -218,6 +217,14 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         return min(max(0, maximumCoveragePenalty), groundedSimilarity * max(0, maximumCoveragePenalty))
     }
 
+    private func recentRepeatAdjustment(
+        for candidate: StylingCandidate,
+        request: StylingRequest
+    ) -> Double {
+        request.recentOutfitSignatures.contains(candidate.signature)
+            ? max(0, recentRepeatPenalty) : 0
+    }
+
     private func appendAudit(
         for entry: RankedCandidate,
         selected: [RankedCandidate],
@@ -237,11 +244,12 @@ struct StylingCandidateRanker: StylingCandidateRanking {
                 reason: "负向用户偏好作为独立软证据先于多样性调整应用；仅在规则质量带宽内生效，惩罚上限为 \\(maximumFeedbackPenalty) 分；正向偏好不产生排序奖励。"
             ))
         }
+        let repeatAdjustment = recentRepeatAdjustment(for: candidate, request: request)
         if request.recentOutfitSignatures.contains(candidate.signature) {
             adjustments.append(StylingRankingAdjustment(
                 candidateID: candidate.id,
                 kind: .recentRepeat,
-                amount: recentRepeatPenalty,
+                amount: repeatAdjustment,
                 reason: "该组合出现在近期搭配记录中；按 08-02 基线应用近期重复软惩罚。"
             ))
         }

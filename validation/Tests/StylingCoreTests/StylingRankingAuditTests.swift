@@ -227,3 +227,48 @@ struct StylingRankingAuditTests {
         })
     }
 }
+
+
+extension StylingRankingAuditTests {
+    @Test func negativeRecentRepeatPenaltyIsClampedIdenticallyInSelectionAndAudit() {
+        let first = StylingCandidate(
+            id: "negative-repeat-first",
+            garmentIDs: ["top-a", "bottom-a"],
+            styleDirection: "极简"
+        )
+        let repeated = StylingCandidate(
+            id: "negative-repeat-second",
+            garmentIDs: ["top-b", "bottom-b"],
+            styleDirection: "复古"
+        )
+        let evaluations = [
+            StylingEvaluation(
+                candidateID: first.id, findings: [], dimensionScores: [],
+                weightedScore: 90, confidence: 0.9, revisionSuggestions: []
+            ),
+            StylingEvaluation(
+                candidateID: repeated.id, findings: [], dimensionScores: [],
+                weightedScore: 80, confidence: 0.9, revisionSuggestions: []
+            )
+        ]
+        let request = StylingRequest(
+            recentOutfitSignatures: [repeated.signature],
+            requestedLookCount: 2
+        )
+        let baseline = StylingCandidateRanker().rankWithAudit(
+            [first, repeated], evaluations: evaluations,
+            request: request, weights: StylingWeights()
+        )
+        let negativePenalty = StylingCandidateRanker(recentRepeatPenalty: -5).rankWithAudit(
+            [first, repeated], evaluations: evaluations,
+            request: request, weights: StylingWeights()
+        )
+        let repeatAdjustment = negativePenalty.audit.adjustments.first {
+            $0.candidateID == repeated.id && $0.kind == .recentRepeat
+        }
+
+        #expect(negativePenalty.candidates.map(\.id) == baseline.candidates.map(\.id))
+        #expect(repeatAdjustment?.amount == 0)
+        #expect(negativePenalty.audit.orderedCandidateIDs == negativePenalty.candidates.map(\.id))
+    }
+}
