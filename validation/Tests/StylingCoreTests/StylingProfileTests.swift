@@ -346,3 +346,23 @@ extension StylingProfileTests {
         #expect(!manual.hasHardViolation && !aiUnconfirmed.hasHardViolation && !legacy.hasHardViolation)
     }
 }
+
+extension StylingProfileTests {
+    @Test func styleTrackTopPreservesThresholdFilteringAndStableOrdering() {
+        let firstOrder: [String: Double] = [
+            "z-equal": 0.8, "a-equal": 0.8, "boundary": 0.2,
+            "below": 0.199999, "nan": .nan, "positive-infinity": .infinity,
+            "negative-infinity": -.infinity
+        ]
+        let reverseOrder: [String: Double] = [
+            "negative-infinity": -.infinity, "positive-infinity": .infinity,
+            "nan": .nan, "below": 0.199999, "boundary": 0.2,
+            "a-equal": 0.8, "z-equal": 0.8
+        ]
+        #expect(StyleTrack.top(firstOrder, 10) == ["a-equal", "z-equal", "boundary"])
+        #expect(StyleTrack.top(reverseOrder, 10) == StyleTrack.top(firstOrder, 10))
+        #expect(StyleTrack.top(firstOrder, 0).isEmpty)
+        #expect(StyleTrack.top(firstOrder, 2) == ["a-equal", "z-equal"])
+        #expect(StyleTrack.top(firstOrder, 20) == ["a-equal", "z-equal", "boundary"])
+    }
+}

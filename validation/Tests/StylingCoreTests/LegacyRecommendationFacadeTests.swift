@@ -175,3 +175,48 @@ extension LegacyRecommendationFacadeTests {
         #expect(failure.evaluations.isEmpty)
     }
 }
+
+extension LegacyRecommendationFacadeTests {
+    @Test func proportionCalculatorPreservesExistingInclusiveRatioBoundaries() {
+        let legLower = ProportionCalculator.from(Profile(height: 100, legLengthCm: 45))
+        let legUpper = ProportionCalculator.from(Profile(height: 100, legLengthCm: 72))
+        let legBelow = ProportionCalculator.from(Profile(height: 100, legLengthCm: 44))
+        let legAbove = ProportionCalculator.from(Profile(height: 100, legLengthCm: 73))
+        #expect(legLower.legMeasured && legLower.legRatio == 0.45 && legLower.legStatus == "short")
+        #expect(legUpper.legMeasured && legUpper.legRatio == 0.72 && legUpper.legStatus == "long")
+        #expect(!legBelow.legMeasured && legBelow.legRatio == nil)
+        #expect(!legAbove.legMeasured && legAbove.legRatio == nil)
+
+        let armLower = ProportionCalculator.from(Profile(height: 100, armLengthCm: 24))
+        let armUpper = ProportionCalculator.from(Profile(height: 100, armLengthCm: 42))
+        let armBelow = ProportionCalculator.from(Profile(height: 100, armLengthCm: 23))
+        let armAbove = ProportionCalculator.from(Profile(height: 100, armLengthCm: 43))
+        #expect(armLower.armMeasured && armLower.armStatus == "short")
+        #expect(armUpper.armMeasured && armUpper.armStatus == "long")
+        #expect(!armBelow.armMeasured)
+        #expect(!armAbove.armMeasured)
+    }
+
+    @Test func proportionCalculatorRejectsNonPositiveMeasurementsAndIncompleteShapeEvidence() {
+        for height in [0, -100] {
+            let result = ProportionCalculator.from(Profile(height: height, legLengthCm: 50, armLengthCm: 30))
+            #expect(!result.legMeasured && result.legRatio == nil)
+            #expect(!result.armMeasured)
+        }
+        for legLength in [0, -1] {
+            let result = ProportionCalculator.from(Profile(height: 100, legLengthCm: legLength))
+            #expect(!result.legMeasured && result.legRatio == nil)
+        }
+        for armLength in [0, -1] {
+            let result = ProportionCalculator.from(Profile(height: 100, armLengthCm: armLength))
+            #expect(!result.armMeasured)
+        }
+        for missing in ["bust", "waist", "hips"] {
+            let measured = Set(["bust", "waist", "hips"]).subtracting(Set([missing]))
+            let result = ProportionCalculator.from(Profile(measured: measured))
+            #expect(result.shape == nil)
+        }
+        let complete = ProportionCalculator.from(Profile(measured: ["bust", "waist", "hips"]))
+        #expect(complete.shape == "measured")
+    }
+}

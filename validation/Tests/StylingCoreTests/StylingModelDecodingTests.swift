@@ -590,3 +590,32 @@ extension StylingModelDecodingTests {
         #expect(!StylingAttributeConfirmation.isConfirmed("silhouette", for: garment(-0.01)))
     }
 }
+
+extension StylingModelDecodingTests {
+    @Test func bodyProportionProfileNormalizesNonFiniteOptionalRatiosInInitAndDecoding() throws {
+        let initialized = BodyProportionProfile(
+            torsoToLegs: .nan,
+            shoulderToHip: .infinity,
+            visualUpperBodyVolume: -.infinity,
+            visualLowerBodyVolume: 1.1,
+            confidence: 1.2
+        )
+        #expect(initialized.torsoToLegs == nil)
+        #expect(initialized.shoulderToHip == nil)
+        #expect(initialized.visualUpperBodyVolume == nil)
+        #expect(initialized.visualLowerBodyVolume == 1.1)
+        #expect(initialized.confidence == 1)
+
+        let decoder = JSONDecoder()
+        decoder.nonConformingFloatDecodingStrategy = .convertFromString(
+            positiveInfinity: "Infinity", negativeInfinity: "-Infinity", nan: "NaN"
+        )
+        let json = #"{ "torsoToLegs":"NaN", "shoulderToHip":"Infinity", "visualUpperBodyVolume":"-Infinity", "visualLowerBodyVolume":1.1, "confidence":1.2 }"#
+        let decoded = try decoder.decode(BodyProportionProfile.self, from: Data(json.utf8))
+        #expect(decoded.torsoToLegs == nil)
+        #expect(decoded.shoulderToHip == nil)
+        #expect(decoded.visualUpperBodyVolume == nil)
+        #expect(decoded.visualLowerBodyVolume == 1.1)
+        #expect(decoded.confidence == 1)
+    }
+}

@@ -3,9 +3,9 @@ import Testing
 @testable import StylingCore
 
 struct StylingKnowledgeEvidenceBuilderTests {
-    private func metadata(id: String = "technique-42", roles: [String] = ["top"]) -> KnowledgeEntryMetadata {
+    private func metadata(id: String = "technique-42", roles: [String] = ["top"], dataVersion: String = "v3") -> KnowledgeEntryMetadata {
         KnowledgeEntryMetadata(id: id, library: .technique, schemaVersion: 1,
-            dataVersion: "v3", name: "层次技巧", category: "layering",
+            dataVersion: dataVersion, name: "层次技巧", category: "layering",
             applicability: KnowledgeApplicability(garmentRoles: roles),
             provenance: KnowledgeProvenance(source: "test"))
     }
@@ -182,5 +182,29 @@ extension StylingKnowledgeEvidenceBuilderTests {
         #expect(evidence.reference.observationIDs == ["other-top:role=top"])
         #expect(evidence.observedFacts == ["other-top:role=top"])
         #expect(!evidence.observedFacts.contains("linked-top:role=top"))
+    }
+}
+
+extension StylingKnowledgeEvidenceBuilderTests {
+    @Test func dataVersionMustBeNonblankAndIsPreservedInTraceableEvidenceID() throws {
+        let garment = StylingGarment(id: "top-1", name: "衬衫", role: .top)
+        for invalidVersion in ["", "  \t\n "] {
+            #expect(throws: StylingKnowledgeEvidenceBuilderError.emptyDataVersion) {
+                try StylingKnowledgeEvidenceBuilder.build(
+                    metadata: metadata(dataVersion: invalidVersion),
+                    relatedGarmentIDs: ["top-1"], garments: [garment],
+                    observedFacts: ["top-1:role=top"], explanation: "版本缺失"
+                )
+            }
+        }
+
+        let version = "v3.1+build"
+        let evidence = try StylingKnowledgeEvidenceBuilder.build(
+            metadata: metadata(dataVersion: version),
+            relatedGarmentIDs: ["top-1"], garments: [garment],
+            observedFacts: ["top-1:role=top"], explanation: "版本有效"
+        )
+        #expect(evidence.reference.dataVersion == version)
+        #expect(evidence.id == "\(evidence.reference.library.rawValue):technique-42:\(version)")
     }
 }

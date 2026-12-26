@@ -589,3 +589,43 @@ extension TravelPackingPlannerTests {
         #expect(result.missingHints.allSatisfy { $0.message.contains("暂不能判断是否缺少") })
     }
 }
+
+extension TravelPackingPlannerTests {
+    @Test func directInitializationClampsRequestedLookCountPerDayToOneThroughFive() {
+        for (input, expected) in [(0, 1), (1, 1), (5, 5), (6, 5)] {
+            let request = TravelPackingRequest(
+                tripDays: 1, dailyPlans: [day(1)], requestedLookCountPerDay: input
+            )
+            #expect(request.requestedLookCountPerDay == expected)
+            #expect((1...5).contains(request.requestedLookCountPerDay))
+        }
+    }
+
+    @Test func decodingDefaultsAndPreservesExplicitRequestedLookCountPerDayBounds() throws {
+        let base = request(days: 1, plans: [day(1)])
+        let encoded = try JSONEncoder().encode(base)
+        let original = try JSONSerialization.jsonObject(with: encoded) as! [String: Any]
+        var missing = original
+        missing.removeValue(forKey: "requestedLookCountPerDay")
+        let defaulted = try JSONDecoder().decode(
+            TravelPackingRequest.self,
+            from: JSONSerialization.data(withJSONObject: missing)
+        )
+        #expect(defaulted.requestedLookCountPerDay == 3)
+
+        for expected in [1, 5] {
+            var explicit = original
+            explicit["requestedLookCountPerDay"] = expected
+            let decoded = try JSONDecoder().decode(
+                TravelPackingRequest.self,
+                from: JSONSerialization.data(withJSONObject: explicit)
+            )
+            let initialized = TravelPackingRequest(
+                tripDays: 1, dailyPlans: [day(1)], requestedLookCountPerDay: expected
+            )
+            #expect(decoded.requestedLookCountPerDay == expected)
+            #expect(decoded.requestedLookCountPerDay == initialized.requestedLookCountPerDay)
+            #expect((1...5).contains(decoded.requestedLookCountPerDay))
+        }
+    }
+}
