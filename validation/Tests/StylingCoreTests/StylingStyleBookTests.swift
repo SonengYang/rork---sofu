@@ -752,3 +752,29 @@ extension StylingStyleBookTests {
         #expect(multipleWhitespaceAndRealColors?.observedFacts == ["real-red:红", "real-blue:蓝"])
     }
 }
+
+
+extension StylingStyleBookTests {
+    @Test func styleBookGenderInclusiveEvidenceIgnoresMutatedInvalidBodyConfidence() throws {
+        let garments = [
+            StylingGarment(id: "line-top", name: "上衣", role: .top, garmentLine: "mens", fit: "regular")
+        ]
+        func confidence(_ body: BodyProportionProfile?) -> Double? {
+            StylingStyleBookEvaluator.evaluate(
+                garments: garments, body: body, request: StylingRequest()
+            ).first { $0.id == "gender-inclusive-fit-over-label" }?.confidence
+        }
+
+        let neutral = try #require(confidence(nil))
+        for invalid in [Double.nan, .infinity, -.infinity, -0.01, 1.01] {
+            var body = BodyProportionProfile(torsoToLegs: 0.76, confidence: 0.8)
+            body.confidence = invalid
+            #expect(confidence(body) == neutral)
+        }
+
+        var validBody = BodyProportionProfile(torsoToLegs: 0.76, confidence: 0.8)
+        validBody.confidence = 0.8
+        #expect(confidence(validBody) == 0.69)
+        #expect(confidence(validBody) != neutral)
+    }
+}

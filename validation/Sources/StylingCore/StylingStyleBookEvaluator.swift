@@ -372,7 +372,7 @@ enum StylingStyleBookEvaluator {
         guard !labeled.isEmpty else{return []}
         let fitted=g.filter{$0.fit != nil || $0.fitObservation != .unknown}
         return [evidence("gender-inclusive-fit-over-label","genderInclusive",nil,nil,
-            fitted.isEmpty ? 0.35:min(0.78,0.45+(body?.confidence ?? 0)*0.3),labeled,
+            fitted.isEmpty ? 0.35:min(0.78,0.45+(body.flatMap { $0.confidence.isFinite && (0...1).contains($0.confidence) ? $0.confidence : nil } ?? 0)*0.3),labeled,
             labeled.map{"\($0.id):line=\($0.garmentLine ?? "")"}+fitted.map{"\($0.id):fit=\($0.fit ?? $0.fitObservation.rawValue)"},
             fitted.isEmpty ? "男女装标签不作为排除条件；肩线、袖长与实际合身信息不足，本项中性。" :
                 "男女装标签不作为排除条件；优先参考已记录合身反馈/版型，而非性别标签。")]

@@ -629,3 +629,41 @@ extension TravelPackingPlannerTests {
         }
     }
 }
+
+
+extension TravelPackingPlannerTests {
+    @Test func itemEvidenceReferencesOnlyGarmentsUsedByReasonEvidence() async throws {
+        let candidate = StylingCandidate(
+            id: "evidence-scope-look", garmentIDs: ["top-a", "bottom-a", "shoes-a"], styleDirection: "日常"
+        )
+        let engine = StylingEngine(
+            generator: FixedCandidateGenerator(candidates: [candidate]),
+            ranker: FixedCandidateRanker(orderedIDs: [candidate.id])
+        )
+        let wardrobe = [
+            StylingGarment(id: "top-a", name: "短上衣", role: .top, fit: "regular", length: "cropped"),
+            StylingGarment(id: "bottom-a", name: "高腰裤", role: .bottom, fit: "wide", waistRise: "high"),
+            StylingGarment(id: "shoes-a", name: "鞋履", role: .shoes)
+        ]
+        let result = try await TravelPackingPlanner(engine: engine).plan(
+            garments: wardrobe,
+            preferences: StylingPreferenceProfile(),
+            body: BodyProportionProfile(torsoToLegs: 0.68, preferredEmphasis: ["腰线"], confidence: 0.86),
+            request: request(days: 1, plans: [day(1)], lookCount: 1)
+        )
+        let reasons = try #require(result.days.first?.recommendationReasons[candidate.id])
+        let fitReason = try #require(reasons.first { $0.reasonKind == .personalFit })
+        let fitEvidenceID = try #require(fitReason.sourceEvidenceIDs?.first)
+        #expect(Set(fitReason.evidenceGarmentIDs ?? []) == Set(["top-a", "bottom-a"]))
+
+        let items = Dictionary(uniqueKeysWithValues: allItems(result).map { ($0.garmentID, $0) })
+        #expect(items["top-a"]?.evidenceReferences.first?.reasonSourceEvidenceIDs.contains(fitEvidenceID) == true)
+        #expect(items["bottom-a"]?.evidenceReferences.first?.reasonSourceEvidenceIDs.contains(fitEvidenceID) == true)
+        #expect(items["shoes-a"]?.evidenceReferences.first?.reasonSourceEvidenceIDs.contains(fitEvidenceID) == false)
+
+        var legacyReason = fitReason
+        legacyReason.evidenceGarmentIDs = nil
+        #expect(TravelPackingPlanner.reasonEvidenceApplies(legacyReason, to: "shoes-a"))
+        #expect(!TravelPackingPlanner.reasonEvidenceApplies(legacyReason, to: "not-in-outfit"))
+    }
+}

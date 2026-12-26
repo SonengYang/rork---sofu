@@ -22,9 +22,12 @@ enum StylingRecommendationReasonGenerator {
                  _ sourceIDs: [String], _ sourceConfidence: Double? = nil,
                  _ evidenceGarments: [String]? = nil) {
             let groundedConfidence = sourceConfidence ?? dimensionScore.confidence
-            guard dimensionScore.confidence.isFinite, dimensionScore.confidence >= 0.5,
-                  groundedConfidence.isFinite, groundedConfidence >= 0.5,
-                  dimensionScore.score.isFinite, !sourceIDs.isEmpty,
+            guard dimensionScore.confidence.isFinite, (0...1).contains(dimensionScore.confidence),
+                  dimensionScore.confidence >= 0.5,
+                  groundedConfidence.isFinite, (0...1).contains(groundedConfidence),
+                  groundedConfidence >= 0.5,
+                  dimensionScore.score.isFinite, (0...100).contains(dimensionScore.score),
+                  !sourceIDs.isEmpty,
                   !detail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
             output.append(StylingReasonEvidence(
                 dimension: dimensionScore.dimension, score: dimensionScore.score,

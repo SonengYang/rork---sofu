@@ -344,3 +344,29 @@ extension StylingRecommendationReasonTests {
         #expect(accepted.contains { $0.reasonKind == .ruleEvaluation })
     }
 }
+
+
+extension StylingRecommendationReasonTests {
+    @Test func recommendationReasonsRejectOutOfRangeMutatedDimensionScoresAndConfidence() {
+        func reasons(score: Double, confidence: Double) -> [StylingReasonEvidence] {
+            var dimension = StylingDimensionScore(
+                dimension: .visualHarmony, score: 80, confidence: 0.8, explanation: "视觉评价"
+            )
+            dimension.score = score
+            dimension.confidence = confidence
+            return StylingRecommendationReasonGenerator.generate(
+                candidate: candidate(),
+                evaluation: evaluation(scores: [dimension]),
+                request: StylingRequest()
+            )
+        }
+
+        #expect(reasons(score: 80, confidence: 1.01).isEmpty)
+        #expect(reasons(score: 80, confidence: -0.01).isEmpty)
+        #expect(reasons(score: 100.01, confidence: 0.8).isEmpty)
+        #expect(reasons(score: -0.01, confidence: 0.8).isEmpty)
+
+        #expect(reasons(score: 0, confidence: 0.5).contains { $0.reasonKind == .ruleEvaluation })
+        #expect(reasons(score: 100, confidence: 1).contains { $0.reasonKind == .ruleEvaluation })
+    }
+}

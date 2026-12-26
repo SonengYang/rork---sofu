@@ -9,6 +9,13 @@ struct TravelPackingPlanner: Sendable {
         self.engine = engine
     }
 
+    static func reasonEvidenceApplies(_ reason: StylingReasonEvidence, to garmentID: String) -> Bool {
+        if let evidenceGarmentIDs = reason.evidenceGarmentIDs {
+            return evidenceGarmentIDs.contains(garmentID)
+        }
+        return reason.supportingGarmentIDs.contains(garmentID)
+    }
+
     private struct AccumulatedItem {
         var garment: StylingGarment
         var primaryDays: Set<Int> = []
@@ -102,9 +109,8 @@ struct TravelPackingPlanner: Sendable {
                     } else {
                         entry.alternativeDays.insert(day.dayNumber)
                     }
-                    let garmentReasons = (reasons[candidate.id] ?? []).filter { reason in
-                        reason.supportingGarmentIDs.contains(garmentID)
-                            || (reason.evidenceGarmentIDs ?? []).contains(garmentID)
+                    let garmentReasons = (reasons[candidate.id] ?? []).filter {
+                        Self.reasonEvidenceApplies($0, to: garmentID)
                     }
                     let sourceIDs = Array(Set(garmentReasons.flatMap { $0.sourceEvidenceIDs ?? [] })).sorted()
                     entry.evidenceReferences[candidate.id] = TravelPackingEvidenceReference(
