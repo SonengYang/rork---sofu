@@ -58,7 +58,7 @@ enum StylingRecommendationReasonGenerator {
         }
 
         for item in evaluation.knowledgeEvidence ?? [] {
-            guard item.confidence.isFinite, sourceScore.confidence.isFinite,
+            guard item.confidence.isFinite,
                   !item.reference.knowledgeID.isEmpty,
                   !item.reference.dataVersion.isEmpty,
                   !item.reference.relatedGarmentIDs.isEmpty,
@@ -66,7 +66,8 @@ enum StylingRecommendationReasonGenerator {
                   !item.observedFacts.isEmpty,
                   !item.explanation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   let dimension = item.dimension,
-                  let sourceScore = score(dimension) else { continue }
+                  let sourceScore = score(dimension),
+                  sourceScore.confidence.isFinite else { continue }
             add(.styleKnowledgeMatch, sourceScore, .wardrobeFacts, "知识库关联证据",
                 item.explanation + "；观察事实：" + item.observedFacts.joined(separator: "、") + "。",
                 ["knowledge:\(item.reference.library.rawValue):\(item.reference.knowledgeID):\(item.reference.dataVersion)"],
