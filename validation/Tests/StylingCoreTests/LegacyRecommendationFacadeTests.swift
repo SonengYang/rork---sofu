@@ -79,7 +79,7 @@ extension LegacyRecommendationFacadeTests {
         let twoHours = LegacyStylingInputAdapter.request(from: fixture, outdoorTime: "2小时")
         let twentyFourHours = LegacyStylingInputAdapter.request(from: fixture, outdoorTime: "24小时")
         let extremeHours = LegacyStylingInputAdapter.request(from: fixture, outdoorTime: "\(Int.max)小时")
-        let ninetyMinutes = LegacyStylingInputAdapter.request(from: fixture, outdoorTime: nil, commuteLength: "90")
+        let ninetyMinutes = LegacyStylingInputAdapter.request(from: fixture, commuteLength: "90", outdoorTime: nil)
 
         #expect(twoHours.lifestyle.expectedOutdoorExposureMinutes == 120)
         #expect(twentyFourHours.lifestyle.expectedOutdoorExposureMinutes == 1440)
