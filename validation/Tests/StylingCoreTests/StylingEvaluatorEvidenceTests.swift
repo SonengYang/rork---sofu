@@ -377,8 +377,19 @@ extension StylingEvaluatorEvidenceTests {
             garments: garments, body: validBody, request: request
         ).contains { $0.id == "proportion-measured-body-context" })
 
+        let ruleTop = garment(
+            "finite-rule-top", role: .top, fit: "slim",
+            confirmedFields: ["fit"]
+        )
+        let ruleBottom = garment(
+            "finite-rule-bottom", role: .bottom, waistRise: "high",
+            confirmedFields: ["waistRise"]
+        )
+        let ruleCandidate = StylingCandidate(
+            garmentIDs: [ruleTop.id, ruleBottom.id], styleDirection: "日常"
+        )
         let validEvaluation = try await StylingRuleEvaluator().evaluate(
-            candidate, garments: garments, preferences: preferences,
+            ruleCandidate, garments: [ruleTop, ruleBottom], preferences: preferences,
             body: validBody, request: request
         )
         let validProportion = try #require(validEvaluation.dimensionScores.first { $0.dimension == .proportion })
