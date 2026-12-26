@@ -1448,6 +1448,33 @@ extension StylingCoreTests {
         #expect(candidates.count == maximum)
     }
 
+    @Test func maximumCandidateBudgetAtIntMaxDoesNotOverflowPerBaseBudgetArithmetic() async throws {
+        let garments = [
+            StylingGarment(id: "intmax-top", name: "基础上衣", role: .top, styleCues: ["日常"]),
+            StylingGarment(id: "intmax-bottom", name: "基础下装", role: .bottom, styleCues: ["日常"]),
+            StylingGarment(id: "intmax-outer-a", name: "外套A", role: .outerwear),
+            StylingGarment(id: "intmax-outer-b", name: "外套B", role: .outerwear),
+            StylingGarment(id: "intmax-shoe-a", name: "鞋A", role: .shoes),
+            StylingGarment(id: "intmax-shoe-b", name: "鞋B", role: .shoes),
+            StylingGarment(id: "intmax-bag", name: "包", role: .bag),
+            StylingGarment(id: "intmax-accessory", name: "配饰", role: .accessory)
+        ]
+        let generator = StylingCandidateGenerator(maximumCandidates: Int.max)
+        let candidates = try await generator.generate(
+            garments: garments,
+            preferences: StylingPreferenceProfile(),
+            body: nil,
+            request: StylingRequest(requestID: "intmax-candidate-budget", requestedLookCount: 5),
+            principles: []
+        )
+
+        #expect(!candidates.isEmpty)
+        #expect(candidates.count <= 12)
+        #expect(Set(candidates.map { $0.id }).count == candidates.count)
+        #expect(Set(candidates.map { $0.signature + "::" + $0.styleDirection }).count == candidates.count)
+        #expect(candidates.allSatisfy { Set($0.garmentIDs).count == $0.garmentIDs.count })
+    }
+
     @Test func generatorProducesStableCandidateOrderForIdenticalInput() async throws {
         let garments = [
             StylingGarment(id: "stable-top-a", name: "上衣A", role: .top, styleCues: ["日常"]),

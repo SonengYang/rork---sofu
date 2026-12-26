@@ -107,7 +107,8 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
             return baseSeen.insert(key).inserted
         }
 
-        let perBaseBudget = min(12, max(1, (maximumCandidates + max(1, bases.count) - 1) / max(1, bases.count)))
+        let divisor = max(1, bases.count)
+        let perBaseBudget = min(12, max(1, (maximumCandidates - 1) / divisor + 1))
         for (baseIndex, (base, missingRoles)) in bases.enumerated() {
             appendVariants(
                 base: base, missingRoles: missingRoles, allowPartialCandidates: allowPartialCandidates,
