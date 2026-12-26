@@ -180,10 +180,12 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         weights: StylingWeights
     ) -> Double {
         let totalWeight = weights.values.sorted { $0.key.rawValue < $1.key.rawValue }.reduce(0) { $0 + $1.value }
-        let safeWeightedScore = evaluation.weightedScore.isFinite ? evaluation.weightedScore : 50.0
+        let safeWeightedScore = evaluation.weightedScore.isFinite && (0...100).contains(evaluation.weightedScore)
+            ? evaluation.weightedScore : 50.0
         guard totalWeight > 0, let evidence = evaluation.feedbackEvidence, !evidence.isEmpty else { return safeWeightedScore }
         let feedbackContribution = evidence.reduce(0.0) { total, item in
-            total + item.scoreDelta * (weights.values[item.dimension] ?? 0)
+            guard item.scoreDelta.isFinite, (-1.5...1.5).contains(item.scoreDelta) else { return total }
+            return total + item.scoreDelta * (weights.values[item.dimension] ?? 0)
         } / totalWeight
         guard feedbackContribution.isFinite else { return safeWeightedScore }
         let adjusted = safeWeightedScore - feedbackContribution

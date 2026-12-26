@@ -349,6 +349,10 @@ extension StylingEvaluatorEvidenceTests {
         let baselineCandidates = try await StylingCandidateGenerator().generate(
             garments: garments, preferences: preferences, body: nil, request: request, principles: []
         )
+        let baselineEvaluation = try await StylingRuleEvaluator().evaluate(
+            candidate, garments: garments, preferences: preferences, body: nil, request: request
+        )
+        let baselineProportion = try #require(baselineEvaluation.dimensionScores.first { $0.dimension == .proportion })
         for confidence in [1.01, -0.01, Double.nan, Double.infinity, -Double.infinity] {
             var body = BodyProportionProfile(
                 torsoToLegs: 1.1, preferredEmphasis: ["腰线"], confidence: 0.8
@@ -367,6 +371,7 @@ extension StylingEvaluatorEvidenceTests {
             )
             let proportion = try #require(evaluation.dimensionScores.first { $0.dimension == .proportion })
             #expect(!proportion.explanation.contains("实测腿身比例"))
+            #expect(proportion.score == baselineProportion.score)
             let candidates = try await StylingCandidateGenerator().generate(
                 garments: garments, preferences: preferences, body: body, request: request, principles: []
             )
@@ -401,5 +406,24 @@ extension StylingEvaluatorEvidenceTests {
         )
         let validProportion = try #require(validEvaluation.dimensionScores.first { $0.dimension == .proportion })
         #expect(validProportion.explanation.contains("实测腿身比例"))
+    }
+}
+
+extension StylingEvaluatorEvidenceTests {
+    @Test func ruleEvaluatorKeepsMutatedBodyConfidenceAboveOneNeutral() async throws {
+        let top = garment("upper-bound-top", role: .top, fit: "slim", length: "短款", confirmedFields: ["fit", "length"])
+        let bottom = garment("upper-bound-bottom", role: .bottom, waistRise: "高腰", confirmedFields: ["waistRise"])
+        let garments = [top, bottom]
+        let candidate = StylingCandidate(garmentIDs: garments.map(\.id), styleDirection: "日常")
+        let request = StylingRequest()
+        let preferences = StylingPreferenceProfile()
+        let baseline = try await StylingRuleEvaluator().evaluate(candidate, garments: garments, preferences: preferences, body: nil, request: request)
+        var body = BodyProportionProfile(torsoToLegs: 1.1, confidence: 0.8)
+        body.confidence = 1.01
+        let mutated = try await StylingRuleEvaluator().evaluate(candidate, garments: garments, preferences: preferences, body: body, request: request)
+        let baselineScore = try #require(baseline.dimensionScores.first { $0.dimension == .proportion })
+        let mutatedScore = try #require(mutated.dimensionScores.first { $0.dimension == .proportion })
+        #expect(mutatedScore.score == baselineScore.score)
+        #expect(mutatedScore.explanation == baselineScore.explanation)
     }
 }

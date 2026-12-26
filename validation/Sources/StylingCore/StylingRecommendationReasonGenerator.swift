@@ -61,7 +61,7 @@ enum StylingRecommendationReasonGenerator {
         }
 
         for item in evaluation.knowledgeEvidence ?? [] {
-            guard item.confidence.isFinite,
+            guard item.confidence.isFinite, (0...1).contains(item.confidence),
                   !item.reference.knowledgeID.isEmpty,
                   !item.reference.dataVersion.isEmpty,
                   !item.reference.relatedGarmentIDs.isEmpty,
@@ -81,8 +81,8 @@ enum StylingRecommendationReasonGenerator {
             guard !item.garmentIDs.isEmpty,
                   Set(item.garmentIDs).isSubset(of: Set(garmentIDs)),
                   let sourceScore = score(item.dimension ?? .visualHarmony),
-                  sourceScore.confidence.isFinite, item.confidence.isFinite,
-                  let knowledgeScore = item.score, knowledgeScore.isFinite, knowledgeScore >= 70,
+                  sourceScore.confidence.isFinite, item.confidence.isFinite, (0...1).contains(item.confidence),
+                  let knowledgeScore = item.score, knowledgeScore.isFinite, (0...100).contains(knowledgeScore), knowledgeScore >= 70,
                   !item.observedFacts.isEmpty,
                   !item.guidance.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
             add(.styleKnowledgeMatch, sourceScore, .wardrobeFacts, "StyleBook 专业知识",
@@ -91,7 +91,8 @@ enum StylingRecommendationReasonGenerator {
         }
 
         for item in evaluation.anchorEvidence ?? [] {
-            guard item.score.isFinite, item.score >= 70, item.confidence.isFinite,
+            guard item.score.isFinite, (0...100).contains(item.score), item.score >= 70,
+                  item.confidence.isFinite, (0...1).contains(item.confidence),
                   !item.observedValues.isEmpty, let sourceScore = score(item.dimension),
                   sourceScore.confidence.isFinite else { continue }
             add(.styleAnchorMatch, sourceScore, .personalPreference, "风格锚点匹配",
@@ -100,7 +101,8 @@ enum StylingRecommendationReasonGenerator {
         }
 
         for item in evaluation.styleProfileEvidence ?? [] {
-            guard item.scoreDelta.isFinite, item.scoreDelta > 0, item.confidence.isFinite,
+            guard item.scoreDelta.isFinite, item.scoreDelta > 0,
+                  item.confidence.isFinite, (0...1).contains(item.confidence),
                   !item.matchedFacts.isEmpty, let sourceScore = score(.personalStyle),
                   sourceScore.confidence.isFinite else { continue }
             add(.personalProfileMatch, sourceScore, .personalPreference, "个人风格档案",
@@ -111,7 +113,8 @@ enum StylingRecommendationReasonGenerator {
         for item in evaluation.personalFitEvidence ?? [] where !item.bodyFacts.isEmpty && !item.garmentFacts.isEmpty && !item.suggestion.isEmpty {
             guard !item.garmentIDs.isEmpty,
                   Set(item.garmentIDs).isSubset(of: Set(garmentIDs)),
-                  item.confidence.isFinite, let sourceScore = score(.proportion),
+                  item.confidence.isFinite, (0...1).contains(item.confidence),
+                  let sourceScore = score(.proportion),
                   sourceScore.confidence.isFinite else { continue }
             let confidence = min(sourceScore.confidence, item.confidence)
             guard confidence >= 0.5 else { continue }
@@ -158,7 +161,8 @@ enum StylingRecommendationReasonGenerator {
 
         for item in evaluation.feedbackEvidence ?? [] {
             guard item.scoreDelta.isFinite, abs(item.scoreDelta) >= 0.15,
-                  item.confidence.isFinite, let sourceScore = score(item.dimension),
+                  item.confidence.isFinite, (0...1).contains(item.confidence),
+                  let sourceScore = score(item.dimension),
                   sourceScore.confidence.isFinite else { continue }
             let confidence = min(item.confidence, sourceScore.confidence)
             guard confidence >= 0.5 else { continue }

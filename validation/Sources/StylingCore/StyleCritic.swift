@@ -380,7 +380,13 @@ struct StyleCritic: Sendable {
         case .stylingMethod: sourceDimensions = [.simplicity]
         case .overallHarmony: sourceDimensions = [.visualHarmony, .materialHarmony, .proportion, .simplicity]
         }
-        let values = evaluation.dimensionScores.filter { sourceDimensions.contains($0.dimension) }.map(\.score)
+        let values = evaluation.dimensionScores
+            .filter {
+                sourceDimensions.contains($0.dimension)
+                    && $0.score.isFinite
+                    && (0...100).contains($0.score)
+            }
+            .map(\.score)
         guard !values.isEmpty else { return nil }
         return values.reduce(0, +) / Double(values.count)
     }

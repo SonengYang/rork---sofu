@@ -370,3 +370,50 @@ extension StylingRecommendationReasonTests {
         #expect(reasons(score: 100, confidence: 1).contains { $0.reasonKind == .ruleEvaluation })
     }
 }
+
+extension StylingRecommendationReasonTests {
+    @Test func recommendationReasonsRejectOutOfRangeSourceConfidenceAndScores() {
+        let visual = StylingDimensionScore(dimension: .visualHarmony, score: 82, confidence: 0.9, explanation: "视觉评价")
+        let personal = StylingDimensionScore(dimension: .personalStyle, score: 84, confidence: 0.9, explanation: "个人评价")
+        let proportion = StylingDimensionScore(dimension: .proportion, score: 80, confidence: 0.9, explanation: "比例评价")
+        func containsReason(_ report: StylingEvaluation, _ kind: StylingReasonKind) -> Bool {
+            StylingRecommendationReasonGenerator.generate(candidate: candidate(), evaluation: report, request: StylingRequest()).contains { $0.reasonKind == kind }
+        }
+        let reference = KnowledgeEvidenceReference(knowledgeID: "range-technique", library: .technique, dataVersion: "1.0", relatedGarmentIDs: ["top-1"])
+        var knowledgeBad = evaluation(scores: [visual])
+        knowledgeBad.knowledgeEvidence = [StylingKnowledgeMatchEvidence(id: "knowledge-range", reference: reference, dimension: .visualHarmony, confidence: 1.01, observedFacts: ["top-1:white"], explanation: "知识匹配")]
+        #expect(!containsReason(knowledgeBad, .styleKnowledgeMatch))
+        var knowledgeGood = knowledgeBad
+        knowledgeGood.knowledgeEvidence = [StylingKnowledgeMatchEvidence(id: "knowledge-range-good", reference: reference, dimension: .visualHarmony, confidence: 1, observedFacts: ["top-1:white"], explanation: "知识匹配")]
+        #expect(containsReason(knowledgeGood, .styleKnowledgeMatch))
+
+        let book = StylingStyleBookEvidence(id: "book-range", domain: "color", dimension: .visualHarmony, score: 88, confidence: 1.01, garmentIDs: ["top-1"], observedFacts: ["top-1:white"], guidance: "配色清晰")
+        #expect(!containsReason(evaluation(styleBook: [book], scores: [visual]), .styleKnowledgeMatch))
+        let bookBoundary = StylingStyleBookEvidence(id: "book-range-boundary", domain: "color", dimension: .visualHarmony, score: 100, confidence: 1, garmentIDs: ["top-1"], observedFacts: ["top-1:white"], guidance: "配色清晰")
+        #expect(containsReason(evaluation(styleBook: [bookBoundary], scores: [visual]), .styleKnowledgeMatch))
+        let bookOverScore = StylingStyleBookEvidence(id: "book-over-score", domain: "color", dimension: .visualHarmony, score: 100.01, confidence: 1, garmentIDs: ["top-1"], observedFacts: ["top-1:white"], guidance: "配色清晰")
+        #expect(!containsReason(evaluation(styleBook: [bookOverScore], scores: [visual]), .styleKnowledgeMatch))
+
+        let anchor = StylingAnchorEvidence(anchorID: "anchor-range", dimension: .visualHarmony, parameterKey: "palette", expectedValue: "light", observedValues: ["top-1:white"], score: 90, confidence: 1.01, explanation: "锚点匹配")
+        #expect(!containsReason(evaluation(anchors: [anchor], scores: [visual]), .styleAnchorMatch))
+        let anchorBoundary = StylingAnchorEvidence(anchorID: "anchor-range-boundary", dimension: .visualHarmony, parameterKey: "palette", expectedValue: "light", observedValues: ["top-1:white"], score: 100, confidence: 1, explanation: "锚点匹配")
+        #expect(containsReason(evaluation(anchors: [anchorBoundary], scores: [visual]), .styleAnchorMatch))
+        let anchorOverScore = StylingAnchorEvidence(anchorID: "anchor-over-score", dimension: .visualHarmony, parameterKey: "palette", expectedValue: "light", observedValues: ["top-1:white"], score: 100.01, confidence: 1, explanation: "锚点匹配")
+        #expect(!containsReason(evaluation(anchors: [anchorOverScore], scores: [visual]), .styleAnchorMatch))
+
+        let profile = StylingProfileEvidence(id: "profile-range", domain: "history", scoreDelta: 2, confidence: 1.01, matchedFacts: ["极简"], explanation: "档案匹配")
+        #expect(!containsReason(evaluation(profile: [profile], scores: [personal]), .personalProfileMatch))
+        let profileBoundary = StylingProfileEvidence(id: "profile-range-boundary", domain: "history", scoreDelta: 2, confidence: 1, matchedFacts: ["极简"], explanation: "档案匹配")
+        #expect(containsReason(evaluation(profile: [profileBoundary], scores: [personal]), .personalProfileMatch))
+
+        let fit = StylingPersonalFitEvidence(id: "fit-range", domain: "proportion", confidence: 1.01, garmentIDs: ["top-1"], bodyFacts: ["torsoToLegs=0.7"], garmentFacts: ["top:length=short"], preferenceFacts: [], suggestion: "短上衣形成腰线")
+        #expect(!containsReason(evaluation(fit: [fit], scores: [proportion]), .personalFit))
+        let fitBoundary = StylingPersonalFitEvidence(id: "fit-range-boundary", domain: "proportion", confidence: 1, garmentIDs: ["top-1"], bodyFacts: ["torsoToLegs=0.7"], garmentFacts: ["top:length=short"], preferenceFacts: [], suggestion: "短上衣形成腰线")
+        #expect(containsReason(evaluation(fit: [fitBoundary], scores: [proportion]), .personalFit))
+
+        let feedback = StylingFeedbackEvaluationEvidence(id: "feedback-range", feedbackIDs: ["event-range"], target: StylingFeedbackTarget(level: .style, identifier: "极简"), dimension: .personalStyle, scene: "通勤", occurredAt: Date(), confidence: 1.01, scoreDelta: 0.6, explanation: "反馈")
+        #expect(!containsReason(evaluation(feedback: [feedback], scores: [personal]), .feedbackPreference))
+        let feedbackBoundary = StylingFeedbackEvaluationEvidence(id: "feedback-range-boundary", feedbackIDs: ["event-range-boundary"], target: StylingFeedbackTarget(level: .style, identifier: "极简"), dimension: .personalStyle, scene: "通勤", occurredAt: Date(), confidence: 1, scoreDelta: 0.6, explanation: "反馈")
+        #expect(containsReason(evaluation(feedback: [feedbackBoundary], scores: [personal]), .feedbackPreference))
+    }
+}

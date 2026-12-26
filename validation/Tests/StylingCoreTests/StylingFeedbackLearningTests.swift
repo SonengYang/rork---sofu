@@ -444,3 +444,17 @@ extension StylingFeedbackLearningTests {
         #expect(configuration.decay(ageDays: 366) == 0)
     }
 }
+
+extension StylingFeedbackLearningTests {
+    @Test func detailFeedbackAttributeAndIdentifierSeparatorsCannotCollide() {
+        let colorWithSeparatorIdentifier = event("detail-color-separator", target: StylingFeedbackTarget(level: .detail, identifier: "fit|黑", attribute: "color"))
+        let separatorAttribute = event("detail-attribute-separator", action: .disliked, target: StylingFeedbackTarget(level: .detail, identifier: "黑", attribute: "color|fit"))
+        let result = StylingFeedbackLearner.learn(events: [colorWithSeparatorIdentifier, separatorAttribute], userID: "user-1", scene: "通勤", asOf: now)
+        let singleColor = StylingFeedbackLearner.learn(events: [colorWithSeparatorIdentifier], userID: "user-1", scene: "通勤", asOf: now)
+        #expect(result.records.count == 2)
+        #expect(result.positiveColors == singleColor.positiveColors)
+        #expect(result.negativeColors == singleColor.negativeColors)
+        #expect(result.positiveColors["fit|黑"] != nil)
+        #expect(result.tasteCategories["color|fit"] == nil)
+    }
+}

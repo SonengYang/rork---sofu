@@ -46,6 +46,22 @@ enum StylingFeedbackLearner {
         let decay: Double
     }
 
+    private struct DetailKey: Hashable, Comparable {
+        let attribute: String
+        let identifier: String
+
+        static func < (lhs: Self, rhs: Self) -> Bool {
+            if lhs.attribute != rhs.attribute { return lhs.attribute < rhs.attribute }
+            return lhs.identifier < rhs.identifier
+        }
+    }
+
+    private struct DetailSample {
+        let key: DetailKey
+        let signal: Double
+        let decay: Double
+    }
+
     static func learn(
         events: [StylingFeedbackEvent],
         userID: String,
@@ -115,14 +131,14 @@ enum StylingFeedbackLearner {
             guard !key.isEmpty else { return nil }
             return Sample(key: key, signal: record.preferenceSignal, decay: record.decay)
         }
-        let detailSamples = result.records.compactMap { record -> Sample? in
+        let detailSamples = result.records.compactMap { record -> DetailSample? in
             guard record.target.level == .detail,
                   let identifier = record.target.identifier,
                   let rawAttribute = record.target.attribute else { return nil }
             let key = identifier.trimmingCharacters(in: .whitespacesAndNewlines)
             let attribute = rawAttribute.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             guard !key.isEmpty, !attribute.isEmpty else { return nil }
-            return Sample(key: attribute + "|" + key, signal: record.preferenceSignal, decay: record.decay)
+            return DetailSample(key: DetailKey(attribute: attribute, identifier: key), signal: record.preferenceSignal, decay: record.decay)
         }
 
         func aggregate(_ samples: [Sample]) -> [String: Double] {
@@ -139,16 +155,27 @@ enum StylingFeedbackLearner {
             return values
         }
 
+        func aggregateDetails(_ samples: [DetailSample]) -> [DetailKey: Double] {
+            let grouped = Dictionary(grouping: samples, by: \.key)
+            var values: [DetailKey: Double] = [:]
+            for key in grouped.keys.sorted() {
+                guard let group = grouped[key], !group.isEmpty else { continue }
+                let denominator = group.reduce(0.0) { $0 + $1.decay }
+                guard denominator > 0 else { continue }
+                values[key] = zip(group, group.map(\.decay))
+                    .reduce(0.0) { $0 + $1.0.signal * $1.1 } / denominator
+            }
+            return values
+        }
         let styles = aggregate(styleSamples)
         result.positiveStyles = styles.filter { $0.value >= 0.2 }
         result.negativeStyles = styles.filter { $0.value <= -0.2 }.mapValues { abs($0) }
-        let colors = aggregate(detailSamples.filter { $0.key.hasPrefix("color|") })
-            .mapKeys { String($0.dropFirst("color|".count)) }
+        let details = aggregateDetails(detailSamples)
+        let colors = Dictionary(uniqueKeysWithValues: details.filter { $0.key.attribute == "color" }.map { ($0.key.identifier, $0.value) })
         result.positiveColors = colors.filter { $0.value >= 0.2 }
         result.negativeColors = colors.filter { $0.value <= -0.2 }.mapValues { abs($0) }
         for category in ["texture", "fit", "material"] {
-            let values = aggregate(detailSamples.filter { $0.key.hasPrefix(category + "|") })
-                .mapKeys { String($0.dropFirst((category + "|").count)) }
+            let values = Dictionary(uniqueKeysWithValues: details.filter { $0.key.attribute == category }.map { ($0.key.identifier, $0.value) })
             if !values.isEmpty { result.tasteCategories[category] = values }
         }
         return result

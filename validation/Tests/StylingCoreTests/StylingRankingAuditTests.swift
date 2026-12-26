@@ -299,3 +299,35 @@ extension StylingRankingAuditTests {
         }
     }
 }
+
+extension StylingRankingAuditTests {
+    @Test func finiteOutOfRangeWeightedScoresUseNeutralRankingFallback() {
+        let invalidHigh = StylingCandidate(id: "rank-invalid-high", garmentIDs: ["top-a", "bottom-a"], styleDirection: "A")
+        let invalidLow = StylingCandidate(id: "rank-invalid-low", garmentIDs: ["top-b", "bottom-b"], styleDirection: "B")
+        let valid = StylingCandidate(id: "rank-valid", garmentIDs: ["top-c", "bottom-c"], styleDirection: "C")
+        for invalidScore in [101.0, -1.0] {
+            let evaluations = [
+                StylingEvaluation(candidateID: invalidHigh.id, findings: [], dimensionScores: [], weightedScore: invalidScore, confidence: 0.9, revisionSuggestions: []),
+                StylingEvaluation(candidateID: invalidLow.id, findings: [], dimensionScores: [], weightedScore: invalidScore, confidence: 0.9, revisionSuggestions: []),
+                StylingEvaluation(candidateID: valid.id, findings: [], dimensionScores: [], weightedScore: 80, confidence: 0.9, revisionSuggestions: [])
+            ]
+            let selected = StylingCandidateRanker().rank([invalidHigh, invalidLow, valid], evaluations: evaluations, request: StylingRequest(requestedLookCount: 1), weights: StylingWeights())
+            #expect(selected.map(\.id) == [valid.id])
+        }
+    }
+
+    @Test func rankerFeedbackContributionIgnoresMutatedScoreDeltasOutsideOriginalRange() {
+        let feedbackCandidate = StylingCandidate(id: "feedback-range-a", garmentIDs: ["top-a", "bottom-a"], styleDirection: "A")
+        let comparisonCandidate = StylingCandidate(id: "feedback-range-b", garmentIDs: ["top-b", "bottom-b"], styleDirection: "B")
+        func evaluation(_ candidate: StylingCandidate, score: Double, feedback: [StylingFeedbackEvaluationEvidence] = []) -> StylingEvaluation {
+            StylingEvaluation(candidateID: candidate.id, findings: [], dimensionScores: [], weightedScore: score, confidence: 0.9, revisionSuggestions: [], feedbackEvidence: feedback)
+        }
+        let baseline = [evaluation(feedbackCandidate, score: 80.1), evaluation(comparisonCandidate, score: 80.0)]
+        let baselineOrder = StylingCandidateRanker().rank([feedbackCandidate, comparisonCandidate], evaluations: baseline, request: StylingRequest(requestedLookCount: 2), weights: StylingWeights()).map(\.id)
+        #expect(baselineOrder.first == feedbackCandidate.id)
+        let mutatedEvidence = StylingFeedbackEvaluationEvidence(id: "mutated-out-of-range", feedbackIDs: ["mutated-event"], target: StylingFeedbackTarget(level: .style, identifier: "A"), dimension: .personalStyle, scene: "通勤", occurredAt: Date(), confidence: 0.9, scoreDelta: 1.5001, explanation: "mutated")
+        let mutated = [evaluation(feedbackCandidate, score: 80.1, feedback: [mutatedEvidence]), evaluation(comparisonCandidate, score: 80.0)]
+        let order = StylingCandidateRanker().rank([feedbackCandidate, comparisonCandidate], evaluations: mutated, request: StylingRequest(requestedLookCount: 2), weights: StylingWeights()).map(\.id)
+        #expect(order == baselineOrder)
+    }
+}

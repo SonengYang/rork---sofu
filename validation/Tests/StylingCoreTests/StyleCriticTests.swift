@@ -438,3 +438,35 @@ extension StyleCriticTests {
     }
 
 }
+
+extension StyleCriticTests {
+    @Test func mutatedRuleScoresOutsideFiniteZeroToHundredRangeAreExcludedFromCriticAggregation() async throws {
+        let (candidate, garments, evaluation) = try await fixture()
+        let visual = StyleCriticVisualReference(id: "rule-score-range-photo", garmentIDs: ["top", "bottom"], payloadReference: "rule-score-range-image")
+        let assessor = FixedStyleCriticAssessor(output: [
+            StyleCriticModelAssessment(dimension: .color, visualScore: 84, confidence: 0.8, summary: "视觉观察", evidenceIDs: ["rule-score-range-photo"])
+        ])
+        for invalid in [Double.nan, Double.infinity, 101, -1] {
+            var mutated = evaluation
+            let index = try #require(mutated.dimensionScores.firstIndex { $0.dimension == .visualHarmony })
+            mutated.dimensionScores[index].score = invalid
+            let report = await StyleCritic(assessor: assessor).evaluate(candidate: candidate, garments: garments, ruleEvaluation: mutated, visualReferences: [visual])
+            let color = report.dimensions.first { $0.dimension == .color }
+            #expect(color?.ruleScore == nil)
+            #expect(color?.visualScore == 84)
+            #expect(color?.difference == nil)
+            #expect(color?.differenceExplanation == nil)
+            #expect(report.dimensions.first { $0.dimension == .overallHarmony }?.ruleScore?.isFinite == true)
+        }
+        var allInvalid = evaluation
+        for dimension in [StylingScoreDimension.visualHarmony, .materialHarmony, .proportion, .simplicity] {
+            if let index = allInvalid.dimensionScores.firstIndex(where: { $0.dimension == dimension }) {
+                allInvalid.dimensionScores[index].score = 101
+            }
+        }
+        let neutral = await StyleCritic(assessor: assessor).evaluate(candidate: candidate, garments: garments, ruleEvaluation: allInvalid, visualReferences: [visual])
+        #expect(neutral.dimensions.first { $0.dimension == .overallHarmony }?.ruleScore == nil)
+        #expect(neutral.dimensions.first { $0.dimension == .overallHarmony }?.difference == nil)
+        #expect(neutral.dimensions.first { $0.dimension == .overallHarmony }?.differenceExplanation == nil)
+    }
+}
