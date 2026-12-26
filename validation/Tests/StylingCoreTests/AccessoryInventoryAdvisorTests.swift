@@ -523,9 +523,9 @@ extension AccessoryInventoryAdvisorTests {
         ]
         let expectedBitPatterns: [UInt64] = [
             (-Double.infinity).bitPattern,
-            Double.infinity.bitPattern,
             0.25.bitPattern,
             0.75.bitPattern,
+            Double.infinity.bitPattern,
             nanLowBitPattern.bitPattern,
             nanHighBitPattern.bitPattern
         ]
