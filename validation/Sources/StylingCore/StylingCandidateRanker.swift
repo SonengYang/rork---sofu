@@ -16,8 +16,8 @@ struct StylingCandidateRanker: StylingCandidateRanking {
     /// Kept separate from the diversity cap and applied only inside the rule-quality band.
     var maximumFeedbackPenalty: Double = 0.25
 
-    private var safeOverlapPenalty: Double { overlapPenalty.isFinite && overlapPenalty >= 0 ? overlapPenalty : 0.22 }
-    private var safeRecentRepeatPenalty: Double { recentRepeatPenalty.isFinite && recentRepeatPenalty >= 0 ? recentRepeatPenalty : 12 }
+    private var safeOverlapPenalty: Double { overlapPenalty.isFinite ? max(0, overlapPenalty) : 0.22 }
+    private var safeRecentRepeatPenalty: Double { recentRepeatPenalty.isFinite ? max(0, recentRepeatPenalty) : 12 }
     private var safeQualityProtectionWindow: Double { qualityProtectionWindow.isFinite && qualityProtectionWindow >= 0 ? qualityProtectionWindow : 2.5 }
     private var safeMaximumCoveragePenalty: Double { maximumCoveragePenalty.isFinite && maximumCoveragePenalty >= 0 ? maximumCoveragePenalty : 0.25 }
     private var safeMaximumFeedbackPenalty: Double { maximumFeedbackPenalty.isFinite && maximumFeedbackPenalty >= 0 ? maximumFeedbackPenalty : 0.25 }
@@ -241,7 +241,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
     ) {
         let candidate = entry.candidate
         let ruleScore = entry.ruleBaseScore
-        let isQualityQualified = ruleScore >= bestRuleScore - max(0, qualityProtectionWindow)
+        let isQualityQualified = ruleScore >= bestRuleScore - safeQualityProtectionWindow
         let feedbackPenalty = isQualityQualified ? entry.feedbackPenalty : 0
         if feedbackPenalty > 0 {
             adjustments.append(StylingRankingAdjustment(
@@ -263,7 +263,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         if let mostSimilar = selected.map({ prior in
             (prior, overlapRatio(entry.nonReusableGarmentIDs, prior.nonReusableGarmentIDs))
         }).max(by: { $0.1 < $1.1 }), mostSimilar.1 > 0 {
-            let amount = max(0, mostSimilar.1 * overlapPenalty * 100)
+            let amount = max(0, mostSimilar.1 * safeOverlapPenalty * 100)
             adjustments.append(StylingRankingAdjustment(
                 candidateID: candidate.id,
                 kind: .similarity,
