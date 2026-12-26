@@ -107,7 +107,7 @@ struct StylingEvaluatorEvidenceTests {
         let fit = garment("history-fit", role: .top, fit: "relaxed", confirmedFields: ["fit"])
         let below = personalFit([fit], preferences: StylingPreferenceProfile(styleTrackFitWeights: ["relaxed": 0.199]))
         let at = personalFit([fit], preferences: StylingPreferenceProfile(
-            styleTrackFitWeights: ["relaxed": 0.2], styleDNAGrowth: ["relaxed"]
+            styleDNAGrowth: ["relaxed"], styleTrackFitWeights: ["relaxed": 0.2]
         ))
         #expect(below.isEmpty)
         let history = at.first { $0.id == "personal-fit-history-history-fit" }
@@ -123,7 +123,7 @@ struct StylingEvaluatorEvidenceTests {
 
         let aiFit = garment("ai-fit", role: .top, fit: "relaxed", unconfirmedFields: ["fit"])
         let aiEvidence = personalFit([aiFit], preferences: StylingPreferenceProfile(
-            styleTrackFitWeights: ["relaxed": 0.8], styleDNAGrowth: ["relaxed"]
+            styleDNAGrowth: ["relaxed"], styleTrackFitWeights: ["relaxed": 0.8]
         ))
         #expect(aiEvidence.isEmpty)
     }
