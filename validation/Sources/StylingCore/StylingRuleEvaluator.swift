@@ -296,7 +296,11 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         }
 
         let fieldConfidences = selected.flatMap { garment in
-            garment.fieldConfidence.keys.sorted().compactMap { garment.fieldConfidence[$0] }
+            garment.fieldConfidence.keys.sorted().compactMap { key in
+                garment.fieldConfidence[key].map { value in
+                    value.isFinite ? min(1, max(0, value)) : 0
+                }
+            }
         }
         let confidence = fieldConfidences.isEmpty
             ? 0.45

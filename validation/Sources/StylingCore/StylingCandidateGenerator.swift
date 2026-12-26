@@ -471,7 +471,7 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
 
         // Body profile contributes only when the overall profile has adequate confidence
         // and each ratio is finite/plausible. Missing values stay neutral.
-        if let body, body.confidence >= 0.55 {
+        if let body, body.confidence.isFinite, body.confidence >= 0.55 {
             if role == .top, let ratio = body.torsoToLegs, ratio.isFinite, (0.55...1.8).contains(ratio) {
                 let length = (observed.length ?? observed.coatLength ?? "").lowercased()
                 if ratio >= 1.05 && containsAny([length], ["短", "cropped", "short"]) { score += 1.1 }

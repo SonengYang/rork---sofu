@@ -244,9 +244,16 @@ enum StylingStyleBookEvaluator {
             return l == r ? lhs.1 < rhs.1 : l < r
         }
         let monotonic = zip(ordered, ordered.dropFirst()).allSatisfy { pair in pair.0.1 <= pair.1.1 }
+        let evidenceOrdered = known.sorted { lhs, rhs in
+            let leftRole = lhs.0.role == .top ? 0 : 1
+            let rightRole = rhs.0.role == .top ? 0 : 1
+            if leftRole != rightRole { return leftRole < rightRole }
+            if lhs.0.id != rhs.0.id { return lhs.0.id < rhs.0.id }
+            return lhs.1 < rhs.1
+        }
         return [evidence("layering-thickness-progression", "layering", .materialHarmony,
-            monotonic ? 90 : 72, 0.68, known.map { $0.0 },
-            known.map { "\($0.0.id):thickness=\($0.1)" },
+            monotonic ? 90 : 72, 0.68, evidenceOrdered.map { $0.0 },
+            evidenceOrdered.map { "\($0.0.id):thickness=\($0.1)" },
             monotonic ? "已知内层至外层厚度逐步增加，层次关系清楚；轻薄内搭/中间层/外套只是可用结构之一。" :
             "已知层次厚度并非递增；可形成有意反差，也可检查活动量与穿着舒适度，不作硬性否定。")]
     }
