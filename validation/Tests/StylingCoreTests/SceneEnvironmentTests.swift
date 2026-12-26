@@ -2098,7 +2098,7 @@ extension SceneEnvironmentTests {
                 garments: [garment], preferences: preferences, body: nil,
                 request: request, principles: []
             )
-            #expect(generated.map(\\.signature) == baselineCandidates.map(\\.signature))
+            #expect(generated.map { $0.signature } == baselineCandidates.map { $0.signature })
         }
     }
 
