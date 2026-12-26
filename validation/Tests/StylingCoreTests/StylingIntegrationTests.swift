@@ -431,3 +431,114 @@ extension StylingIntegrationTests {
         #expect(after.dimensionScores == before.dimensionScores)
     }
 }
+
+
+private struct R39FixedCandidateGenerator: StylingCandidateGenerating {
+    let candidate: StylingCandidate
+
+    func generate(
+        garments: [StylingGarment],
+        preferences: StylingPreferenceProfile,
+        body: BodyProportionProfile?,
+        request: StylingRequest,
+        principles: [StylePrinciple]
+    ) async throws -> [StylingCandidate] {
+        [candidate]
+    }
+}
+
+private struct R39FixedEvaluator: StylingCandidateEvaluating {
+    let weightedScore: Double
+
+    func evaluate(
+        _ candidate: StylingCandidate,
+        garments: [StylingGarment],
+        preferences: StylingPreferenceProfile,
+        body: BodyProportionProfile?,
+        request: StylingRequest
+    ) async throws -> StylingEvaluation {
+        StylingEvaluation(
+            candidateID: candidate.id,
+            findings: [],
+            dimensionScores: [
+                StylingDimensionScore(dimension: .visualHarmony, score: 81, confidence: 0.8)
+            ],
+            weightedScore: weightedScore,
+            confidence: 0.8,
+            revisionSuggestions: []
+        )
+    }
+}
+
+extension StylingIntegrationTests {
+    @Test func blankLockedGarmentIDIsNotPromotedToPreferredGarment() {
+        for blankID in [" ", "\t", "\n", " \t\n"] {
+            let fixture = FiveInput(
+                items: [], occasion: .casual, intent: .relaxed, city: .unknown,
+                ctx: SixContext(occasion: .casual, intent: .relaxed, height: nil, bust: nil, waist: nil, hips: nil, coldest: nil),
+                anchors: [], dateKey: "2026-12-26", lockedItemId: blankID
+            )
+            let request = LegacyStylingInputAdapter.request(from: fixture)
+            #expect(request.preferredGarmentIDs.isEmpty)
+        }
+
+        let originalID = " shirt "
+        let fixture = FiveInput(
+            items: [], occasion: .casual, intent: .relaxed, city: .unknown,
+            ctx: SixContext(occasion: .casual, intent: .relaxed, height: nil, bust: nil, waist: nil, hips: nil, coldest: nil),
+            anchors: [], dateKey: "2026-12-26", lockedItemId: originalID
+        )
+        #expect(LegacyStylingInputAdapter.request(from: fixture).preferredGarmentIDs == [originalID])
+    }
+
+    @Test func zeroWeightConfigurationPreservesEvaluatorWeightedScore() async throws {
+        let candidate = StylingCandidate(
+            id: "r39-zero-weight-look",
+            garmentIDs: ["r39-zero-top", "r39-zero-bottom"],
+            styleDirection: "日常"
+        )
+        let engine = StylingEngine(
+            generator: R39FixedCandidateGenerator(candidate: candidate),
+            evaluator: R39FixedEvaluator(weightedScore: 73),
+            weights: StylingWeights(values: [:])
+        )
+        let result = try await engine.recommend(
+            garments: [
+                StylingGarment(id: "r39-zero-top", name: "上衣", role: .top),
+                StylingGarment(id: "r39-zero-bottom", name: "下装", role: .bottom)
+            ],
+            preferences: StylingPreferenceProfile(),
+            request: StylingRequest(requestedLookCount: 1)
+        )
+
+        #expect(result.candidates.map(\.id) == [candidate.id])
+        #expect(result.evaluations.count == 1)
+        #expect(result.evaluations.first?.weightedScore == 73)
+    }
+
+    @Test func engineReportsWhenEveryGeneratedCandidateFailsHardConstraints() async throws {
+        let candidate = StylingCandidate(
+            id: "r39-hard-rejected-look",
+            garmentIDs: ["r39-unavailable-top", "r39-hard-bottom"],
+            styleDirection: "日常"
+        )
+        let engine = StylingEngine(
+            generator: R39FixedCandidateGenerator(candidate: candidate),
+            evaluator: R39FixedEvaluator(weightedScore: 73)
+        )
+        let result = try await engine.recommend(
+            garments: [
+                StylingGarment(id: "r39-unavailable-top", name: "不可用上衣", role: .top, availability: .unavailable),
+                StylingGarment(id: "r39-hard-bottom", name: "下装", role: .bottom)
+            ],
+            preferences: StylingPreferenceProfile(),
+            request: StylingRequest(requestedLookCount: 1)
+        )
+
+        #expect(result.candidates.isEmpty)
+        #expect(result.evaluations.isEmpty)
+        #expect(result.diagnostics.contains("候选均未通过硬性约束，未输出不安全或不可用的搭配。"))
+        #expect(result.recommendationReasons?.isEmpty == true)
+        #expect(!result.usedFallback)
+    }
+}

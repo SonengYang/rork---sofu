@@ -366,3 +366,31 @@ extension StylingProfileTests {
         #expect(StyleTrack.top(firstOrder, 20) == ["a-equal", "z-equal", "boundary"])
     }
 }
+
+
+extension StylingProfileTests {
+    @Test func equalDNAAssignmentWeightsUseStableLexicalOrdering() {
+        let sourceBreakdown = [StyleEvidenceSource(kind: "own_photo", count: 2, updated: "2026-12-24")]
+        let families = [
+            FamilyWeight(id: "z-family", weight: 0.8),
+            FamilyWeight(id: "a-family", weight: 0.8)
+        ]
+        let reversedFamilies = Array(families.reversed())
+        let firstDNA = StyleDNA(
+            summary: [], signatures: [], keep: [], never: [], palette: [],
+            families: families, growth: [], updated: "2026-12-24", sources: 2,
+            sourceBreakdown: sourceBreakdown
+        )
+        let reversedDNA = StyleDNA(
+            summary: [], signatures: [], keep: [], never: [], palette: [],
+            families: reversedFamilies, growth: [], updated: "2026-12-24", sources: 2,
+            sourceBreakdown: sourceBreakdown
+        )
+
+        let first = LegacyStylingInputAdapter.preferences(profile: Profile(), dna: firstDNA)
+        let reversed = LegacyStylingInputAdapter.preferences(profile: Profile(), dna: reversedDNA)
+
+        #expect(first.preferredStyleFamilies == ["a-family", "z-family"])
+        #expect(reversed.preferredStyleFamilies == first.preferredStyleFamilies)
+    }
+}

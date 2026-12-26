@@ -220,3 +220,38 @@ extension LegacyRecommendationFacadeTests {
         #expect(complete.shape == "measured")
     }
 }
+
+
+extension LegacyRecommendationFacadeTests {
+    @Test func outdoorMinutesKeepsNumericValuesAssociatedWithTheirSourceUnits() {
+        let fixture = input(items: [])
+        let twoHours = LegacyStylingInputAdapter.request(from: fixture, commuteLength: nil, outdoorTime: "2小时")
+        let twentyFourHours = LegacyStylingInputAdapter.request(from: fixture, commuteLength: nil, outdoorTime: "24小时")
+        let extremeHours = LegacyStylingInputAdapter.request(from: fixture, commuteLength: nil, outdoorTime: "\(Int.max)小时")
+        let fallbackMinutes = LegacyStylingInputAdapter.request(from: fixture, commuteLength: "90", outdoorTime: nil)
+        let outdoorWalk = LegacyStylingInputAdapter.request(from: fixture, commuteLength: "2小时", outdoorTime: "户外步行30分钟")
+        let sourcePrecedence = LegacyStylingInputAdapter.request(from: fixture, commuteLength: "2小时", outdoorTime: "30分钟")
+
+        #expect(twoHours.lifestyle.expectedOutdoorExposureMinutes == 120)
+        #expect(twentyFourHours.lifestyle.expectedOutdoorExposureMinutes == 1440)
+        #expect(extremeHours.lifestyle.expectedOutdoorExposureMinutes == 1440)
+        #expect(fallbackMinutes.lifestyle.expectedOutdoorExposureMinutes == 90)
+        #expect(outdoorWalk.lifestyle.expectedOutdoorExposureMinutes == 30)
+        #expect(sourcePrecedence.lifestyle.expectedOutdoorExposureMinutes == 30)
+    }
+
+    @Test func activityLevelMappingRejectsNegatedAndUnrecognizedPhrases() {
+        let fixture = input(items: [])
+        func activity(_ phrase: String) -> ActivityLevel {
+            LegacyStylingInputAdapter.request(from: fixture, outdoorTime: phrase).lifestyle.activityLevel
+        }
+
+        #expect(activity("户外步行30分钟") == .outdoorActivity)
+        #expect(activity("outdoor activity") == .outdoorActivity)
+        for phrase in ["not outdoor", "no outdoor", "non-outdoor", "nonwalking",
+                       "无户外", "非户外活动", "不适合户外", "没有徒步",
+                       "无法识别的活动"] {
+            #expect(activity(phrase) == .unknown)
+        }
+    }
+}
