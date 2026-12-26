@@ -36,7 +36,8 @@ enum LegacyStylingInputAdapter {
         }
 
         var preferredIDs = Set<String>()
-        if let locked = input.lockedItemId, !locked.isEmpty {
+        if let locked = input.lockedItemId,
+           !locked.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             preferredIDs.insert(locked)
         }
 
@@ -94,7 +95,12 @@ enum LegacyStylingInputAdapter {
         let ownPhotoCount = dna?.sourceBreakdown?.filter { $0.kind == "own_photo" }.reduce(0) { $0 + $1.count } ?? 0
         let hasStableOwnPhotoProfile = ownPhotoCount >= 2
         let dnaFamilies = hasStableOwnPhotoProfile
-            ? (dna?.families ?? []).filter { $0.weight >= 0.2 && $0.weight.isFinite }.sorted { $0.weight > $1.weight }.map(\.id)
+            ? (dna?.families ?? [])
+                .filter { $0.weight >= 0.2 && $0.weight.isFinite }
+                .sorted { lhs, rhs in
+                    lhs.weight != rhs.weight ? lhs.weight > rhs.weight : lhs.id < rhs.id
+                }
+                .map(\.id)
             : []
         func stable(_ values: [String: Double]?) -> [String: Double]? {
             let accepted = (values ?? [:]).filter { !$0.key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.value.isFinite && $0.value >= 0.2 }
@@ -286,6 +292,7 @@ enum LegacyStylingInputAdapter {
 
     private static func activityLevel(from raw: String?) -> ActivityLevel {
         guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !value.isEmpty else { return .unknown }
+        guard !containsNegatedActivityPhrase(value) else { return .unknown }
         if ["outdoor", "outdooractivity", "户外", "户外活动", "徒步"].contains(where: value.contains) { return .outdoorActivity }
         if ["long", "extensive", "walking", "长时间步行", "大量步行"].contains(where: value.contains) { return .extensiveWalking }
         if ["seated", "desk", "久坐", "室内办公"].contains(where: value.contains) { return .mostlySeated }
@@ -293,8 +300,26 @@ enum LegacyStylingInputAdapter {
         return .unknown
     }
 
+    private static func containsNegatedActivityPhrase(_ value: String) -> Bool {
+        let englishNegations = [" not ", " no ", " non ", " without "]
+        let padded = " \(value) "
+        if englishNegations.contains(where: padded.contains) { return true }
+        if ["not-", "not_", "no-", "no_", "non-", "non_"].contains(where: value.hasPrefix) ||
+            value.hasPrefix("not") || value.hasPrefix("no") || value.hasPrefix("non") {
+            return true
+        }
+        return ["没有", "并非", "无", "非", "不"].contains(where: value.contains)
+    }
+
     private static func outdoorMinutes(from outdoor: String?, commuteLength: String?) -> Int? {
-        let source = [outdoor, commuteLength].compactMap { $0 }.joined(separator: " ")
+        if let outdoor {
+            return outdoorMinutes(in: outdoor)
+        }
+        guard let commuteLength else { return nil }
+        return outdoorMinutes(in: commuteLength)
+    }
+
+    private static func outdoorMinutes(in source: String) -> Int? {
         let digits = source.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
         guard let value = digits.first, value > 0 else { return nil }
         if source.contains("小时") || source.lowercased().contains("hour") {
