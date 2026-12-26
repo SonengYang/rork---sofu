@@ -272,3 +272,30 @@ extension StylingRankingAuditTests {
         #expect(negativePenalty.audit.orderedCandidateIDs == negativePenalty.candidates.map(\.id))
     }
 }
+
+
+extension StylingRankingAuditTests {
+    @Test func nonFiniteRankerConfigurationCannotCorruptSelectionScoresAndAudit() {
+        let first = StylingCandidate(id: "rank-guard-a", garmentIDs: ["shared", "top-a"], styleDirection: "极简")
+        let second = StylingCandidate(id: "rank-guard-b", garmentIDs: ["shared", "top-b"], styleDirection: "复古")
+        let evaluations = [
+            StylingEvaluation(candidateID: first.id, findings: [], dimensionScores: [], weightedScore: 90, confidence: 0.9, revisionSuggestions: []),
+            StylingEvaluation(candidateID: second.id, findings: [], dimensionScores: [], weightedScore: 80, confidence: 0.9, revisionSuggestions: [])
+        ]
+        let request = StylingRequest(recentOutfitSignatures: [second.signature], requestedLookCount: 2)
+        for invalid in [Double.nan, Double.infinity, -Double.infinity] {
+            var ranker = StylingCandidateRanker()
+            ranker.overlapPenalty = invalid
+            ranker.recentRepeatPenalty = invalid
+            ranker.qualityProtectionWindow = invalid
+            ranker.maximumCoveragePenalty = invalid
+            ranker.maximumFeedbackPenalty = invalid
+            let result = ranker.rankWithAudit(
+                [first, second], evaluations: evaluations, request: request, weights: StylingWeights()
+            )
+            #expect(result.candidates.map(\.id) == ["rank-guard-a", "rank-guard-b"])
+            #expect(result.audit.adjustments.allSatisfy { $0.amount.isFinite })
+            #expect(result.audit.adjustments.allSatisfy { !$0.reason.isEmpty })
+        }
+    }
+}

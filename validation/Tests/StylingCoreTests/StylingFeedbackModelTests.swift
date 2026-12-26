@@ -300,3 +300,21 @@ struct StylingFeedbackModelTests {
     }
 
 }
+
+
+extension StylingFeedbackModelTests {
+    @Test func isRepeatedSubmissionUsesConsistentDuplicateWindowFallback() {
+        let first = event()
+        for window in [Double.nan, Double.infinity, -Double.infinity, -1] {
+            var second = event(id: "window-retry")
+            second.occurredAt = first.occurredAt.addingTimeInterval(10)
+            #expect(!first.isRepeatedSubmission(of: second, within: window))
+        }
+        var boundary = event(id: "window-boundary")
+        boundary.occurredAt = first.occurredAt.addingTimeInterval(3)
+        #expect(first.isRepeatedSubmission(of: boundary, within: 3))
+        var outside = event(id: "window-outside")
+        outside.occurredAt = first.occurredAt.addingTimeInterval(3.001)
+        #expect(!first.isRepeatedSubmission(of: outside, within: 3))
+    }
+}

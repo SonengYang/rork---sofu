@@ -2051,3 +2051,106 @@ extension SceneEnvironmentTests {
         #expect(normal.evidence.isEmpty)
     }
 }
+
+
+extension SceneEnvironmentTests {
+    @Test func mutatedSceneFieldConfidenceCannotEnterEvaluation() async throws {
+        let baselineEvidence = StylingSceneFieldEvidence(source: .weatherAPI, confidence: 0.8)
+        let baselineWeather = StylingSceneWeather(
+            feelsLikeRange: StylingTemperatureRange(minimumCelsius: 4, maximumCelsius: 8),
+            fieldEvidence: ["feelsLikeRange": baselineEvidence]
+        )
+        let candidate = StylingCandidate(garmentIDs: ["scene-confidence-coat"], styleDirection: "日常")
+        let garment = StylingGarment(
+            id: "scene-confidence-coat", name: "外套", role: .outerwear,
+            minimumComfortTemperature: 10, maximumComfortTemperature: 20
+        )
+        let preferences = StylingPreferenceProfile()
+        let baselineRequest = StylingRequest()
+        let baseline = try await StylingRuleEvaluator().evaluate(
+            candidate, garments: [garment], preferences: preferences, body: nil, request: baselineRequest
+        )
+
+        for invalid in [1.01, -0.01, Double.nan, Double.infinity, -Double.infinity] {
+            var evidence = StylingSceneFieldEvidence(source: .weatherAPI, confidence: 0.8)
+            evidence.confidence = invalid
+            #expect(!evidence.isValid())
+            let weather = StylingSceneWeather(
+                feelsLikeRange: baselineWeather.feelsLikeRange,
+                fieldEvidence: ["feelsLikeRange": evidence]
+            )
+            let request = StylingSceneEnvironmentAdapter.applying(
+                StylingSceneEnvironment(
+                    occasion: StylingOccasionContext(name: "户外"),
+                    venue: StylingVenueContext(category: .outdoorAttraction, indoorOutdoor: .outdoor),
+                    weather: weather
+                ), to: StylingRequest()
+            )
+            let result = try await StylingRuleEvaluator().evaluate(
+                candidate, garments: [garment], preferences: preferences, body: nil, request: request
+            )
+            #expect(result.dimensionScores == baseline.dimensionScores)
+            let baselineCandidates = try await StylingCandidateGenerator().generate(
+                garments: [garment], preferences: preferences, body: nil,
+                request: StylingRequest(), principles: []
+            )
+            let generated = try await StylingCandidateGenerator().generate(
+                garments: [garment], preferences: preferences, body: nil,
+                request: request, principles: []
+            )
+            #expect(generated.map(\\.signature) == baselineCandidates.map(\\.signature))
+        }
+    }
+
+    @Test func mutatedWeatherMeasurementsCannotAffectScoringOrExploration() async throws {
+        let garments = [
+            StylingGarment(id: "weather-top", name: "透气上衣", role: .top, fabric: "亚麻", warmthLevel: 1),
+            StylingGarment(id: "weather-bottom", name: "浅色下装", role: .bottom, colorFamily: "白"),
+            StylingGarment(id: "weather-shoes", name: "防水鞋", role: .shoes, fabric: "防水")
+        ]
+        let candidate = StylingCandidate(garmentIDs: ["weather-bottom"], styleDirection: "日常")
+        let preferences = StylingPreferenceProfile()
+        let baselineRequest = StylingRequest()
+        let baselineEvaluation = try await StylingRuleEvaluator().evaluate(
+            candidate, garments: [garments[1]], preferences: preferences, body: nil, request: baselineRequest
+        )
+        let baselineCandidates = try await StylingCandidateGenerator().generate(
+            garments: garments, preferences: preferences, body: nil, request: baselineRequest, principles: []
+        )
+
+        for invalid in [Double.nan, Double.infinity, -Double.infinity, 101, -1] {
+            var weather = StylingSceneWeather(
+                humidityPercent: 55,
+                precipitation: StylingPrecipitation(probabilityPercent: 40, amountMillimeters: 1),
+                wind: StylingWind(speedKPH: 10, gustKPH: 12),
+                fieldEvidence: weatherEvidence(["humidityPercent", "precipitation", "wind"])
+            )
+            weather.humidityPercent = invalid
+            weather.precipitation?.probabilityPercent = invalid
+            weather.precipitation?.amountMillimeters = invalid
+            weather.wind?.speedKPH = invalid
+            weather.wind?.gustKPH = invalid
+            var legacyWeather = StylingWeather(feelsLikeCelsius: 18, humidityPercent: 55, precipitationProbability: 40)
+            legacyWeather.humidityPercent = invalid
+            legacyWeather.precipitationProbability = invalid
+            legacyWeather.windSpeedKPH = invalid
+            let request = StylingRequest(
+                lifestyle: StylingLifestyleContext(weather: legacyWeather),
+                sceneEnvironment: StylingSceneEnvironment(
+                    occasion: StylingOccasionContext(name: "户外"),
+                    venue: StylingVenueContext(category: .outdoorAttraction, indoorOutdoor: .outdoor),
+                    weather: weather
+                )
+            )
+            let evaluation = try await StylingRuleEvaluator().evaluate(
+                candidate, garments: [garments[1]], preferences: preferences, body: nil, request: request
+            )
+            let candidates = try await StylingCandidateGenerator().generate(
+                garments: garments, preferences: preferences, body: nil, request: request, principles: []
+            )
+            #expect(evaluation.dimensionScores.allSatisfy { $0.score.isFinite && $0.confidence.isFinite })
+            #expect(evaluation.dimensionScores == baselineEvaluation.dimensionScores)
+            #expect(candidates.map(\.signature) == baselineCandidates.map(\.signature))
+        }
+    }
+}

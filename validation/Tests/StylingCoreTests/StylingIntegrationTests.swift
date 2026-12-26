@@ -542,3 +542,30 @@ extension StylingIntegrationTests {
         #expect(!result.usedFallback)
     }
 }
+
+
+extension StylingIntegrationTests {
+    @Test func mutatedWeightsCannotProduceNonFiniteWeightedScoresOrRanking() async throws {
+        let garments = [
+            StylingGarment(id: "weight-top-a", name: "上衣A", role: .top, colorFamily: "白"),
+            StylingGarment(id: "weight-top-b", name: "上衣B", role: .top, colorFamily: "蓝"),
+            StylingGarment(id: "weight-bottom-a", name: "下装A", role: .bottom, colorFamily: "黑"),
+            StylingGarment(id: "weight-bottom-b", name: "下装B", role: .bottom, colorFamily: "灰")
+        ]
+        var weights = StylingWeights()
+        weights.values[.personalStyle] = .infinity
+        weights.values[.visualHarmony] = .nan
+        weights.values[.proportion] = -.infinity
+        weights.values[.materialHarmony] = Double.greatestFiniteMagnitude
+        weights.values[.lifestyleFit] = Double.greatestFiniteMagnitude
+        let result = try await StylingEngine(weights: weights).recommend(
+            garments: garments, preferences: StylingPreferenceProfile(),
+            request: StylingRequest(requestedLookCount: 3)
+        )
+        #expect(result.evaluations.allSatisfy { $0.weightedScore.isFinite })
+        #expect(result.evaluations.allSatisfy {
+            $0.dimensionScores.allSatisfy { $0.score.isFinite && $0.confidence.isFinite }
+        })
+        #expect(result.candidates.map(\.id).count == Set(result.candidates.map(\.id)).count)
+    }
+}

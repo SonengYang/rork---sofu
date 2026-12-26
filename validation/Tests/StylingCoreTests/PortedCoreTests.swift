@@ -2032,3 +2032,24 @@ extension StylingCoreTests {
         #expect(bothUnknown.unconfirmedAttributes == ["slot", "tags"])
     }
 }
+
+
+extension StylingCoreTests {
+    @Test func zeroCandidateBudgetReturnsNoCandidates() async throws {
+        let generator = StylingCandidateGenerator(maximumCandidates: 0)
+        let negativeGenerator = StylingCandidateGenerator(maximumCandidates: -1)
+        let arguments: ([StylingGarment], StylingPreferenceProfile, BodyProportionProfile?, StylingRequest, [StylePrinciple]) = (
+            [], StylingPreferenceProfile(), nil, StylingRequest(), []
+        )
+        let zero = try await generator.generate(
+            garments: arguments.0, preferences: arguments.1, body: arguments.2,
+            request: arguments.3, principles: arguments.4
+        )
+        let negative = try await negativeGenerator.generate(
+            garments: arguments.0, preferences: arguments.1, body: arguments.2,
+            request: arguments.3, principles: arguments.4
+        )
+        #expect(zero.isEmpty)
+        #expect(negative.isEmpty)
+    }
+}

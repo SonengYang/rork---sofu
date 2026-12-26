@@ -332,7 +332,7 @@ extension StylingEvaluatorEvidenceTests {
 
 
 extension StylingEvaluatorEvidenceTests {
-    @Test func mutatedNonFiniteBodyConfidenceCannotEnableBodyEvidence() async throws {
+    @Test func mutatedOutOfRangeBodyConfidenceCannotEnableBodyEvidenceOrExploration() async throws {
         let top = garment(
             "finite-body-top", role: .top, fit: "regular", length: "短款",
             confirmedFields: ["fit", "length"]
@@ -346,7 +346,10 @@ extension StylingEvaluatorEvidenceTests {
         let request = StylingRequest()
         let preferences = StylingPreferenceProfile()
 
-        for confidence in [Double.infinity, Double.nan, -Double.infinity] {
+        let baselineCandidates = try await StylingCandidateGenerator().generate(
+            garments: garments, preferences: preferences, body: nil, request: request, principles: []
+        )
+        for confidence in [1.01, -0.01, Double.nan, Double.infinity, -Double.infinity] {
             var body = BodyProportionProfile(
                 torsoToLegs: 1.1, preferredEmphasis: ["腰线"], confidence: 0.8
             )
@@ -364,6 +367,10 @@ extension StylingEvaluatorEvidenceTests {
             )
             let proportion = try #require(evaluation.dimensionScores.first { $0.dimension == .proportion })
             #expect(!proportion.explanation.contains("实测腿身比例"))
+            let candidates = try await StylingCandidateGenerator().generate(
+                garments: garments, preferences: preferences, body: body, request: request, principles: []
+            )
+            #expect(candidates.map(\.signature) == baselineCandidates.map(\.signature))
         }
 
         let validBody = BodyProportionProfile(
