@@ -82,3 +82,82 @@ struct KnowledgeLoaderTests {
         }
     }
 }
+
+
+extension KnowledgeLoaderTests {
+    @Test func relationStrengthFiniteRangeBoundariesAreEnforced() throws {
+        for strength in [0.0, 1.0] {
+            var value = snapshot()
+            value.accessories[0].metadata.relations = [
+                KnowledgeRelation(targetLibrary: .anchor, targetID: "anchor-load-1", relationType: "related", strength: strength)
+            ]
+            #expect(throws: Never.self) { try KnowledgeRegistry(snapshot: value) }
+        }
+        for strength in [Double.nan, Double.infinity, -Double.infinity, -0.001, 1.001] {
+            var value = snapshot()
+            value.accessories[0].metadata.relations = [
+                KnowledgeRelation(targetLibrary: .anchor, targetID: "anchor-load-1", relationType: "related", strength: strength)
+            ]
+            #expect(throws: KnowledgeRegistryError.invalidRelation(sourceID: "accessory-load-1", targetID: "anchor-load-1")) {
+                try KnowledgeRegistry(snapshot: value)
+            }
+        }
+    }
+
+    @Test func loaderRejectsDecodableSnapshotsWithInvalidRegistryData() throws {
+        var invalidMetadata = snapshot()
+        invalidMetadata.techniques[0].metadata.name = " "
+        let metadataData = try JSONEncoder().encode(invalidMetadata)
+        #expect(throws: KnowledgeRegistryError.invalidMetadata(id: "technique-load-1")) {
+            try KnowledgeLoader.load(from: metadataData)
+        }
+
+        var invalidRelation = snapshot()
+        invalidRelation.accessories[0].metadata.relations = [
+            KnowledgeRelation(targetLibrary: .anchor, targetID: "missing-anchor", relationType: "related")
+        ]
+        let relationData = try JSONEncoder().encode(invalidRelation)
+        #expect(throws: KnowledgeRegistryError.missingRelationTarget(sourceID: "accessory-load-1", targetID: "missing-anchor")) {
+            try KnowledgeLoader.load(from: relationData)
+        }
+
+        var duplicateID = snapshot()
+        duplicateID.anchors[0].metadata.id = "technique-load-1"
+        let duplicateData = try JSONEncoder().encode(duplicateID)
+        #expect(throws: KnowledgeRegistryError.duplicateID("technique-load-1")) {
+            try KnowledgeLoader.load(from: duplicateData)
+        }
+    }
+
+    @Test func verifiedLoaderRunsRegistryValidationAfterDigestVerification() throws {
+        var value = snapshot()
+        value.techniques[0].metadata.name = ""
+        let updatedAt = "2026-12-24T00:00:00Z"
+        var descriptors: [KnowledgeSourceDescriptor] = []
+        for library in KnowledgeLibrary.allCases {
+            let digest = try KnowledgeSnapshotVerifier.contentDigest(for: library, snapshot: value)
+            descriptors.append(KnowledgeSourceDescriptor(
+                sourceID: "fixture-\(library.rawValue)", library: library, schemaVersion: 1,
+                dataVersion: "1.0", recordCount: 1, contentDigest: digest, updatedAt: updatedAt
+            ))
+            switch library {
+            case .technique:
+                value.manifest.libraries.techniques.recordCount = 1
+                value.manifest.libraries.techniques.contentDigest = digest
+                value.manifest.libraries.techniques.updatedAt = updatedAt
+            case .accessory:
+                value.manifest.libraries.accessories.recordCount = 1
+                value.manifest.libraries.accessories.contentDigest = digest
+                value.manifest.libraries.accessories.updatedAt = updatedAt
+            case .anchor:
+                value.manifest.libraries.anchors.recordCount = 1
+                value.manifest.libraries.anchors.contentDigest = digest
+                value.manifest.libraries.anchors.updatedAt = updatedAt
+            }
+        }
+        let data = try JSONEncoder().encode(value)
+        #expect(throws: KnowledgeRegistryError.invalidMetadata(id: "technique-load-1")) {
+            try KnowledgeLoader.loadVerified(from: data, descriptors: descriptors)
+        }
+    }
+}

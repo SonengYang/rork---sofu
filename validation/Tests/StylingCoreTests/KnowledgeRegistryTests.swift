@@ -357,3 +357,34 @@ struct KnowledgeRegistryTests {
     }
 
 }
+
+
+extension KnowledgeRegistryTests {
+    @Test func nonCanonicalRelationTypeIsRejectedWithoutNormalization() throws {
+        var value = snapshot()
+        value.accessories[0].metadata.relations = [
+            KnowledgeRelation(targetLibrary: .anchor, targetID: "anchor-open-style-001", relationType: " complements ")
+        ]
+        #expect(throws: KnowledgeRegistryError.invalidRelation(sourceID: "accessory-rule-002", targetID: "anchor-open-style-001")) {
+            try KnowledgeRegistry(snapshot: value)
+        }
+        value.accessories[0].metadata.relations = [
+            KnowledgeRelation(targetLibrary: .anchor, targetID: "anchor-open-style-001", relationType: "complements")
+        ]
+        #expect(throws: Never.self) { try KnowledgeRegistry(snapshot: value) }
+    }
+
+    @Test func duplicateRelationIsRejectedButDifferentTypesAreAllowed() throws {
+        var value = snapshot()
+        let relation = KnowledgeRelation(targetLibrary: .anchor, targetID: "anchor-open-style-001", relationType: "complements")
+        value.accessories[0].metadata.relations = [relation, relation]
+        #expect(throws: KnowledgeRegistryError.invalidRelation(sourceID: "accessory-rule-002", targetID: "anchor-open-style-001")) {
+            try KnowledgeRegistry(snapshot: value)
+        }
+        value.accessories[0].metadata.relations = [
+            relation,
+            KnowledgeRelation(targetLibrary: .anchor, targetID: "anchor-open-style-001", relationType: "contrasts")
+        ]
+        #expect(throws: Never.self) { try KnowledgeRegistry(snapshot: value) }
+    }
+}

@@ -200,3 +200,137 @@ extension KnowledgeSnapshotVerifierTests {
         }
     }
 }
+
+
+extension KnowledgeSnapshotVerifierTests {
+    @Test func descriptorInvalidFieldMatrixIsRejected() throws {
+        let (value, descriptors) = try preparedSnapshot()
+        for field in ["emptySource", "blankSource", "zeroSchema", "emptyVersion", "blankVersion",
+                      "negativeCount", "shortDigest", "nonHexDigest", "emptyUpdatedAt", "blankUpdatedAt"] {
+            var invalid = descriptors[0]
+            switch field {
+            case "emptySource": invalid.sourceID = ""
+            case "blankSource": invalid.sourceID = "  "
+            case "zeroSchema": invalid.schemaVersion = 0
+            case "emptyVersion": invalid.dataVersion = ""
+            case "blankVersion": invalid.dataVersion = " "
+            case "negativeCount": invalid.recordCount = -1
+            case "shortDigest": invalid.contentDigest = "abc"
+            case "nonHexDigest": invalid.contentDigest = String(repeating: "g", count: 64)
+            case "emptyUpdatedAt": invalid.updatedAt = ""
+            case "blankUpdatedAt": invalid.updatedAt = " "
+            default: break
+            }
+            var candidates = descriptors
+            candidates[0] = invalid
+            #expect(throws: KnowledgeSnapshotVerificationError.invalidDescriptor(.technique)) {
+                try KnowledgeSnapshotVerifier.verify(snapshot: value, descriptors: candidates)
+            }
+        }
+    }
+
+    @Test func manifestDescriptorFieldMismatchesAreRejectedIndividually() throws {
+        let (base, descriptors) = try preparedSnapshot()
+        for field in ["schema", "version", "count", "digest", "updatedAt"] {
+            var value = base
+            switch field {
+            case "schema": value.manifest.libraries.techniques.schemaVersion = 2
+            case "version": value.manifest.libraries.techniques.dataVersion = "1.1"
+            case "count": value.manifest.libraries.techniques.recordCount = 1
+            case "digest": value.manifest.libraries.techniques.contentDigest = String(repeating: "b", count: 64)
+            case "updatedAt": value.manifest.libraries.techniques.updatedAt = "different"
+            default: break
+            }
+            #expect(throws: KnowledgeSnapshotVerificationError.manifestMismatch(.technique)) {
+                try KnowledgeSnapshotVerifier.verify(snapshot: value, descriptors: descriptors)
+            }
+        }
+    }
+
+    @Test func contentDigestIsStableAcrossLibraryInputReorderingAndTracksContent() throws {
+        let base = try snapshot()
+        func metadata(_ library: KnowledgeLibrary, _ id: String) -> KnowledgeEntryMetadata {
+            KnowledgeEntryMetadata(id: id, library: library, schemaVersion: 1, dataVersion: "1.0",
+                name: id, category: "fixture", provenance: KnowledgeProvenance(source: "test"))
+        }
+        var value = KnowledgeSnapshot(
+            manifest: base.manifest,
+            techniques: [
+                TechniqueKnowledge(metadata: metadata(.technique, "tech-a"), techniqueGroup: "a", how: "a"),
+                TechniqueKnowledge(metadata: metadata(.technique, "tech-b"), techniqueGroup: "b", how: "b"),
+                TechniqueKnowledge(metadata: metadata(.technique, "tech-c"), techniqueGroup: "c", how: "c")
+            ],
+            accessories: [
+                AccessoryKnowledgeRule(metadata: metadata(.accessory, "acc-a"), triggerCondition: ["x": "a"], suggestedType: "a", priorityLevel: 2),
+                AccessoryKnowledgeRule(metadata: metadata(.accessory, "acc-b"), triggerCondition: ["x": "b"], suggestedType: "b", priorityLevel: 2),
+                AccessoryKnowledgeRule(metadata: metadata(.accessory, "acc-c"), triggerCondition: ["x": "c"], suggestedType: "c", priorityLevel: 5)
+            ],
+            anchors: [
+                StyleAnchorKnowledge(metadata: metadata(.anchor, "anchor-a"), tips: "a"),
+                StyleAnchorKnowledge(metadata: metadata(.anchor, "anchor-b"), tips: "b")
+            ]
+        )
+        var original: [KnowledgeLibrary: String] = [:]
+        for library in KnowledgeLibrary.allCases {
+            original[library] = try KnowledgeSnapshotVerifier.contentDigest(for: library, snapshot: value)
+            switch library {
+            case .technique: value.techniques.reverse()
+            case .accessory: value.accessories.reverse()
+            case .anchor: value.anchors.reverse()
+            }
+            #expect(try KnowledgeSnapshotVerifier.contentDigest(for: library, snapshot: value) == original[library])
+        }
+        let beforeChange = try KnowledgeSnapshotVerifier.contentDigest(for: .technique, snapshot: value)
+        value.techniques[0].how = "changed"
+        #expect(try KnowledgeSnapshotVerifier.contentDigest(for: .technique, snapshot: value) != beforeChange)
+    }
+
+    @Test func dottedVersionComparisonUsesNumericComponentsAndTrailingZeroFill() throws {
+        let digest = String(repeating: "a", count: 64)
+        func descriptor(_ version: String) -> KnowledgeSourceDescriptor {
+            KnowledgeSourceDescriptor(sourceID: "fixture", library: .technique, schemaVersion: 1,
+                dataVersion: version, recordCount: 0, contentDigest: digest, updatedAt: "now")
+        }
+        for pair in [("1.2", "1.2.0"), ("1.2.0", "1.2.0.0"), ("01.002", "1.2")] {
+            #expect(try KnowledgeVersionPolicy.evaluate(
+                current: descriptor(pair.0), proposed: descriptor(pair.1), supportedSchemaVersion: 1
+            ) == .unchanged)
+        }
+        #expect(try KnowledgeVersionPolicy.evaluate(
+            current: descriptor("1.2"), proposed: descriptor("1.2.1"), supportedSchemaVersion: 1
+        ) == .install)
+    }
+
+    @Test func malformedDottedVersionsAreRejectedForCurrentAndProposed() throws {
+        let digest = String(repeating: "a", count: 64)
+        func descriptor(_ version: String) -> KnowledgeSourceDescriptor {
+            KnowledgeSourceDescriptor(sourceID: "fixture", library: .technique, schemaVersion: 1,
+                dataVersion: version, recordCount: 0, contentDigest: digest, updatedAt: "now")
+        }
+        for version in ["1..2", ".1", "1.", "18446744073709551616", "-1", ""] {
+            #expect(throws: KnowledgeVersionPolicyError.invalidVersion(version)) {
+                try KnowledgeVersionPolicy.evaluate(current: nil, proposed: descriptor(version), supportedSchemaVersion: 1)
+            }
+            #expect(throws: KnowledgeVersionPolicyError.invalidVersion(version)) {
+                try KnowledgeVersionPolicy.evaluate(current: descriptor(version), proposed: descriptor("1.0"), supportedSchemaVersion: 1)
+            }
+        }
+    }
+}
+
+
+extension KnowledgeSnapshotVerifierTests {
+    @Test func everyLibraryRequiresExactlyOneDescriptor() throws {
+        let (value, descriptors) = try preparedSnapshot()
+        for library in KnowledgeLibrary.allCases {
+            let missing = descriptors.filter { $0.library != library }
+            #expect(throws: KnowledgeSnapshotVerificationError.missingDescriptor(library)) {
+                try KnowledgeSnapshotVerifier.verify(snapshot: value, descriptors: missing)
+            }
+            let existing = try #require(descriptors.first { $0.library == library })
+            #expect(throws: KnowledgeSnapshotVerificationError.duplicateDescriptor(library)) {
+                try KnowledgeSnapshotVerifier.verify(snapshot: value, descriptors: descriptors + [existing])
+            }
+        }
+    }
+}
