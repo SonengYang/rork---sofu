@@ -481,7 +481,7 @@ extension StylingRecommendationReasonTests {
         func adjustment(
             candidateID: String = "reason-look",
             amount: Double,
-            kind: StylingRankingAdjustment.Kind = .diversity,
+            kind: StylingRankingAdjustmentKind = .diversity,
             reason: String
         ) -> StylingRankingAdjustment {
             StylingRankingAdjustment(candidateID: candidateID, kind: kind, amount: amount, reason: reason)
