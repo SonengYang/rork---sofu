@@ -451,10 +451,10 @@ extension StylingRecommendationReasonTests {
         for (delta, direction) in [(1.5, "正向"), (-1.5, "负向")] {
             let reason = feedbackReason(for: delta)
             #expect(reason != nil)
-            #expect(reason?.detail?.contains("呈\\(direction)倾向") == true)
+            #expect(reason?.detail?.contains("呈\(direction)倾向") == true)
             #expect(reason?.sourceLabel == "用户反馈（独立偏好证据）")
             #expect(reason?.sourceEvidenceIDs == ["feedback:feedback-mutated-range"])
-            #expect(reason?.detail == "与本套相关的用户反馈在「\\(StylingScoreDimension.personalStyle.rawValue)」维度呈\\(direction)倾向；这是独立软偏好信号，不是硬性要求，也不代表仅凭行为次数认定喜好。")
+            #expect(reason?.detail == "与本套相关的用户反馈在「\(StylingScoreDimension.personalStyle.rawValue)」维度呈\(direction)倾向；这是独立软偏好信号，不是硬性要求，也不代表仅凭行为次数认定喜好。")
         }
 
         for delta in [1.5001, -1.5001, 100, -100, .nan, .infinity, -.infinity] {
