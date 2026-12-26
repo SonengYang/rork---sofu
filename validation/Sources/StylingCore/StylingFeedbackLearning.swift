@@ -305,7 +305,7 @@ extension StylingFeedbackLearner {
             let ids = feedbackIDs.sorted()
 
             let item = StylingFeedbackEvaluationEvidence(
-                id: "feedback-\(dimension.rawValue)-" + ids.joined(separator: "-"),
+                id: Self.stableEvidenceID(dimension: dimension, target: target, feedbackIDs: ids),
                 feedbackIDs: ids,
                 target: target,
                 dimension: dimension,
@@ -319,6 +319,11 @@ extension StylingFeedbackLearner {
         }
 
         return evidence
+    }
+    private static func stableEvidenceID(dimension: StylingScoreDimension, target: StylingFeedbackTarget, feedbackIDs: [String]) -> String {
+        func component(_ value: String?) -> String { guard let value else { return "N" }; return "S\(value.utf8.count):\(value)" }
+        let fields = [component(dimension.rawValue), component(target.level.rawValue), component(target.identifier), component(target.attribute), "C\(feedbackIDs.count)"] + feedbackIDs.sorted().map(component)
+        return "feedback-v2-" + fields.joined()
     }
 }
 

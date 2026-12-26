@@ -42,8 +42,8 @@ enum LegacyStylingInputAdapter {
         }
 
         let excludedIDs = input.avoid
-        let recentSignatures = Set(input.recentOutfits.map { $0.sorted().joined(separator: "|") })
-        let rejectedSignatures = Set(input.excluding.map { $0.sorted().joined(separator: "|") })
+        let recentSignatures = Set(input.recentOutfits.map { StylingCandidate.signature(forGarmentIDs: $0) })
+        let rejectedSignatures = Set(input.excluding.map { StylingCandidate.signature(forGarmentIDs: $0) })
 
         let notes = [input.intent?.rawValue, input.occasionText]
             .compactMap { $0 }

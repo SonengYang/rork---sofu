@@ -2297,3 +2297,17 @@ extension SceneEnvironmentTests {
         }
     }
 }
+
+extension SceneEnvironmentTests {
+    @Test func nonFiniteSceneEvidenceValidityDatesAreRejected() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000), nan = Date(timeIntervalSinceReferenceDate: .nan), pos = Date(timeIntervalSinceReferenceDate: .infinity), neg = Date(timeIntervalSinceReferenceDate: -.infinity)
+        #expect(!StylingSceneFieldEvidence(source: .weatherAPI, confidence: 1, validFrom: nan).isValid(at: now))
+        #expect(!StylingSceneFieldEvidence(source: .weatherAPI, confidence: 1, validFrom: pos).isValid(at: now))
+        #expect(!StylingSceneFieldEvidence(source: .weatherAPI, confidence: 1, validUntil: nan).isValid(at: now))
+        #expect(!StylingSceneFieldEvidence(source: .weatherAPI, confidence: 1, validUntil: neg).isValid(at: now))
+        #expect(!StylingSceneFieldEvidence(source: .weatherAPI, confidence: 1).isValid(at: nan))
+        #expect(StylingSceneFieldEvidence(source: .weatherAPI, confidence: 1, validFrom: now.addingTimeInterval(-60), validUntil: now.addingTimeInterval(60)).isValid(at: now))
+        #expect(!StylingSceneFieldEvidence(source: .weatherAPI, confidence: 1, validUntil: now.addingTimeInterval(-60)).isValid(at: now))
+        #expect(!StylingSceneFieldEvidence(source: .weatherAPI, confidence: 1, validFrom: now.addingTimeInterval(60)).isValid(at: now))
+    }
+}

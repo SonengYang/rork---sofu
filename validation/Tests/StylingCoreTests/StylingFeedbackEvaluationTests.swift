@@ -463,3 +463,24 @@ extension StylingFeedbackEvaluationTests {
     }
 
 }
+extension StylingFeedbackEvaluationTests {
+    @Test func feedbackEvaluationEvidenceIDsRemainUniqueAcrossSeparatorCollisions() {
+        let outfit = StylingCandidate(id: "collision-look", garmentIDs: ["a-b", "x"], styleDirection: "干练")
+        func record(_ id: String, _ target: StylingFeedbackTarget) -> StylingFeedbackLearningRecord {
+            StylingFeedbackLearningRecord(feedbackID: id, candidateID: outfit.id, outfitSignature: outfit.signature, garmentIDs: outfit.garmentIDs, target: target, scene: "通勤", occurredAt: now, confidence: 1, preferenceSignal: 0.8, decay: 1, effectiveSignal: 0.8)
+        }
+        let records = [
+            record("a", StylingFeedbackTarget(level: .style, identifier: "干练")),
+            record("b", StylingFeedbackTarget(level: .style, identifier: "干练")),
+            record("a-b", StylingFeedbackTarget(level: .garment, identifier: "a-b"))
+        ]
+        let gs = [StylingGarment(id: "a-b", name: "上衣", role: .top), StylingGarment(id: "x", name: "下装", role: .bottom)]
+        let forward = StylingFeedbackLearner.evaluationEvidence(from: StylingFeedbackLearningResult(records: records), candidate: outfit, garments: gs, scene: "通勤")
+        let reverse = StylingFeedbackLearner.evaluationEvidence(from: StylingFeedbackLearningResult(records: Array(records.reversed())), candidate: outfit, garments: gs, scene: "通勤")
+        #expect(Set(forward.map(\.id)).count == forward.count)
+        #expect(forward.map(\.id) == reverse.map(\.id))
+        #expect(forward == reverse)
+        #expect(forward.first { $0.target.level == .style }?.feedbackIDs == ["a", "b"])
+        #expect(forward.first { $0.target.level == .garment }?.feedbackIDs == ["a-b"])
+    }
+}

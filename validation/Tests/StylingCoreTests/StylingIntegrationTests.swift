@@ -569,3 +569,52 @@ extension StylingIntegrationTests {
         #expect(result.candidates.map(\.id).count == Set(result.candidates.map(\.id)).count)
     }
 }
+
+extension StylingIntegrationTests {
+    @Test func candidateSignaturesDoNotCollideWhenGarmentIDsContainSeparators() {
+        let a = StylingCandidate(id: "sig-a", garmentIDs: ["a|b", "c"], styleDirection: "日常")
+        let b = StylingCandidate(id: "sig-b", garmentIDs: ["a", "b|c"], styleDirection: "日常")
+        let reordered = StylingCandidate(id: "sig-c", garmentIDs: ["c", "a|b"], styleDirection: "日常")
+        #expect(a.signature != b.signature)
+        #expect(a.signature == reordered.signature)
+        #expect(StylingCandidate.signature(forGarmentIDs: ["uuid-bottom", "uuid-top"]) == "uuid-bottom|uuid-top")
+        var input = FiveInput(items: [], occasion: .casual, intent: .relaxed, city: .unknown, ctx: SixContext(occasion: .casual, intent: .relaxed, height: nil, bust: nil, waist: nil, hips: nil, coldest: nil), anchors: [], dateKey: "2026-12-26", excluding: Set([["a", "b|c"]]))
+        input.recentOutfits = Set([["a|b", "c"]])
+        let request = LegacyStylingInputAdapter.request(from: input)
+        #expect(request.recentOutfitSignatures == [a.signature])
+        #expect(request.excludedOutfitSignatures == [b.signature])
+    }
+    @Test func candidateGeneratorReturnsNoCandidatesForNonPositiveMaximumBudget() async throws {
+        let gs = [StylingGarment(id: "budget-top", name: "上衣", role: .top), StylingGarment(id: "budget-bottom", name: "下装", role: .bottom), StylingGarment(id: "budget-shoes", name: "鞋", role: .shoes)]
+        for budget in [0, -1] { let result = try await StylingCandidateGenerator(maximumCandidates: budget).generate(garments: gs, preferences: StylingPreferenceProfile(), body: nil, request: StylingRequest(), principles: []); #expect(result.isEmpty) }
+        let positive = try await StylingCandidateGenerator(maximumCandidates: 1).generate(garments: gs, preferences: StylingPreferenceProfile(), body: nil, request: StylingRequest(), principles: [])
+        #expect(!positive.isEmpty)
+    }
+    @Test func generatedCandidatesNeverContainDuplicateGarmentIDs() async throws {
+        let top = StylingGarment(id: "duplicate-top", name: "首条上衣", role: .top, colorFamily: "白")
+        let bottom = StylingGarment(id: "duplicate-bottom", name: "下装", role: .bottom)
+        let shoes = StylingGarment(id: "duplicate-shoes", name: "鞋", role: .shoes)
+        for gs in [[top, bottom, shoes], [top, StylingGarment(id: top.id, name: "冲突重复记录", role: .bottom, colorFamily: "红"), bottom, shoes]] {
+            let result = try await StylingCandidateGenerator().generate(garments: gs, preferences: StylingPreferenceProfile(), body: nil, request: StylingRequest(requestedLookCount: 3), principles: [])
+            #expect(!result.isEmpty)
+            #expect(result.allSatisfy { $0.garmentIDs.count == Set($0.garmentIDs).count })
+            #expect(result.allSatisfy { $0.garmentIDs.filter { $0 == top.id }.count <= 1 })
+        }
+    }
+    @Test func mutatedEvaluationScoresCannotProduceNonFiniteRankingOrOrder() async throws {
+        let cs = [StylingCandidate(id: "score-a", garmentIDs: ["ta", "ba"], styleDirection: "A"), StylingCandidate(id: "score-b", garmentIDs: ["tb", "bb"], styleDirection: "B"), StylingCandidate(id: "score-c", garmentIDs: ["tc", "bc"], styleDirection: "C")]
+        let bad: [Double] = [.nan, .infinity, -.infinity]
+        let es = cs.enumerated().map { i, c in var e = StylingEvaluation(candidateID: c.id, findings: [], dimensionScores: [StylingDimensionScore(dimension: .visualHarmony, score: 80)], weightedScore: bad[i], confidence: 0.8, revisionSuggestions: []); e.dimensionScores[0].score = bad[i]; return e }
+        let ranker = StylingCandidateRanker(), req = StylingRequest(requestedLookCount: 3)
+        let forward = ranker.rank(cs, evaluations: es, request: req, weights: StylingWeights())
+        let reverse = ranker.rank(Array(cs.reversed()), evaluations: Array(es.reversed()), request: req, weights: StylingWeights())
+        #expect(forward.map(\.id) == reverse.map(\.id))
+        for invalid in bad {
+            let fixed = StylingCandidate(id: "zero-weight-invalid", garmentIDs: ["zero-top", "zero-bottom"], styleDirection: "日常")
+            let engine = StylingEngine(generator: R39FixedCandidateGenerator(candidate: fixed), evaluator: R39FixedEvaluator(weightedScore: invalid), weights: StylingWeights(values: [:]))
+            let result = try await engine.recommend(garments: [StylingGarment(id: "zero-top", name: "上衣", role: .top), StylingGarment(id: "zero-bottom", name: "下装", role: .bottom)], preferences: StylingPreferenceProfile(), request: StylingRequest(requestedLookCount: 1))
+            #expect(result.evaluations.first?.weightedScore == 50)
+            #expect(result.evaluations.first?.weightedScore.isFinite == true)
+        }
+    }
+}

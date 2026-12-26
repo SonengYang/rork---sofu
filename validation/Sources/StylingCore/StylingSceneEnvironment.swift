@@ -45,9 +45,15 @@ struct StylingSceneFieldEvidence: Codable, Hashable, Sendable {
         validUntil = try c.decodeIfPresent(Date.self, forKey: .validUntil)
     }
     func isValid(at date: Date = Date()) -> Bool {
-        guard confidence.isFinite, (0...1).contains(confidence) else { return false }
-        if let validFrom, date < validFrom { return false }
-        if let validUntil, date > validUntil { return false }
+        guard confidence.isFinite, (0...1).contains(confidence), date.timeIntervalSinceReferenceDate.isFinite else { return false }
+        if let validFrom {
+            guard validFrom.timeIntervalSinceReferenceDate.isFinite else { return false }
+            if date < validFrom { return false }
+        }
+        if let validUntil {
+            guard validUntil.timeIntervalSinceReferenceDate.isFinite else { return false }
+            if date > validUntil { return false }
+        }
         return true
     }
 }

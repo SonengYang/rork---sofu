@@ -797,7 +797,13 @@ struct StylingCandidate: Codable, Hashable, Sendable, Identifiable {
         )
     }
 
-    var signature: String { garmentIDs.sorted().joined(separator: "|") }
+    static func signature(forGarmentIDs garmentIDs: [String]) -> String {
+        garmentIDs.sorted().map {
+            $0.replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "|", with: "\\|")
+        }.joined(separator: "|")
+    }
+    var signature: String { Self.signature(forGarmentIDs: garmentIDs) }
 }
 
 // MARK: - Constraint and evaluation model

@@ -180,14 +180,14 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         weights: StylingWeights
     ) -> Double {
         let totalWeight = weights.values.sorted { $0.key.rawValue < $1.key.rawValue }.reduce(0) { $0 + $1.value }
-        guard totalWeight > 0, let evidence = evaluation.feedbackEvidence, !evidence.isEmpty else {
-            return evaluation.weightedScore
-        }
+        let safeWeightedScore = evaluation.weightedScore.isFinite ? evaluation.weightedScore : 50.0
+        guard totalWeight > 0, let evidence = evaluation.feedbackEvidence, !evidence.isEmpty else { return safeWeightedScore }
         let feedbackContribution = evidence.reduce(0.0) { total, item in
             total + item.scoreDelta * (weights.values[item.dimension] ?? 0)
         } / totalWeight
-        guard feedbackContribution.isFinite else { return evaluation.weightedScore }
-        return evaluation.weightedScore - feedbackContribution
+        guard feedbackContribution.isFinite else { return safeWeightedScore }
+        let adjusted = safeWeightedScore - feedbackContribution
+        return adjusted.isFinite ? adjusted : safeWeightedScore
     }
 
     /// Negative feedback is a bounded subtractive preference signal. Positive feedback

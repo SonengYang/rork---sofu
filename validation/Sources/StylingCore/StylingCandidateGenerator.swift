@@ -103,7 +103,9 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         // Stable signature deduplication before expansion.
         var baseSeen = Set<String>()
         bases = bases.filter { base, missing in
-            let key = base.map(\.id).sorted().joined(separator: "|") + "::" + missing.map(\.rawValue).sorted().joined(separator: "|")
+            let baseSignature = StylingCandidate.signature(forGarmentIDs: base.map(\.id))
+            let missingSignature = missing.map { $0.rawValue }.sorted().joined(separator: "|")
+            let key = "\(baseSignature.utf8.count):\(baseSignature)\(missingSignature.utf8.count):\(missingSignature)"
             return baseSeen.insert(key).inserted
         }
 
@@ -183,7 +185,7 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
             guard request.preferredGarmentIDs.isSubset(of: Set(selected.map(\.id))) else { continue }
             let ids = selected.map(\.id).sorted()
             guard Set(ids).count == ids.count else { continue }
-            let signature = ids.joined(separator: "|")
+            let signature = StylingCandidate.signature(forGarmentIDs: ids)
             guard !request.excludedOutfitSignatures.contains(signature) else { continue }
 
             var candidateMissingRoles = missingRoles
