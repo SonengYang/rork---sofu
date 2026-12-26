@@ -2055,10 +2055,8 @@ extension SceneEnvironmentTests {
 
 extension SceneEnvironmentTests {
     @Test func mutatedSceneFieldConfidenceCannotEnterEvaluation() async throws {
-        let baselineEvidence = StylingSceneFieldEvidence(source: .weatherAPI, confidence: 0.8)
         let baselineWeather = StylingSceneWeather(
-            feelsLikeRange: StylingTemperatureRange(minimumCelsius: 4, maximumCelsius: 8),
-            fieldEvidence: ["feelsLikeRange": baselineEvidence]
+            feelsLikeRange: StylingTemperatureRange(minimumCelsius: 4, maximumCelsius: 8)
         )
         let candidate = StylingCandidate(garmentIDs: ["scene-confidence-coat"], styleDirection: "日常")
         let garment = StylingGarment(
@@ -2109,6 +2107,21 @@ extension SceneEnvironmentTests {
     }
 
     @Test func mutatedWeatherMeasurementsCannotAffectScoringOrExploration() async throws {
+        enum Measurement {
+            case sceneHumidity
+            case scenePrecipitationProbability
+            case scenePrecipitationAmount
+            case sceneWindSpeed
+            case sceneWindGust
+            case legacyHumidity
+            case legacyPrecipitationProbability
+            case legacyWindSpeed
+        }
+        struct Injection {
+            let measurement: Measurement
+            let invalidValue: Double
+        }
+
         let garments = [
             StylingGarment(id: "weather-top", name: "透气上衣", role: .top, fabric: "亚麻", warmthLevel: 1),
             StylingGarment(id: "weather-bottom", name: "浅色下装", role: .bottom, colorFamily: "白"),
@@ -2116,55 +2129,132 @@ extension SceneEnvironmentTests {
         ]
         let candidate = StylingCandidate(garmentIDs: ["weather-bottom"], styleDirection: "日常")
         let preferences = StylingPreferenceProfile()
-        let baselineWeather = StylingSceneWeather(
-            humidityPercent: 55,
-            precipitation: StylingPrecipitation(probabilityPercent: 40, amountMillimeters: 1),
-            wind: StylingWind(speedKPH: 10, gustKPH: 12),
-            fieldEvidence: weatherEvidence(["humidityPercent", "precipitation", "wind"])
-        )
-        let baselineLegacyWeather = StylingWeather(
-            feelsLikeCelsius: 18, humidityPercent: 55,
-            precipitationProbability: 40, windSpeedKPH: 10
-        )
-        let baselineRequest = StylingRequest(
-            lifestyle: StylingLifestyleContext(weather: baselineLegacyWeather),
+        let baselineStructuredRequest = StylingRequest(
             sceneEnvironment: StylingSceneEnvironment(
                 occasion: StylingOccasionContext(name: "户外"),
                 venue: StylingVenueContext(category: .outdoorAttraction, indoorOutdoor: .outdoor),
-                weather: baselineWeather
+                weather: StylingSceneWeather()
             )
         )
-        let baselineEvaluation = try await StylingRuleEvaluator().evaluate(
-            candidate, garments: [garments[1]], preferences: preferences, body: nil, request: baselineRequest
+        let baselineLegacyRequest = StylingRequest(
+            lifestyle: StylingLifestyleContext(weather: StylingWeather()),
+            sceneEnvironment: StylingSceneEnvironment(
+                occasion: StylingOccasionContext(name: "户外"),
+                venue: StylingVenueContext(category: .outdoorAttraction, indoorOutdoor: .outdoor)
+            )
         )
-        let baselineCandidates = try await StylingCandidateGenerator().generate(
-            garments: garments, preferences: preferences, body: nil, request: baselineRequest, principles: []
+        let baselineStructuredEvaluation = try await StylingRuleEvaluator().evaluate(
+            candidate, garments: [garments[1]], preferences: preferences, body: nil,
+            request: baselineStructuredRequest
+        )
+        let baselineStructuredCandidates = try await StylingCandidateGenerator().generate(
+            garments: garments, preferences: preferences, body: nil,
+            request: baselineStructuredRequest, principles: []
+        )
+        let baselineLegacyEvaluation = try await StylingRuleEvaluator().evaluate(
+            candidate, garments: [garments[1]], preferences: preferences, body: nil,
+            request: baselineLegacyRequest
+        )
+        let baselineLegacyCandidates = try await StylingCandidateGenerator().generate(
+            garments: garments, preferences: preferences, body: nil,
+            request: baselineLegacyRequest, principles: []
         )
 
-        for invalid in [Double.nan, Double.infinity, -Double.infinity, 101, -1] {
-            var weather = StylingSceneWeather(
-                humidityPercent: 55,
-                precipitation: StylingPrecipitation(probabilityPercent: 40, amountMillimeters: 1),
-                wind: StylingWind(speedKPH: 10, gustKPH: 12),
-                fieldEvidence: weatherEvidence(["humidityPercent", "precipitation", "wind"])
-            )
-            weather.humidityPercent = invalid
-            weather.precipitation?.probabilityPercent = invalid
-            weather.precipitation?.amountMillimeters = invalid
-            weather.wind?.speedKPH = invalid
-            weather.wind?.gustKPH = invalid
-            var legacyWeather = StylingWeather(feelsLikeCelsius: 18, humidityPercent: 55, precipitationProbability: 40)
-            legacyWeather.humidityPercent = invalid
-            legacyWeather.precipitationProbability = invalid
-            legacyWeather.windSpeedKPH = invalid
+        let injections: [Injection] = [
+            Injection(measurement: .sceneHumidity, invalidValue: .nan),
+            Injection(measurement: .sceneHumidity, invalidValue: .infinity),
+            Injection(measurement: .sceneHumidity, invalidValue: -.infinity),
+            Injection(measurement: .sceneHumidity, invalidValue: 101),
+            Injection(measurement: .sceneHumidity, invalidValue: -1),
+            Injection(measurement: .scenePrecipitationProbability, invalidValue: .nan),
+            Injection(measurement: .scenePrecipitationProbability, invalidValue: .infinity),
+            Injection(measurement: .scenePrecipitationProbability, invalidValue: -.infinity),
+            Injection(measurement: .scenePrecipitationProbability, invalidValue: 101),
+            Injection(measurement: .scenePrecipitationProbability, invalidValue: -1),
+            Injection(measurement: .scenePrecipitationAmount, invalidValue: .nan),
+            Injection(measurement: .scenePrecipitationAmount, invalidValue: .infinity),
+            Injection(measurement: .scenePrecipitationAmount, invalidValue: -.infinity),
+            Injection(measurement: .scenePrecipitationAmount, invalidValue: -1),
+            Injection(measurement: .sceneWindSpeed, invalidValue: .nan),
+            Injection(measurement: .sceneWindSpeed, invalidValue: .infinity),
+            Injection(measurement: .sceneWindSpeed, invalidValue: -.infinity),
+            Injection(measurement: .sceneWindSpeed, invalidValue: -1),
+            Injection(measurement: .sceneWindGust, invalidValue: .nan),
+            Injection(measurement: .sceneWindGust, invalidValue: .infinity),
+            Injection(measurement: .sceneWindGust, invalidValue: -.infinity),
+            Injection(measurement: .sceneWindGust, invalidValue: -1),
+            Injection(measurement: .legacyHumidity, invalidValue: .nan),
+            Injection(measurement: .legacyHumidity, invalidValue: .infinity),
+            Injection(measurement: .legacyHumidity, invalidValue: -.infinity),
+            Injection(measurement: .legacyHumidity, invalidValue: 101),
+            Injection(measurement: .legacyHumidity, invalidValue: -1),
+            Injection(measurement: .legacyPrecipitationProbability, invalidValue: .nan),
+            Injection(measurement: .legacyPrecipitationProbability, invalidValue: .infinity),
+            Injection(measurement: .legacyPrecipitationProbability, invalidValue: -.infinity),
+            Injection(measurement: .legacyPrecipitationProbability, invalidValue: 101),
+            Injection(measurement: .legacyPrecipitationProbability, invalidValue: -1),
+            Injection(measurement: .legacyWindSpeed, invalidValue: .nan),
+            Injection(measurement: .legacyWindSpeed, invalidValue: .infinity),
+            Injection(measurement: .legacyWindSpeed, invalidValue: -.infinity),
+            Injection(measurement: .legacyWindSpeed, invalidValue: -1)
+        ]
+
+        for injection in injections {
+            var weather = StylingSceneWeather()
+            var legacyWeather = StylingWeather()
+            let usesStructuredWeather: Bool
+            switch injection.measurement {
+            case .sceneHumidity:
+                weather.humidityPercent = 55
+                weather.fieldEvidence = weatherEvidence(["humidityPercent"])
+                weather.humidityPercent = injection.invalidValue
+                usesStructuredWeather = true
+            case .scenePrecipitationProbability:
+                weather.precipitation = StylingPrecipitation(probabilityPercent: 40)
+                weather.fieldEvidence = weatherEvidence(["precipitation"])
+                weather.precipitation?.probabilityPercent = injection.invalidValue
+                usesStructuredWeather = true
+            case .scenePrecipitationAmount:
+                weather.precipitation = StylingPrecipitation(amountMillimeters: 1)
+                weather.fieldEvidence = weatherEvidence(["precipitation"])
+                weather.precipitation?.amountMillimeters = injection.invalidValue
+                usesStructuredWeather = true
+            case .sceneWindSpeed:
+                weather.wind = StylingWind(speedKPH: 10)
+                weather.fieldEvidence = weatherEvidence(["wind"])
+                weather.wind?.speedKPH = injection.invalidValue
+                usesStructuredWeather = true
+            case .sceneWindGust:
+                weather.wind = StylingWind(gustKPH: 12)
+                weather.fieldEvidence = weatherEvidence(["wind"])
+                weather.wind?.gustKPH = injection.invalidValue
+                usesStructuredWeather = true
+            case .legacyHumidity:
+                legacyWeather.humidityPercent = 55
+                legacyWeather.humidityPercent = injection.invalidValue
+                usesStructuredWeather = false
+            case .legacyPrecipitationProbability:
+                legacyWeather.precipitationProbability = 40
+                legacyWeather.precipitationProbability = injection.invalidValue
+                usesStructuredWeather = false
+            case .legacyWindSpeed:
+                legacyWeather.windSpeedKPH = 10
+                legacyWeather.windSpeedKPH = injection.invalidValue
+                usesStructuredWeather = false
+            }
+
             let request = StylingRequest(
                 lifestyle: StylingLifestyleContext(weather: legacyWeather),
                 sceneEnvironment: StylingSceneEnvironment(
                     occasion: StylingOccasionContext(name: "户外"),
                     venue: StylingVenueContext(category: .outdoorAttraction, indoorOutdoor: .outdoor),
-                    weather: weather
+                    weather: usesStructuredWeather ? weather : nil
                 )
             )
+            let baselineEvaluation = usesStructuredWeather
+                ? baselineStructuredEvaluation : baselineLegacyEvaluation
+            let baselineCandidates = usesStructuredWeather
+                ? baselineStructuredCandidates : baselineLegacyCandidates
             let evaluation = try await StylingRuleEvaluator().evaluate(
                 candidate, garments: [garments[1]], preferences: preferences, body: nil, request: request
             )
@@ -2173,7 +2263,7 @@ extension SceneEnvironmentTests {
             )
             #expect(evaluation.dimensionScores.allSatisfy { $0.score.isFinite && $0.confidence.isFinite })
             #expect(evaluation.dimensionScores == baselineEvaluation.dimensionScores)
-            #expect(candidates.map(\.signature) == baselineCandidates.map(\.signature))
+            #expect(candidates.map { $0.signature } == baselineCandidates.map { $0.signature })
         }
     }
 }
