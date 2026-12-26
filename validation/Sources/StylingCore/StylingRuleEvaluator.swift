@@ -841,7 +841,7 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         body: BodyProportionProfile?,
         request: StylingRequest
     ) -> (Double, String, Double) {
-        guard let body, body.confidence >= 0.35 else {
+        guard let body, body.confidence.isFinite, body.confidence >= 0.35 else {
             return blendAnchor((72, "身体比例信息不足，采用中性评价，不推断用户身材短板。", 0.25), kind: .silhouette, candidate: candidate, garments: garments, request: request)
         }
         var result = 78.0

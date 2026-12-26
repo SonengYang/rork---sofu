@@ -213,7 +213,7 @@ enum StylingStyleBookEvaluator {
                 sameHem ? "外套与内搭长度接近，层次边界较弱；可作为简洁方案，不自动扣分。" :
                 "外套与内搭长度存在差异，形成可见层次边界；需结合实际穿着比例判断。"))
         }
-        if let body, body.confidence >= 0.45, let ratio = body.torsoToLegs,
+        if let body, body.confidence.isFinite, body.confidence >= 0.45, let ratio = body.torsoToLegs,
            ratio.isFinite, (0.55...1.8).contains(ratio),
            let top, let bottom, let fit = top.fit, let rise = bottom.waistRise {
             let emphasis = (ratio > 0.72 && ["short", "cropped", "短"].contains(norm(top.length ?? "")) && ["high", "高腰"].contains(norm(rise)))
@@ -282,7 +282,7 @@ enum StylingStyleBookEvaluator {
             out.append(evidence("silhouette-outerwear-hem","proportion",.proportion,nil,0.58,[outer],
                 ["\(outer.id):coatLength=\(length)"],norm(length)=="hip" ? "外套下摆落在胯部附近；是否影响比例取决于个人胯部位置与版型，需实穿判断。" : "已知外套长度可用于判断腰线与臀部覆盖关系。"))
         }
-        if let body,body.confidence >= 0.45,let ratio=body.torsoToLegs,
+        if let body,body.confidence.isFinite,body.confidence >= 0.45,let ratio=body.torsoToLegs,
            ratio.isFinite,(0.55...1.8).contains(ratio),let t=top,let b=bottom {
             let score = ratio >= 0.72 && t.length=="short" && b.waistRise=="high" ? 92.0 : 78.0
             out.append(evidence("proportion-measured-body-context","proportion",.proportion,score,min(0.9,body.confidence),[t,b],

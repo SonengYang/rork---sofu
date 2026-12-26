@@ -54,6 +54,19 @@ struct StylingFeedbackTarget: Codable, Hashable, Sendable {
         guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
         return value
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case level, identifier, attribute
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            level: try values.decode(StylingFeedbackTargetLevel.self, forKey: .level),
+            identifier: try values.decodeIfPresent(String.self, forKey: .identifier),
+            attribute: try values.decodeIfPresent(String.self, forKey: .attribute)
+        )
+    }
 }
 
 /// A versioned snapshot of the recommendation context. This is evidence provenance,
@@ -340,6 +353,15 @@ struct StylingFeedbackDeduplicator {
 struct StylingFeedbackLedger: Codable, Hashable, Sendable {
     private(set) var events: [StylingFeedbackEvent]
 
+    private enum CodingKeys: String, CodingKey {
+        case events
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(events: try values.decode([StylingFeedbackEvent].self, forKey: .events))
+    }
+
     init(events: [StylingFeedbackEvent] = []) {
         var accepted: [StylingFeedbackEvent] = []
         var deduplicator = StylingFeedbackDeduplicator()
@@ -353,7 +375,8 @@ struct StylingFeedbackLedger: Codable, Hashable, Sendable {
 
     @discardableResult
     mutating func append(_ event: StylingFeedbackEvent) -> StylingFeedbackAppendResult {
-        guard event.hasValidIdentity else { return .invalid }
+        guard event.hasValidIdentity,
+              event.occurredAt.timeIntervalSinceReferenceDate.isFinite else { return .invalid }
         guard !events.contains(where: {
             $0.feedbackID == event.feedbackID || $0.isRepeatedSubmission(of: event)
         }) else { return .duplicate }
