@@ -417,7 +417,7 @@ extension StylingDiversityRankingTests {
                 target: StylingFeedbackTarget(level: .style, identifier: "通勤"),
                 dimension: .personalStyle, scene: "通勤",
                 occurredAt: Date(timeIntervalSince1970: 1_800_000_000),
-                confidence: 1, scoreDelta: -10, explanation: "negative preference fixture"
+                confidence: 1, scoreDelta: -1.5, explanation: "negative preference fixture"
             )
             let request = StylingRequest(recentOutfitSignatures: [best.signature], requestedLookCount: 1)
             return StylingCandidateRanker(recentRepeatPenalty: 100).rankWithAudit(

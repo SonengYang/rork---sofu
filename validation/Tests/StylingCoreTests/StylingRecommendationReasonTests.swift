@@ -381,7 +381,12 @@ extension StylingRecommendationReasonTests {
         }
         let reference = KnowledgeEvidenceReference(knowledgeID: "range-technique", library: .technique, dataVersion: "1.0", relatedGarmentIDs: ["top-1"])
         var knowledgeBad = evaluation(scores: [visual])
-        knowledgeBad.knowledgeEvidence = [StylingKnowledgeMatchEvidence(id: "knowledge-range", reference: reference, dimension: .visualHarmony, confidence: 1.01, observedFacts: ["top-1:white"], explanation: "知识匹配")]
+        var mutatedKnowledgeEvidence = StylingKnowledgeMatchEvidence(
+            id: "knowledge-range", reference: reference, dimension: .visualHarmony,
+            confidence: 1, observedFacts: ["top-1:white"], explanation: "知识匹配"
+        )
+        mutatedKnowledgeEvidence.confidence = 1.01
+        knowledgeBad.knowledgeEvidence = [mutatedKnowledgeEvidence]
         #expect(!containsReason(knowledgeBad, .styleKnowledgeMatch))
         var knowledgeGood = knowledgeBad
         knowledgeGood.knowledgeEvidence = [StylingKnowledgeMatchEvidence(id: "knowledge-range-good", reference: reference, dimension: .visualHarmony, confidence: 1, observedFacts: ["top-1:white"], explanation: "知识匹配")]
