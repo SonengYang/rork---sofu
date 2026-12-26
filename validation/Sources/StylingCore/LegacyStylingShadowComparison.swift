@@ -167,10 +167,13 @@ extension LegacyStylingShadowRunner {
                 let unique = records.count == 1 ? records.first : nil
                 let owned = unique?.owned == true
                 let clean = unique?.status == .clean
-                let categoryConfirmed = unique.map {
-                    $0.unconfirmedAttributes?.contains("slot") != true
-                        && $0.unconfirmedAttributes?.contains("tags") != true
-                } ?? false
+                let unresolved = Set((unique?.unconfirmedAttributes ?? []).compactMap { marker -> String? in
+                    let normalized = marker.trimmingCharacters(in: .whitespacesAndNewlines)
+                    return normalized.isEmpty ? nil : normalized
+                })
+                let categoryConfirmed = unique != nil
+                    && !unresolved.contains("slot")
+                    && !unresolved.contains("tags")
                 return LegacyShadowOwnershipSignal(
                     garmentID: id, sourceRecordCount: records.count,
                     isOwned: owned, isClean: clean, categoryConfirmed: categoryConfirmed,

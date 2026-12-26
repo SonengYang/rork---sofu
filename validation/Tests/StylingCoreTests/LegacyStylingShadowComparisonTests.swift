@@ -283,3 +283,24 @@ extension LegacyStylingShadowComparisonTests {
         #expect(record.reasonEvidenceDifferences.isEmpty)
     }
 }
+
+
+extension LegacyStylingShadowComparisonTests {
+    @Test func testShadowOwnershipSignalsNormalizeUnconfirmedAttributeMarkers() async {
+        let markers = [" slot ", "tags ", "\t slot\n"]
+
+        for marker in markers {
+            var input = fixture().0
+            let profile = fixture().1
+            input.items[0].unconfirmedAttributes = [marker]
+
+            let projected = LegacyItemAdapter.project(input.items[0])
+            let record = await LegacyStylingShadowRunner().compareOffline(input: input, profile: profile)
+            let signal = record.ownershipSignals.first { $0.garmentID == input.items[0].id }
+
+            #expect(record.status == .completed)
+            #expect(signal?.categoryConfirmed == projected.isCategoryKnown)
+            #expect(signal?.categoryConfirmed == false)
+        }
+    }
+}

@@ -47,6 +47,16 @@ struct KnowledgeRegistry: KnowledgeProviding, Sendable {
             guard !item.triggerCondition.isEmpty else {
                 throw KnowledgeRegistryError.invalidBusinessField(id: item.id, field: "triggerCondition")
             }
+            for (field, value) in item.triggerCondition {
+                guard !field.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    throw KnowledgeRegistryError.invalidBusinessField(id: item.id, field: "triggerCondition")
+                }
+                do {
+                    _ = try LegacyAccessoryConditionParser.alternatives(for: value, field: field)
+                } catch {
+                    throw KnowledgeRegistryError.invalidBusinessField(id: item.id, field: "triggerCondition")
+                }
+            }
             accessories[item.id] = item
         }
         for item in snapshot.anchors {

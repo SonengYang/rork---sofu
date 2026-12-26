@@ -421,3 +421,52 @@ extension KnowledgeRegistryTests {
         }
     }
 }
+
+
+extension KnowledgeRegistryTests {
+    @Test func testMalformedAccessoryTriggerConditionIsRejected() throws {
+        let malformedConditions: [[String: String]] = [
+            [" \t ": "通勤"],
+            ["scene": " \t "],
+            ["scene": ",通勤"],
+            ["scene": "通勤,"],
+            ["scene": "通勤,,周末"]
+        ]
+
+        for condition in malformedConditions {
+            var value = snapshot()
+            value.accessories[0].triggerCondition = condition
+            #expect(throws: KnowledgeRegistryError.invalidBusinessField(
+                id: "accessory-rule-002", field: "triggerCondition"
+            )) {
+                try KnowledgeRegistry(snapshot: value)
+            }
+        }
+    }
+
+    @Test func testRelationIdentityDoesNotCollideWhenComponentsContainSeparators() throws {
+        var value = snapshot()
+        value.anchors.append(
+            StyleAnchorKnowledge(metadata: metadata(id: "a:b", library: .anchor), tips: "冒号目标一")
+        )
+        value.anchors.append(
+            StyleAnchorKnowledge(metadata: metadata(id: "a", library: .anchor), tips: "冒号目标二")
+        )
+        value.accessories[0].metadata.relations = [
+            KnowledgeRelation(targetLibrary: .anchor, targetID: "a:b", relationType: "c"),
+            KnowledgeRelation(targetLibrary: .anchor, targetID: "a", relationType: "b:c")
+        ]
+
+        #expect(throws: Never.self) {
+            try KnowledgeRegistry(snapshot: value)
+        }
+
+        let duplicate = value.accessories[0].metadata.relations[0]
+        value.accessories[0].metadata.relations = [duplicate, duplicate]
+        #expect(throws: KnowledgeRegistryError.invalidRelation(
+            sourceID: "accessory-rule-002", targetID: "a:b"
+        )) {
+            try KnowledgeRegistry(snapshot: value)
+        }
+    }
+}
