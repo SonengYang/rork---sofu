@@ -297,7 +297,7 @@ extension StylingProfileTests {
                 id: "kind-item",
                 name: "单品",
                 role: .onePiece,
-                garmentKind: "廓形连衣裙",
+                garmentKind: "a字廓形连衣裙",
                 fieldEvidence: evidence.map { ["kind": $0] }
             )
         }
