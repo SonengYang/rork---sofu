@@ -388,3 +388,36 @@ extension KnowledgeRegistryTests {
         #expect(throws: Never.self) { try KnowledgeRegistry(snapshot: value) }
     }
 }
+
+
+extension KnowledgeRegistryTests {
+    @Test func relationStrengthRejectsNonFiniteAndOutOfRangeValues() throws {
+        for strength in [Double.nan, .infinity, -.infinity, -0.001, 1.001] {
+            var value = snapshot()
+            value.accessories[0].metadata.relations = [
+                KnowledgeRelation(
+                    targetLibrary: .anchor, targetID: "anchor-open-style-001",
+                    relationType: "complements", strength: strength
+                )
+            ]
+            #expect(throws: KnowledgeRegistryError.invalidRelation(
+                sourceID: "accessory-rule-002", targetID: "anchor-open-style-001"
+            )) {
+                try KnowledgeRegistry(snapshot: value)
+            }
+        }
+
+        for strength in [0.0, 1.0, nil] as [Double?] {
+            var value = snapshot()
+            value.accessories[0].metadata.relations = [
+                KnowledgeRelation(
+                    targetLibrary: .anchor, targetID: "anchor-open-style-001",
+                    relationType: "complements", strength: strength
+                )
+            ]
+            #expect(throws: Never.self) {
+                try KnowledgeRegistry(snapshot: value)
+            }
+        }
+    }
+}

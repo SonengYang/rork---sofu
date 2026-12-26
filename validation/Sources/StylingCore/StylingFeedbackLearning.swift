@@ -110,13 +110,18 @@ enum StylingFeedbackLearner {
 
         let styleSamples = result.records.compactMap { record -> Sample? in
             guard record.target.level == .style,
-                  let key = record.target.identifier, !key.isEmpty else { return nil }
+                  let identifier = record.target.identifier else { return nil }
+            let key = identifier.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !key.isEmpty else { return nil }
             return Sample(key: key, signal: record.preferenceSignal, decay: record.decay)
         }
         let detailSamples = result.records.compactMap { record -> Sample? in
             guard record.target.level == .detail,
-                  let key = record.target.identifier, !key.isEmpty,
-                  let attribute = record.target.attribute?.lowercased() else { return nil }
+                  let identifier = record.target.identifier,
+                  let rawAttribute = record.target.attribute else { return nil }
+            let key = identifier.trimmingCharacters(in: .whitespacesAndNewlines)
+            let attribute = rawAttribute.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard !key.isEmpty, !attribute.isEmpty else { return nil }
             return Sample(key: attribute + "|" + key, signal: record.preferenceSignal, decay: record.decay)
         }
 

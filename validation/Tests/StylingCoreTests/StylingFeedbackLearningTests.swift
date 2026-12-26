@@ -397,3 +397,50 @@ extension StylingFeedbackLearningTests {
         #expect(result.negativeStyles.isEmpty)
     }
 }
+
+
+extension StylingFeedbackLearningTests {
+    @Test func mutatedWhitespaceFeedbackTargetsDoNotCreatePreferenceKeys() {
+        var emptyIdentifier = event("whitespace-empty-identifier")
+        emptyIdentifier.target.identifier = ""
+
+        var blankIdentifier = event("whitespace-blank-identifier")
+        blankIdentifier.target.identifier = " \n\t "
+
+        var blankAttribute = event(
+            "whitespace-blank-attribute",
+            target: StylingFeedbackTarget(level: .detail, identifier: "黑", attribute: "color")
+        )
+        blankAttribute.target.attribute = " \n\t "
+
+        let validStyle = event("valid-style", target: StylingFeedbackTarget(level: .style, identifier: " 干练 "))
+        let validDetail = event(
+            "valid-detail",
+            target: StylingFeedbackTarget(level: .detail, identifier: " 黑 ", attribute: " COLOR ")
+        )
+
+        let result = StylingFeedbackLearner.learn(
+            events: [emptyIdentifier, blankIdentifier, blankAttribute, validStyle, validDetail],
+            userID: "user-1", scene: "通勤", asOf: now
+        )
+
+        #expect(result.positiveStyles == ["干练": 0.6])
+        #expect(result.positiveColors == ["黑": 0.6])
+        #expect(result.positiveStyles.keys.allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+        #expect(result.positiveColors.keys.allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+        #expect(result.records.count == 5)
+    }
+
+    @Test func nonFiniteAndNegativeFeedbackAgeDaysReturnNeutralZero() {
+        let configuration = StylingFeedbackLearningConfiguration()
+        let invalidAges: [Double] = [.nan, .infinity, -.infinity, -0.001]
+        for age in invalidAges {
+            #expect(configuration.decay(ageDays: age) == 0)
+        }
+
+        #expect(configuration.decay(ageDays: 0) == 1)
+        #expect(configuration.decay(ageDays: 90) == 0.5)
+        #expect(configuration.decay(ageDays: 365) > 0)
+        #expect(configuration.decay(ageDays: 366) == 0)
+    }
+}

@@ -272,3 +272,75 @@ extension StylingRecommendationReasonTests {
         }
     }
 }
+
+
+extension StylingRecommendationReasonTests {
+    @Test func recommendationReasonsRejectForeignOrEmptyGarmentEvidenceReferences() {
+        let visual = StylingDimensionScore(
+            dimension: .visualHarmony, score: 88, confidence: 0.8, explanation: "视觉评价"
+        )
+        let proportion = StylingDimensionScore(
+            dimension: .proportion, score: 82, confidence: 0.8, explanation: "比例评价"
+        )
+
+        let foreignBook = StylingStyleBookEvidence(
+            id: "foreign-book", domain: "color", dimension: .visualHarmony, score: 88,
+            confidence: 0.8, garmentIDs: ["foreign-item"], observedFacts: ["foreign-item:white"],
+            guidance: "配色清晰"
+        )
+        let emptyBook = StylingStyleBookEvidence(
+            id: "empty-book", domain: "color", dimension: .visualHarmony, score: 88,
+            confidence: 0.8, garmentIDs: [], observedFacts: ["top-1:white"], guidance: "配色清晰"
+        )
+        let foreignFit = StylingPersonalFitEvidence(
+            id: "foreign-fit", domain: "proportion", confidence: 0.8, garmentIDs: ["foreign-item"],
+            bodyFacts: ["torsoToLegs=0.74"], garmentFacts: ["top:length=short"],
+            preferenceFacts: [], suggestion: "比例建议"
+        )
+        let emptyFit = StylingPersonalFitEvidence(
+            id: "empty-fit", domain: "proportion", confidence: 0.8, garmentIDs: [],
+            bodyFacts: ["torsoToLegs=0.74"], garmentFacts: ["top:length=short"],
+            preferenceFacts: [], suggestion: "比例建议"
+        )
+        let validBook = StylingStyleBookEvidence(
+            id: "valid-book", domain: "color", dimension: .visualHarmony, score: 88,
+            confidence: 0.8, garmentIDs: ["top-1"], observedFacts: ["top-1:white"],
+            guidance: "配色清晰"
+        )
+        let validFit = StylingPersonalFitEvidence(
+            id: "valid-fit", domain: "proportion", confidence: 0.8, garmentIDs: ["bottom-1"],
+            bodyFacts: ["torsoToLegs=0.74"], garmentFacts: ["bottom:waistRise=high"],
+            preferenceFacts: [], suggestion: "比例建议"
+        )
+        let feedback = StylingFeedbackEvaluationEvidence(
+            id: "still-valid-feedback", feedbackIDs: ["event-valid"],
+            target: StylingFeedbackTarget(level: .style, identifier: "极简"),
+            dimension: .personalStyle, scene: "通勤", occurredAt: Date(),
+            confidence: 0.8, scoreDelta: 0.6, explanation: "反馈"
+        )
+
+        func reasons(book: [StylingStyleBookEvidence], fit: [StylingPersonalFitEvidence]) -> [StylingReasonEvidence] {
+            StylingRecommendationReasonGenerator.generate(
+                candidate: candidate(),
+                evaluation: evaluation(
+                    styleBook: book, fit: fit, feedback: [feedback],
+                    scores: [visual, proportion,
+                        StylingDimensionScore(dimension: .personalStyle, score: 84, confidence: 0.8, explanation: "个人评价")]
+                ),
+                request: StylingRequest()
+            )
+        }
+
+        let rejected = reasons(book: [foreignBook, emptyBook], fit: [foreignFit, emptyFit])
+        #expect(!rejected.contains { $0.sourceEvidenceIDs?.contains("stylebook:foreign-book") == true })
+        #expect(!rejected.contains { $0.sourceEvidenceIDs?.contains("stylebook:empty-book") == true })
+        #expect(!rejected.contains { $0.sourceEvidenceIDs?.contains("personal-fit:foreign-fit") == true })
+        #expect(!rejected.contains { $0.sourceEvidenceIDs?.contains("personal-fit:empty-fit") == true })
+        #expect(rejected.contains { $0.sourceEvidenceIDs == ["feedback:event-valid"] })
+
+        let accepted = reasons(book: [validBook], fit: [validFit])
+        #expect(accepted.contains { $0.sourceEvidenceIDs == ["stylebook:valid-book"] })
+        #expect(accepted.contains { $0.sourceEvidenceIDs == ["personal-fit:valid-fit"] })
+        #expect(accepted.contains { $0.reasonKind == .ruleEvaluation })
+    }
+}

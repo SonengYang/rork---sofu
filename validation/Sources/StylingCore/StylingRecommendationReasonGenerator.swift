@@ -75,7 +75,9 @@ enum StylingRecommendationReasonGenerator {
         }
 
         for item in evaluation.styleBookEvidence ?? [] {
-            guard let sourceScore = score(item.dimension ?? .visualHarmony),
+            guard !item.garmentIDs.isEmpty,
+                  Set(item.garmentIDs).isSubset(of: Set(garmentIDs)),
+                  let sourceScore = score(item.dimension ?? .visualHarmony),
                   sourceScore.confidence.isFinite, item.confidence.isFinite,
                   let knowledgeScore = item.score, knowledgeScore.isFinite, knowledgeScore >= 70,
                   !item.observedFacts.isEmpty,
@@ -104,7 +106,9 @@ enum StylingRecommendationReasonGenerator {
         }
 
         for item in evaluation.personalFitEvidence ?? [] where !item.bodyFacts.isEmpty && !item.garmentFacts.isEmpty && !item.suggestion.isEmpty {
-            guard item.confidence.isFinite, let sourceScore = score(.proportion),
+            guard !item.garmentIDs.isEmpty,
+                  Set(item.garmentIDs).isSubset(of: Set(garmentIDs)),
+                  item.confidence.isFinite, let sourceScore = score(.proportion),
                   sourceScore.confidence.isFinite else { continue }
             let confidence = min(sourceScore.confidence, item.confidence)
             guard confidence >= 0.5 else { continue }
