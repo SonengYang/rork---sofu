@@ -92,7 +92,12 @@ enum LegacyStylingInputAdapter {
         let likedColors = uniquePreservingOrder(trackColors)
         let silhouettes = uniquePreservingOrder(trackFits)
         let materials = uniquePreservingOrder(trackMaterials)
-        let ownPhotoCount = dna?.sourceBreakdown?.filter { $0.kind == "own_photo" }.reduce(0) { $0 + $1.count } ?? 0
+        var ownPhotoCount = 0
+        for source in dna?.sourceBreakdown ?? [] {
+            guard ownPhotoCount < 2 else { break }
+            guard source.kind == "own_photo", source.count >= 0 else { continue }
+            ownPhotoCount = source.count >= 2 - ownPhotoCount ? 2 : ownPhotoCount + source.count
+        }
         let hasStableOwnPhotoProfile = ownPhotoCount >= 2
         let dnaFamilies = hasStableOwnPhotoProfile
             ? (dna?.families ?? [])

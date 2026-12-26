@@ -214,6 +214,47 @@ struct StylingProfileTests {
         #expect(work.evaluations.contains { ($0.styleProfileEvidence ?? []).contains { $0.id == "profile-history-style-track" && $0.matchedFacts.first == "干练" } })
         #expect(weekend.evaluations.contains { ($0.styleProfileEvidence ?? []).contains { $0.id == "profile-history-style-track" && $0.matchedFacts.first == "复古" } })
     }
+    @Test func ownPhotoSourceCountsAggregateWithoutIntegerOverflow() {
+        func preferences(for counts: [Int]) -> StylingPreferenceProfile {
+            let dna = StyleDNA(
+                summary: ["稳定穿搭摘要"], signatures: ["稳定廓形"], keep: ["短外套"],
+                never: [], likedDirections: [], palette: ["海军蓝"],
+                families: [FamilyWeight(id: "own-photo-family", weight: 0.8)],
+                growth: [], updated: "2026-12-24", sources: counts.count,
+                sourceBreakdown: counts.map {
+                    StyleEvidenceSource(kind: "own_photo", count: $0, updated: "2026-12-24")
+                }
+            )
+            return LegacyStylingInputAdapter.preferences(profile: Profile(), dna: dna)
+        }
+
+        let onePhoto = preferences(for: [1])
+        #expect(onePhoto.preferredStyleFamilies.isEmpty)
+        #expect(onePhoto.likedColors.isEmpty)
+        #expect(onePhoto.styleDNAKeep == nil)
+
+        let twoSinglePhotos = preferences(for: [1, 1])
+        #expect(twoSinglePhotos.preferredStyleFamilies == ["own-photo-family"])
+        #expect(twoSinglePhotos.likedColors == ["海军蓝"])
+        #expect(twoSinglePhotos.styleDNAKeep == ["短外套"])
+
+        let maximumCount = preferences(for: [Int.max])
+        #expect(maximumCount.preferredStyleFamilies == ["own-photo-family"])
+        let maximumPlusOne = preferences(for: [Int.max, 1])
+        #expect(maximumPlusOne.preferredStyleFamilies == ["own-photo-family"])
+
+        let negativeCountsOnly = preferences(for: [Int.min, -1, 1])
+        #expect(negativeCountsOnly.preferredStyleFamilies.isEmpty)
+        #expect(negativeCountsOnly.likedColors.isEmpty)
+        let negativeDoesNotCancelValidCount = preferences(for: [Int.min, 2, -1])
+        #expect(negativeDoesNotCancelValidCount.preferredStyleFamilies == ["own-photo-family"])
+
+        let normalCountTwo = preferences(for: [2])
+        #expect(normalCountTwo.preferredStyleFamilies == twoSinglePhotos.preferredStyleFamilies)
+        #expect(normalCountTwo.likedColors == twoSinglePhotos.likedColors)
+        #expect(normalCountTwo.styleDNAKeep == twoSinglePhotos.styleDNAKeep)
+    }
+
     @Test func oneUnstablePhotoDoesNotBecomeAnEstablishedPreference() {
         let dna = StyleDNA(
             summary: ["偶尔尝试复古单品"], signatures: ["复古配色"], keep: ["短外套"],
