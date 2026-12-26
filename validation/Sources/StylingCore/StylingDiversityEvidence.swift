@@ -262,7 +262,12 @@ enum StylingDiversityEvidenceBuilder {
         confidence: Double
     ) -> StylingDiversityEvidence {
         StylingDiversityEvidence(
-            id: "\(dimension.rawValue):\(garment.id):\(attribute):\(value)",
+            id: "diversity-v1-" + [
+                component(dimension.rawValue),
+                component(garment.id),
+                component(attribute),
+                component(value)
+            ].joined(),
             dimension: dimension,
             value: value,
             garmentID: garment.id,
@@ -272,5 +277,10 @@ enum StylingDiversityEvidenceBuilder {
             confidence: confidence,
             originalItemID: garment.id
         )
+    }
+
+    private static func component(_ value: String) -> String {
+        guard !value.isEmpty else { return "N" }
+        return "S\(value.utf8.count):\(value)"
     }
 }

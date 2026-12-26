@@ -255,4 +255,95 @@ struct StylingDiversityEvidenceTests {
         #expect(facts.allSatisfy { !attributeDimensions.contains($0.dimension) })
         #expect(!facts.contains { $0.attribute == "length" })
     }
+    private func diversityColorGarment(garmentID: String, value: String) -> StylingGarment {
+        StylingGarment(
+            id: garmentID,
+            name: "测试衣物",
+            role: .top,
+            colorFamily: value,
+            fieldEvidence: [
+                "colorName": field("colorName", originalItemID: garmentID)
+            ]
+        )
+    }
+
+    @Test func diversityEvidenceIDsDoNotCollideAcrossColonDelimitedComponents() {
+        let first = diversityColorGarment(
+            garmentID: "coat:colorName:navy",
+            value: "ivory"
+        )
+        let second = diversityColorGarment(
+            garmentID: "coat",
+            value: "navy:colorName:ivory"
+        )
+
+        let firstEvidence = StylingDiversityEvidenceBuilder.build(
+            for: [first], styleDirection: ""
+        ).evidence?.first { $0.dimension == .color && $0.attribute == "colorName" }
+        let secondEvidence = StylingDiversityEvidenceBuilder.build(
+            for: [second], styleDirection: ""
+        ).evidence?.first { $0.dimension == .color && $0.attribute == "colorName" }
+
+        #expect(firstEvidence != nil)
+        #expect(secondEvidence != nil)
+        #expect(firstEvidence?.id != secondEvidence?.id)
+        #expect(firstEvidence?.dimension == .color)
+        #expect(firstEvidence?.garmentID == "coat:colorName:navy")
+        #expect(firstEvidence?.attribute == "colorName")
+        #expect(firstEvidence?.value == "ivory")
+        #expect(firstEvidence?.confidence == 1)
+        #expect(secondEvidence?.dimension == .color)
+        #expect(secondEvidence?.garmentID == "coat")
+        #expect(secondEvidence?.attribute == "colorName")
+        #expect(secondEvidence?.value == "navy:colorName:ivory")
+        #expect(secondEvidence?.confidence == 1)
+    }
+
+    @Test func diversityEvidenceIDsHandleUUIDAndSeparatorsAndRemainStableAcrossInputOrder() {
+        let uuidGarment = diversityColorGarment(
+            garmentID: "550e8400-e29b-41d4-a716-446655440000",
+            value: "navy"
+        )
+        let colonGarment = diversityColorGarment(
+            garmentID: "outer:coat:01",
+            value: "navy:ivory"
+        )
+        let uuidEvidence = StylingDiversityEvidenceBuilder.build(
+            for: [uuidGarment], styleDirection: ""
+        ).evidence?.first { $0.attribute == "colorName" }
+        let colonEvidence = StylingDiversityEvidenceBuilder.build(
+            for: [colonGarment], styleDirection: ""
+        ).evidence?.first { $0.attribute == "colorName" }
+
+        #expect(uuidEvidence != nil)
+        #expect(colonEvidence != nil)
+        #expect(uuidEvidence?.id.hasPrefix("diversity-v1-") == true)
+        #expect(colonEvidence?.id.hasPrefix("diversity-v1-") == true)
+        #expect(uuidEvidence?.garmentID == uuidGarment.id)
+        #expect(uuidEvidence?.value == "navy")
+        #expect(colonEvidence?.garmentID == colonGarment.id)
+        #expect(colonEvidence?.value == "navy:ivory")
+
+        let forward = StylingDiversityEvidenceBuilder.build(
+            for: [uuidGarment, colonGarment], styleDirection: ""
+        )
+        let reverse = StylingDiversityEvidenceBuilder.build(
+            for: [colonGarment, uuidGarment], styleDirection: ""
+        )
+        let repeated = StylingDiversityEvidenceBuilder.build(
+            for: [uuidGarment, colonGarment], styleDirection: ""
+        )
+        for garmentID in [uuidGarment.id, colonGarment.id] {
+            let forwardItem = forward.evidence?.first { $0.garmentID == garmentID && $0.attribute == "colorName" }
+            let reverseItem = reverse.evidence?.first { $0.garmentID == garmentID && $0.attribute == "colorName" }
+            let repeatedItem = repeated.evidence?.first { $0.garmentID == garmentID && $0.attribute == "colorName" }
+            #expect(forwardItem?.id == reverseItem?.id)
+            #expect(forwardItem?.id == repeatedItem?.id)
+            #expect(forwardItem?.dimension == .color)
+            #expect(forwardItem?.attribute == "colorName")
+            #expect(forwardItem?.value == (garmentID == uuidGarment.id ? "navy" : "navy:ivory"))
+            #expect(forwardItem?.confidence == 1)
+        }
+    }
+
 }
