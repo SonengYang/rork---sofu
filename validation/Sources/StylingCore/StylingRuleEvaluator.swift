@@ -912,7 +912,15 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
         let sceneWeather = sceneEnvironment?.weather.flatMap { $0.isFresh(at: Date()) ? $0 : nil }
         // Once structured weather is supplied, unproven or expired fields must not fall
         // through to copied legacy values in the same request.
-        let legacyWeather = hasStructuredWeather ? StylingWeather() : context.weather
+        let rawLegacyWeather = hasStructuredWeather ? StylingWeather() : context.weather
+        let legacyWeather = StylingWeather(
+            feelsLikeCelsius: rawLegacyWeather.feelsLikeCelsius.flatMap { $0.isFinite ? $0 : nil },
+            humidityPercent: rawLegacyWeather.humidityPercent.flatMap { $0.isFinite && (0...100).contains($0) ? $0 : nil },
+            precipitationProbability: rawLegacyWeather.precipitationProbability.flatMap { $0.isFinite && (0...100).contains($0) ? $0 : nil },
+            windSpeedKPH: rawLegacyWeather.windSpeedKPH.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil },
+            windForceBeaufort: rawLegacyWeather.windForceBeaufort,
+            isRaining: rawLegacyWeather.isRaining
+        )
         let expectedOutdoorExposureMinutes: Int? = {
             guard let minutes = sceneEnvironment?.travel?.expectedOutdoorExposureMinutes
                 ?? context.expectedOutdoorExposureMinutes else { return nil }
@@ -935,13 +943,25 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
             $0.isFieldFresh("feelsLikeRange") ? $0.feelsLikeRange : nil
         }
         let humidityPercent = sceneWeather.flatMap {
-            $0.isFieldFresh("humidityPercent") ? $0.humidityPercent : nil
+            guard $0.isFieldFresh("humidityPercent"), let value = $0.humidityPercent,
+                  value.isFinite, (0...100).contains(value) else { return nil }
+            return value
         }
         let precipitation = sceneWeather.flatMap {
-            $0.isFieldFresh("precipitation") ? $0.precipitation : nil
+            guard $0.isFieldFresh("precipitation"), let value = $0.precipitation else { return nil }
+            let probability = value.probabilityPercent.flatMap { $0.isFinite && (0...100).contains($0) ? $0 : nil }
+            let amount = value.amountMillimeters.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
+            return StylingPrecipitation(
+                probabilityPercent: probability,
+                amountMillimeters: amount,
+                isRaining: value.isRaining
+            )
         }
         let wind = sceneWeather.flatMap {
-            $0.isFieldFresh("wind") ? $0.wind : nil
+            guard $0.isFieldFresh("wind"), let value = $0.wind else { return nil }
+            let speed = value.speedKPH.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
+            let gust = value.gustKPH.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
+            return StylingWind(speedKPH: speed, gustKPH: gust, beaufortForce: value.beaufortForce)
         }
 
         if let range = temperatureRange, range.isValid {

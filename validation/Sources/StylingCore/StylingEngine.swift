@@ -76,10 +76,11 @@ struct StylingEngine: Sendable {
                     request: evaluationRequest
                 )
             }
-            let totalWeight = weights.values.sorted { $0.key.rawValue < $1.key.rawValue }.reduce(0) { $0 + $1.value }
+            let normalizedWeights = StylingWeights(values: weights.values).values
+            let totalWeight = normalizedWeights.sorted { $0.key.rawValue < $1.key.rawValue }.reduce(0) { $0 + $1.value }
             if totalWeight > 0 {
                 evaluation.weightedScore = evaluation.hasHardViolation ? 0 : evaluation.dimensionScores.reduce(0) {
-                    $0 + $1.score * (weights.values[$1.dimension] ?? 0)
+                    $0 + $1.score * (normalizedWeights[$1.dimension] ?? 0)
                 } / totalWeight
             }
             explainedCandidates[index].explanation = evaluation.reason ?? candidate.explanation

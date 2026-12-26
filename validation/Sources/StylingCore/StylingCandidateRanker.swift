@@ -16,6 +16,12 @@ struct StylingCandidateRanker: StylingCandidateRanking {
     /// Kept separate from the diversity cap and applied only inside the rule-quality band.
     var maximumFeedbackPenalty: Double = 0.25
 
+    private var safeOverlapPenalty: Double { overlapPenalty.isFinite && overlapPenalty >= 0 ? overlapPenalty : 0.22 }
+    private var safeRecentRepeatPenalty: Double { recentRepeatPenalty.isFinite && recentRepeatPenalty >= 0 ? recentRepeatPenalty : 12 }
+    private var safeQualityProtectionWindow: Double { qualityProtectionWindow.isFinite && qualityProtectionWindow >= 0 ? qualityProtectionWindow : 2.5 }
+    private var safeMaximumCoveragePenalty: Double { maximumCoveragePenalty.isFinite && maximumCoveragePenalty >= 0 ? maximumCoveragePenalty : 0.25 }
+    private var safeMaximumFeedbackPenalty: Double { maximumFeedbackPenalty.isFinite && maximumFeedbackPenalty >= 0 ? maximumFeedbackPenalty : 0.25 }
+
     private struct Selection {
         var candidates: [StylingCandidate]
         var audit: StylingRankingAudit
@@ -45,6 +51,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         request: StylingRequest,
         weights: StylingWeights
     ) -> Selection {
+        let normalizedWeights = StylingWeights(values: weights.values)
         let evaluationByID = Dictionary(
             evaluations.map { ($0.candidateID, $0) },
             uniquingKeysWith: { first, _ in first }
@@ -66,8 +73,8 @@ struct StylingCandidateRanker: StylingCandidateRanking {
             }
             eligible.append(RankedCandidate(
                 candidate: candidate,
-                ruleBaseScore: ruleBaseScore(for: evaluation, weights: weights),
-                feedbackPenalty: feedbackPreferencePenalty(for: evaluation, weights: weights),
+                ruleBaseScore: ruleBaseScore(for: evaluation, weights: normalizedWeights),
+                feedbackPenalty: feedbackPreferencePenalty(for: evaluation, weights: normalizedWeights),
                 diversitySnapshot: diversitySnapshot,
                 nonReusableGarmentIDs: nonReusableIDs,
                 normalizedStyleDirection: normalized(candidate.styleDirection)
@@ -150,12 +157,12 @@ struct StylingCandidateRanker: StylingCandidateRanking {
     ) -> Double {
         let candidate = entry.candidate
         let base = entry.ruleBaseScore
-        let isQualityQualified = base >= bestRuleScore - max(0, qualityProtectionWindow)
+        let isQualityQualified = base >= bestRuleScore - safeQualityProtectionWindow
         let boundedFeedbackPenalty = isQualityQualified ? entry.feedbackPenalty : 0
         let overlap = selected.map {
             overlapRatio(entry.nonReusableGarmentIDs, $0.nonReusableGarmentIDs)
         }.max() ?? 0
-        let overlapAdjustment = max(0, overlap * overlapPenalty * 100)
+        let overlapAdjustment = max(0, overlap * safeOverlapPenalty * 100)
         let repeatAdjustment = recentRepeatAdjustment(for: candidate, request: request)
         let styleAdjustment = selected.contains {
             $0.normalizedStyleDirection == entry.normalizedStyleDirection
@@ -196,7 +203,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
             return total + (-item.scoreDelta) * (weights.values[item.dimension] ?? 0)
         } / totalWeight
         guard weightedNegative.isFinite else { return 0 }
-        return min(max(0, maximumFeedbackPenalty), max(0, weightedNegative))
+        return min(safeMaximumFeedbackPenalty, max(0, weightedNegative))
     }
 
     /// Reuse the 08-01/08-02 evidence and similarity model. Similarity to the
@@ -214,7 +221,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         guard let nearest = comparisons.min(by: { $0.overallDifference < $1.overallDifference }) else { return 0 }
         let groundedSimilarity = (1 - min(1, max(0, nearest.overallDifference)))
             * min(1, max(0, nearest.evidenceCoverage))
-        return min(max(0, maximumCoveragePenalty), groundedSimilarity * max(0, maximumCoveragePenalty))
+        return min(safeMaximumCoveragePenalty, groundedSimilarity * safeMaximumCoveragePenalty)
     }
 
     private func recentRepeatAdjustment(
@@ -222,7 +229,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
         request: StylingRequest
     ) -> Double {
         request.recentOutfitSignatures.contains(candidate.signature)
-            ? max(0, recentRepeatPenalty) : 0
+            ? safeRecentRepeatPenalty : 0
     }
 
     private func appendAudit(
@@ -241,7 +248,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
                 candidateID: candidate.id,
                 kind: .feedbackPreference,
                 amount: feedbackPenalty,
-                reason: "负向用户偏好作为独立软证据先于多样性调整应用；仅在规则质量带宽内生效，惩罚上限为 \\(maximumFeedbackPenalty) 分；正向偏好不产生排序奖励。"
+                reason: "负向用户偏好作为独立软证据先于多样性调整应用；仅在规则质量带宽内生效，惩罚上限为 \\(safeMaximumFeedbackPenalty) 分；正向偏好不产生排序奖励。"
             ))
         }
         let repeatAdjustment = recentRepeatAdjustment(for: candidate, request: request)
@@ -285,7 +292,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
             if let nearest = comparisons.min(by: { $0.1.overallDifference < $1.1.overallDifference }) {
                 let similarity = (1 - min(1, max(0, nearest.1.overallDifference)))
                     * min(1, max(0, nearest.1.evidenceCoverage))
-                let amount = min(max(0, maximumCoveragePenalty), similarity * max(0, maximumCoveragePenalty))
+                let amount = min(safeMaximumCoveragePenalty, similarity * safeMaximumCoveragePenalty)
                 if amount > 0 {
                     adjustments.append(StylingRankingAdjustment(
                         candidateID: candidate.id,

@@ -10,7 +10,7 @@ enum StylingPersonalFitEvaluator {
     ) -> [StylingPersonalFitEvidence] {
         guard !garments.isEmpty else { return [] }
         var result: [StylingPersonalFitEvidence] = []
-        let trustedBody = body.flatMap { $0.confidence.isFinite && $0.confidence >= 0.45 ? $0 : nil }
+        let trustedBody = body.flatMap { $0.confidence.isFinite && (0...1).contains($0.confidence) && $0.confidence >= 0.45 ? $0 : nil }
 
         func add(
             _ id: String, _ domain: String, _ confidence: Double,

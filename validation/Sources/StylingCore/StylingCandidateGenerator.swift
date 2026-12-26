@@ -410,10 +410,10 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         let observed = confirmedExplorationFacts(garment)
         var score = 0.0
         let weather = request.lifestyle.weather
-        var temperature = weather.feelsLikeCelsius
-        var humidity = weather.humidityPercent
+        var temperature = weather.feelsLikeCelsius.flatMap { $0.isFinite ? $0 : nil }
+        var humidity = weather.humidityPercent.flatMap { $0.isFinite && (0...100).contains($0) ? $0 : nil }
         var raining = weather.isRaining
-        var precipitation = weather.precipitationProbability
+        var precipitation = weather.precipitationProbability.flatMap { $0.isFinite && (0...100).contains($0) ? $0 : nil }
 
         if let sceneWeather = request.sceneEnvironment?.weather, sceneWeather.isFresh() {
             func hasUsableWeatherEvidence(_ field: String) -> Bool {
@@ -421,15 +421,17 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
                       let evidence = sceneWeather.fieldEvidence[field] else {
                     return false
                 }
-                return evidence.confidence.isFinite && evidence.confidence >= 0.5
+                return evidence.confidence.isFinite && (0...1).contains(evidence.confidence) && evidence.confidence >= 0.5
             }
             if hasUsableWeatherEvidence("feelsLikeRange"), let midpoint = sceneWeather.feelsLikeRange?.midpointCelsius {
                 temperature = midpoint
             }
-            if hasUsableWeatherEvidence("humidityPercent"), let value = sceneWeather.humidityPercent { humidity = value }
+            if hasUsableWeatherEvidence("humidityPercent"), let value = sceneWeather.humidityPercent,
+               value.isFinite, (0...100).contains(value) { humidity = value }
             if hasUsableWeatherEvidence("precipitation") {
                 if let value = sceneWeather.precipitation?.isRaining { raining = value }
-                if let value = sceneWeather.precipitation?.probabilityPercent { precipitation = value }
+                if let value = sceneWeather.precipitation?.probabilityPercent,
+                   value.isFinite, (0...100).contains(value) { precipitation = value }
             }
         }
 
@@ -471,7 +473,7 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
 
         // Body profile contributes only when the overall profile has adequate confidence
         // and each ratio is finite/plausible. Missing values stay neutral.
-        if let body, body.confidence.isFinite, body.confidence >= 0.55 {
+        if let body, body.confidence.isFinite, (0...1).contains(body.confidence), body.confidence >= 0.55 {
             if role == .top, let ratio = body.torsoToLegs, ratio.isFinite, (0.55...1.8).contains(ratio) {
                 let length = (observed.length ?? observed.coatLength ?? "").lowercased()
                 if ratio >= 1.05 && containsAny([length], ["短", "cropped", "short"]) { score += 1.1 }

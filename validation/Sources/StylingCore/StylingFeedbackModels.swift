@@ -211,7 +211,8 @@ struct StylingFeedbackEvent: Codable, Hashable, Sendable, Identifiable {
               rating == other.rating,
               !isReverted,
               !other.isReverted else { return false }
-        return abs(occurredAt.timeIntervalSince(other.occurredAt)) <= max(0, window)
+        let tolerance = window.isFinite && window >= 0 ? window : 3
+        return abs(occurredAt.timeIntervalSince(other.occurredAt)) <= tolerance
     }
 
     private enum CodingKeys: String, CodingKey {
