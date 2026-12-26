@@ -169,6 +169,16 @@ struct StylingEvaluatorEvidenceTests {
         #expect(proportion?.observedFacts.contains("torsoToLegs=1.10") == true)
         #expect(aesthetic([top, bottom], body: nil)
             .first { $0.id == "outfit-profile-proportion-context" } == nil)
+        let unconfirmedTop = garment(
+            "unconfirmed-proportion-top", role: .top, length: "短款",
+            unconfirmedFields: ["length"]
+        )
+        #expect(aesthetic([unconfirmedTop, bottom], body: body)
+            .first { $0.id == "outfit-profile-proportion-context" } == nil)
+        #expect(aesthetic([
+            garment("unconfirmed-fit-top", role: .top, fit: "relaxed", unconfirmedFields: ["fit"]),
+            garment("unconfirmed-fit-bottom", role: .bottom)
+        ]).first { $0.id == "outfit-silhouette-rhythm" } == nil)
     }
 
     @Test func outfitMaterialLayeringCoversThicknessProgressionMixedAndTouchOnly() {
@@ -191,6 +201,12 @@ struct StylingEvaluatorEvidenceTests {
         let touchOnly = aesthetic([crisp, soft]).first { $0.id == "outfit-material-layering" }
         #expect(touchOnly?.garmentIDs == ["feel-crisp", "feel-soft"])
         #expect(touchOnly?.observedFacts.contains("materialFeelFamilies=fluid,structured") == true)
+
+        let unconfirmedThickness = aesthetic([
+            garment("unconfirmed-thin-top", role: .top, thickness: "轻薄", unconfirmedFields: ["thickness"]),
+            garment("confirmed-medium-outer", role: .outerwear, thickness: "中等", confirmedFields: ["thickness"])
+        ]).first { $0.id == "outfit-material-layering" }
+        #expect(unconfirmedThickness == nil)
     }
 
     @Test func outfitStyleFusionAndProfileContinuityRemainEvidenceOnly() {
@@ -201,6 +217,12 @@ struct StylingEvaluatorEvidenceTests {
         #expect(fusion?.observedFacts.contains("fusion-top:styleCues=极简") == true)
         #expect(fusion?.observedFacts.contains("fusion-bottom:styleCues=复古") == true)
         #expect(aesthetic([top, garment("no-cue", role: .bottom)])
+            .first { $0.id == "outfit-style-fusion" } == nil)
+        let unconfirmedCue = garment(
+            "unconfirmed-cue", role: .bottom, styleCues: ["复古"],
+            unconfirmedFields: ["style"]
+        )
+        #expect(aesthetic([top, unconfirmedCue])
             .first { $0.id == "outfit-style-fusion" } == nil)
 
         let history = StylingProfileEvidence(
