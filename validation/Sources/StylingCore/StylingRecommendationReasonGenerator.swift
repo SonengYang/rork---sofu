@@ -58,7 +58,8 @@ enum StylingRecommendationReasonGenerator {
         }
 
         for item in evaluation.knowledgeEvidence ?? [] {
-            guard !item.reference.knowledgeID.isEmpty,
+            guard item.confidence.isFinite, sourceScore.confidence.isFinite,
+                  !item.reference.knowledgeID.isEmpty,
                   !item.reference.dataVersion.isEmpty,
                   !item.reference.relatedGarmentIDs.isEmpty,
                   Set(item.reference.relatedGarmentIDs).isSubset(of: Set(garmentIDs)),
@@ -74,7 +75,8 @@ enum StylingRecommendationReasonGenerator {
 
         for item in evaluation.styleBookEvidence ?? [] {
             guard let sourceScore = score(item.dimension ?? .visualHarmony),
-                  let knowledgeScore = item.score, knowledgeScore >= 70,
+                  sourceScore.confidence.isFinite, item.confidence.isFinite,
+                  let knowledgeScore = item.score, knowledgeScore.isFinite, knowledgeScore >= 70,
                   !item.observedFacts.isEmpty,
                   !item.guidance.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
             add(.styleKnowledgeMatch, sourceScore, .wardrobeFacts, "StyleBook 专业知识",
@@ -82,22 +84,27 @@ enum StylingRecommendationReasonGenerator {
                 ["stylebook:\(item.id)"], min(sourceScore.confidence, item.confidence), item.garmentIDs)
         }
 
-        for item in evaluation.anchorEvidence ?? [] where item.score >= 70 && !item.observedValues.isEmpty {
-            guard let sourceScore = score(item.dimension) else { continue }
+        for item in evaluation.anchorEvidence ?? [] {
+            guard item.score.isFinite, item.score >= 70, item.confidence.isFinite,
+                  !item.observedValues.isEmpty, let sourceScore = score(item.dimension),
+                  sourceScore.confidence.isFinite else { continue }
             add(.styleAnchorMatch, sourceScore, .personalPreference, "风格锚点匹配",
                 "风格锚点「\(item.anchorID)」的 \(item.parameterKey) 与已记录衣物事实相符：\(item.observedValues.joined(separator: "、"))。",
                 ["anchor:\(item.anchorID):\(item.parameterKey)"], min(sourceScore.confidence, item.confidence))
         }
 
-        for item in evaluation.styleProfileEvidence ?? [] where item.scoreDelta > 0 && !item.matchedFacts.isEmpty {
-            guard let sourceScore = score(.personalStyle) else { continue }
+        for item in evaluation.styleProfileEvidence ?? [] {
+            guard item.scoreDelta.isFinite, item.scoreDelta > 0, item.confidence.isFinite,
+                  !item.matchedFacts.isEmpty, let sourceScore = score(.personalStyle),
+                  sourceScore.confidence.isFinite else { continue }
             add(.personalProfileMatch, sourceScore, .personalPreference, "个人风格档案",
                 "个人风格档案匹配：\(item.explanation)；匹配事实：\(item.matchedFacts.joined(separator: "、"))。这是档案匹配信号，不等同于本次明确表达的喜欢。",
                 ["style-profile:\(item.id)"], min(sourceScore.confidence, item.confidence))
         }
 
         for item in evaluation.personalFitEvidence ?? [] where !item.bodyFacts.isEmpty && !item.garmentFacts.isEmpty && !item.suggestion.isEmpty {
-            guard let sourceScore = score(.proportion) else { continue }
+            guard item.confidence.isFinite, let sourceScore = score(.proportion),
+                  sourceScore.confidence.isFinite else { continue }
             let confidence = min(sourceScore.confidence, item.confidence)
             guard confidence >= 0.5 else { continue }
             add(.personalFit, sourceScore, .bodyProfile, "身材与版型依据",
@@ -107,9 +114,9 @@ enum StylingRecommendationReasonGenerator {
 
         if let scene = request.sceneEnvironment {
             if let evidence = scene.occasion.evidence, evidence.isValid(at: date),
-               evidence.confidence >= 0.5,
+               evidence.confidence.isFinite, evidence.confidence >= 0.5,
                let sourceScore = score(.occasionFit), sourceScore.score >= 70,
-               sourceScore.confidence >= 0.5,
+               sourceScore.confidence.isFinite, sourceScore.confidence >= 0.5,
                !scene.occasion.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 let confidence = min(sourceScore.confidence, evidence.confidence)
                 add(.sceneFit, sourceScore, .sceneEnvironment, "场景契合",
@@ -119,7 +126,8 @@ enum StylingRecommendationReasonGenerator {
             if let weather = scene.weather {
                 let fields = weather.freshFieldEvidence(at: date)
                 let usable = fields.keys.sorted().filter { key in
-                    guard let evidence = fields[key], evidence.confidence >= 0.5 else { return false }
+                    guard let evidence = fields[key], evidence.confidence.isFinite,
+                          evidence.confidence >= 0.5 else { return false }
                     switch key {
                     case "temperatureRange": return weather.temperatureRange?.isValid == true
                     case "feelsLikeRange": return weather.feelsLikeRange?.isValid == true
@@ -130,7 +138,8 @@ enum StylingRecommendationReasonGenerator {
                     }
                 }
                 if !usable.isEmpty, let sourceScore = score(.practicality),
-                   sourceScore.score >= 70, sourceScore.confidence >= 0.5 {
+                   sourceScore.score >= 70, sourceScore.confidence.isFinite,
+                   sourceScore.confidence >= 0.5 {
                     let confidence = min(sourceScore.confidence, usable.compactMap { fields[$0]?.confidence }.min() ?? 0)
                     add(.sceneFit, sourceScore, .sceneEnvironment, "天气与实用性评价",
                         "实用性评价参考了有来源且仍在有效期内的天气字段：\(usable.joined(separator: "、"))。未提供或已过期的信息不作为依据。",
@@ -139,8 +148,10 @@ enum StylingRecommendationReasonGenerator {
             }
         }
 
-        for item in evaluation.feedbackEvidence ?? [] where abs(item.scoreDelta) >= 0.15 {
-            guard let sourceScore = score(item.dimension) else { continue }
+        for item in evaluation.feedbackEvidence ?? [] {
+            guard item.scoreDelta.isFinite, abs(item.scoreDelta) >= 0.15,
+                  item.confidence.isFinite, let sourceScore = score(item.dimension),
+                  sourceScore.confidence.isFinite else { continue }
             let confidence = min(item.confidence, sourceScore.confidence)
             guard confidence >= 0.5 else { continue }
             let direction = item.scoreDelta > 0 ? "正向" : "负向"

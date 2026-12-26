@@ -42,7 +42,7 @@ enum StylingAttributeConfirmation {
         }
 
         if let confidence = keys.compactMap({ garment.fieldConfidence[$0] }).first {
-            return confidence.isFinite && confidence > 0
+            return confidence.isFinite && confidence > 0 && confidence <= 1
         }
 
         // Old payloads predate per-field provenance. Do not reverse their established semantics.
