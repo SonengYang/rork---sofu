@@ -567,3 +567,46 @@ extension StyleCriticTests {
         #expect(reverse.0.dimensions.first { $0.dimension == .color }?.garmentIDs == ["bottom", "top"])
     }
 }
+
+extension StyleCriticTests {
+    @Test func dimensionSpecificEvidenceCannotSupportAnotherDimensionButUnscopedFactsCan() async throws {
+        let (candidate, garments, baseEvaluation) = try await fixture()
+        var evaluation = baseEvaluation
+        let scopedID = StyleCriticEvidenceIdentity.id(source: .styleBook, components: ["proportion-only-evidence"])
+        evaluation.styleBookEvidence = [
+            StylingStyleBookEvidence(
+                id: "proportion-only-evidence", domain: "proportion", dimension: .proportion,
+                score: 88, confidence: 0.8, garmentIDs: ["top"],
+                observedFacts: ["top:confirmed-fit"], guidance: "仅支持比例维度。"
+            )
+        ]
+        let visualID = StyleCriticEvidenceIdentity.id(source: .visualReference, components: ["dimension-gate-photo"])
+        let topFactID = StyleCriticEvidenceIdentity.id(source: .garmentFact, components: ["top"])
+        let assessor = FixedStyleCriticAssessor(output: [
+            StyleCriticModelAssessment(
+                dimension: .color, visualScore: 91, confidence: 0.9, summary: "颜色观察",
+                evidenceIDs: [visualID, scopedID, topFactID]
+            ),
+            StyleCriticModelAssessment(
+                dimension: .proportion, visualScore: 87, confidence: 0.85, summary: "比例观察",
+                evidenceIDs: [visualID, scopedID, topFactID]
+            )
+        ])
+        let report = await StyleCritic(assessor: assessor).evaluate(
+            candidate: candidate, garments: garments, ruleEvaluation: evaluation,
+            visualReferences: [StyleCriticVisualReference(
+                id: "dimension-gate-photo", garmentIDs: ["top", "bottom"], payloadReference: "opaque-dimension-gate"
+            )]
+        )
+        let color = try #require(report.dimensions.first { $0.dimension == .color })
+        let proportion = try #require(report.dimensions.first { $0.dimension == .proportion })
+        #expect(color.visualScore == 91)
+        #expect(!color.evidenceIDs.contains(scopedID))
+        #expect(color.evidenceIDs.contains(visualID))
+        #expect(color.evidenceIDs.contains(topFactID))
+        #expect(proportion.visualScore == 87)
+        #expect(proportion.evidenceIDs.contains(scopedID))
+        #expect(proportion.evidenceIDs.contains(visualID))
+        #expect(proportion.evidenceIDs.contains(topFactID))
+    }
+}

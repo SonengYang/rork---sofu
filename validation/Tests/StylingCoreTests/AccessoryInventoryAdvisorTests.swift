@@ -576,3 +576,23 @@ extension AccessoryInventoryAdvisorTests {
         }
     }
 }
+extension AccessoryInventoryAdvisorTests {
+    @Test func mixedWishlistAndUnconfirmedUnownedAccessoryRemainsUnknownInEitherOrder() throws {
+        let wishlist = item("mixed-wishlist", owned: false, source: "商品链接")
+        let nonWishlist = item("mixed-not-wishlist", owned: false, source: "拍照识别")
+        let unresolved = item("mixed-unresolved", owned: false, source: nil)
+
+        for items in [
+            [wishlist, nonWishlist],
+            [nonWishlist, wishlist],
+            [wishlist, unresolved],
+            [unresolved, wishlist]
+        ] {
+            let result = try #require(assess(items).first)
+            #expect(result.state == .unknown)
+            #expect(result.unknownReasons.contains("unowned_item_is_not_confirmed_wishlist"))
+            #expect(Set(result.matchedGarmentIDs) == Set(items.map(\.id)))
+            #expect(result.state != .wishlistOnly)
+        }
+    }
+}

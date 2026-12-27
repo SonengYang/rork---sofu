@@ -2080,3 +2080,52 @@ extension StylingCoreTests {
         #expect(negative.isEmpty)
     }
 }
+
+extension StylingCoreTests {
+    @Test func excludedUnknownCategoryGarmentsDoNotBlockLegalPartialCandidates() async throws {
+        let top = StylingGarment(id: "d200-top", name: "已确认上衣", role: .top)
+        let shoes = StylingGarment(id: "d200-shoes", name: "已确认鞋履", role: .shoes)
+
+        var mutedUnknown = StylingGarment(id: "d200-muted-unknown", name: "静音未知品类", role: .accessory, isCategoryKnown: false)
+        mutedUnknown.isMutedByUser = true
+        let muted = try await StylingCandidateGenerator(maximumCandidates: 40).generate(
+            garments: [top, shoes, mutedUnknown], preferences: StylingPreferenceProfile(), body: nil,
+            request: StylingRequest(requestID: "d200-muted"), principles: []
+        )
+        #expect(muted.contains { Set($0.garmentIDs) == Set([top.id, shoes.id]) && $0.completeness == .partial && $0.missingRoles == [.bottom] })
+
+        let excludedUnknown = StylingGarment(id: "d200-excluded-unknown", name: "排除未知品类", role: .accessory, isCategoryKnown: false)
+        let excluded = try await StylingCandidateGenerator(maximumCandidates: 40).generate(
+            garments: [top, shoes, excludedUnknown], preferences: StylingPreferenceProfile(), body: nil,
+            request: StylingRequest(requestID: "d200-excluded", excludedGarmentIDs: [excludedUnknown.id]), principles: []
+        )
+        #expect(excluded.contains { Set($0.garmentIDs) == Set([top.id, shoes.id]) && $0.completeness == .partial && $0.missingRoles == [.bottom] })
+
+        let avoidedUnknown = StylingGarment(id: "d200-avoided-unknown", name: "明确回避未知品类", role: .accessory, isCategoryKnown: false)
+        let avoided = try await StylingCandidateGenerator(maximumCandidates: 40).generate(
+            garments: [top, shoes, avoidedUnknown],
+            preferences: StylingPreferenceProfile(explicitlyAvoidedGarmentIDs: [avoidedUnknown.id]), body: nil,
+            request: StylingRequest(requestID: "d200-avoided"), principles: []
+        )
+        #expect(avoided.contains { Set($0.garmentIDs) == Set([top.id, shoes.id]) && $0.completeness == .partial && $0.missingRoles == [.bottom] })
+    }
+
+    @Test func usableUnknownCategoryStillBlocksPartialButNotCompleteCandidates() async throws {
+        let top = StylingGarment(id: "d200-usable-top", name: "上衣", role: .top)
+        let bottom = StylingGarment(id: "d200-usable-bottom", name: "下装", role: .bottom)
+        let shoes = StylingGarment(id: "d200-usable-shoes", name: "鞋履", role: .shoes)
+        let unknown = StylingGarment(id: "d200-usable-unknown", name: "可用但未确认品类", role: .accessory, isCategoryKnown: false)
+
+        let partialBlocked = try await StylingCandidateGenerator(maximumCandidates: 40).generate(
+            garments: [top, shoes, unknown], preferences: StylingPreferenceProfile(), body: nil,
+            request: StylingRequest(requestID: "d200-usable-unknown"), principles: []
+        )
+        #expect(partialBlocked.isEmpty)
+
+        let complete = try await StylingCandidateGenerator(maximumCandidates: 40).generate(
+            garments: [top, bottom, shoes, unknown], preferences: StylingPreferenceProfile(), body: nil,
+            request: StylingRequest(requestID: "d200-complete"), principles: []
+        )
+        #expect(complete.contains { Set($0.garmentIDs) == Set([top.id, bottom.id, shoes.id]) && $0.completeness == .complete })
+    }
+}
