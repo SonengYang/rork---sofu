@@ -490,6 +490,9 @@ struct ItemEditSheet: View {
                                                      set: { ItemReviewForm.setCategory($0, on: &item); confirm("slot") })) {
                         ForEach(ItemReviewForm.categories, id: \.self) { Text($0).tag($0) }
                     }
+                    if (item.slot == .top && !item.isOnePiece) || item.slot == .bottom || item.isUnderlayerOnly {
+                        Toggle("仅作贴身内衣，不推荐外穿", isOn: $item.isUnderlayerOnly)
+                    }
                     if item.group != .acc {
                         Picker("细分", selection: Binding<GarmentKind?>(
                             get: { item.garmentKind },

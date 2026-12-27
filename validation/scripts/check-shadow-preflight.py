@@ -9,6 +9,10 @@ def extract(path, start, end='\n}'):
     src = (app / path).read_text()
     i = src.index(start)
     return src[i:src.index(end,i)+len(end)]
+# Compile the actual App Item, including user-only eligibility, not a second copy of it.
+models = (app/'Models/Models.swift').read_text()
+stubs = (models[:models.index('nonisolated enum Occasion:')].replace('nonisolated ', '') +
+         'struct SizeAdvice: Codable, Hashable, Sendable {}\n' + stubs[stubs.index('enum Occasion:'):])
 stubs += extract('Models/TasteModels.swift', 'struct Curation:') + '\n'
 stubs += r"""
 struct AccPack: Codable, Hashable, Sendable {}
@@ -81,6 +85,11 @@ fixture = r"""
                 probe.items = copies
                 var pair = probe
                 pair.items = Array(copies.prefix(3))
+                var restricted = pair
+                restricted.items[1].isUnderlayerOnly = true
+                precondition(LegacyItemAdapter.project(restricted.items[1]).availability == .unavailable)
+                let filtered = try await runner.preflight(plan:plan,input:restricted,profile:profile)
+                precondition(filtered.isEmpty)
                 let fixed = try await runner.preflight(plan:plan,input:pair,profile:profile)
                 precondition(fixed.count == 1 && fixed[0].choice.ids == ["i1","i2","i0"])
                 precondition(abs(fixed[0].evaluation.weightedScore - 87.87619047619047) < 0.000001)

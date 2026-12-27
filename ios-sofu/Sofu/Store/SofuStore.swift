@@ -365,7 +365,7 @@ final class SofuStore {
 
     /// Enough clothes to dress a whole day: at least one top and one bottom (or a one-piece).
     var canDress: Bool {
-        let o = owned
+        let o = owned.filter { !$0.isUnderlayerOnly }
         let hasTop = o.contains { $0.slot == .top && !$0.isOnePiece }
         let hasBottom = o.contains { $0.slot == .bottom }
         return (hasTop && hasBottom) || o.contains(where: \.isOnePiece)

@@ -43,7 +43,7 @@ enum LegacyItemAdapter {
 
         let availability: GarmentAvailability
         switch item.status {
-        case .clean: availability = .available
+        case .clean: availability = item.isUnderlayerOnly ? .unavailable : .available
         case .dirty: availability = .dirty
         case .washing: availability = .washing
         case .stored: availability = .stored

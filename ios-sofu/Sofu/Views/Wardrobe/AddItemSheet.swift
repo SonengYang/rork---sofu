@@ -652,6 +652,9 @@ struct ItemReviewForm: View {
                 if let u = uncertain.first(where: { $0.field == "styleName" }), !u.options.isEmpty {
                     menuRow("款式名", value: draft.styleName, options: u.options, flag: "styleName") { draft.styleName = $0 }
                 }
+                if (draft.slot == .top && !draft.isOnePiece) || draft.slot == .bottom || draft.isUnderlayerOnly {
+                    Toggle("仅作贴身内衣，不推荐外穿", isOn: $draft.isUnderlayerOnly)
+                }
                 colorRow
             }
 

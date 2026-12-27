@@ -30,7 +30,7 @@ extension SofuStore {
         let anchorSignature = anchors.map(\.id).joined(separator: ",")
         let weatherSignature = "\(city.coldest)/\(city.warmest)/\(city.sky)"
         let wardrobeSignature = state.items.map { item in
-            "\(item.id):\(item.status.rawValue):\(item.userDisliked == true)"
+            "\(item.id):\(item.status.rawValue):\(item.userDisliked == true):\(item.isUnderlayerOnly)"
         }.joined(separator: ",")
         let triedSignature = tried.sorted().joined(separator: ",")
         let signatureParts: [String] = [

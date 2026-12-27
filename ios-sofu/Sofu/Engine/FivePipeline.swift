@@ -114,6 +114,7 @@ nonisolated enum FivePipeline {
         case .stored: return "已收纳"
         case .clean: break
         }
+        if i.isUnderlayerOnly { return "仅作贴身内衣" }
         var floor = rule.formality >= 4 ? rule.formality - 1 : rule.formality - 2
         // 12-13 四改：正式场合遇上冷天，风衣、大衣和细针织这类保暖层放宽一档，不然西装套装没法补暖。
         if rule.formality >= 4, !city.isUnknown, city.coldest <= 12, warmLayer(i) { floor = rule.formality - 2 }
@@ -143,6 +144,7 @@ nonisolated enum FivePipeline {
         case .stored: return "已收纳"
         case .clean: break
         }
+        if i.isUnderlayerOnly { return "仅作贴身内衣" }
         if !city.isUnknown {
             if i.slot == .outer, city.coldest >= 18, Warmth.value(i) >= 1.1 { return "太热" }
             if i.slot == .outer, i.maxTemp < city.coldest, i.maxTemp + 4 < city.warmest { return "太热" }
@@ -691,6 +693,10 @@ nonisolated enum FivePipeline {
     }
 
     static func run(_ input: FiveInput) -> FiveRun {
+        // Explicit locks can bypass temperature filters, never the user's underwear restriction.
+        if let id = input.lockedItemId, input.items.contains(where: { $0.id == id && $0.isUnderlayerOnly }) {
+            return FiveRun(looks: [], belowBar: false, log: ["锁定单品仅作贴身内衣，请重新选择"])
+        }
         var log: [String] = []
         let rule = OccasionBook.rule(input.occasion)
         log.append("① 场景：\(input.occasion.rawValue)（正式度 \(rule.formality)），意图：\(input.intent?.rawValue ?? "未选")，体感 \(input.city.isUnknown ? "未知" : "\(input.city.coldest)–\(input.city.warmest)°")")
@@ -853,6 +859,7 @@ nonisolated enum FivePipeline {
     /// Fallback when no anchor maps: the old ranker's candidates, scored and chosen by the new rules.
     static func scoreFallback(_ outfits: [[Item]], ctx: SixContext, input: FiveInput? = nil) -> FiveRun {
         let looks = outfits.compactMap { o -> FiveLook? in
+            guard !o.contains(where: { $0.isUnderlayerOnly }) else { return nil }
             // 兜底也先剥掉决策流管的配饰，再统一决策。
             let base = input?.acc != nil ? o.filter { !Jewelry.isDecided($0) } : o
             let r = SixScore.score(base, ctx)

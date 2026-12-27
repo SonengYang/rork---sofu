@@ -62,6 +62,7 @@ extension SofuStore {
         let source = daily ? "daily" : (auto ? "auto" : "tomorrow")
         // 锁定单品不适合目的：直接告诉用户，不默默换掉（温度不合适只提醒，照样用）
         if let lockedId, let locked = itemsById[lockedId] {
+            if locked.isUnderlayerOnly { return "「\(locked.name)」仅作贴身内衣，请重新选择锁定单品。" }
             let rule = OccasionBook.rule(occasion)
             let city = weather(on: key) ?? displayCity
             if let why = FivePipeline.reject(locked, rule: rule, city: city) {

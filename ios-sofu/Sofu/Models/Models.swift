@@ -149,6 +149,12 @@ nonisolated struct Item: Codable, Identifiable, Hashable, Sendable {
     var washStartTime: Double?
     // 任务六：“今天不想穿”累计 3 次 → 不再推荐（详情页可恢复）
     var userDisliked: Bool?
+    /// Only a user action establishes this restriction. Nil also covers older wardrobes.
+    var underlayerOnly: Bool?
+    var isUnderlayerOnly: Bool {
+        get { underlayerOnly == true }
+        set { underlayerOnly = newValue ? true : nil }
+    }
     /// AI-recognized fields still awaiting user confirmation; optional for old wardrobe records.
     var unconfirmedAttributes: [String]?
 
@@ -188,7 +194,7 @@ nonisolated struct Item: Codable, Identifiable, Hashable, Sendable {
     static let washCooldown: TimeInterval = 48 * 3600
 
     /// 物理过滤：只有干净且已拥有的衣服能进推荐池（脏衣篓、洗护中、收纳一律拦截）。
-    var inRecPool: Bool { owned && status == .clean }
+    var inRecPool: Bool { owned && status == .clean && !isUnderlayerOnly }
 
     /// 洗护中还剩多少秒；不在洗护或没有开始时间时为 nil。
     func washRemaining(at now: Date = .now) -> TimeInterval? {

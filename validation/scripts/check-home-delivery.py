@@ -80,7 +80,7 @@ def block(file,marker):
     return src[start:src.index('\n    }',start)+6]+'\n'
 code+="""
 enum Slot {case top,bottom,outer,shoes}
-struct Item {var slot:Slot;var isOnePiece=false}
+struct Item {var slot:Slot;var isOnePiece=false;var isUnderlayerOnly=false}
 struct Closet {
  var owned:[Item]=[]
  var needsColdStart:Bool {Self.needed(owned)}
@@ -97,6 +97,8 @@ code=code.replace('let h=Home()', """
     closet.owned=[.top,.top,.top,.bottom,.bottom,.shoes].map { Item(slot:$0) }
     print("empty plan with completed closet",closet.canStart([]))
     if !closet.canStart([]) || !closet.canStart(closet.owned) {exit(1)}
+    closet.owned=[Item(slot:.top,isUnderlayerOnly:true),Item(slot:.bottom)]
+    precondition(!closet.canDress)
     let h=Home()""")
 with tempfile.TemporaryDirectory() as d:
     p=Path(d)/'Home.swift'

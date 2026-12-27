@@ -879,7 +879,7 @@ struct TodayView: View {
     }
 
     private var emptyState: some View {
-        let o = store.owned
+        let o = store.owned.filter { !$0.isUnderlayerOnly }
         let missing: String = {
             if !o.contains(where: { $0.slot == .top }) && !o.contains(where: { $0.slot == .bottom }) { return "上装和下装" }
             if !o.contains(where: { $0.slot == .top }) { return "上装" }
