@@ -219,6 +219,7 @@ struct TravelPackingPlanner: Sendable {
                 && assessment.matchedKind != nil
                 && classifiedKind == assessment.matchedKind
                 && assessment.matchedGarmentIDs.isEmpty
+                && assessment.ambiguousGarmentIDs.isEmpty
             let certainty: TravelPackingMissingCertainty = verifiedMissing ? .confirmed : .unknown
             let evidenceIDs = (
                 ["accessory-rule:\(assessment.ruleID)"]

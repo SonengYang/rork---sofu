@@ -425,6 +425,42 @@ struct TravelPackingPlannerTests {
         #expect(hint?.message.contains("暂不能判断是否缺少") == true)
     }
 
+    @Test func accessoryMissingCertaintyRejectsAmbiguousGarments() async throws {
+        let assessment = AccessoryInventoryAssessment(
+            ruleID: "travel-scarf",
+            suggestedType: "围巾",
+            matchedKind: .scarf,
+            state: .missing,
+            matchedGarmentIDs: [],
+            ambiguousGarmentIDs: ["ambiguous-scarf"],
+            triggerCondition: ["season": "winter"],
+            ruleProvenance: KnowledgeProvenance(source: "synthetic-test"),
+            coverage: AccessoryInventoryCoverage(
+                state: .complete,
+                scope: "旅行配饰",
+                evidence: [
+                    AccessoryInventoryCoverageEvidence(
+                        source: "synthetic-user-confirmation",
+                        statement: "已逐项核对配饰库存。",
+                        confirmationState: "manually_confirmed",
+                        id: "coverage-ambiguous-scarf"
+                    )
+                ]
+            )
+        )
+
+        let result = try await TravelPackingPlanner().plan(
+            garments: basicWardrobe(),
+            preferences: StylingPreferenceProfile(),
+            request: request(days: 1, plans: [day(1)]),
+            accessoryAssessments: [assessment]
+        )
+
+        let hint = result.missingHints.first { $0.id == "accessory-travel-scarf" }
+        #expect(hint?.certainty == .unknown)
+        #expect(hint?.message.contains("暂不能判断是否缺少") == true)
+    }
+
     @Test func accessoryMissingCertaintyRequiresUniqueStableCoverageIDs() async throws {
         let invalidCoverages = [
             AccessoryInventoryCoverage(state: .complete, scope: "旅行配饰", evidence: [
