@@ -95,10 +95,11 @@ extension SofuStore {
     /// The chosen outfit of a planned day becomes that day's plan when it arrives.
     func applyChosenFuturePlan() {
         guard let fp = futurePlan(on: todayKey), let chosen = fp.chosen ?? (fp.outfits.isEmpty ? nil : 0),
-              chosen < fp.outfits.count else { return }
-        if let p = state.plans[todayKey], p.occasionText == fp.text { return }
+              fp.outfits.indices.contains(chosen) else { return }
+        if let p = state.plans[todayKey], p.worn || isPicked(p) || p.occasionText == fp.text { return }
         state.plans[todayKey] = DayPlan(date: todayKey, occasion: fp.occasion, occasionText: fp.text,
-                                        baseItemIds: fp.outfits[chosen], makeupId: Copywriter.suggestedLook(for: fp.occasion))
+                                        baseItemIds: fp.outfits[chosen], makeupId: Copywriter.suggestedLook(for: fp.occasion),
+                                        picked: fp.chosen == nil ? nil : true)
     }
 
     // MARK: 360°

@@ -2,6 +2,8 @@ import SwiftUI
 
 struct TodayView: View {
     @Environment(SofuStore.self) private var store
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var homeDay = ""
     @State private var finishing: FinishingKind?
     @State private var showSpin = false
     @State private var openTip: Tip?
@@ -27,12 +29,26 @@ struct TodayView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                if let plan = store.plan {
-                    content(plan)
-                        .padding(.horizontal, Layout.margin)
-                        .readableColumn()
-                        .padding(.bottom, 28)
+                Group {
+                    if let plan = store.plan {
+                        content(plan)
+                    } else if store.eveningMode {
+                        VStack(alignment: .leading, spacing: 12) {
+                            header
+                            WeatherCard(outfit: [], cityOverride: store.displayCity)
+                            if store.needsColdStart {
+                                ColdStartCard()
+                            } else if store.canDress {
+                                dressInput(worn: false)
+                            } else {
+                                emptyState
+                            }
+                        }
+                    }
                 }
+                .padding(.horizontal, Layout.margin)
+                .readableColumn()
+                .padding(.bottom, 28)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(Palette.canvas)
@@ -52,8 +68,28 @@ struct TodayView: View {
         }
         .sensoryFeedback(.success, trigger: toast) { _, new in new != nil }
         .onAppear { store.ensurePlan(); store.refreshWeeklyCard(); store.pruneChain() }
-        .task(id: store.displayKey) {
-            // 12-13：当天没有记录时自动出 1 套清单推荐（不画图、不调 AI），存下后不再变。
+        // 午夜展示日不变，但“明天”已变成“今天”。只在前台等待下一个分界。
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                let now = Date.now
+                let calendar = Calendar.current
+                let day = store.todayKey
+                let identity = day + "|" + store.displayKey
+                if homeDay != identity {
+                    homeDay = identity
+                    if store.state.plans[day] == nil { store.applyChosenFuturePlan() }
+                    store.ensurePlan()
+                }
+                let hour = calendar.component(.hour, from: now) < 20 ? 20 : 0
+                guard let next = calendar.nextDate(after: now, matching: DateComponents(hour: hour, minute: 0, second: 0),
+                                                   matchingPolicy: .nextTime) else { return }
+                do { try await Task.sleep(for: .seconds(next.timeIntervalSince(now))) }
+                catch { return }
+            }
+        }
+        .task(id: homeDay) {
+            guard !homeDay.isEmpty else { return }
             await store.autoDailyIfNeeded()
         }
         .task(id: store.plan.map { "\(store.curationKey($0))|\(store.isPicked($0))" } ?? "") {
@@ -108,7 +144,7 @@ struct TodayView: View {
 
             // 任务三：统一输入区（目的、风格、核心单品 + 两个按钮），点按钮才生成。
             if store.canDress && !store.needsColdStart && !items.isEmpty {
-                dressInput(plan)
+                dressInput(worn: plan.worn)
                     .padding(.top, 12)
             }
 
@@ -128,7 +164,7 @@ struct TodayView: View {
                     .transition(.opacity)
             } else if !plan.worn && !store.isPicked(plan) && plan.source != "daily" {
                 // 还没生成过：只显示输入区，不自动出推荐。
-                Text("选好上面的条件点「帮我搭配」，或者直接「随便搭」，会给你 2 套方案挑。")
+                Text("选好上面的条件点「帮我搭配」，或者直接「随便搭」，最多给你 2 套方案挑。")
                     .font(.system(size: 14))
                     .foregroundStyle(Palette.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -263,9 +299,9 @@ struct TodayView: View {
         return plan.source == "auto" || plan.source == "tomorrow"
     }
 
-    private func dressInput(_ plan: DayPlan) -> some View {
+    private func dressInput(worn: Bool) -> some View {
         let day = store.eveningMode ? "明天" : "今天"
-        let locked = plan.worn || generatingTomorrow
+        let locked = worn || generatingTomorrow
         return VStack(alignment: .leading, spacing: 14) {
             // 12-13 四改：去哪、风格是固定列表；特别想穿按所选去哪和风格的锚点列。
             menuRow(title: "\(day)去哪？", options: [Self.any] + store.purposeChoices,
@@ -304,14 +340,14 @@ struct TodayView: View {
                 .contentShape(Capsule())
             }
             .buttonStyle(PressableStyle())
-            if plan.worn {
+            if worn {
                 Text("今天已经记为穿过了，搭配不再改动。")
                     .font(.system(size: 12))
                     .foregroundStyle(Palette.secondary)
             }
         }
         .disabled(locked)
-        .opacity(plan.worn ? 0.5 : 1)
+        .opacity(worn ? 0.5 : 1)
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(padding: 16)
         .alert("提示", isPresented: Binding(get: { tomorrowError != nil }, set: { if !$0 { tomorrowError = nil } })) {

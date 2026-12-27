@@ -325,7 +325,7 @@ final class SofuStore {
 
     func ensurePlan() {
         guard state.onboarded else { return }
-        for key in Set([todayKey, displayKey]) { ensurePlan(for: key) }
+        ensurePlan(for: todayKey)
     }
 
     func ensurePlan(for key: String) {

@@ -97,9 +97,9 @@ extension SofuStore {
     /// 当天没有记录（只有常规占位）时，自动按工作日通勤/周末休闲出 1 套清单推荐，存下固化，不画图、不调 AI。
     func autoDailyIfNeeded() async {
         let key = displayKey
-        guard state.onboarded, canDress, !needsColdStart, !Self.dailyTried.contains(key) else { return }
+        guard key == todayKey, state.onboarded, canDress, !needsColdStart, !Self.dailyTried.contains(key) else { return }
         ensurePlan(for: key)
-        guard let p = state.plans[key], !p.worn, p.picked != true,
+        guard let p = state.plans[key], !p.worn, !isPicked(p),
               p.source == nil || p.source == "routine",
               state.choiceSets[curationKey(p)] == nil else { return }
         Self.dailyTried.insert(key)
