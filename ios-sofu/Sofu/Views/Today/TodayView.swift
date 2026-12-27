@@ -146,7 +146,7 @@ struct TodayView: View {
                 .padding(.top, 12)
 
             // 任务三：统一输入区（目的、风格、核心单品 + 两个按钮），点按钮才生成。
-            if store.canDress && !store.needsColdStart && !items.isEmpty {
+            if store.canDress && !store.needsColdStart {
                 dressInput(worn: plan.worn)
                     .padding(.top, 12)
             }
@@ -154,7 +154,7 @@ struct TodayView: View {
             if store.needsColdStart {
                 ColdStartCard()
                     .padding(.top, 18)
-            } else if !store.canDress || items.isEmpty {
+            } else if !store.canDress {
                 emptyState
                     .padding(.top, 20)
             } else if showsChoices(plan) {
@@ -165,6 +165,11 @@ struct TodayView: View {
                 composingCard
                     .padding(.top, 14)
                     .transition(.opacity)
+            } else if items.isEmpty {
+                // A routine placeholder can predate the first wardrobe additions.
+                Text(plan.worn ? "这天的单品已不在衣橱。" : "请在上方开始搭配。")
+                    .font(.subheadline).foregroundStyle(Palette.secondary)
+                    .padding(.top, 16)
             } else if !plan.worn && !store.isPicked(plan) && plan.source != "daily" {
                 // 还没生成过：只显示输入区，不自动出推荐。
                 Text("选好上面的条件点「开始搭配」，或者直接「随便搭」，最多给你 2 套方案挑。")

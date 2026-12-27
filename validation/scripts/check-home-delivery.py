@@ -70,6 +70,34 @@ final class Home {
  }
 }
 """
+# First-use empty routine plan survives addItem. Exercise the actual SwiftUI
+# guard with the App's real wardrobe eligibility and cold-start conditions.
+view=(root/'Views/Today/TodayView.swift').read_text()
+guard=view.split('private func content(_ plan: DayPlan)',1)[1].split('dressInput(worn:',1)[0].rsplit('if ',1)[1].split('{')[0]
+def block(file,marker):
+    src=(root/file).read_text()
+    start=src.index(marker)
+    return src[start:src.index('\n    }',start)+6]+'\n'
+code+="""
+enum Slot {case top,bottom,outer,shoes}
+struct Item {var slot:Slot;var isOnePiece=false}
+struct Closet {
+ var owned:[Item]=[]
+ var needsColdStart:Bool {Self.needed(owned)}
+""" + block('Engine/V11Engines.swift','static func needed(_ owned:') + block('Store/SofuStore.swift','var canDress: Bool') + """
+ func canStart(_ items:[Item])->Bool {
+    let store=self
+    return """+guard+"""
+ }
+}
+"""
+code=code.replace('let h=Home()', """
+    var closet=Closet()
+    precondition(!closet.canStart([]))
+    closet.owned=[.top,.top,.top,.bottom,.bottom,.shoes].map { Item(slot:$0) }
+    print("empty plan with completed closet",closet.canStart([]))
+    if !closet.canStart([]) || !closet.canStart(closet.owned) {exit(1)}
+    let h=Home()""")
 with tempfile.TemporaryDirectory() as d:
     p=Path(d)/'Home.swift'
     p.write_text(code)
