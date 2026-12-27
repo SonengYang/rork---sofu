@@ -130,6 +130,7 @@ enum AccessoryInventoryEvidenceBuilder {
                 && assessment.matchedKind != nil
                 && kindMatchesRule
                 && assessment.matchedGarmentIDs.isEmpty
+                && assessment.ambiguousGarmentIDs.isEmpty
                 && hasCompleteCoverageReferences
 
             let outputState: AccessoryInventoryState

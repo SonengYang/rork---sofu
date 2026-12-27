@@ -330,4 +330,52 @@ struct AccessoryInventoryEvidenceTests {
         #expect(decoded.coverageReferences.map(\.coverageEvidenceID) == ["coverage-a", "coverage-z"])
     }
 
+
+    @Test func ambiguousGarmentIDsPreventVerifiedInventoryAbsence() throws {
+        let (registry, original) = try assessment(
+            items: [item("owned-belt", name: "皮带", tag: "belt")],
+            coverage: completeCoverage()
+        )
+        #expect(original.state == .missing)
+        #expect(original.matchedGarmentIDs.isEmpty)
+
+        var forward = original
+        forward.ambiguousGarmentIDs = ["ambiguous-z", "ambiguous-a"]
+        let forwardEvidence = try #require(AccessoryInventoryEvidenceBuilder.build(
+            assessments: [forward], rules: registry.accessories()
+        ).first)
+        #expect(forwardEvidence.assessmentState == .unknown)
+        #expect(forwardEvidence.evidenceKind == .indeterminate)
+        #expect(forwardEvidence.evidenceKind != .inventoryAbsent)
+
+        var reversed = original
+        reversed.ambiguousGarmentIDs = ["ambiguous-a", "ambiguous-z"]
+        let reversedEvidence = try #require(AccessoryInventoryEvidenceBuilder.build(
+            assessments: [reversed], rules: registry.accessories()
+        ).first)
+        #expect(reversedEvidence == forwardEvidence)
+
+        var incomplete = original
+        incomplete.state = .missing
+        incomplete.ambiguousGarmentIDs = ["ambiguous-a"]
+        incomplete.coverage = AccessoryInventoryCoverage(
+            state: .incomplete,
+            scope: "全部衣橱配饰",
+            evidence: [
+                AccessoryInventoryCoverageEvidence(
+                    source: "synthetic-user-confirmation",
+                    statement: "仍有区域未核对。",
+                    confirmationState: "manually_confirmed",
+                    id: "coverage-incomplete"
+                )
+            ]
+        )
+        let incompleteEvidence = try #require(AccessoryInventoryEvidenceBuilder.build(
+            assessments: [incomplete], rules: registry.accessories()
+        ).first)
+        #expect(incompleteEvidence.assessmentState == .unknown)
+        #expect(incompleteEvidence.evidenceKind == .indeterminate)
+        #expect(incompleteEvidence.evidenceKind != .inventoryAbsent)
+    }
+
 }
