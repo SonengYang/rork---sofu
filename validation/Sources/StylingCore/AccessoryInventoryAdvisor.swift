@@ -80,14 +80,6 @@ struct AccessoryInventoryAdvisor: Sendable {
             }
 
             let unownedMatching = matching.filter { !$0.isOwned }
-            let wishlist = unownedMatching.filter { $0.isWishlistEntry == true }
-            if !wishlist.isEmpty {
-                return assessment(
-                    rule, kind: kind, state: .wishlistOnly,
-                    matched: wishlist, ambiguous: [], coverage: coverage
-                )
-            }
-
             let nonWishlistOrUnresolvedUnowned = unownedMatching.contains {
                 $0.isWishlistEntry == false || $0.isWishlistEntry == nil
             }
@@ -98,6 +90,14 @@ struct AccessoryInventoryAdvisor: Sendable {
                     ambiguous: [],
                     reason: "unowned_item_is_not_confirmed_wishlist",
                     coverage: coverage
+                )
+            }
+
+            let wishlist = unownedMatching.filter { $0.isWishlistEntry == true }
+            if !wishlist.isEmpty {
+                return assessment(
+                    rule, kind: kind, state: .wishlistOnly,
+                    matched: wishlist, ambiguous: [], coverage: coverage
                 )
             }
 

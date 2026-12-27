@@ -22,7 +22,9 @@ struct StylingCandidateGenerator: StylingCandidateGenerating {
         // the wardrobe lacks a role. In that case do not label any generated look
         // as partial or infer a missing category from incomplete classification.
         let allowPartialCandidates = !garments.contains {
-            $0.isOwned && !$0.isCategoryKnown && $0.availability == .available
+            $0.isOwned && !$0.isCategoryKnown && $0.availability == .available && !$0.isMutedByUser &&
+            !request.excludedGarmentIDs.contains($0.id) &&
+            !preferences.explicitlyAvoidedGarmentIDs.contains($0.id)
         }
 
         let usableByID = Dictionary(usable.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })

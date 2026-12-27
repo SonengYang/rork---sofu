@@ -310,7 +310,8 @@ struct StyleCritic: Sendable {
             // garment is also visible in one of the explicitly referenced images.
             let visibleGarmentIDs = Set(referencedImages.flatMap(\.garmentIDs))
             let supportedIDs = validIDs.filter { id in
-                guard let item = evidenceByID[id] else { return false }
+                guard let item = evidenceByID[id],
+                      item.dimension == nil || item.dimension == dimension else { return false }
                 if item.source == .visualReference { return true }
                 return !item.garmentIDs.isEmpty && Set(item.garmentIDs).isSubset(of: visibleGarmentIDs)
             }
