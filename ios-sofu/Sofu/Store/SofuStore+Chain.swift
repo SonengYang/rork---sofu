@@ -7,7 +7,7 @@ extension SofuStore {
 
     var chainOccasion: Occasion? { state.tomorrowPurpose.map { Self.occasion(forPurpose: $0) } }
 
-    var purposeChoices: [String] { DressChain.places }
+    var purposeChoices: [String] { DressChain.places + ["日常休闲"] }
 
     /// 12-13 三改：风格下拉 = 衣橱能搭出来的锚点的风格标签；用户选定过/穿过的风格排前。
     /// 结果按（日子、场合、衣橱状态、天气、试过的锚点）缓存，衣橱或天气一变就重算。

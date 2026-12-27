@@ -12,7 +12,7 @@ extension SofuStore {
         case "商务", "商务正装": return .business
         case "聚会", "出街聚会": return .party
         case "婚礼": return .wedding
-        case "运动", "休闲", "逛街", "旅行": return .casual
+        case "日常休闲", "运动", "休闲", "逛街", "旅行": return .casual
         default: return .commute
         }
     }
@@ -37,7 +37,7 @@ extension SofuStore {
     /// 任务三：首页两个按钮。auto=false「帮我搭配」按目的/风格/核心单品硬约束；auto=true「随便搭」只看天气和画像。
     /// 都给 2 套来自不同锚点的无图方案，立刻存档，不调用生图。返回给用户看的提示（出错或只凑出 1 套时）。
     @discardableResult
-    func generateDress(auto: Bool, key: String? = nil, relax: Bool = false, daily: Bool = false) async -> String? {
+    func generateDress(auto: Bool, key: String? = nil, relax: Bool = false, daily: Bool = false, intents: [DayIntent] = []) async -> String? {
         let key = key ?? displayKey
         // 12-13：daily = 每日自动推荐，语义同随便搭，只存 1 套、不调 AI、不画图。
         let auto = auto || daily
@@ -78,7 +78,7 @@ extension SofuStore {
         plan.occasion = occasion
         // 12-13 四改：运动/逛街/旅行写进安排文字，帽子和墨镜规则在这几个场景更积极。
         plan.occasionText = ["运动", "逛街", "旅行"].contains(purpose) ? purpose : nil
-        plan.intent = nil
+        plan.intent = auto ? nil : intents.first
         plan.lockedItemId = lockedId
         plan.favoriteItemId = lockedId
         plan.source = source
@@ -87,7 +87,7 @@ extension SofuStore {
         state.plans[key] = plan
 
         await AnchorLibrary.refreshIfNeeded()
-        let ctx = sixContext(occasion: occasion, intent: nil)
+        let ctx = sixContext(occasion: occasion, intent: plan.intent)
         // 复查修复（12-12）：再点生成必须换新。排除今天生成过的整套（只留主件 id）并推进轮换盐；
         // 最近 14 天的整套不重样，单件按最近穿的降权。
         let mainIds: ([String]) -> [String] = { ids in
@@ -99,11 +99,12 @@ extension SofuStore {
             if !ss.isEmpty, !exclSoft.contains(ss) { exclSoft.append(ss) }
         }
         let (recentSets, wornPen) = wearInputs(key: key)
-        var input = FiveInput(items: state.items, occasion: occasion, intent: nil,
+        var input = FiveInput(items: state.items, occasion: occasion, intent: plan.intent,
                               city: weather(on: key) ?? displayCity, ctx: ctx,
                               anchors: AnchorLibrary.current(), dateKey: key,
                               excluding: Set(exclSoft), isMale: isMale,
                               styleGroup: style, lockedItemId: lockedId)
+        input.secondaryIntents = auto ? [] : Array(intents.dropFirst())
         applyV11(&input, plan: plan)
         input.salt = exclSoft.count
         input.recentOutfits = recentSets
@@ -204,7 +205,7 @@ extension SofuStore {
         var byAI = false
         if state.curatorConsent == true, !daily {
             do {
-                let ai = try await AnchorReasoner.write(run.looks, intent: nil, occasion: purpose, actionId: UUID().uuidString)
+                let ai = try await AnchorReasoner.write(run.looks, intent: plan.intent, occasion: purpose, actionId: UUID().uuidString)
                 reasons = zip(ai, zip(reasons, run.looks)).map { a, rl in
                     a.isEmpty ? rl.0 : AccessoryMount.sanitize(a, wardrobe: rl.1.items, anchorItems: rl.1.anchor?.items, fallback: rl.0)
                 }

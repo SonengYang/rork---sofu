@@ -6,6 +6,7 @@ nonisolated struct FiveInput: Sendable {
     var items: [Item]
     var occasion: Occasion
     var intent: DayIntent?
+    var secondaryIntents: [DayIntent] = []
     var city: City
     var ctx: SixContext
     var anchors: [InspirationAnchor]
@@ -738,7 +739,7 @@ nonisolated enum FivePipeline {
         let ranked = AnchorRanker.rank(anchorPool, occasion: input.occasion, intent: input.intent,
                                        coldest: input.city.isUnknown ? nil : input.city.coldest,
                                        warmest: input.city.isUnknown ? nil : input.city.warmest,
-                                       dateKey: input.dateKey, limit: anchorPool.count, style: input.styleTrack, locked: lockedForRank)
+                                       dateKey: input.dateKey, limit: anchorPool.count, style: input.styleTrack, locked: lockedForRank, secondary: input.secondaryIntents)
         log.append("③ 锚点前 \(ranked.count)：" + ranked.map { "\($0.anchor.style) \(String(format: "%.1f", $0.score))" }.joined(separator: "，"))
 
         var looks: [FiveLook] = []
@@ -780,7 +781,7 @@ nonisolated enum FivePipeline {
             let extraRanked = AnchorRanker.rank(extra, occasion: input.occasion, intent: input.intent,
                                                 coldest: input.city.isUnknown ? nil : input.city.coldest,
                                                 warmest: input.city.isUnknown ? nil : input.city.warmest,
-                                                dateKey: input.dateKey, limit: extra.count, style: input.styleTrack, locked: lockedForRank)
+                                                dateKey: input.dateKey, limit: extra.count, style: input.styleTrack, locked: lockedForRank, secondary: input.secondaryIntents)
             var more = looks
             for r in extraRanked {
                 let (look, note) = map(r.anchor, pool: pool, input: relaxInput)

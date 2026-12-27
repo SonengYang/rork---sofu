@@ -3,6 +3,16 @@ import Foundation
 /// 12-13：首页“去哪 → 风格 → 特别想穿”三级联动。选项全部从锚点推出：
 /// 只列有整套锚点的场合；选了场合只列这个场合下有锚点的风格大类；单品只列能放进这些锚点的。
 nonisolated enum DressChain {
+    // 首页沿用已有场合和意图值，旧细分场合仍可在高级需求中选择。
+    static let homeScenes: [(label: String, key: String)] = [
+        ("日常休闲", "日常休闲"), ("工作通勤", "通勤"), ("社交聚会", "聚会"),
+        ("约会见面", "约会"), ("正式场合", "商务"), ("运动户外", "运动")
+    ]
+    static let homeGoals: [(label: String, intent: DayIntent)] = [
+        ("舒适自然", .relaxed), ("得体专业", .sharp), ("精致有品位", .lowkey),
+        ("个性出众", .bold), ("亲和有魅力", .gentle), ("拍照出片", .lively)
+    ]
+
     static let purposeOrder: [Occasion] = [.commute, .casual, .date, .business, .party, .client, .interview, .wedding]
 
     static func label(_ o: Occasion) -> String {

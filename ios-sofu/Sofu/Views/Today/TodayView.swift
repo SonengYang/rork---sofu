@@ -17,6 +17,8 @@ struct TodayView: View {
     @State private var tomorrowError: String?
     /// 任务六：自由拼接不到 75 分时，问“放宽风格”还是“换个场景”；值是这次点的是不是随便搭
     @State private var lowMatchAuto: Bool?
+    @State private var goals: [DayIntent] = []
+    @State private var goalDate = ""
     @State private var generatingTomorrow = false
     @State private var generatingAuto = false
     @State private var tryOnLoadingChoice: Int?
@@ -165,7 +167,7 @@ struct TodayView: View {
                     .transition(.opacity)
             } else if !plan.worn && !store.isPicked(plan) && plan.source != "daily" {
                 // 还没生成过：只显示输入区，不自动出推荐。
-                Text("选好上面的条件点「帮我搭配」，或者直接「随便搭」，最多给你 2 套方案挑。")
+                Text("选好上面的条件点「开始搭配」，或者直接「随便搭」，最多给你 2 套方案挑。")
                     .font(.system(size: 14))
                     .foregroundStyle(Palette.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -306,27 +308,65 @@ struct TodayView: View {
         let day = store.eveningMode ? "明天" : "今天"
         let locked = worn || generatingTomorrow
         return VStack(alignment: .leading, spacing: 14) {
-            // 12-13 四改：去哪、风格是固定列表；特别想穿按所选去哪和风格的锚点列。
-            menuRow(title: "\(day)去哪？", options: [Self.any] + store.purposeChoices,
-                    selected: Binding(get: { store.state.tomorrowPurpose ?? Self.any },
-                                      set: { store.state.tomorrowPurpose = $0 == Self.any ? nil : $0; store.pruneChain(); store.logWrite("pref_purpose \(store.displayKey) \($0)") }))
-            menuRow(title: "想要什么风格？", options: [Self.any] + store.styleChoices,
-                    selected: Binding(get: { store.state.tomorrowStyle ?? Self.any },
-                                      set: { store.state.tomorrowStyle = $0 == Self.any ? nil : $0; store.pruneChain(); store.logWrite("pref_style \(store.displayKey) \($0)") }))
-            TomorrowCoreStrip(title: "\(day)有特别想穿的吗？")
-            menuRow(title: "怎么出行？", options: [Self.any] + TravelAdvisor.modes,
-                    selected: Binding(get: { store.state.commuteMode ?? Self.any },
-                                      set: { store.state.commuteMode = $0 == Self.any ? nil : $0 }))
-            menuRow(title: "路上多久？", options: [Self.any] + TravelAdvisor.lengths,
-                    selected: Binding(get: { store.state.commuteLength ?? Self.any },
-                                      set: { store.state.commuteLength = $0 == Self.any ? nil : $0 }))
-            menuRow(title: "户外待多久？", options: [Self.any] + TravelAdvisor.outdoors,
-                    selected: Binding(get: { store.state.outdoorTime ?? Self.any },
-                                      set: { store.state.outdoorTime = $0 == Self.any ? nil : $0 }))
+            let selected = store.state.tomorrowPurpose
+            let activeGoals = goalDate == store.displayKey ? goals : []
+            let columns = [GridItem(.adaptive(minimum: 110), spacing: 6)]
+            Text("\(day)的场景").font(.subheadline.weight(.semibold))
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
+                ForEach(DressChain.homeScenes.indices, id: \.self) { index in
+                    let scene = DressChain.homeScenes[index]
+                    dayChip(scene.label, on: selected == scene.key) {
+                        setHomeScene(selected == scene.key ? nil : scene.key)
+                    }
+                }
+            }
+            if let selected, !DressChain.homeScenes.contains(where: { $0.key == selected }) {
+                Text("已选：\(selected)").font(.subheadline)
+            }
+            Text("想要的感觉（可多选或跳过）").font(.subheadline.weight(.semibold))
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
+                ForEach(DressChain.homeGoals.indices, id: \.self) { index in
+                    let goal = DressChain.homeGoals[index]
+                    dayChip(goal.label, on: activeGoals.contains(goal.intent)) {
+                        goalDate = store.displayKey
+                        goals = activeGoals.contains(goal.intent)
+                            ? activeGoals.filter { $0 != goal.intent } : activeGoals + [goal.intent]
+                    }
+                }
+            }
+            if let first = activeGoals.first {
+                Text("优先\(first.rawValue)" + (activeGoals.count > 1
+                    ? "，同分时参考" + activeGoals.dropFirst().map(\.rawValue).joined(separator: "、") : ""))
+                    .font(.footnote).foregroundStyle(Palette.secondary)
+            }
+            DisclosureGroup("高级需求") {
+                VStack(spacing: 14) {
+                    menuRow(title: "具体场合", options: [Self.any] + store.purposeChoices.filter { $0 != "旅行" || selected == "旅行" },
+                            selected: Binding(get: { store.state.tomorrowPurpose ?? Self.any },
+                                              set: { setHomeScene($0 == Self.any ? nil : $0) }))
+                    if selected != "旅行" {
+                        Button("单独选择旅行") { setHomeScene("旅行") }
+                            .font(.subheadline).foregroundStyle(Palette.green)
+                    }
+                    menuRow(title: "想要什么风格？", options: [Self.any] + store.styleChoices,
+                            selected: Binding(get: { store.state.tomorrowStyle ?? Self.any },
+                                              set: { store.state.tomorrowStyle = $0 == Self.any ? nil : $0; store.pruneChain(); store.logWrite("pref_style \(store.displayKey) \($0)") }))
+                    TomorrowCoreStrip(title: "\(day)有特别想穿的吗？")
+                    menuRow(title: "怎么出行？", options: [Self.any] + TravelAdvisor.modes,
+                            selected: Binding(get: { store.state.commuteMode ?? Self.any },
+                                              set: { store.state.commuteMode = $0 == Self.any ? nil : $0 }))
+                    menuRow(title: "路上多久？", options: [Self.any] + TravelAdvisor.lengths,
+                            selected: Binding(get: { store.state.commuteLength ?? Self.any },
+                                              set: { store.state.commuteLength = $0 == Self.any ? nil : $0 }))
+                    menuRow(title: "户外待多久？", options: [Self.any] + TravelAdvisor.outdoors,
+                            selected: Binding(get: { store.state.outdoorTime ?? Self.any },
+                                              set: { store.state.outdoorTime = $0 == Self.any ? nil : $0 }))
+                }.padding(.top, 12)
+            }
             Button { runDress(auto: false) } label: {
                 HStack(spacing: 8) {
                     if generatingTomorrow && !generatingAuto { ProgressView().tint(.white) }
-                    Text(generatingTomorrow && !generatingAuto ? "正在搭配…" : "✨ 帮我搭配")
+                    Text(generatingTomorrow && !generatingAuto ? "正在搭配…" : "✨ 开始搭配")
                 }
             }
             .buttonStyle(PrimaryButtonStyle())
@@ -368,12 +408,20 @@ struct TodayView: View {
         }
     }
 
+    private func setHomeScene(_ value: String?) {
+        store.state.tomorrowPurpose = value
+        store.pruneChain()
+        store.logWrite("pref_purpose \(store.displayKey) \(value ?? Self.any)")
+    }
+
     private func runDress(auto: Bool, relax: Bool = false) {
         guard !generatingTomorrow else { return }
+        let key = store.displayKey
+        let intents = !auto && goalDate == key ? goals : []
         generatingTomorrow = true
         generatingAuto = auto
         Task {
-            let msg = await store.generateDress(auto: auto, relax: relax)
+            let msg = await store.generateDress(auto: auto, key: key, relax: relax, intents: intents)
             withAnimation(.smooth) { generatingTomorrow = false; generatingAuto = false }
             if msg == FreeCombinator.lowMatch {
                 lowMatchAuto = auto

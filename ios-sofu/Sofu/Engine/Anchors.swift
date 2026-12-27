@@ -463,7 +463,7 @@ nonisolated enum AnchorRanker {
 
     static func rank(_ anchors: [InspirationAnchor], occasion: Occasion, intent: DayIntent?,
                      coldest: Int?, warmest: Int?, dateKey: String, limit: Int = 8,
-                     style: StyleTrack? = nil, locked: Item? = nil) -> [Ranked] {
+                     style: StyleTrack? = nil, locked: Item? = nil, secondary: [DayIntent] = []) -> [Ranked] {
         let formal = occasion == .interview || OccasionBook.rule(occasion).formality >= 4
         // 12-13 四改：锁定单品时用全部锚点，不限前 8 条。
         let limit = locked == nil ? limit : max(limit, anchors.count)
@@ -504,8 +504,17 @@ nonisolated enum AnchorRanker {
             }
             return Ranked(anchor: a, score: s, why: why)
         }
+        // 其他目的只在同分时打破平局，不改变分值、正式度门槛或单品锁定。
+        let preferences = secondary.map { params(for: $0) }
+        func matches(_ a: InspirationAnchor) -> Int {
+            preferences.filter { terms in terms.contains { a.designParams[$0.0] == $0.1 } }.count
+        }
         return ranked.sorted {
             if $0.score != $1.score { return $0.score > $1.score }
+            if !preferences.isEmpty {
+                let left = matches($0.anchor), right = matches($1.anchor)
+                if left != right { return left > right }
+            }
             return rotation(dateKey, $0.anchor.id) < rotation(dateKey, $1.anchor.id)
         }
         .prefix(limit).map { $0 }
