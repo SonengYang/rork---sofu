@@ -25,6 +25,14 @@ struct ContentView: View {
         .animation(.smooth(duration: 0.4), value: store.state.onboarded)
         .animation(.smooth(duration: 0.3), value: sync.isRestoring)
         .task { await store.startup() }
+        .alert("日常穿搭照", isPresented: Binding(
+            get: { store.onboardingPhotoNotice != nil },
+            set: { if !$0 { store.onboardingPhotoNotice = nil } }
+        )) {
+            Button("知道了", role: .cancel) {}
+        } message: {
+            Text(store.onboardingPhotoNotice ?? "")
+        }
         .onChange(of: scenePhase) { _, phase in
             // Back from the background: refresh the weather when it is over an hour old.
             if phase == .active, store.state.onboarded {

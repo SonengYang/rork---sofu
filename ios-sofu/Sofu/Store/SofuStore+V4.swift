@@ -278,23 +278,55 @@ extension SofuStore {
     // MARK: Portrait images
 
     func regeneratePortrait() async {
-        guard tryOnReady, !analyzingPortrait else { return }
+        guard tryOnReady, !drawingPortrait else { return }
+        guard AIClient.configured else {
+            portraitMessage = "此版本未配置 AI 服务，暂时无法生成画像。"
+            return
+        }
+        let epoch = portraitEpoch
         let person = state.profile.bodyPhotos.prefix(4).compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
-        guard !person.isEmpty else { return }
-        analyzingPortrait = true
-        defer { analyzingPortrait = false }
-        async let face = try? Imagery.portrait(person: Array(person), body: false)
-        async let body = try? Imagery.portrait(person: Array(person), body: true)
-        let (f, b) = await (face, body)
-        if let f, let ref = Self.saveImage(f, prefix: "pface") {
-            state.profile.portraitFace.map(Self.deleteImage)
-            state.profile.portraitFace = ref
+        guard !person.isEmpty else {
+            portraitMessage = "照片暂时无法读取，请恢复或重新添加后重试。"
+            return
         }
-        if let b, let ref = Self.saveImage(b, prefix: "pbody") {
-            state.profile.portraitBody.map(Self.deleteImage)
-            state.profile.portraitBody = ref
+        drawingPortrait = true
+        portraitMessage = nil
+        defer { if epoch == portraitEpoch { drawingPortrait = false } }
+        let targets = portraitRetryBody.map { [$0] } ?? [false, true]
+        var failed: [Bool] = []
+        var failure = "网络或服务异常"
+        for body in targets {
+            guard epoch == portraitEpoch, tryOnReady else { return }
+            do {
+                let image = try await Imagery.portrait(person: person, body: body)
+                guard epoch == portraitEpoch, tryOnReady else { return }
+                guard let ref = Self.saveImage(image, prefix: body ? "pbody" : "pface") else {
+                    failed.append(body)
+                    failure = "图片保存失败"
+                    continue
+                }
+                if body {
+                    state.profile.portraitBody.map(Self.deleteImage)
+                    state.profile.portraitBody = ref
+                } else {
+                    state.profile.portraitFace.map(Self.deleteImage)
+                    state.profile.portraitFace = ref
+                }
+            } catch {
+                guard epoch == portraitEpoch else { return }
+                failed.append(body)
+            }
         }
-        if f != nil || b != nil { state.profile.portraitDate = todayKey }
+        portraitRetryBody = failed.count == 1 ? failed.first : nil
+        if failed.isEmpty {
+            state.profile.portraitDate = todayKey
+            portraitMessage = "脸部和全身画像已生成。"
+        } else {
+            if failed.count < targets.count { state.profile.portraitDate = nil }
+            let part = failed.count == 2 ? "画像" : (failed.first == true ? "全身画像" : "脸部画像")
+            let saved = failed.count < targets.count ? "另一张已保存。" : ""
+            portraitMessage = "\(part)未更新，\(failure)。\(saved)请重试。"
+        }
     }
 
     func deletePortraitAndPhotos() {

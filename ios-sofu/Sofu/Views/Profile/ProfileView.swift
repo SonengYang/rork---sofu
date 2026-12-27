@@ -463,17 +463,17 @@ struct PortraitView: View {
                     Text("还没有画像")
                         .font(.serif(22))
                         .foregroundStyle(Palette.ink)
-                    Text("加几张日常穿搭照，就能生成你的画像。")
+                    Text(store.tryOnReady ? "可根据日常穿搭照生成脸部和全身画像。" : "请先添加日常穿搭照。")
                         .font(.system(size: 15))
                         .foregroundStyle(Palette.secondary)
                         .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 40)
-                NavigationLink("去加日常穿搭照") { DailyPhotosView() }
+                NavigationLink(store.tryOnReady ? "管理日常穿搭照" : "去加日常穿搭照") { DailyPhotosView() }
                     .buttonStyle(OutlineButtonStyle())
                 if store.tryOnReady {
-                    generateButton
+                    PortraitActions()
                 }
             } else {
                 HStack(spacing: 12) {
@@ -485,7 +485,7 @@ struct PortraitView: View {
                         .font(.system(size: 13))
                         .foregroundStyle(Palette.secondary)
                 }
-                generateButton
+                PortraitActions()
                 Button("删除画像和照片", role: .destructive) { confirmDelete = true }
                     .font(.system(size: 16))
                     .frame(maxWidth: .infinity)
@@ -498,20 +498,6 @@ struct PortraitView: View {
         } message: {
             Text("画像、日常穿搭照和所有上身图都会从这台手机上删除。")
         }
-    }
-
-    private var generateButton: some View {
-        Button {
-            Task { await store.regeneratePortrait() }
-        } label: {
-            HStack(spacing: 8) {
-                if store.analyzingPortrait { ProgressView().tint(Palette.canvas) }
-                Text(store.analyzingPortrait ? "正在生成…" : "重新生成画像")
-            }
-        }
-        .buttonStyle(PrimaryButtonStyle())
-        .disabled(store.analyzingPortrait || !store.tryOnReady)
-        .opacity(store.tryOnReady ? 1 : 0.4)
     }
 
     private func portrait(_ ref: String?, title: String) -> some View {
@@ -529,6 +515,37 @@ struct PortraitView: View {
     }
 }
 
+private struct PortraitActions: View {
+    @Environment(SofuStore.self) private var store
+
+    var body: some View {
+        VStack(spacing: 10) {
+            if !store.tryOnReady {
+                Text("请先授权并添加日常穿搭照。")
+            } else if !AIClient.configured {
+                Text("此版本未配置 AI 服务，暂时无法识别特征或生成画像。")
+            } else {
+                if store.analyzingPortrait {
+                    ProgressView("正在识别身体特征…")
+                } else if let error = store.portraitAnalysisError {
+                    Text(error)
+                    Button("重试特征识别") { Task { await store.analyzePortrait() } }
+                }
+                if store.drawingPortrait {
+                    ProgressView("正在生成画像…")
+                } else {
+                    if let message = store.portraitMessage { Text(message) }
+                    Button(store.portraitRetryBody.map { $0 ? "重试全身画像" : "重试脸部画像" } ?? "生成脸部和全身画像") {
+                        Task { await store.regeneratePortrait() }
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                }
+            }
+        }
+        .font(.system(size: 15))
+    }
+}
+
 // MARK: - 日常穿搭照
 
 struct DailyPhotosView: View {
@@ -537,6 +554,7 @@ struct DailyPhotosView: View {
     @State private var showPicker = false
     @State private var picks: [PhotosPickerItem] = []
     @State private var adding = false
+    @State private var saveFailed = false
 
     private let cols = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
 
@@ -582,6 +600,12 @@ struct DailyPhotosView: View {
                     .accessibilityLabel("添加照片")
                 }
             }
+            if saveFailed { Text("照片未保存，请重新添加。") }
+            if !photos.isEmpty {
+                NavigationLink("查看我的画像") { PortraitView() }
+                if !AIClient.configured { Text("照片已保留，新画像待生成。") }
+                PortraitActions()
+            }
         }
         .alert("用你的照片生成上身图？", isPresented: $askConsent) {
             Button("不用", role: .cancel) {}
@@ -602,7 +626,7 @@ struct DailyPhotosView: View {
                     if let data = try? await p.loadTransferable(type: Data.self), let ui = ImageCache.downsampled(data) { images.append(ui) }
                 }
                 picks = []
-                await store.addBodyPhotos(images)
+                saveFailed = !(await store.addBodyPhotos(images))
                 adding = false
             }
         }

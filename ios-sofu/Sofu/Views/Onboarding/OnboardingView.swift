@@ -234,7 +234,7 @@ struct OnboardingView: View {
             let tile = min(side * 1.33, max(96, (geo.size.height - 380) / rows))
             let ready = photos.count >= 3
             VStack(alignment: .leading, spacing: 16) {
-                heading("上传 3-5 张你的日常穿搭照", "上班和周末的各来几张，AI 会分别记住你两种场合的穿法")
+                heading("上传 3-5 张你的日常穿搭照", "照片保存后，可在「我的 → 我的画像」手动生成画像")
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
                     ForEach(Array(photos.enumerated()), id: \.offset) { index, img in
                         Color.clear

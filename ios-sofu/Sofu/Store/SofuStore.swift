@@ -8,6 +8,11 @@ import UserNotifications
 final class SofuStore {
     var state: AppState {
         didSet {
+            if oldValue.portraitConsent != state.portraitConsent ||
+                oldValue.profile.portraitVersion != state.profile.portraitVersion ||
+                oldValue.profile.bodyPhotos != state.profile.bodyPhotos {
+                resetPortraitWork()
+            }
             itemsCache = nil
             derived.removeAll(keepingCapacity: true)
             scheduleSave()
@@ -38,6 +43,23 @@ final class SofuStore {
     var generatingTryOns: Set<String> = []
     var tryOnFailed: Set<String> = []
     var analyzingPortrait = false
+    var drawingPortrait = false
+    var portraitAnalysisError: String?
+    var portraitMessage: String?
+    var portraitRetryBody: Bool?
+    var portraitEpoch = UUID()
+    var onboardingPhotoNotice: String?
+
+    private func resetPortraitWork() {
+        portraitEpoch = UUID()
+        analyzingPortrait = false
+        drawingPortrait = false
+        portraitAnalysisError = nil
+        portraitMessage = nil
+        portraitRetryBody = nil
+        onboardingPhotoNotice = nil
+    }
+
     @ObservationIgnored var portraitAnalyzer: @Sendable ([Data]) async throws -> PortraitInfo = { photos in
         try await PortraitAnalyzer.analyze(photos)
     }
@@ -1562,24 +1584,39 @@ final class SofuStore {
 
     /// Replaces the portrait photos (full-body first) and reads them again.
     func setBodyPhotos(_ images: [UIImage]) async {
+        guard state.portraitConsent == true else { return }
         let refs = images.prefix(6).compactMap { Self.saveImage($0, prefix: "body") }
-        guard !refs.isEmpty else { return }
+        guard !refs.isEmpty else {
+            onboardingPhotoNotice = "照片未保存，请到「我的 → 日常穿搭照」重新添加。"
+            return
+        }
         state.profile.bodyPhotos.forEach(Self.deleteImage)
         state.profile.bodyPhotos = refs
         state.profile.portraitVersion += 1
+        portraitMessage = "照片已保留，画像待生成。"
+        onboardingPhotoNotice = "已保存 \(refs.count) 张照片。" + (AIClient.configured
+            ? "画像待生成，请到「我的 → 我的画像」点击生成。"
+            : "画像待生成。此版本未配置 AI 服务，暂时无法识别或生成画像。")
+        let epoch = portraitEpoch
         await analyzePortrait()
+        guard epoch == portraitEpoch else { return }
         await analyzeStyleDNA()
     }
 
     /// Adds more everyday photos (up to six in all).
-    func addBodyPhotos(_ images: [UIImage]) async {
+    @discardableResult
+    func addBodyPhotos(_ images: [UIImage]) async -> Bool {
+        guard state.portraitConsent == true else { return false }
         let room = max(0, 6 - state.profile.bodyPhotos.count)
         let refs = images.prefix(room).compactMap { Self.saveImage($0, prefix: "body") }
-        guard !refs.isEmpty else { return }
+        guard !refs.isEmpty else { return false }
         state.profile.bodyPhotos += refs
         state.profile.portraitVersion += 1
+        portraitMessage = "照片已保留，画像待生成。"
+        let epoch = portraitEpoch
         await analyzePortrait()
-        await analyzeStyleDNA()
+        if epoch == portraitEpoch { await analyzeStyleDNA() }
+        return true
     }
 
     func removeBodyPhoto(_ ref: String) {
@@ -1613,25 +1650,28 @@ final class SofuStore {
     func analyzePortrait() async {
         guard state.portraitConsent == true, !analyzingPortrait else { return }
         let refs = Array(state.profile.bodyPhotos.prefix(4))
-        let version = state.profile.portraitVersion
+        let epoch = portraitEpoch
+        portraitAnalysisError = nil
         let photos = refs.compactMap { Self.loadImage($0)?.jpeg(maxEdge: 1024) }
-        guard !photos.isEmpty else { return }
+        guard !photos.isEmpty else {
+            if !refs.isEmpty { portraitAnalysisError = "照片暂时无法读取，请恢复或重新添加。" }
+            return
+        }
         analyzingPortrait = true
-        defer { analyzingPortrait = false }
+        defer { if epoch == portraitEpoch { analyzingPortrait = false } }
         do {
             let info = try await portraitAnalyzer(Array(photos))
             // Consent may be withdrawn or the portrait replaced while the AI request is in flight.
             guard state.portraitConsent == true,
-                  state.profile.portraitVersion == version,
+                  portraitEpoch == epoch,
                   Array(state.profile.bodyPhotos.prefix(4)) == refs else { return }
             BodyProfileEvidence.applyAIObservation(info, to: &state.profile)
             #if DEBUG
             print("portrait_analyzed photos=\(photos.count)")
             #endif
         } catch {
-            #if DEBUG
-            print("portrait_failed \(error.localizedDescription)")
-            #endif
+            guard epoch == portraitEpoch else { return }
+            portraitAnalysisError = "特征识别失败，请检查网络或稍后重试。"
         }
     }
 

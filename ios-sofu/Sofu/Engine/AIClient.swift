@@ -3,11 +3,21 @@ import Foundation
 /// Shared JSON chat call through Rork's AI gateway, with retry rules:
 /// max 2 retries, honours Retry-After, never retries 401/402/413.
 nonisolated enum AIClient {
+    static var configured: Bool {
+        let key = AIConfig.secretKey
+        guard let url = URLComponents(string: AIConfig.toolkitURL),
+              url.scheme == "https", url.host?.isEmpty == false,
+              url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
+              !key.isEmpty, !["empty", "null", "undefined"].contains(key.lowercased()) else { return false }
+        return key.range(of: #"\A[A-Za-z0-9._~+/-]+=*\z"#, options: .regularExpression) != nil
+    }
+
     /// Sends one request whose answer must match `schema`. Returns the JSON object's bytes.
     /// `content` is an OpenAI-style content array (text and image parts).
     static func json(name: String, schema: [String: Any], content: [[String: Any]],
                      actionId: String, maxTokens: Int = 1600, model: String = AIConfig.visionModel,
                      fallbacks: [String] = AIConfig.visionFallbacks, temperature: Double = 0) async throws -> Data {
+        guard configured else { throw RecognizeError.unavailable }
         guard let url = URL(string: "\(AIConfig.toolkitURL)/v2/vercel/v1/chat/completions") else {
             throw RecognizeError.unavailable
         }
@@ -42,6 +52,7 @@ nonisolated enum AIClient {
 
     /// Image generation through an image-output chat model. Returns the first image's bytes.
     static func generateImage(prompt: String, images: [Data], actionId: String) async throws -> Data {
+        guard configured else { throw RecognizeError.unavailable }
         guard let url = URL(string: "\(AIConfig.toolkitURL)/v2/vercel/v1/chat/completions") else {
             throw RecognizeError.unavailable
         }
@@ -77,6 +88,7 @@ nonisolated enum AIClient {
 
     /// Exa web search through the toolkit proxy. Returns (title, url, text) hits.
     static func search(_ query: String, count: Int = 5) async throws -> [(title: String, url: String, text: String)] {
+        guard configured else { throw RecognizeError.unavailable }
         guard let url = URL(string: "\(AIConfig.toolkitURL)/v2/exa/search") else { throw RecognizeError.unavailable }
         let body: [String: Any] = [
             "query": query, "type": "lite", "numResults": count,
