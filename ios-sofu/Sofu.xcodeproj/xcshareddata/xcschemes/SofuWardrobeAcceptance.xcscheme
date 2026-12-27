@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Scheme LastUpgradeVersion="2600" version="1.7">
+   <BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES">
+      <BuildActionEntries>
+         <BuildActionEntry buildForTesting="YES" buildForRunning="NO" buildForProfiling="NO" buildForArchiving="NO" buildForAnalyzing="NO">
+            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="105FC5792E9EAD3100EA8BCF" BuildableName="Sofu.app" BlueprintName="Sofu" ReferencedContainer="container:Sofu.xcodeproj"/>
+         </BuildActionEntry>
+         <BuildActionEntry buildForTesting="YES" buildForRunning="NO" buildForProfiling="NO" buildForArchiving="NO" buildForAnalyzing="NO">
+            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="105FC5922E9EAD3200EA8BCF" BuildableName="SofuUITests.xctest" BlueprintName="SofuUITests" ReferencedContainer="container:Sofu.xcodeproj"/>
+         </BuildActionEntry>
+      </BuildActionEntries>
+   </BuildAction>
+   <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="NO">
+      <Testables>
+         <TestableReference skipped="NO" parallelizable="NO">
+            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="105FC5922E9EAD3200EA8BCF" BuildableName="SofuUITests.xctest" BlueprintName="SofuUITests" ReferencedContainer="container:Sofu.xcodeproj"/>
+            <SelectedTests>
+               <Test Identifier="ProfileAcceptanceTests/testFirstWardrobeToJournal()"/>
+            </SelectedTests>
+         </TestableReference>
+      </Testables>
+   </TestAction>
+</Scheme>
