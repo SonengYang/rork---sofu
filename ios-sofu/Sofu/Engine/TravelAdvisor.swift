@@ -49,7 +49,10 @@ nonisolated enum TravelAdvisor {
         i.slot == .shoes && (i.tags.contains("stiletto") || ["高跟", "细跟", "尖头高"].contains(where: text(i).contains))
     }
     static func isDelicateShoe(_ i: Item) -> Bool {
-        i.slot == .shoes && ["麂皮", "翻毛", "帆布"].contains(where: text(i).contains)
+        i.slot == .shoes && isDelicateShoeText(text(i))
+    }
+    static func isDelicateShoeText(_ value: String) -> Bool {
+        ["麂皮", "翻毛", "帆布"].contains(where: value.contains)
     }
     static func isSandal(_ i: Item) -> Bool {
         i.slot == .shoes && ["凉鞋", "拖鞋", "凉拖"].contains(where: text(i).contains)

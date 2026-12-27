@@ -35,6 +35,7 @@ enum Layering {
 for start in ['enum Level:', 'static func level(', 'static func wearOrder(']:
     stubs += extract('Engine/Layering.swift', start, '\n    }') + '\n'
 stubs += '}\n'
+stubs += 'enum TravelAdvisor {\n' + extract('Engine/TravelAdvisor.swift', 'static func isDelicateShoeText(', '\n    }') + '\n}\n'
 fixture = r"""
 @main struct Check {
     static func main() async throws {
@@ -67,9 +68,49 @@ fixture = r"""
                 city:City(sky:"小雨",feelsLike:18,humidity:65,wind:1,isUnknown:false),
                 ctx:ctx,anchors:[],dateKey:"2026-01-05",lockedItemId:shoe.id)
             var plan = DayPlan(date:input.dateKey,occasion:.commute,lockedItemId:shoe.id)
+            if n == 81 {
+                var copies = [shoe]
+                for i in 1...80 {
+                    let upper = i % 2 == 1
+                    var copy = upper ? piece(i,.top,"衬衫","白色","#FFFFFF") : piece(i,.bottom,"西裤","黑色","#111111")
+                    copy.fit = upper ? "slim" : "straight"
+                    copy.material = upper ? "棉" : "羊毛"
+                    copies.append(copy)
+                }
+                var probe = input
+                probe.items = copies
+                var pair = probe
+                pair.items = Array(copies.prefix(3))
+                let fixed = try await runner.preflight(plan:plan,input:pair,profile:profile)
+                precondition(fixed.count == 1 && fixed[0].choice.ids == ["i1","i2","i0"])
+                precondition(abs(fixed[0].evaluation.weightedScore - 87.87619047619047) < 0.000001)
+                print("fixed",fixed[0].choice.ids,fixed[0].evaluation.weightedScore,fixed[0].choice.reason)
+                precondition(fixed[0].choice.reason.contains("白色衬衫搭配黑色西裤"))
+                var blue = pair
+                blue.items[1].color = "#183EBB"; blue.items[1].colorName = "蓝色"
+                blue.items[2].color = "#102050"; blue.items[2].colorName = "藏蓝"
+                let tonal = try await runner.preflight(plan:plan,input:blue,profile:profile)
+                precondition(tonal.count == 1 && tonal[0].choice.reason.contains("同色/近同色"))
+                pair.city = .unknown
+                let unknown = try await runner.preflight(plan:plan,input:pair,profile:profile)
+                precondition(unknown.count == 1 && unknown[0].shoeWarning == nil)
+                pair.city = input.city
+                pair.items[0].unconfirmedAttributes = ["fabric"]
+                let unverified = try await runner.preflight(plan:plan,input:pair,profile:profile)
+                precondition(unverified.count == 1 && unverified[0].shoeWarning == nil)
+                let raw = try await runner.run(input:probe,profile:profile,requestedLookCount:2)
+                let mapped = try await runner.preflight(plan:plan,input:probe,profile:profile)
+                print("clone probe",raw.candidates.map(\.garmentIDs),raw.evaluations.map(\.weightedScore),mapped.count,mapped.first?.choice.reason ?? "")
+                precondition(raw.candidates.count == 2 && mapped.count == 1)
+                precondition(!mapped[0].choice.reason.contains("同色") && mapped[0].choice.ids.contains(shoe.id))
+                for i in 1...80 { probe.items[i].fit = nil }
+                let uncertain = try await runner.preflight(plan:plan,input:probe,profile:profile)
+                precondition(uncertain.count == 2)
+            }
             let rows = try await runner.preflight(plan:plan,input:input,profile:profile)
             precondition((1...2).contains(rows.count))
             for row in rows {
+                precondition(row.shoeWarning?.contains(shoe.name) == true)
                 let ids = row.choice.ids
                 precondition(ids == row.items.map(\.id) && ids.sorted() == row.candidate.garmentIDs && ids.last == shoe.id)
                 precondition(row.choice.sixTotal == nil && row.choice.reason == row.evaluation.reason)

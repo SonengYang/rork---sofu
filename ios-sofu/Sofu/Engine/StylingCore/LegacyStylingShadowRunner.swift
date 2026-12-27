@@ -114,7 +114,7 @@ extension LegacyStylingShadowRunner {
         dna: StyleDNA? = nil, taste: TasteProfile? = nil,
         explicitStyleBoundaries: [String] = [], commuteMode: String? = nil,
         commuteLength: String? = nil, outdoorTime: String? = nil
-    ) async throws -> [(choice: Curation, items: [Item], candidate: StylingCandidate, evaluation: StylingEvaluation)] {
+    ) async throws -> [(choice: Curation, items: [Item], candidate: StylingCandidate, evaluation: StylingEvaluation, shoeWarning: String?)] {
         guard !plan.worn, plan.date == input.dateKey, plan.occasion == input.occasion,
               plan.effectiveIntent == input.intent, plan.occasionText == input.occasionText,
               plan.lockedItemId == input.lockedItemId,
@@ -128,6 +128,8 @@ extension LegacyStylingShadowRunner {
         )
         let available = Set(wardrobe.candidatePool.map(\.id)).subtracting(input.avoid)
         let rejected = Set((Array(input.excluding) + (plan.rejected ?? [])).map { $0.sorted() })
+        let byID = Dictionary(uniqueKeysWithValues: wardrobe.garments.map { ($0.id, $0) })
+        var accepted: [StylingDiversityProfile] = []
         return result.candidates.compactMap { candidate in
             let ids = candidate.garmentIDs
             guard ids.allSatisfy(available.contains),
@@ -144,7 +146,42 @@ extension LegacyStylingShadowRunner {
             let items = Layering.wearOrder(originals)
             let choice = Curation(ids: items.map(\.id), reason: evaluation.reason ?? candidate.explanation,
                                   finishing: [], byAI: false)
-            return (choice, items, candidate, evaluation)
+            if let profile = candidate.diversityProfile {
+                guard !accepted.contains(where: { Self.onlyIDsChanged($0, profile, byID) }) else { return nil }
+                accepted.append(profile)
+            }
+            // Keep the legacy travel advisory separate from engine findings and scores.
+            var warning: String?
+            if !input.city.isUnknown, input.city.sky.contains("雨"),
+               let shoe = items.first(where: { $0.slot == .shoes }),
+               let fabric = byID[shoe.id]?.fabric, TravelAdvisor.isDelicateShoeText(fabric) {
+                warning = "【\(shoe.name)】怕水，带把伞或备一双鞋"
+            }
+            return (choice, items, candidate, evaluation, warning)
         }
+    }
+
+    /// Compare only replaced foundation pieces. Require a one-to-one match of
+    /// complete projected facts, not just matching names or a shared palette.
+    private static func onlyIDsChanged(_ a: StylingDiversityProfile, _ b: StylingDiversityProfile,
+                                       _ byID: [String: StylingGarment]) -> Bool {
+        guard a.layering == b.layering, a.silhouette == b.silhouette,
+              a.palette == b.palette, a.materials == b.materials else { return false }
+        func facts(_ id: String) -> StylingGarment? {
+            guard var g = byID[id], g.colorFamily != nil, g.colorHex != nil,
+                  g.silhouette != nil || g.fit != nil,
+                  g.fabric != nil || g.materialFeel != nil else { return nil }
+            g.id = ""
+            return g
+        }
+        let removed = a.coreGarmentIDs.subtracting(b.coreGarmentIDs)
+        let added = b.coreGarmentIDs.subtracting(a.coreGarmentIDs)
+        guard !removed.isEmpty, removed.count == added.count else { return false }
+        var unmatched = added.compactMap(facts)
+        for id in removed {
+            guard let item = facts(id), let i = unmatched.firstIndex(of: item) else { return false }
+            unmatched.remove(at: i)
+        }
+        return unmatched.isEmpty
     }
 }

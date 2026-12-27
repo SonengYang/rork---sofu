@@ -401,12 +401,14 @@ struct StylingRuleEvaluator: StylingCandidateEvaluating {
                 clauses.append("\(bottom.name)的高腰线与\(top.name)的上身长度共同拉出腰线")
             }
             if let a = top.colorFamily, let b = bottom.colorFamily, !a.isEmpty, !b.isEmpty {
-                if let ca = colorComponents(top.colorHex), let cb = colorComponents(bottom.colorHex) {
+                // Match visualHarmony: hue is not meaningful for neutral colours.
+                if let ca = colorComponents(top.colorHex), let cb = colorComponents(bottom.colorHex),
+                   ca.saturation >= 0.22, cb.saturation >= 0.22 {
                     let raw = abs(ca.hue - cb.hue), distance = min(raw, 360 - raw)
                     let relation = distance <= 35 ? "同色/近同色" : (distance <= 80 ? "邻近色" : (distance >= 140 ? "对比色" : "有区分的色彩关系"))
                     clauses.append("\(top.name)的\(a)与\(bottom.name)的\(b)构成\(relation)")
                 } else {
-                    clauses.append("\(top.name)的\(a)与\(bottom.name)的\(b)形成主辅色关系")
+                    clauses.append("\(a)\(top.name)搭配\(b)\(bottom.name)")
                 }
             }
             let topMaterial = top.fabric ?? top.materialFeel
