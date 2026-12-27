@@ -6,8 +6,14 @@ def method(file,name):
     src=(root/f'Store/SofuStore{file}.swift').read_text()
     start=src.index('    func '+name+'()')
     return src[start:src.index('\n    }',start)+6]+chr(10)
-code="""
-import Foundation
+def model(file, name):
+    src=(root/file).read_text()
+    start=src.index('struct '+name+':')
+    return src[start:src.index('\n}',start)+2]+'\n'
+code="import Foundation\n"
+code+=model('Models/Models.swift','WearLog')+model('Models/Models.swift','WearTasteUndo')
+code+=model('Models/TasteModels.swift','TasteProfile')+model('Engine/StyleDNA.swift','StyleEvidenceSource')
+code+="""
 struct DayPlan {
  var date:String,occasion:String,occasionText:String?=nil,baseItemIds:[String],makeupId:String
  var picked:Bool?=nil,worn=false,source:String?=nil
@@ -15,6 +21,7 @@ struct DayPlan {
 struct Future { var chosen:Int?; let text="会议",occasion="正式",outfits=[["other"],["chosen"]] }
 enum Copywriter { static func suggestedLook(for:String)->String { "" } }
 final class Home {
+ var wearTasteUndo:WearTasteUndo?
  var state:Home {self}
  var onboarded=true,canDress=true,needsColdStart=false
  var todayKey="D",displayKey="D",plans=[String:DayPlan](),choiceSets=[String:Int]()
@@ -35,10 +42,13 @@ final class Home {
  static func main() async {
     let h=Home()
     h.ensurePlan(); await h.autoDailyIfNeeded()
+    h.wearTasteUndo=WearTasteUndo(log:WearLog(date:"D",itemIds:["shoe"]),withoutWear:TasteProfile(),
+                                  priorFeedback:nil,recordedFeedback:false)
     h.displayKey="D+1"
     h.ensurePlan(); await h.autoDailyIfNeeded()
     h.ensurePlan(); await h.autoDailyIfNeeded()
     print("19:59 → 20:00 → reopen",h.routine,h.daily)
+    let undoKept=h.wearTasteUndo?.log.date=="D"
     let idle=h.routine==["D"] && h.daily==["D"]
     h.plans["D+1"]=DayPlan(date:"D+1",occasion:"约会",baseItemIds:["shirt","shoe"],makeupId:"",picked:true,source:"tomorrow")
     h.todayKey="D+1"; h.future=Future(chosen:nil)
@@ -55,7 +65,8 @@ final class Home {
     let waited=n.daily.isEmpty && n.plans["E"]==nil
     n.todayKey="E"; n.ensurePlan(); await n.autoDailyIfNeeded()
     print("untouched midnight",n.daily,"worn protected",worn,"calendar activation",chosen)
-    if !waited || !idle || !kept || !worn || !chosen || n.daily != ["E"] {exit(1)}
+    print("evening undo retained",undoKept,"expired next day",h.wearTasteUndo==nil)
+    if !undoKept || h.wearTasteUndo != nil || !waited || !idle || !kept || !worn || !chosen || n.daily != ["E"] {exit(1)}
  }
 }
 """
