@@ -7,6 +7,7 @@ import { DurableObject } from "cloudflare:workers";
 export interface AccountEnv {
   ACCOUNTS: DurableObjectNamespace<AccountDesk>;
   AUTH_PEPPER?: string;
+  SOFU_AI_USER_ID?: string;
   TENCENT_SECRET_ID?: string;
   TENCENT_SECRET_KEY?: string;
   TENCENT_SMS_SDK_APP_ID?: string;
@@ -160,6 +161,9 @@ export class AccountDesk extends DurableObject<AccountEnv> {
       sql.exec("CREATE TABLE IF NOT EXISTS codes (phone TEXT PRIMARY KEY, hash TEXT NOT NULL, expires_at INTEGER NOT NULL, sent_at INTEGER NOT NULL, attempts INTEGER NOT NULL, day TEXT NOT NULL, day_count INTEGER NOT NULL)");
       sql.exec("CREATE TABLE IF NOT EXISTS ip_hits (ip TEXT NOT NULL, hour INTEGER NOT NULL, count INTEGER NOT NULL, PRIMARY KEY (ip, hour))");
       sql.exec("CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)");
+      sql.exec("CREATE TABLE IF NOT EXISTS ai_proofs (proof TEXT PRIMARY KEY, expiry INTEGER NOT NULL)");
+      sql.exec("CREATE TABLE IF NOT EXISTS ai_calls (request_id TEXT PRIMARY KEY, day TEXT NOT NULL, image INTEGER NOT NULL)");
+      sql.exec("CREATE INDEX IF NOT EXISTS ai_day ON ai_calls(day)");
       sql.exec("CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id)");
     });
   }
@@ -246,8 +250,11 @@ export class AccountDesk extends DurableObject<AccountEnv> {
       return fail(502, "sms_failed", "验证码没发出去，稍后再试。");
     }
 
+    const proof = await this.codeHash(phone, code);
+    sql.exec("DELETE FROM ai_proofs WHERE expiry < ? OR proof = ?", now, proof);
+    if (!devEcho) sql.exec("INSERT INTO ai_proofs VALUES (?, ?)", proof, now + CODE_TTL_MS);
     sql.exec("UPDATE codes SET hash = ?, expires_at = ?, attempts = 0 WHERE phone = ?",
-      await this.codeHash(phone, code), now + CODE_TTL_MS, phone);
+      proof, now + CODE_TTL_MS, phone);
     return {
       ok: true, status: 200,
       body: devEcho ? { ok: true, resendAfter: RESEND_MS / 1000, devCode: code } : { ok: true, resendAfter: RESEND_MS / 1000 },
@@ -262,6 +269,7 @@ export class AccountDesk extends DurableObject<AccountEnv> {
     const now = Date.now();
     const sql = this.ctx.storage.sql;
 
+    let smsVerified = false;
     if (this.isReview(phone)) {
       // 固定验证码也要限制试错：每小时最多错 5 次。
       const hourStart = now - 3600_000;
@@ -284,6 +292,8 @@ export class AccountDesk extends DurableObject<AccountEnv> {
         const left = MAX_ATTEMPTS - Number(row.attempts) - 1;
         return fail(400, "wrong_code", left > 0 ? `验证码不对，还可以试 ${left} 次。` : "输错次数太多，重新获取一个验证码。");
       }
+      // Old, review and dev-echo sessions cannot spend the AI budget.
+      smsVerified = sql.exec("DELETE FROM ai_proofs WHERE proof = ? AND expiry >= ? RETURNING proof", String(row.hash), now).toArray().length === 1;
       // 一个验证码只能用一次。
       sql.exec("UPDATE codes SET hash = '', expires_at = 0 WHERE phone = ?", phone);
     }
@@ -300,9 +310,11 @@ export class AccountDesk extends DurableObject<AccountEnv> {
 
     sql.exec("DELETE FROM sessions WHERE expires_at < ?", now);
     const token = randomToken();
+    const sessionHash = await this.tokenHash(token);
+    if (smsVerified) sql.exec("INSERT INTO ai_proofs VALUES (?, ?)", sessionHash, now + SESSION_TTL_MS);
     sql.exec(
       "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
-      await this.tokenHash(token), String(user.id), now, now + SESSION_TTL_MS,
+      sessionHash, String(user.id), now, now + SESSION_TTL_MS,
     );
     console.log(`auth_verify ok=1 new=${isNew ? 1 : 0}`);
     return {
@@ -326,6 +338,34 @@ export class AccountDesk extends DurableObject<AccountEnv> {
       sql.exec("UPDATE sessions SET expires_at = ? WHERE token_hash = ?", now + SESSION_TTL_MS, th);
     }
     return { id: String(row.id), phone: String(row.phone), createdAt: Number(row.created_at) };
+  }
+
+  async authorizeAI(token: string): Promise<string> {
+    const user = await this.userForToken(token);
+    if (!user) return "";
+    if (this.isReview(user.phone)) return "blocked";
+    if (!this.env.AUTH_PEPPER || !smsConfigured(this.env)) return "unconfigured";
+    const hash = await this.tokenHash(token);
+    const proof = this.ctx.storage.sql.exec(
+      "SELECT 1 FROM ai_proofs JOIN sessions ON proof = token_hash WHERE proof = ? AND expiry >= ? AND user_id = ?",
+      hash, Date.now(), user.id).toArray();
+    return proof.length ? user.id : "blocked";
+  }
+
+  async reserveAI(token: string, id: string, image: boolean, calls: number, images: number): Promise<string> {
+    const user = await this.authorizeAI(token);
+    if (!user.startsWith("u_") || user !== this.env.SOFU_AI_USER_ID) return "blocked";
+    const requestHash = await sha256Hex("ai:" + id);
+    const sql = this.ctx.storage.sql;
+    // One global AccountDesk. No await between checking and reserving. Never refund an uncertain call.
+    const day = shanghaiDay(Date.now());
+    return this.ctx.storage.transactionSync(() => {
+      if (sql.exec("SELECT 1 FROM ai_calls WHERE request_id = ?", requestHash).toArray().length) return "duplicate";
+      const used = sql.exec("SELECT count(*) AS n, sum(image) AS pics FROM ai_calls WHERE day = ?", day).toArray()[0];
+      if (Number(used.n) >= calls || (image && Number(used.pics) >= images)) return "limit";
+      sql.exec("INSERT INTO ai_calls VALUES (?, ?, ?)", requestHash, day, Number(image));
+      return "ok";
+    });
   }
 
   async me(token: string): Promise<AuthResult> {

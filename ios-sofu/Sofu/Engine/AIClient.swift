@@ -17,7 +17,6 @@ nonisolated enum AIClient {
     static func json(name: String, schema: [String: Any], content: [[String: Any]],
                      actionId: String, maxTokens: Int = 1600, model: String = AIConfig.visionModel,
                      fallbacks: [String] = AIConfig.visionFallbacks, temperature: Double = 0) async throws -> Data {
-        guard configured else { throw RecognizeError.unavailable }
         guard let url = URL(string: "\(AIConfig.toolkitURL)/v2/vercel/v1/chat/completions") else {
             throw RecognizeError.unavailable
         }
@@ -36,11 +35,10 @@ nonisolated enum AIClient {
         request.httpMethod = "POST"
         request.timeoutInterval = 60
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \(AIConfig.secretKey)", forHTTPHeaderField: "Authorization")
         request.setValue(actionId, forHTTPHeaderField: "idempotency-key")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
-        let data = try await sendWithRetry(request)
+        let data = try await send(request, kind: "json")
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let choices = root["choices"] as? [[String: Any]],
               let message = choices.first?["message"] as? [String: Any],
@@ -52,7 +50,6 @@ nonisolated enum AIClient {
 
     /// Image generation through an image-output chat model. Returns the first image's bytes.
     static func generateImage(prompt: String, images: [Data], actionId: String) async throws -> Data {
-        guard configured else { throw RecognizeError.unavailable }
         guard let url = URL(string: "\(AIConfig.toolkitURL)/v2/vercel/v1/chat/completions") else {
             throw RecognizeError.unavailable
         }
@@ -67,12 +64,11 @@ nonisolated enum AIClient {
         request.httpMethod = "POST"
         request.timeoutInterval = 120
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \(AIConfig.secretKey)", forHTTPHeaderField: "Authorization")
         request.setValue(actionId, forHTTPHeaderField: "idempotency-key")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         guard request.httpBody?.count ?? 0 < 4_400_000 else { throw RecognizeError.tooLarge }
 
-        let data = try await sendWithRetry(request)
+        let data = try await send(request, kind: "image")
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let choices = root["choices"] as? [[String: Any]],
               let message = choices.first?["message"] as? [String: Any],
@@ -88,7 +84,6 @@ nonisolated enum AIClient {
 
     /// Exa web search through the toolkit proxy. Returns (title, url, text) hits.
     static func search(_ query: String, count: Int = 5) async throws -> [(title: String, url: String, text: String)] {
-        guard configured else { throw RecognizeError.unavailable }
         guard let url = URL(string: "\(AIConfig.toolkitURL)/v2/exa/search") else { throw RecognizeError.unavailable }
         let body: [String: Any] = [
             "query": query, "type": "lite", "numResults": count,
@@ -98,10 +93,9 @@ nonisolated enum AIClient {
         request.httpMethod = "POST"
         request.timeoutInterval = 30
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \(AIConfig.secretKey)", forHTTPHeaderField: "Authorization")
         request.setValue(UUID().uuidString, forHTTPHeaderField: "idempotency-key")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let data = try await sendWithRetry(request)
+        let data = try await send(request, kind: "search")
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let results = root["results"] as? [[String: Any]] else { throw RecognizeError.unreadable }
         return results.map { r in
@@ -118,6 +112,73 @@ nonisolated enum AIClient {
     static func extractJSON(_ text: String) -> String {
         guard let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}") else { return text }
         return String(text[start...end])
+    }
+
+    enum BridgeFailure: String, LocalizedError {
+        case login = "此版本未配置直连 AI，请先登录索服或重新登录。"
+        case unavailable = "当前服务器尚未部署 AI 接口。"
+        case disabled = "服务器暂未启用 AI 服务。"
+        case configuration = "服务器尚未配置完整的 AI 服务。"
+        case forbidden = "此账号或登录方式未获 AI 使用授权。"
+        case limit = "今日 AI 调用额度已用完。"
+        case duplicate = "此请求已受理，请勿重复提交。"
+        case invalid = "此请求不符合服务限制。"
+        case provider = "AI 服务暂时不可用。"
+        var errorDescription: String? { rawValue }
+    }
+
+    private final class NoRedirect: NSObject, URLSessionTaskDelegate {
+        func urlSession(_ session: URLSession, task: URLSessionTask,
+                        willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest,
+                        completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+            completionHandler(nil)
+        }
+    }
+
+    private static func send(_ original: URLRequest, kind: String) async throws -> Data {
+        if configured {
+            var direct = original
+            direct.setValue("Bearer \(AIConfig.secretKey)", forHTTPHeaderField: "Authorization")
+            return try await sendWithRetry(direct)
+        }
+        guard AIConfig.secretKey.isEmpty else { throw BridgeFailure.configuration }
+        guard let token = SessionKeychain.read(), !token.isEmpty else { throw BridgeFailure.login }
+        let base = Backend.baseURL + "/v1/ai/"
+        guard let status = URL(string: base + "status"), status.scheme == "https",
+              let url = URL(string: base + kind) else { throw BridgeFailure.configuration }
+        var probe = URLRequest(url: status, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        probe.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let ready = try await bridgeData(probe)
+        guard let reply = try? JSONSerialization.jsonObject(with: ready) as? [String: Bool],
+              reply["ready"] == true else { throw BridgeFailure.unavailable }
+        try Task.checkCancellation()
+        guard SessionKeychain.read() == token else { throw BridgeFailure.login }
+        var request = original
+        request.url = url
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        return try await bridgeData(request)
+    }
+
+    private static func bridgeData(_ request: URLRequest) async throws -> Data {
+        let (data, response) = try await URLSession.shared.data(for: request, delegate: NoRedirect())
+        guard let http = response as? HTTPURLResponse else { throw RecognizeError.network }
+        switch http.statusCode {
+        case 200: return data
+        case 401: throw BridgeFailure.login
+        case 403: throw BridgeFailure.forbidden
+        case 404, 405: throw BridgeFailure.unavailable
+        case 409: throw BridgeFailure.duplicate
+        case 413: throw RecognizeError.tooLarge
+        case 429: throw BridgeFailure.limit
+        case 400: throw BridgeFailure.invalid
+        case 503:
+            let body = try? JSONSerialization.jsonObject(with: data) as? [String: String]
+            if body?["error"] == "disabled" { throw BridgeFailure.disabled }
+            if body?["error"] == "unconfigured" { throw BridgeFailure.configuration }
+            fallthrough
+        default: throw BridgeFailure.provider
+        }
     }
 
     private static func sendWithRetry(_ request: URLRequest, maxAttempts: Int = 3) async throws -> Data {
@@ -147,7 +208,7 @@ nonisolated enum AIClient {
                 try await Task.sleep(for: .seconds(retryAfter(http) ?? backoff(attempt)))
             default:
                 #if DEBUG
-                print("ai_request_failed status=\(http.statusCode) body=\(String(data: data.prefix(400), encoding: .utf8) ?? "")")
+                print("ai_request_failed status=\(http.statusCode)")
                 #endif
                 throw RecognizeError.unavailable
             }

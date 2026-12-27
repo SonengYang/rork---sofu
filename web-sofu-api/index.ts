@@ -1,3 +1,4 @@
+import { bridge, type BridgeEnv } from "./ai-bridge";
 import { charts } from "./charts";
 import { brands } from "./brands";
 import { TrendDesk, type TrendEnv } from "./trends";
@@ -7,7 +8,7 @@ import { VaultDesk, IMAGE_NAME, MAX_IMAGE_BYTES, MAX_STATE_BYTES } from "./vault
 
 export { TrendDesk, AccountDesk, VaultDesk };
 
-type Env = TrendEnv & AccountEnv & { VAULTS: DurableObjectNamespace<VaultDesk> };
+type Env = BridgeEnv & TrendEnv & AccountEnv & { VAULTS: DurableObjectNamespace<VaultDesk> };
 
 // Backend for the Sofu app: the read-only size library, the weekly trend report,
 // phone-number accounts, and each account's wardrobe backup (state + photos), readable only with its own login.
@@ -103,6 +104,10 @@ export default {
     const path = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
     const desk = () => env.TRENDS.get(env.TRENDS.idFromName("global"));
     const accounts = () => env.ACCOUNTS.get(env.ACCOUNTS.idFromName("global"));
+
+    if (path.startsWith("/v1/ai/")) {
+      return bridge(request, env, accounts(), bearer(request));
+    }
 
     // 账号：手机号 + 短信验证码。
     if (path.startsWith("/v1/auth/")) {

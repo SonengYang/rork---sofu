@@ -1596,7 +1596,7 @@ final class SofuStore {
         portraitMessage = "照片已保留，画像待生成。"
         onboardingPhotoNotice = "已保存 \(refs.count) 张照片。" + (AIClient.configured
             ? "画像待生成，请到「我的 → 我的画像」点击生成。"
-            : "画像待生成。此版本未配置 AI 服务，暂时无法识别或生成画像。")
+            : "画像待生成。此版本未配置直连 AI，请登录后到「我的 → 我的画像」使用已授权服务。")
         let epoch = portraitEpoch
         await analyzePortrait()
         guard epoch == portraitEpoch else { return }
@@ -1671,7 +1671,7 @@ final class SofuStore {
             #endif
         } catch {
             guard epoch == portraitEpoch else { return }
-            portraitAnalysisError = "特征识别失败，请检查网络或稍后重试。"
+            portraitAnalysisError = (error as? AIClient.BridgeFailure)?.rawValue ?? "特征识别失败，请检查网络或稍后重试。"
         }
     }
 

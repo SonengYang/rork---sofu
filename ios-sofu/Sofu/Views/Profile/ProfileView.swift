@@ -516,14 +516,15 @@ struct PortraitView: View {
 }
 
 private struct PortraitActions: View {
+    @Environment(AccountStore.self) private var account
     @Environment(SofuStore.self) private var store
 
     var body: some View {
         VStack(spacing: 10) {
             if !store.tryOnReady {
                 Text("请先授权并添加日常穿搭照。")
-            } else if !AIClient.configured {
-                Text("此版本未配置 AI 服务，暂时无法识别特征或生成画像。")
+            } else if !AIClient.configured && !account.isSignedIn {
+                Text(AIClient.BridgeFailure.login.rawValue)
             } else {
                 if store.analyzingPortrait {
                     ProgressView("正在识别身体特征…")
@@ -603,7 +604,7 @@ struct DailyPhotosView: View {
             if saveFailed { Text("照片未保存，请重新添加。") }
             if !photos.isEmpty {
                 NavigationLink("查看我的画像") { PortraitView() }
-                if !AIClient.configured { Text("照片已保留，新画像待生成。") }
+                if !AIClient.configured && store.portraitMessage == nil && store.state.profile.portraitFace == nil { Text("照片已保留，新画像待生成。") }
                 PortraitActions()
             }
         }

@@ -279,8 +279,8 @@ extension SofuStore {
 
     func regeneratePortrait() async {
         guard tryOnReady, !drawingPortrait else { return }
-        guard AIClient.configured else {
-            portraitMessage = "此版本未配置 AI 服务，暂时无法生成画像。"
+        guard AIClient.configured || SessionKeychain.read()?.isEmpty == false else {
+            portraitMessage = AIClient.BridgeFailure.login.rawValue
             return
         }
         let epoch = portraitEpoch
@@ -314,6 +314,14 @@ extension SofuStore {
                 }
             } catch {
                 guard epoch == portraitEpoch else { return }
+                if let reason = error as? AIClient.BridgeFailure {
+                    portraitMessage = (body && targets.count == 2 && failed.isEmpty ? "脸部已保存，全身未更新。" : "画像未完成。") + reason.rawValue
+                    if body && targets.count == 2 && failed.isEmpty {
+                        state.profile.portraitDate = nil
+                        portraitRetryBody = true
+                    }
+                    return
+                }
                 failed.append(body)
             }
         }

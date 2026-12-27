@@ -15,13 +15,43 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-enum RecognizeError: Error { case unavailable, unreadable, tooLarge }
+enum RecognizeError: Error { case unavailable, unreadable, tooLarge, network }
+enum Backend { static let baseURL = "https://offline.invalid" }
+enum SessionKeychain {
+    static var token: String?
+    static func read() -> String? { token }
+}
+enum Fake {
+    static var paths = [String]()
+    static var status = 200
+    static var error = ""
+    static func data(for request: URLRequest, delegate: URLSessionTaskDelegate) async throws -> (Data,URLResponse) {
+        let url = request.url!
+        precondition(url.host == "offline.invalid" && request.value(forHTTPHeaderField:"Authorization") == "Bearer session")
+        paths.append(url.path)
+        let reply: [String:Any]
+        switch url.lastPathComponent {
+        case "status":
+            precondition(request.httpBody == nil)
+            reply = status == 200 ? ["ready":true] : ["error":error]
+        case "image": reply = ["choices":[["message":["images":[["image_url":["url":"data:image/jpeg;base64,AQ=="]]]]]]]
+        case "json": reply = ["choices":[["message":["content":"{}"]]]]
+        case "search": reply = ["results":[["title":"test"]]]
+        default: fatalError()
+        }
+        return (try JSONSerialization.data(withJSONObject:reply),HTTPURLResponse(url:url,statusCode:status,httpVersion:nil,headerFields:nil)!)
+    }
+}
 enum AIConfig {
     static var secretKey = "", toolkitURL = "https://offline.invalid"
     static let visionModel = "", imageModel = "", visionFallbacks = [String](), imageFallbacks = [String]()
 }
-""" + part(client, 'enum AIClient', '    private static func sendWithRetry') + """
-    static func sendWithRetry(_ request: URLRequest) async throws -> Data { fatalError("unexpected transport") }
+""" + part(client, 'enum AIClient', '    private static func sendWithRetry').replace('URLSession.shared.data', 'Fake.data') + """
+    static func sendWithRetry(_ request: URLRequest) async throws -> Data {
+        precondition(AIConfig.secretKey == "offline-fixture" && request.value(forHTTPHeaderField:"Authorization") == "Bearer offline-fixture")
+        precondition(request.url?.path == "/v2/exa/search")
+        return Data(#"{"results":[]}"#.utf8)
+    }
 }
 struct UIImage { func jpeg(maxEdge: Int) -> Data? { Data([1]) } }
 struct Profile {
@@ -73,7 +103,30 @@ enum BodyProfileEvidence { static func applyAIObservation(_ info: Int, to profil
         precondition(s.onboardingPhotoNotice?.contains("未配置") == true)
         await s.regeneratePortrait()
         precondition(Imagery.calls.isEmpty && s.portraitMessage?.contains("未配置") == true)
+        AIConfig.secretKey = ""
+        precondition(Fake.paths.isEmpty)
+        SessionKeychain.token = "session"
+        for (code,reason,expected) in [(404,"",AIClient.BridgeFailure.unavailable),(503,"disabled",.disabled),(503,"unconfigured",.configuration),(401,"",.login),(403,"",.forbidden),(429,"",.limit),(409,"",.duplicate)] {
+            Fake.status = code
+            Fake.error = reason
+            do {
+                _ = try await AIClient.generateImage(prompt:"fixture",images:[Data([1])],actionId:"fixture01")
+                fatalError()
+            } catch { precondition((error as? AIClient.BridgeFailure) == expected) }
+        }
+        precondition(Fake.paths == Array(repeating:"/v1/ai/status",count:7))
+        Fake.paths = []
+        Fake.status = 200
+        let data = try! await AIClient.json(name:"portrait",schema:[:],content:[],actionId:"fixture02")
+        let image = try! await AIClient.generateImage(prompt:"fixture",images:[],actionId:"fixture03")
+        let search = try! await AIClient.search("fixture")
+        precondition(data == Data("{}".utf8) && image == Data([1]) && search.first?.title == "test")
+        precondition(Fake.paths == ["status","json","status","image","status","search"].map { "/v1/ai/" + $0 })
+        print("PASS 7 bridge errors, 3 response contracts and status-before-upload")
+        SessionKeychain.token = nil
         AIConfig.secretKey = "offline-fixture"
+        let direct = try! await AIClient.search("direct")
+        precondition(direct.isEmpty && Fake.paths.count == 6)
         await s.addBodyPhotos([UIImage()])
         precondition(s.portraitAnalysisError != nil && !s.analyzingPortrait && Imagery.calls.isEmpty)
         Store.saves = []
