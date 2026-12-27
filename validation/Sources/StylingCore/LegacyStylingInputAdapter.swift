@@ -338,9 +338,10 @@ enum LegacyStylingInputAdapter {
                 guard let numberRange = Range(match.range(at: 1), in: source),
                       let unitRange = Range(match.range(at: 2), in: source),
                       let amount = Double(source[numberRange]),
-                      amount.isFinite, amount > 0 else {
+                      amount.isFinite else {
                     return nil
                 }
+                guard amount > 0 else { continue }
                 if numberRange.lowerBound > source.startIndex {
                     let previous = source[source.index(before: numberRange.lowerBound)]
                     guard previous != "-", previous != "−", previous != "." else { return nil }

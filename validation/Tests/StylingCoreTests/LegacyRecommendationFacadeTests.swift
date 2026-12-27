@@ -296,7 +296,7 @@ extension LegacyRecommendationFacadeTests {
             from: fixture, commuteLength: nil, outdoorTime: "30小时15分钟"
         )
         let extremeHours = LegacyStylingInputAdapter.request(
-            from: fixture, commuteLength: nil, outdoorTime: "\\(Int.max)小时"
+            from: fixture, commuteLength: nil, outdoorTime: "\(Int.max)小时"
         )
         let invalidOutdoor = LegacyStylingInputAdapter.request(
             from: fixture, commuteLength: "90", outdoorTime: "无法识别"
