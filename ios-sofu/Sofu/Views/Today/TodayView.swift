@@ -77,6 +77,7 @@ struct TodayView: View {
                 let day = store.todayKey
                 let identity = day + "|" + store.displayKey
                 if homeDay != identity {
+                    showWorn = false
                     homeDay = identity
                     if store.state.plans[day] == nil { store.applyChosenFuturePlan() }
                     store.ensurePlan()
@@ -220,15 +221,17 @@ struct TodayView: View {
                 wardrobeStrip(plan: plan)
                     .padding(.top, 14)
 
-                Button {
-                    withAnimation(.snappy) { store.toggleWear() }
-                } label: {
-                    Text(plan.worn ? "记下了 ✓" : "今天穿了")
-                        .contentTransition(.opacity)
+                if plan.date == store.todayKey {
+                    Button {
+                        withAnimation(.snappy) { store.toggleWear(plan.date) }
+                    } label: {
+                        Text(plan.worn ? "记下了 ✓" : "今天穿了")
+                            .contentTransition(.opacity)
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .sensoryFeedback(.success, trigger: plan.worn) { _, new in new }
+                    .padding(.top, 18)
                 }
-                .buttonStyle(PrimaryButtonStyle())
-                .sensoryFeedback(.success, trigger: plan.worn) { _, new in new }
-                .padding(.top, 18)
 
                 if let score = store.outfitScore(items.map(\.id), occasion: plan.occasion) {
                     ScorePanel(score: score, anchorStyle: store.curation?.anchorStyle)
@@ -764,8 +767,8 @@ struct TodayView: View {
                         .font(.system(size: 14))
                         .foregroundStyle(Palette.secondary)
                     Spacer()
-                    if let today = store.state.plans[store.todayKey], !today.worn {
-                        Button("今天穿的：记一下") { showWorn = true }
+                    if let today = store.state.plans[store.todayKey] {
+                        Button(today.worn ? "今天穿的：已记录" : "今天穿的：记一下") { showWorn = true }
                             .font(.system(size: 13))
                             .foregroundStyle(Palette.green)
                     }
@@ -798,13 +801,13 @@ struct TodayView: View {
                 }
             }
             Button {
-                store.toggleWear(store.todayKey)
+                if let plan { store.toggleWear(plan.date) }
                 showWorn = false
             } label: {
-                Text(plan?.worn == true ? "记下了 ✓" : "记下了")
+                Text(plan?.worn == true ? "撤销今天的穿着记录" : "记下了")
             }
             .buttonStyle(PrimaryButtonStyle())
-            .disabled(outfit.isEmpty)
+            .disabled(outfit.isEmpty && plan?.worn != true)
         }
         .padding(20)
         .presentationDetents([.medium])

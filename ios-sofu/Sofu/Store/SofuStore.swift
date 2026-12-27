@@ -182,6 +182,11 @@ final class SofuStore {
     func learn(_ items: [Item], weight: Double) {
         guard state.personalization, !items.isEmpty else { return }
         TasteEngine.learn(&state.taste, items: items, weight: weight)
+        // 保留穿着之后的独立反馈，标量学习不能用负权重抵消。
+        if var undo = state.wearTasteUndo, undo.log.date == todayKey {
+            TasteEngine.learn(&undo.withoutWear, items: items, weight: weight)
+            state.wearTasteUndo = undo
+        }
     }
 
     func startup() async {
@@ -325,6 +330,7 @@ final class SofuStore {
 
     func ensurePlan() {
         guard state.onboarded else { return }
+        if let undo = state.wearTasteUndo, undo.log.date != todayKey { state.wearTasteUndo = nil }
         ensurePlan(for: todayKey)
     }
 
@@ -460,11 +466,24 @@ final class SofuStore {
         state.plans[displayKey]?.makeupId = id
     }
 
-    /// Marks the day's outfit as worn (or un-marks it). In the evening this marks tomorrow's;
-    /// its wear log is written that morning.
+    /// 仅操作实际今天。晚间入口传入打开时的日期，过午夜不补写。
     func toggleWear(_ key: String? = nil) {
         let key = key ?? displayKey
-        guard var plan = state.plans[key] else { return }
+        guard key == todayKey, var plan = state.plans[key] else { return }
+        if let undo = state.wearTasteUndo {
+            if plan.worn, state.personalization, state.logs.filter({ $0.date == key }) == [undo.log] {
+                state.taste = undo.withoutWear
+                if undo.recordedFeedback, var sources = state.styleDNA?.sourceBreakdown,
+                   let i = sources.firstIndex(where: { $0.kind == "user_feedback" }),
+                   sources[i].updated == key, sources[i].count > (undo.priorFeedback?.count ?? 0) {
+                    sources[i].count -= 1
+                    if sources[i].count == 0 { sources.remove(at: i) }
+                    else if let prior = undo.priorFeedback, sources[i].count == prior.count { sources[i] = prior }
+                    state.styleDNA?.sourceBreakdown = sources
+                }
+            }
+            state.wearTasteUndo = nil
+        }
         state.logs.removeAll { $0.date == key }
         if plan.worn {
             plan.worn = false
@@ -472,11 +491,16 @@ final class SofuStore {
         } else {
             plan.worn = true
             settleDirt(key, plan: plan, worn: true)
-            if key == todayKey {
-                let worn = items(plan)
-                state.logs.append(WearLog(date: key, itemIds: worn.map(\.id), unchanged: plan.overrides.isEmpty))
+            let worn = items(plan)
+            let log = WearLog(date: key, itemIds: worn.map(\.id), unchanged: plan.overrides.isEmpty)
+            state.logs.append(log)
+            if state.personalization {
+                let prior = state.taste
+                let feedback = state.styleDNA?.sourceBreakdown?.first { $0.kind == "user_feedback" }
                 learn(worn, weight: TasteEngine.wore)
                 recordStyleFeedbackSource()
+                state.wearTasteUndo = WearTasteUndo(log: log, withoutWear: prior, priorFeedback: feedback,
+                                                   recordedFeedback: state.styleDNA != nil)
             }
         }
         state.plans[key] = plan
@@ -1930,6 +1954,7 @@ final class SofuStore {
         if !on {
             // Off means nothing learned is kept.
             state.taste = TasteProfile()
+            state.wearTasteUndo = nil
             state.styleDNA = nil
             state.stretch = nil
             clearV8Learning()
