@@ -46,6 +46,12 @@ struct AddItemSheet: View {
              style: [], tags: [], formality: 3, minTemp: -2, maxTemp: 26, owned: true, img: "", source: "手动")
     }
 
+    static var manualReviewDraft: Item {
+        var item = blankDraft
+        item.unconfirmedAttributes = ["slot", "colorName"]
+        return item
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -141,8 +147,7 @@ struct AddItemSheet: View {
 
     /// 任务八：首饰/皮带/手表没确认材质前不能入库。
     private var saveBlocked: Bool {
-        if draft.name.trimmingCharacters(in: .whitespaces).isEmpty { return true }
-        return ItemReviewForm.needsMetalConfirm(draft) && draft.metal == nil
+        !ItemReviewForm.canSubmit(draft, manual: !recognized)
     }
 
     private var title: String {
@@ -332,6 +337,7 @@ struct AddItemSheet: View {
         errorText = nil
         recognized = false
         uncertain = []
+        draft = Self.manualReviewDraft
         image = ui
         original = ui
         startedAt = .now
@@ -368,7 +374,6 @@ struct AddItemSheet: View {
                 recognized = true
             } catch {
                 guard !Task.isCancelled else { return }
-                draft = Self.blankDraft
                 errorText = (error as? LocalizedError)?.errorDescription ?? RecognizeError.unavailable.errorDescription
                 recognized = false
             }
@@ -384,7 +389,7 @@ struct AddItemSheet: View {
         } else if wishMode {
             if image == nil { item.img = "symbol:\(item.slot.symbol)" }
             let id = store.addWish(item, image: image, advice: nil)
-            if let photo = original {
+            if let photo = original, recognized {
                 Task { await store.generateFlat(itemId: id, photo: photo) }
             }
             wishOutfits = store.wishOutfits(for: id)
@@ -393,7 +398,7 @@ struct AddItemSheet: View {
             return
         } else if let image {
             let id = store.addItemReturningId(item, image: image, original: original, recognized: recognized)
-            if let photo = original {
+            if let photo = original, recognized {
                 Task { await store.generateFlat(itemId: id, photo: photo) }
             }
         } else {
@@ -622,7 +627,7 @@ struct ItemReviewForm: View {
                 .padding(.vertical, 4)
 
             if !unsure.isEmpty {
-                Label("标黄的几行 AI 拿不准，点开确认一下", systemImage: "exclamationmark.circle")
+                Label("请点开标黄的项目，确认实际信息", systemImage: "exclamationmark.circle")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(Self.amber)
             }
@@ -718,6 +723,12 @@ struct ItemReviewForm: View {
     static let buckleMetalOptions: [(label: String, value: String)] = [
         ("银", "silver"), ("金", "gold"), ("黑", "black"),
     ]
+
+    static func canSubmit(_ item: Item, manual: Bool) -> Bool {
+        if item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
+        if manual && (item.unconfirmedAttributes ?? []).contains(where: { $0 == "slot" || $0 == "colorName" }) { return false }
+        return !needsMetalConfirm(item) || item.metal != nil
+    }
 
     static func needsMetalConfirm(_ i: Item) -> Bool {
         i.accKind == .jewelry || i.accKind == .belt || i.accKind == .watch

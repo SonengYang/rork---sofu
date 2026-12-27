@@ -166,7 +166,7 @@ struct BatchAddView: View {
 
     private var readyCount: Int {
         entries.filter {
-            if case .ready = $0.status { return true } else { return false }
+            bulkDraft($0) != nil
         }.count
     }
 
@@ -213,6 +213,10 @@ struct BatchAddView: View {
                     .foregroundStyle(Palette.green)
                     .buttonStyle(PressableStyle())
             case .failed:
+                Button("手填") { openReview(entry) }
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Palette.green)
+                    .buttonStyle(PressableStyle())
                 Button("重试") { retry(entry.id) }
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Palette.green)
@@ -278,7 +282,7 @@ struct BatchAddView: View {
         guard Task.isCancelled == false, let j = index(id) else { return }
         entries[j].cutout = cut
         guard store.state.aiConsent == true else {
-            entries[j].status = .ready(draft: AddItemSheet.blankDraft, uncertain: [], seconds: 0, manual: true)
+            entries[j].status = .ready(draft: AddItemSheet.manualReviewDraft, uncertain: [], seconds: 0, manual: true)
             return
         }
         entries[j].status = .recognizing
@@ -297,12 +301,19 @@ struct BatchAddView: View {
     }
 
     private func retry(_ id: UUID) {
-        guard let i = index(id) else { return }
+        guard review == nil, let i = index(id), case .failed = entries[i].status else { return }
         entries[i].status = .queued
         pump()
     }
 
     private func openReview(_ entry: Entry) {
+        guard review == nil, let i = index(entry.id) else { return }
+        let entry = entries[i]
+        if case .failed = entry.status {
+            review = ReviewTarget(entryId: entry.id, image: entry.cutout ?? entry.original, seconds: nil,
+                                  draft: AddItemSheet.manualReviewDraft, uncertain: [], manual: true)
+            return
+        }
         guard case .ready(let draft, let uncertain, let seconds, let manual) = entry.status else { return }
         review = ReviewTarget(entryId: entry.id, image: entry.cutout ?? entry.original, seconds: seconds,
                               draft: draft, uncertain: uncertain, manual: manual)
@@ -314,8 +325,18 @@ struct BatchAddView: View {
         item.name = item.name.trimmingCharacters(in: .whitespaces)
         if item.name.isEmpty { item.name = item.slot.label }
         let entry = entries[i]
-        var manual = false
-        if case .ready(_, _, _, let m) = entry.status { manual = m }
+        let manual: Bool
+        switch entry.status {
+        case .failed: manual = true
+        case .ready(_, _, _, let m): manual = m
+        default: return
+        }
+        guard ItemReviewForm.canSubmit(raw, manual: manual) else { return }
+        if manual {
+            _ = store.addItemReturningId(item, image: entry.cutout ?? entry.original, original: entry.original, recognized: false)
+            entries[i].status = .saved
+            return
+        }
         entries[i].status = .flating
         let cut = entry.cutout
         let original = entry.original
@@ -327,11 +348,16 @@ struct BatchAddView: View {
         }
     }
 
+    private func bulkDraft(_ entry: Entry) -> Item? {
+        guard review?.entryId != entry.id, case .ready(let item, _, _, false) = entry.status,
+              ItemReviewForm.canSubmit(item, manual: false) else { return nil }
+        return item
+    }
+
     /// 一键把识别好的都放进衣橱。
     private func saveAllReady() {
         let all: [(UUID, Item)] = entries.compactMap { e in
-            if case .ready(let draft, _, _, _) = e.status { return (e.id, draft) }
-            return nil
+            bulkDraft(e).map { (e.id, $0) }
         }
         all.forEach { saveDraft($0.0, $0.1) }
     }
@@ -366,8 +392,8 @@ private struct BatchReviewSheet: View {
         _uncertain = State(initialValue: target.uncertain)
     }
 
-    private var nameFilled: Bool {
-        !draft.name.trimmingCharacters(in: .whitespaces).isEmpty
+    private var canSave: Bool {
+        ItemReviewForm.canSubmit(draft, manual: target.manual)
     }
 
     var body: some View {
@@ -405,8 +431,8 @@ private struct BatchReviewSheet: View {
                     dismiss()
                 }
                 .buttonStyle(PrimaryButtonStyle())
-                .disabled(!nameFilled)
-                .opacity(nameFilled ? 1 : 0.5)
+                .disabled(!canSave)
+                .opacity(canSave ? 1 : 0.5)
                 .padding(.horizontal, Layout.margin)
                 .padding(.vertical, 10)
                 .background(Palette.canvas)
