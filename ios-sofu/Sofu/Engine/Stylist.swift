@@ -89,8 +89,6 @@ struct Stylist {
     var taste: TasteProfile? = nil
     /// Body numbers and undertone for the proportion and skin dimensions.
     var profile: Profile? = nil
-    /// Outfits the user swapped away (sorted ids), for the style dimension.
-    var rejectedOutfits: [[String]] = []
     /// 8.2: design-language preference and the chosen art styles.
     var design: DesignLanguage.Profile? = nil
     var designChosen: [String] = []
@@ -233,9 +231,12 @@ struct Stylist {
     // MARK: Six-dimension scorer
 
     func makeScorer(_ rule: OccasionRule) -> OutfitScorer {
-        let fb = ScoringContext.feedback(logs: logs, rejected: rejectedOutfits, date: date)
+        // Wear counts and recency still use logs. Only opted-in co-wear is style evidence.
+        // A day's rejected signatures stay in rank(excluding:), never in pair preferences.
+        let learnedLogs = taste == nil ? [] : logs
+        let fb = ScoringContext.feedback(logs: learnedLogs, rejected: [], date: date)
         var ctx = ScoringContext(rule: rule, profile: profile, taste: taste,
-                                 feedbackCount: logs.count + rejectedOutfits.count,
+                                 feedbackCount: learnedLogs.count,
                                  pairWorn: fb.worn, pairRejected: fb.rejected, daysSinceWorn: fb.since,
                                  wardrobe: items.filter(\.owned))
         ctx.design = design
