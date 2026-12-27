@@ -255,3 +255,63 @@ extension LegacyRecommendationFacadeTests {
         }
     }
 }
+
+
+extension LegacyRecommendationFacadeTests {
+    @Test func outdoorMinutesParsesCompositeDecimalAndAbbreviatedUnits() {
+        let fixture = input(items: [])
+        let cases: [(String, Int)] = [
+            ("1小时30分钟", 90),
+            ("2小时15分钟", 135),
+            ("0小时30分钟", 30),
+            ("1小时60分钟", 120),
+            ("1.5小时", 90),
+            ("0.5小时", 30),
+            ("1.25小时", 75),
+            ("1.75小时", 105),
+            ("2.5小时", 150),
+            ("1h", 60),
+            ("1.5h", 90),
+            ("30m", 30),
+            ("1h30m", 90),
+            ("2h15m", 135),
+            ("0.5h", 30),
+            ("1hour30min", 90),
+            ("1 hour 30 minutes", 90),
+            ("户外步行30分钟", 30),
+            ("30分钟", 30)
+        ]
+
+        for (phrase, expected) in cases {
+            let request = LegacyStylingInputAdapter.request(
+                from: fixture, commuteLength: nil, outdoorTime: phrase
+            )
+            #expect(request.lifestyle.expectedOutdoorExposureMinutes == expected)
+        }
+    }
+
+    @Test func outdoorMinutesRetainsCapsNilFallbackAndOutdoorSourcePrecedence() {
+        let fixture = input(items: [])
+        let cappedComposite = LegacyStylingInputAdapter.request(
+            from: fixture, commuteLength: nil, outdoorTime: "30小时15分钟"
+        )
+        let extremeHours = LegacyStylingInputAdapter.request(
+            from: fixture, commuteLength: nil, outdoorTime: "\\(Int.max)小时"
+        )
+        let invalidOutdoor = LegacyStylingInputAdapter.request(
+            from: fixture, commuteLength: "90", outdoorTime: "无法识别"
+        )
+        let missing = LegacyStylingInputAdapter.request(
+            from: fixture, commuteLength: nil, outdoorTime: nil
+        )
+        let blank = LegacyStylingInputAdapter.request(
+            from: fixture, commuteLength: nil, outdoorTime: "   "
+        )
+
+        #expect(cappedComposite.lifestyle.expectedOutdoorExposureMinutes == 1440)
+        #expect(extremeHours.lifestyle.expectedOutdoorExposureMinutes == 1440)
+        #expect(invalidOutdoor.lifestyle.expectedOutdoorExposureMinutes == nil)
+        #expect(missing.lifestyle.expectedOutdoorExposureMinutes == nil)
+        #expect(blank.lifestyle.expectedOutdoorExposureMinutes == nil)
+    }
+}

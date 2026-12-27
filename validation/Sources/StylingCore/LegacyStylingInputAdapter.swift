@@ -325,11 +325,42 @@ enum LegacyStylingInputAdapter {
     }
 
     private static func outdoorMinutes(in source: String) -> Int? {
-        let digits = source.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
-        guard let value = digits.first, value > 0 else { return nil }
-        if source.contains("小时") || source.lowercased().contains("hour") {
-            return value >= 24 ? 1440 : min(1440, value * 60)
+        let pattern = #"([0-9]+(?:\.[0-9]+)?)\s*(小时|hour(?:s)?|h|分钟|min(?:ute)?s?|m)"#
+        guard let expression = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
+            return nil
         }
+        let fullRange = NSRange(source.startIndex..<source.endIndex, in: source)
+        let matches = expression.matches(in: source, range: fullRange)
+
+        if !matches.isEmpty {
+            var totalMinutes = 0
+            for match in matches {
+                guard let numberRange = Range(match.range(at: 1), in: source),
+                      let unitRange = Range(match.range(at: 2), in: source),
+                      let amount = Double(source[numberRange]),
+                      amount.isFinite, amount > 0 else {
+                    return nil
+                }
+                if numberRange.lowerBound > source.startIndex {
+                    let previous = source[source.index(before: numberRange.lowerBound)]
+                    guard previous != "-", previous != "−", previous != "." else { return nil }
+                }
+
+                let unit = source[unitRange].lowercased()
+                let isHour = unit == "小时" || unit == "h" || unit.hasPrefix("hour")
+                let converted = isHour ? amount * 60 : amount
+                guard converted.isFinite else { return 1440 }
+                let rounded = converted.rounded()
+                if rounded >= Double(1440 - totalMinutes) {
+                    return 1440
+                }
+                totalMinutes += Int(rounded)
+            }
+            return totalMinutes > 0 ? min(1440, totalMinutes) : nil
+        }
+
+        let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let value = Int(trimmed), value > 0 else { return nil }
         return min(1440, value)
     }
 
