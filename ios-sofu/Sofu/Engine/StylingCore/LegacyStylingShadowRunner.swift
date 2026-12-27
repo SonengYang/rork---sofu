@@ -105,3 +105,46 @@ struct LegacyStylingShadowRunner: Sendable {
         return result
     }
 }
+
+extension LegacyStylingShadowRunner {
+    /// Read-only rehearsal for a single planning snapshot. Never persist or adopt this
+    /// output without checking live inputs again. Professional scores are not SixScore.
+    func preflight(
+        plan: DayPlan, input: FiveInput, profile: Profile,
+        dna: StyleDNA? = nil, taste: TasteProfile? = nil,
+        explicitStyleBoundaries: [String] = [], commuteMode: String? = nil,
+        commuteLength: String? = nil, outdoorTime: String? = nil
+    ) async throws -> [(choice: Curation, items: [Item], candidate: StylingCandidate, evaluation: StylingEvaluation)] {
+        guard !plan.worn, plan.date == input.dateKey, plan.occasion == input.occasion,
+              plan.effectiveIntent == input.intent, plan.occasionText == input.occasionText,
+              plan.lockedItemId == input.lockedItemId,
+              Set(input.items.map(\.id)).count == input.items.count else { return [] }
+
+        let wardrobe = LegacyItemAdapter.snapshot(input.items)
+        let result = try await run(
+            wardrobe: wardrobe, input: input, profile: profile, dna: dna, taste: taste,
+            explicitStyleBoundaries: explicitStyleBoundaries, commuteMode: commuteMode,
+            commuteLength: commuteLength, outdoorTime: outdoorTime, requestedLookCount: 2
+        )
+        let available = Set(wardrobe.candidatePool.map(\.id)).subtracting(input.avoid)
+        let rejected = Set((Array(input.excluding) + (plan.rejected ?? [])).map { $0.sorted() })
+        return result.candidates.compactMap { candidate in
+            let ids = candidate.garmentIDs
+            guard ids.allSatisfy(available.contains),
+                  input.lockedItemId.map({ ids.contains($0) }) ?? true,
+                  !rejected.contains(ids.sorted()),
+                  let originals = Self.resolveItems(for: candidate, from: input.items),
+                  let evaluation = result.evaluations.first(where: { $0.candidateID == candidate.id }),
+                  !evaluation.hasHardViolation, evaluation.weightedScore.isFinite else { return nil }
+            let core = originals.filter { $0.slot != .bag && $0.slot != .acc }
+            guard core.contains(where: { $0.slot == .shoes }),
+                  core.contains(where: { $0.isOnePiece }) ||
+                    (core.contains(where: { $0.slot == .top }) && core.contains(where: { $0.slot == .bottom })),
+                  !rejected.contains(core.map(\.id).sorted()) else { return nil }
+            let items = Layering.wearOrder(originals)
+            let choice = Curation(ids: items.map(\.id), reason: evaluation.reason ?? candidate.explanation,
+                                  finishing: [], byAI: false)
+            return (choice, items, candidate, evaluation)
+        }
+    }
+}
