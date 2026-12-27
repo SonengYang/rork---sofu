@@ -75,7 +75,9 @@ enum StylingPersonalFitEvaluator {
 
         // Garment-specific fit/length recommendations are only generated when the user
         // has an explicit silhouette preference and the corresponding field is confirmed.
-        let preferredSilhouettes = preferences.preferredSilhouettes
+        let preferredSilhouettes = preferences.preferredSilhouettes.filter {
+            !normalized($0).isEmpty
+        }
         if !preferredSilhouettes.isEmpty {
             for garment in garments {
                 let fit = known(garment, "fit") ? garment.fit : nil

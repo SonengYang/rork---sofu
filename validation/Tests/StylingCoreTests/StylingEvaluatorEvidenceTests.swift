@@ -303,6 +303,32 @@ extension StylingEvaluatorEvidenceTests {
         ).isEmpty)
     }
 
+    @Test func silhouettePreferencesIgnoreEmptyAndWhitespaceOnlyEntries() {
+        let fit = garment(
+            "silhouette-preference-fit", role: .top, fit: "relaxed",
+            confirmedFields: ["fit"]
+        )
+
+        let emptyOnly = personalFit(
+            [fit],
+            preferences: StylingPreferenceProfile(preferredSilhouettes: ["", "  "])
+        )
+        #expect(emptyOnly.contains {
+            $0.id.hasPrefix("personal-fit-silhouette-preference-")
+        } == false)
+
+        let mixed = personalFit(
+            [fit],
+            preferences: StylingPreferenceProfile(preferredSilhouettes: ["", "relaxed"])
+        )
+        let preference = mixed.first {
+            $0.id == "personal-fit-silhouette-preference-silhouette-preference-fit"
+        }
+        #expect(preference?.preferenceFacts == ["relaxed"])
+        #expect(preference?.preferenceFacts.contains("") == false)
+        #expect(preference?.preferenceFacts.contains("  ") == false)
+    }
+
     @Test func personalPreferenceAndHistoricalFitRemainSeparateEvidenceSources() {
         let fit = garment(
             "separate-fit-sources", role: .top, fit: "relaxed",
