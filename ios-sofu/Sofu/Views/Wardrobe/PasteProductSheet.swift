@@ -9,6 +9,7 @@ struct PasteProductSheet: View {
     @State private var text = ""
     @State private var reading = false
     @State private var error: String?
+    @State private var manual: Item?
     @State private var product: SharedProduct?
     @State private var draft: Item?
     @State private var brand: BrandEntry?
@@ -32,6 +33,7 @@ struct PasteProductSheet: View {
         let id = UUID()
         let url: URL
         let platform: String
+        var title = ""
         var item: Item?
         var photo: UIImage?
         var failed: String?
@@ -88,6 +90,10 @@ struct PasteProductSheet: View {
                     }
             }
         }
+        .sheet(item: $manual) { item in
+            ManualWishReview(item: item, picture: batch.first(where: { $0.id.uuidString == item.id })?.photo ?? photo,
+                             onConfirm: finishManual)
+        }
         .alert("用照片识别尺码表？", isPresented: $askChartConsent) {
             Button("不用", role: .cancel) {}
             Button("同意") {
@@ -122,6 +128,12 @@ struct PasteProductSheet: View {
             TextField("粘贴分享文字或链接", text: $text, axis: .vertical)
                 .font(.system(size: 15))
                 .lineLimit(3...6)
+                .disabled(reading)
+                .onChange(of: text) { _, _ in
+                    product = nil
+                    photo = nil
+                    error = nil
+                }
                 .focused($focused)
                 .card(padding: 14)
 
@@ -148,6 +160,9 @@ struct PasteProductSheet: View {
                     .font(.system(size: 14))
                     .foregroundStyle(Color(hex: 0x9A3B2E))
                     .fixedSize(horizontal: false, vertical: true)
+                if let product {
+                    Button("手动补充商品信息") { startManual(product) }
+                }
             }
         }
     }
@@ -362,6 +377,8 @@ struct PasteProductSheet: View {
                             .foregroundStyle(Palette.ink)
                             .lineLimit(2)
                     } else if let failed = row.failed {
+                        Button(row.title.isEmpty ? row.url.absoluteString : row.title) { openProduct(row.url) }
+                            .lineLimit(2)
                         Text(failed)
                             .font(.system(size: 14))
                             .foregroundStyle(Color(hex: 0x9A3B2E))
@@ -378,7 +395,12 @@ struct PasteProductSheet: View {
                     }
                 }
                 Spacer()
-                if row.done {
+                if row.failed != nil {
+                    Button("手填") {
+                        startManual(SharedProduct(url: row.url, title: row.title, platform: row.platform), rowID: row.id)
+                    }
+                    .disabled(reading)
+                } else if row.done {
                     if row.added {
                         Image(systemName: "checkmark")
                             .font(.system(size: 14, weight: .semibold))
@@ -396,13 +418,45 @@ struct PasteProductSheet: View {
     }
 
     private func addBatchRow(_ row: BatchRow) {
-        guard let item = row.item else { return }
+        guard let current = batch.first(where: { $0.id == row.id }), !current.added,
+              let item = current.item else { return }
         let b = store.brand(for: item)
         let advice = store.sizeAdvice(for: item, brand: b)
-        _ = store.addWish(item, image: row.photo, advice: advice)
+        _ = store.addWish(item, image: current.photo, advice: advice)
         if let i = batch.firstIndex(where: { $0.id == row.id }) {
             withAnimation(.smooth) { batch[i].added = true }
         }
+    }
+
+    private func startManual(_ product: SharedProduct, rowID: UUID? = nil) {
+        guard manual == nil, !reading else { return }
+        var item = AddItemSheet.manualReviewDraft
+        item.id = (rowID ?? UUID()).uuidString
+        item.owned = false
+        item.name = product.title
+        item.link = product.url?.absoluteString
+        manual = item
+    }
+
+    private func finishManual(_ item: Item) {
+        guard manual?.id == item.id, ItemReviewForm.canSubmit(item, manual: true) else { return }
+        var value = item
+        value.name = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        value.img = "symbol:\(item.slot.symbol)"
+        if batch.isEmpty {
+            guard product?.url?.absoluteString == value.link, wishId == nil else { return }
+            let match = store.brand(for: value)
+            brand = match
+            advice = store.sizeAdvice(for: value, brand: match)
+            draft = value
+            error = nil
+        } else {
+            guard let i = batch.firstIndex(where: { $0.id.uuidString == value.id }),
+                  batch[i].failed != nil, !batch[i].added, batch[i].url.absoluteString == value.link else { return }
+            batch[i].item = value
+            batch[i].failed = nil
+        }
+        manual = nil
     }
 
     // MARK: Bottom
@@ -494,6 +548,10 @@ struct PasteProductSheet: View {
         let page = await fetchPage(p)
         var title = page?.title ?? ""
         if title.count < 4, let fetched = await ShareParser.fetchTitle(row.url) { title = fetched }
+        r.title = title
+        if let first = page?.images.first, let img = await ProductFetcher.download(first) {
+            r.photo = await Cutout.make(img)
+        }
         guard title.count >= 2 else {
             r.failed = "没读到商品名"
             return r
@@ -504,11 +562,8 @@ struct PasteProductSheet: View {
             var item = SofuStore.draft(from: guess, product: p)
             if item.name.trimmingCharacters(in: .whitespaces).isEmpty { item.name = item.slot.label }
             r.item = item
-            if let first = page?.images.first, let img = await ProductFetcher.download(first) {
-                r.photo = await Cutout.make(img)
-            }
         } catch {
-            r.failed = "这件没认出来，可以点进商品页手动记"
+            r.failed = "未识别，请手填"
         }
         return r
     }
@@ -537,7 +592,10 @@ struct PasteProductSheet: View {
     }
 
     private func recognize() async {
+        guard !reading, manual == nil, draft == nil, batch.isEmpty else { return }
         focused = false
+        product = nil
+        photo = nil
         let links = ShareParser.allLinks(text)
         if links.count >= 2 {
             await runBatch(links)
@@ -554,14 +612,16 @@ struct PasteProductSheet: View {
         if p.title.count < 4, let url = p.url, let fetched = await ShareParser.fetchTitle(url) {
             p.title = fetched
         }
-        guard p.title.count >= 2 else {
-            error = "没读到商品名。也可以直接打几个字，比如“优衣库 圆领羊毛衫 灰色”。"
-            return
-        }
         async let picture: UIImage? = {
             guard let first = page?.images.first, let img = await ProductFetcher.download(first) else { return nil }
             return await Cutout.make(img)
         }()
+        guard p.title.count >= 2 else {
+            product = p
+            photo = await picture
+            error = "未读到商品名，请补充名称和属性。"
+            return
+        }
         do {
             let guess = try await ProductRecognizer.fromTitle(p.title, actionId: UUID().uuidString)
             let item = SofuStore.draft(from: guess, product: p)
@@ -578,7 +638,8 @@ struct PasteProductSheet: View {
             _ = await picture
             error = "这件看起来不是衣服、鞋、包或配饰。"
         } catch {
-            _ = await picture
+            product = p
+            photo = await picture
             self.error = (error as? LocalizedError)?.errorDescription ?? "暂时没认出来，稍后再试一次。"
         }
     }
@@ -605,6 +666,39 @@ struct PasteProductSheet: View {
             chartNote = "这张图里没找到尺码表。"
         } catch {
             chartNote = (error as? LocalizedError)?.errorDescription ?? "没读出来，稍后再试。"
+        }
+    }
+}
+
+private struct ManualWishReview: View {
+    @State private var draft: Item
+    let picture: UIImage?
+    let onConfirm: (Item) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    init(item: Item, picture: UIImage?, onConfirm: @escaping (Item) -> Void) {
+        _draft = State(initialValue: item)
+        self.picture = picture
+        self.onConfirm = onConfirm
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                if let picture {
+                    Image(uiImage: picture).resizable().scaledToFit().frame(height: 140)
+                }
+                ItemReviewForm(draft: $draft).padding()
+            }
+            .navigationTitle("补充商品信息")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("确认") { onConfirm(draft) }
+                        .disabled(!ItemReviewForm.canSubmit(draft, manual: true))
+                }
+            }
         }
     }
 }
