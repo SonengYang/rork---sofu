@@ -311,7 +311,7 @@ struct StyleCritic: Sendable {
             let visibleGarmentIDs = Set(referencedImages.flatMap(\.garmentIDs))
             let supportedIDs = validIDs.filter { id in
                 guard let item = evidenceByID[id],
-                      item.dimension == nil || item.dimension == dimension else { return false }
+                      item.dimension == nil || item.dimension == dimension || item.dimension == .overallHarmony else { return false }
                 if item.source == .visualReference { return true }
                 return !item.garmentIDs.isEmpty && Set(item.garmentIDs).isSubset(of: visibleGarmentIDs)
             }
