@@ -175,8 +175,10 @@ enum StylingOutfitAestheticEvaluator {
         if cueFamilies.count >= 2 && !allCues.isEmpty {
             let direction = normalized(candidate.styleDirection)
             let preferred = preferences.preferredStyleFamilies.map(normalized)
-            let directionSupported = allCues.contains { $0 == direction || direction.contains($0) || $0.contains(direction) }
-                || preferred.contains(direction)
+            let directionSupported = !direction.isEmpty && (
+                allCues.contains { $0 == direction || direction.contains($0) || $0.contains(direction) }
+                    || preferred.contains(direction)
+            )
             result.append(make(
                 id: "outfit-style-fusion",
                 domain: "styleFusion",

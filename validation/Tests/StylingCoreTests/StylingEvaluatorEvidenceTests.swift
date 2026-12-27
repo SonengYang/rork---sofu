@@ -209,6 +209,40 @@ struct StylingEvaluatorEvidenceTests {
         #expect(unconfirmedThickness == nil)
     }
 
+    @Test func outfitStyleFusionRequiresNonEmptyDirectionForPositiveConnection() {
+        let top = garment(
+            "direction-top", role: .top, styleCues: ["极简"], confirmedFields: ["style"]
+        )
+        let bottom = garment(
+            "direction-bottom", role: .bottom, styleCues: ["复古"], confirmedFields: ["style"]
+        )
+
+        func fusion(direction: String) -> StylingOutfitAestheticEvidence? {
+            StylingOutfitAestheticEvaluator.evaluate(
+                candidate: StylingCandidate(
+                    garmentIDs: [top.id, bottom.id], styleDirection: direction
+                ),
+                garments: [top, bottom], body: nil,
+                preferences: StylingPreferenceProfile(), profileEvidence: []
+            ).first { $0.id == "outfit-style-fusion" }
+        }
+
+        let emptyDirection = fusion(direction: "")
+        #expect(emptyDirection?.explanation.contains("可作为混搭观察") == true)
+        #expect(emptyDirection?.explanation.contains("建立联系") == false)
+
+        let whitespaceDirection = fusion(direction: "  \n ")
+        #expect(whitespaceDirection?.explanation.contains("可作为混搭观察") == true)
+        #expect(whitespaceDirection?.explanation.contains("建立联系") == false)
+
+        let matchedDirection = fusion(direction: "极简")
+        #expect(matchedDirection?.explanation.contains("建立联系") == true)
+
+        let unmatchedDirection = fusion(direction: "运动")
+        #expect(unmatchedDirection?.explanation.contains("可作为混搭观察") == true)
+        #expect(unmatchedDirection?.explanation.contains("建立联系") == false)
+    }
+
     @Test func outfitStyleFusionAndProfileContinuityRemainEvidenceOnly() {
         let top = garment("fusion-top", role: .top, styleCues: ["极简"])
         let bottom = garment("fusion-bottom", role: .bottom, styleCues: ["复古"])
