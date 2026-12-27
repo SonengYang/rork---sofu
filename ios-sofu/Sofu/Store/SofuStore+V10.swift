@@ -390,12 +390,33 @@ extension SofuStore {
         tryOnImage(choiceTryOnKey(curation))
     }
 
-    /// 只有点按钮才调。同一套已画过直接返回已有图（generateTryOn 内有守卫）。
-    func generateChoiceTryOn(_ curation: Curation) async {
-        guard let plan else { return }
-        let outfit = curation.ids.compactMap { itemsById[$0] }
-        await generateTryOn(items: outfit, key: choiceTryOnKey(curation), occasion: plan.occasion, pack: curation.pack)
-        logWrite("tryon \(displayKey) \(curation.ids.sorted().joined(separator: ","))")
+    /// 缓存中的候选必须仍能按原 ID 完整还原，不能用残缺清单试穿或学习。
+    func liveChoiceItems(_ choice: Curation, index: Int, expected: DayPlan?) -> [Item]? {
+        guard let plan, plan == expected, plan.date == displayKey, !plan.worn, plan.picked != true,
+              choices.indices.contains(index), choices[index] == choice, !choice.ids.isEmpty else { return nil }
+        if let locked = plan.lockedItemId, !choice.ids.contains(locked) { return nil }
+        let skip = Set(v11.skipped[plan.date] ?? [])
+        let map = itemsById
+        let outfit = choice.ids.compactMap { map[$0] }
+        guard outfit.count == choice.ids.count,
+              outfit.allSatisfy({ Self.usable($0, skip: skip) }) else { return nil }
+        return outfit
+    }
+
+    /// 返回值只表示仍可选定。正常出图失败时保留原来的选定、重试流程。
+    func generateChoiceTryOn(_ curation: Curation, index: Int, expected: DayPlan?) async -> Bool {
+        guard let expected, let outfit = liveChoiceItems(curation, index: index, expected: expected),
+              state.portraitConsent == true else { return false }
+        let profile = state.profile
+        func current() -> Bool {
+            state.portraitConsent == true && state.profile == profile &&
+                liveChoiceItems(curation, index: index, expected: expected) == outfit
+        }
+        await generateTryOn(items: outfit, key: choiceTryOnKey(curation), occasion: expected.occasion,
+                            pack: curation.pack, stillCurrent: current)
+        guard current() else { return false }
+        logWrite("tryon \(expected.date) \(curation.ids.sorted().joined(separator: ","))")
+        return true
     }
 
     /// 发型/妆容特写手动入口

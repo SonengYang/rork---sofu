@@ -655,6 +655,7 @@ final class SofuStore {
         let key = curationKey(plan)
         guard let sets = state.choiceSets[key], sets.indices.contains(index) else { return }
         let chosen = sets[index]
+        guard liveChoiceItems(chosen, index: index, expected: plan) != nil else { return }
         plan.baseItemIds = chosen.ids
         plan.pack = chosen.pack
         plan.overrides = [:]
@@ -1323,8 +1324,9 @@ final class SofuStore {
         }
     }
 
-    func generateTryOn(items: [Item], key: String, occasion: Occasion, pack: AccPack? = nil) async {
-        guard tryOnReady, !items.isEmpty, state.tryOns[key] == nil, !generatingTryOns.contains(key) else { return }
+    func generateTryOn(items: [Item], key: String, occasion: Occasion, pack: AccPack? = nil,
+                       stillCurrent: () -> Bool = { true }) async {
+        guard stillCurrent(), tryOnReady, !items.isEmpty, state.tryOns[key] == nil, !generatingTryOns.contains(key) else { return }
         // 8.0: the same clothes were already drawn on another day — show that picture, no new image.
         if let kept = reusableTryOn(for: key) {
             state.tryOns[key] = kept
@@ -1362,17 +1364,18 @@ final class SofuStore {
                                                             height: state.profile.height, weight: state.profile.weight,
                                                             outfit: items),
                                                           avoid: TryOnDetail.avoid(usedPack))
-            guard state.portraitConsent == true,
+            guard stillCurrent(), state.portraitConsent == true,
                   state.profile.portraitVersion == portraitVersion,
                   Array(state.profile.bodyPhotos.prefix(3)) == portraitRefs else { return }
             let fixed = await ColorCalibrator.calibrateOutfit(image, pieces: Self.calibrationPieces(items))
-            guard state.portraitConsent == true,
+            guard stillCurrent(), state.portraitConsent == true,
                   state.profile.portraitVersion == portraitVersion,
                   Array(state.profile.bodyPhotos.prefix(3)) == portraitRefs else { return }
             guard let ref = Self.saveImage(fixed, prefix: "tryon") else { return }
             state.tryOns[key] = ref
             pruneTryOns()
         } catch {
+            guard stillCurrent() else { return }
             tryOnFailed.insert(key)
             #if DEBUG
             print("tryon_failed \(error.localizedDescription)")

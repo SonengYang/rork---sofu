@@ -452,7 +452,12 @@ struct TodayView: View {
                 .font(.serif(22))
                 .foregroundStyle(Palette.ink)
             ForEach(Array(store.choices.enumerated()), id: \.offset) { index, choice in
-                eveningChoiceCard(choice, index: index)
+                if store.liveChoiceItems(choice, index: index, expected: store.plan) != nil {
+                    eveningChoiceCard(choice, index: index)
+                } else {
+                    Text("这套有单品已不可用，请在上方重新搭配。")
+                        .font(.subheadline).foregroundStyle(Palette.secondary)
+                }
             }
         }
         .sensoryFeedback(.selection, trigger: pickedIndex)
@@ -561,12 +566,17 @@ struct TodayView: View {
             }
             // 任务三：只有点这个按钮才画上身图；画完再选定这套。
             Button {
-                guard tryOnLoadingChoice == nil else { return }
+                guard tryOnLoadingChoice == nil,
+                      store.liveChoiceItems(choice, index: index, expected: plan) == outfit else { return }
                 if store.tryOnReady && !hasImage {
                     tryOnLoadingChoice = index
                     Task {
-                        await store.generateChoiceTryOn(choice)
+                        let valid = await store.generateChoiceTryOn(choice, index: index, expected: plan)
                         tryOnLoadingChoice = nil
+                        guard valid, store.liveChoiceItems(choice, index: index, expected: plan) == outfit else {
+                            toast = "搭配或资料已变化，请重新选择"
+                            return
+                        }
                         withAnimation(.smooth) { pickedIndex = index; store.pickChoice(index) }
                         if store.choiceTryOnImage(choice) == nil { toast = "上身图没生成出来，已先帮你选定这套，可在下方重试" }
                     }
@@ -587,6 +597,7 @@ struct TodayView: View {
                 }
                 Spacer()
                 Button("只选定，不画图") {
+                    guard store.liveChoiceItems(choice, index: index, expected: plan) == outfit else { return }
                     withAnimation(.smooth) { pickedIndex = index; store.pickChoice(index) }
                 }
                 .font(.system(size: 13, weight: .medium))
