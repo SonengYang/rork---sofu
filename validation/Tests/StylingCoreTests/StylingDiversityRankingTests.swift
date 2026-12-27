@@ -282,6 +282,8 @@ struct StylingDiversityRankingTests {
         #expect((adjustment?.amount ?? 0) > 0)
         #expect((adjustment?.amount ?? 0) <= 0.25)
         #expect(adjustment?.reason.contains("正向偏好不产生排序奖励") == true)
+        #expect(adjustment?.reason.contains("\\(") == false)
+        #expect(adjustment?.reason.contains("0.25") == true)
     }
 
     @Test func positivePreferenceDoesNotCreateAnAdditiveRankingReward() {

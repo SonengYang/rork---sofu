@@ -250,7 +250,7 @@ struct StylingCandidateRanker: StylingCandidateRanking {
                 candidateID: candidate.id,
                 kind: .feedbackPreference,
                 amount: feedbackPenalty,
-                reason: "负向用户偏好作为独立软证据先于多样性调整应用；仅在规则质量带宽内生效，惩罚上限为 \\(safeMaximumFeedbackPenalty) 分；正向偏好不产生排序奖励。"
+                reason: "负向用户偏好作为独立软证据先于多样性调整应用；仅在规则质量带宽内生效，惩罚上限为 \(safeMaximumFeedbackPenalty) 分；正向偏好不产生排序奖励。"
             ))
         }
         let repeatAdjustment = recentRepeatAdjustment(for: candidate, request: request)
