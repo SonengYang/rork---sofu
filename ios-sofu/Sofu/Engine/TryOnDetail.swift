@@ -45,11 +45,19 @@ nonisolated enum TryOnDetail {
     /// 把存档里的中文袋子建议转成英文生图词；老存档同样适用。没有鞋就不写。
     static func sockPrompt(_ advice: String, items: [Item]) -> String? {
         guard items.contains(where: { $0.slot == .shoes }) else { return nil }
+        // 试穿只呈现首选，旧存档没有分隔符时仍使用原建议。
+        let advice = advice.components(separatedBy: "；备选")[0]
         let socks: String
         if advice.contains("隐形") { socks = "no-show invisible socks, ankles bare between the hem and the shoes" }
-        else if advice.contains("打底袜") { socks = "thick opaque black tights covering the legs" }
+        else if advice.contains("打底袜") { socks = advice.contains("鞋同色") ? "thick opaque tights matching the shoes" : "thick opaque tights covering the legs" }
         else if advice.contains("裸色丝袜") && !advice.contains("黑丝") { socks = "sheer nude stockings" }
         else if advice.contains("黑丝") { socks = "sheer black stockings" }
+        else if advice.contains("酒红中筒袜") { socks = "burgundy mid-calf socks" }
+        else if advice.contains("深灰中筒袜") { socks = "dark grey mid-calf socks" }
+        else if advice.contains("白色中筒袜") { socks = "white mid-calf socks" }
+        else if advice.contains("鞋同色中筒袜") { socks = "mid-calf socks matching the shoes, covering the ankles" }
+        else if advice.contains("上衣同色的中筒袜") { socks = "mid-calf socks matching the top" }
+        else if advice.contains("包同色的中筒袜") { socks = "mid-calf socks matching the bag" }
         else if advice.contains("彩色袜") { socks = "colourful crew socks (burgundy or klein blue) peeking above the shoes as an accent" }
         else if advice.contains("中筒袜") { socks = "mid-calf crew socks in a colour echoing the top or bag, visible above the shoes" }
         else if advice.contains("黑色或深灰") { socks = "black or dark grey socks" }

@@ -473,37 +473,46 @@ nonisolated enum SockAdvisor {
         let bottom = items.first { $0.isOnePiece } ?? items.first { $0.slot == .bottom }
         let formal = [.interview, .business, .client, .wedding].contains(occasion)
         let casualish = occasion == .casual || occasion == .date || sporty
-        // 1. 长短
-        if let b = bottom, ItemAttrs.isPants(b), ItemAttrs.resolve(b).legLength == "cropped" {
-            return "九分裤露出脚踝，配一双隐形船袜或低帮短袜最干净。"
+        func alternate(_ item: Item?, _ suggestion: String) -> String {
+            guard let item, ColorScience.isValidHex(item.color), ColorScience.isValidHex(shoes.color),
+                  item.color.lowercased() != shoes.color.lowercased() else { return "。" }
+            return "；备选" + suggestion + "。"
         }
-        if let b = bottom, isShortBottom(b) {
-            let w = warmest ?? 20
+        if let b = bottom, ItemAttrs.isPants(b), ItemAttrs.resolve(b).legLength == "cropped" {
+            if let warmest, warmest > 12 {
+                return "九分裤配鞋同色隐形船袜，露出脚踝；备选鞋同色低帮短袜。"
+            }
+            return "九分裤配鞋同色中筒袜，盖住脚踝；备选裤同色及膝袜。"
+        }
+        if let b = bottom, isShortBottom(b), let w = warmest {
             if !male {
-                if w <= 12 { return "天冷风大，搭配厚打底袜护住膝盖又显腿细。" }
+                if w <= 12 { return "短款下装配鞋同色连裤厚打底袜，减少露肤" + alternate(b, "下装同色连裤厚打底袜") }
                 if w <= 22 {
-                    return formal ? "正式场合配一双裸色丝袜，得体又多一分女人味。"
-                        : "配一双透肤黑丝或裸色丝袜，增加一点女人味。"
+                    return formal ? "正式场合配裸色丝袜（连裤）；备选透肤黑丝（连裤）。"
+                        : "短款下装配透肤黑丝（连裤）；备选裸色丝袜（连裤）。"
                 }
             }
-            if casualish && w > 12 { return "短款下装配一双中筒袜，休闲又有活力。" }
+            if casualish && w > 12 { return "短款下装配鞋同色中筒袜" + alternate(b, "下装同色中筒袜") }
         }
-        // 2. 颜色
         let garments = items.filter { [.top, .bottom, .outer].contains($0.slot) || $0.isOnePiece }
-        let plain = !garments.isEmpty && garments.allSatisfy { chroma($0) < 15 }
+        let plain = !garments.isEmpty && garments.allSatisfy { ColorScience.isValidHex($0.color) && chroma($0) < 15 }
         if plain && (occasion == .casual || occasion == .date) {
-            let ref = items.first(where: { $0.slot == .bag && chroma($0) >= 15 })
-            return "整套是素色，配一双" + (ref.map { "和\($0.name)呼应的" } ?? "") + "彩色袜（比如酒红、克莱因蓝）做个小亮点。"
+            if let bag = items.first(where: { $0.slot == .bag && chroma($0) >= 15 }) {
+                return "素色衣服配与包同色的中筒袜" + alternate(bag, "鞋同色中筒袜")
+            }
+            return "素色搭配用彩色袜点缀，首选酒红中筒袜；备选克莱因蓝中筒袜。"
         }
-        if isSneaker(shoes), casualish {
-            return "建议搭配一双和上衣或包同色系的中筒袜，整体更呼应。"
+        if isSneaker(shoes), casualish,
+           let ref = items.first(where: { $0.slot == .top }) ?? items.first(where: { $0.slot == .bag }) {
+            let label = ref.slot == .top ? "上衣" : "包"
+            return "运动鞋配与\(label)同色的中筒袜" + alternate(ref, "鞋同色中筒袜")
         }
         let shoeL = lab(shoes).l
         if let b = bottom, !isShortBottom(b), lab(b).l < 35, shoeL < 35 {
-            return "深色裤配深色鞋，袜子选黑色或深灰，腿部线条更顺畅。"
+            return "深色下装配深色鞋，首选深灰中筒袜；备选黑色中筒袜。"
         }
-        if shoeL > 75 { return "浅色鞋配白色或米色袜子，过渡更自然。" }
-        return "建议搭配一双与你鞋子同色的袜子，腿部线条更顺畅。"
+        if shoeL > 75 { return "浅色鞋配白色中筒袜；备选米色中筒袜。" }
+        return "建议穿鞋同色中筒袜" + alternate(bottom, "下装同色中筒袜")
     }
 }
 
