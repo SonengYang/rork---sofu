@@ -22,7 +22,9 @@ for id in ["one","two","wet","legacy"] {
  store.state.items.append(Item(id:id,name:id,slot:.top,color:"#111111",colorName:"黑",tone:.neutral,isAccent:false,style:[],tags:[],formality:2,minTemp:1,maxTemp:25,owned:true,img:""))
 }
 store.toHamper(["one","two","wet"])
-store.sendToWash(["one","two","wet"],now:t)
+store.sendToWash(["one","two"],now:t)
+precondition(store.hamperItems.map(\\.id)==["wet"] && !store.hamperItems[0].inRecPool)
+store.sendToWash(["wet"],now:t)
 store.state.items[3].status = .washing
 store.releaseWashed(now:t.addingTimeInterval(49*3600))
 guard store.washingItems.count == 4, store.washingItems.allSatisfy({!$0.inRecPool && $0.washStartTime != nil}) else {print("FAIL automatic release");exit(1)}

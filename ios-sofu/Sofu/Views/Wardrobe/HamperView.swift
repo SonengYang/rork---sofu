@@ -101,7 +101,8 @@ struct HamperView: View {
                 toast = "\(back.map { "【\($0.name)】" }.joined(separator: "")) 请检查是否已洗好晾干"
             }
         }
-        .confirmationDialog("退出后，脏衣篓里的衣服都会放回衣橱", isPresented: $askExit, titleVisibility: .visible) {
+        .confirmationDialog("如何处理待洗衣物？", isPresented: $askExit, titleVisibility: .visible) {
+            Button("保留待洗并退出") { dismiss() }
             Button("全部放回衣橱并退出") { exit() }
             Button("继续勾选", role: .cancel) {}
         } message: {
@@ -175,7 +176,7 @@ struct HamperView: View {
     private func footer(dirty: [Item]) -> some View {
         VStack(spacing: 8) {
             if !dirty.isEmpty {
-                Text("没勾选的会放回衣橱，继续参与推荐")
+                Text("未勾选的保留待洗，点“还能再穿”放回衣橱")
                     .font(.system(size: 12))
                     .foregroundStyle(Palette.secondary)
             }
@@ -193,7 +194,7 @@ struct HamperView: View {
                 .buttonStyle(PressableStyle())
                 Button {
                     let n = picked.count
-                    store.confirmHamper(washing: picked)
+                    store.sendToWash(Array(picked))
                     tick += 1
                     picked = []
                     toast = "已送去清洗 \(n) 件，晾干后请确认"

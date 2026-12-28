@@ -172,6 +172,8 @@ extension SofuStore {
             var applied: [String: Int] = [:]
             for (id, v) in add {
                 guard let i = state.items.firstIndex(where: { $0.id == id }) else { continue }
+                // A wear estimate must never take ownership of an existing manual care state.
+                guard state.items[i].status == .clean else { continue }
                 let old = state.items[i].dirt ?? 0
                 let new = min(100, old + v)
                 applied[id] = new - old

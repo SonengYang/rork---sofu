@@ -145,7 +145,7 @@ nonisolated struct Item: Codable, Identifiable, Hashable, Sendable {
     // 任务一：衣物新字段（可空，老衣橱照常解码）
     var material: String?      // 材质，如 棉 / 羊毛 / 真丝；空着时读 fabric
     var inHamper: Bool?        // 脏衣篓：穿过待洗，不进推荐
-    // 任务四：开始洗护的时间（Unix 秒），满 48 小时自动回到干净
+    // 任务四：开始洗护的时间（Unix 秒），满 48 小时提醒检查，确认干燥后可穿
     var washStartTime: Double?
     // 任务六：“今天不想穿”累计 3 次 → 不再推荐（详情页可恢复）
     var userDisliked: Bool?

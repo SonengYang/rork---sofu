@@ -64,6 +64,9 @@ check(h.state.logs.map({$0.date})==["past"] && h.state.items[0].dirt==85 && h.st
 h.toggleWear()
 print("signals",once.signals,h.state.taste.signals,"feedback",h.count)
 check(once==h.state.taste && h.count==1 && h.state.logs.count==2,"reconfirm")
+let manual=Home(); manual.state.items[0].status = .dirty
+manual.settleDirt("today",plan:DayPlan(),worn:true);manual.settleDirt("today",plan:DayPlan(),worn:false)
+check(manual.state.items[0].status == .dirty,"manual hamper survives undo")
 let j=Home(), k=Home()
 j.toggleWear();j.independent();j.toggleWear();k.independent()
 check(j.state.taste==k.state.taste && j.count==k.count,"independent feedback")
