@@ -58,30 +58,68 @@ final class CloudSync {
     var isChoosing: Bool { if case .choosing = phase { true } else { false } }
     var isRestoring: Bool { if case .restoring = phase { true } else { false } }
 
+    // Local files survive sign-out. Per-account versions alone cannot prove who owns them.
+    private static let ownerKey = "sofu.sync.localOwner"
+    private var owner: String? { UserDefaults.standard.string(forKey: Self.ownerKey) }
+    private(set) var awaitingOwner: String?
+
+    func confirmOwner(_ uid: String) async {
+        guard awaitingOwner == uid, owner == nil, account.user?.id == uid,
+              SessionKeychain.read() != nil, !busy else { return }
+        // A legacy version might describe another copy. Compare both snapshots first.
+        UserDefaults.standard.removeObject(forKey: "sofu.sync.\(uid).version")
+        UserDefaults.standard.set(uid, forKey: Self.ownerKey)
+        awaitingOwner = nil
+        lastError = nil
+        await refresh()
+    }
+
+    private func current(_ uid: String, _ token: String) -> Bool {
+        owner == uid && account.user?.id == uid && SessionKeychain.read() == token
+    }
+
     // MARK: Triggers
 
     /// 启动、回到前台、刚登录：账号里有更新的就拉下来，这台手机有没传的就传上去。
     func refresh() async {
         guard let uid = account.user?.id, let token = SessionKeychain.read(), !busy, phase == .idle else { return }
+        if owner == nil {
+            let legacy = UserDefaults.standard.dictionaryRepresentation().keys.contains {
+                $0.hasPrefix("sofu.sync.") && $0.hasSuffix(".version")
+            }
+            if legacy || Self.hasContent(store.state) {
+                awaitingOwner = uid
+                lastSynced = nil
+                lastError = "备份已暂停。请在账号页确认本机资料归属。"
+                return
+            }
+            UserDefaults.standard.set(uid, forKey: Self.ownerKey)
+        }
+        guard owner == uid else {
+            lastSynced = nil
+            lastError = "本机衣橱已关联其他账号，未同步。请退出并登录原账号。"
+            return
+        }
         guard let known = Self.version(uid) else {
             await reconcile(uid: uid, token: token)
             return
         }
         do {
             let meta = try await VaultService.meta(token: token)
+            guard current(uid, token), !busy, phase == .idle else { return }
             if let meta, meta.version > known {
                 busy = true
                 phase = .syncing
                 defer { busy = false; if phase == .syncing { phase = .idle } }
                 if let snap = try await VaultService.readState(token: token) {
-                    try await apply(snap, uid: uid, token: token, showProgress: false)
+                    try await apply(snap, uid: uid, token: token, showProgress: false, requireSession: true)
                 }
             } else {
                 if meta == nil, known != 0 { Self.setVersion(0, uid) }
                 await push()
             }
         } catch {
-            await handle(error)
+            if current(uid, token) { await handle(error) }
         }
     }
 
@@ -118,6 +156,7 @@ final class CloudSync {
     private func signedOut() {
         pushTask?.cancel()
         pushTask = nil
+        awaitingOwner = nil
         pendingCloud = nil
         phase = .idle
         lastSynced = nil
@@ -129,20 +168,20 @@ final class CloudSync {
     private func reconcile(uid: String, token: String) async {
         busy = true
         phase = .syncing
-        defer { busy = false; if phase == .syncing { phase = .idle } }
+        defer { busy = false; if phase == .syncing || isRestoring { phase = .idle } }
         do {
-            guard let snap = try await VaultService.readState(token: token),
-                  let cloud = try? JSONDecoder().decode(AppState.self, from: snap.data),
-                  Self.hasContent(cloud) else {
+            let snapshot = try await VaultService.readState(token: token)
+            guard current(uid, token) else { return }
+            guard let snap = snapshot else {
                 // 账号里还没有衣橱：这台手机有就传上去。
-                let meta = try await VaultService.meta(token: token)
-                Self.setVersion(meta?.version ?? 0, uid)
+                Self.setVersion(0, uid)
                 Self.setHash(nil, uid)
                 if Self.hasContent(store.state) { busy = false; phase = .idle; await push() }
                 return
             }
+            let cloud = try JSONDecoder().decode(AppState.self, from: snap.data)
             if !Self.hasContent(store.state) {
-                try await apply(snap, uid: uid, token: token, showProgress: true)
+                try await apply(snap, uid: uid, token: token, showProgress: true, requireSession: true)
                 return
             }
             if Self.digest(Self.encode(store.state)) == Self.digest(Self.encode(cloud)) {
@@ -158,7 +197,7 @@ final class CloudSync {
                             updated: snap.meta.updatedAt > 0 ? Date(timeIntervalSince1970: snap.meta.updatedAt / 1000) : nil)
             )
         } catch {
-            await handle(error)
+            if current(uid, token) { await handle(error) }
         }
     }
 
@@ -166,15 +205,16 @@ final class CloudSync {
     func choose(useCloud: Bool) async {
         guard case .choosing = phase, let snap = pendingCloud, let uid = account.user?.id,
               let token = SessionKeychain.read() else { return }
+        guard current(uid, token) else { return }
         pendingCloud = nil
         if useCloud {
             busy = true
             defer { busy = false }
             do {
-                try await apply(snap, uid: uid, token: token, showProgress: true)
+                try await apply(snap, uid: uid, token: token, showProgress: true, requireSession: true)
             } catch {
                 phase = .idle
-                await handle(error)
+                if current(uid, token) { await handle(error) }
             }
         } else {
             phase = .idle
@@ -188,8 +228,9 @@ final class CloudSync {
 
     private func push(force: Bool = false) async {
         guard let uid = account.user?.id, let token = SessionKeychain.read(), !busy,
-              phase == .idle, let base = Self.version(uid) else { return }
+              phase == .idle, current(uid, token), let base = Self.version(uid) else { return }
         let data = Self.encode(store.state)
+        guard !data.isEmpty else { lastError = "本机资料无法读取，未备份。"; return }
         let hash = Self.digest(data)
         guard force || hash != Self.hash(uid) else { return }
         busy = true
@@ -208,11 +249,14 @@ final class CloudSync {
                 guard let jpeg = await Task.detached(operation: { VaultService.uploadData(forFile: url) }).value else {
                     throw AccountError(code: "image_unreadable", message: "有照片读不出来，这次备份先停下，稍后再试。", retryAfter: nil, status: 500)
                 }
+                guard current(uid, token) else { return }
                 try await VaultService.putImage(token: token, name: name, data: jpeg)
             }
+            guard current(uid, token) else { return }
             switch try await VaultService.writeState(token: token, data: data, baseVersion: base,
                                                      deviceId: Self.deviceId, force: force) {
             case .saved(let meta):
+                guard current(uid, token) else { return }
                 Self.setVersion(meta.version, uid)
                 Self.setHash(hash, uid)
                 markSynced(uid)
@@ -227,17 +271,18 @@ final class CloudSync {
                 print("sync_conflict base=\(base)")
                 #endif
                 if let snap = try await VaultService.readState(token: token) {
-                    try await apply(snap, uid: uid, token: token, showProgress: false)
+                    try await apply(snap, uid: uid, token: token, showProgress: false, requireSession: true)
                 }
             }
         } catch {
-            await handle(error)
+            if current(uid, token) { await handle(error) }
         }
     }
 
     // MARK: Apply a snapshot from the account
 
-    func apply(_ snap: VaultSnapshot, uid: String, token: String, showProgress: Bool) async throws {
+    func apply(_ snap: VaultSnapshot, uid: String, token: String, showProgress: Bool, requireSession: Bool = false) async throws {
+        guard !requireSession || current(uid, token) else { return }
         guard var cloud = try? JSONDecoder().decode(AppState.self, from: snap.data) else {
             throw AccountError(code: "bad_state", message: "账号里的衣橱读不出来，稍后再试。", retryAfter: nil, status: 200)
         }
@@ -248,10 +293,12 @@ final class CloudSync {
         for name in missing {
             do {
                 let data = try await imageDownloader(token, name)
+                guard !requireSession || current(uid, token) else { return }
                 try data.write(to: URL.documentsDirectory.appending(path: name), options: .atomic)
             } catch let e as AccountError where e.status == 404 {
                 // 这张照片当时没传成功：跳过，不影响其他。
             }
+            guard !requireSession || current(uid, token) else { return }
             done += 1
             if showProgress { phase = .restoring(done: done, total: missing.count) }
         }
@@ -318,7 +365,13 @@ final class CloudSync {
     }
 
     static func hasContent(_ s: AppState) -> Bool {
-        (s.onboarded && !s.items.isEmpty) || !s.logs.isEmpty
+        if !s.items.isEmpty || !s.logs.isEmpty || !s.journal.isEmpty || !s.plans.isEmpty { return true }
+        // Even a wardrobe without items may hold personal preferences or photos.
+        // migrateLoaded advances this counter on a fresh installation.
+        var empty = AppState()
+        empty.slotRulesVersion = s.slotRulesVersion
+        let data = encode(s)
+        return data.isEmpty || data != encode(empty)
     }
 
     static func encode(_ s: AppState) -> Data {

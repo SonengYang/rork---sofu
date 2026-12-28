@@ -115,7 +115,7 @@ struct LoginView: View {
             .opacity(canLogin ? 1 : 0.45)
             .padding(.top, 4)
 
-            Text("登录后，衣橱、记录、偏好和照片会自动备份到你的账号，换手机登录同一个号码就能找回。删除账号时一并删除。")
+            Text("确认关联后，衣橱、记录、偏好和照片会自动备份到你的账号，换手机登录同一个号码就能找回。删除账号时一并删除。")
                 .font(.system(size: 13))
                 .foregroundStyle(Palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -262,13 +262,19 @@ struct AccountView: View {
                         .font(.system(size: 14))
                         .foregroundStyle(Palette.secondary)
                 }
+                if let uid = sync.awaitingOwner, uid == account.user?.id {
+                    Button("确认本机资料属于此账号并开启备份") {
+                        Task { await sync.confirmOwner(uid) }
+                    }
+                    .disabled(working)
+                }
                 SyncStatusLine()
                     .padding(.top, 4)
             }
             .padding(.top, 8)
 
             VStack(alignment: .leading, spacing: 10) {
-                Label("衣橱、记录、偏好和照片会自动备份到这个账号。", systemImage: "icloud")
+                Label("只向本机已关联的账号备份衣橱、记录、偏好和照片。", systemImage: "icloud")
                 Label("换手机登录同一个号码，就能找回。", systemImage: "arrow.triangle.2.circlepath")
                 Label("退出登录后停止备份，手机上的内容不变。", systemImage: "iphone")
             }

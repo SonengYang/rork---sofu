@@ -33,8 +33,10 @@ final class AccountStore {
         guard let token = SessionKeychain.read() else { return }
         do {
             let fresh = try await AccountService.me(token: token)
+            guard SessionKeychain.read() == token, user?.id == fresh.id else { return }
             setUser(fresh)
         } catch let e as AccountError where e.status == 401 {
+            guard SessionKeychain.read() == token else { return }
             signOutLocally()
         } catch {}
     }
