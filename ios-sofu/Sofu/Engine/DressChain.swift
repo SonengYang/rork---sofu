@@ -80,8 +80,13 @@ nonisolated enum DressChain {
 
     /// 能放进这些锚点主件格（上衣/连衣裙/外套/裤/裙）的单品；场合禁止或不够正式的去掉。
     static func locks(items: [Item], anchors: [InspirationAnchor], occasion: Occasion?, city: City) -> [Item] {
-        let pieces = anchors.flatMap { AnchorParser.pieces($0) }
-            .filter { [.top, .dress, .outer, .pants, .skirt].contains($0.family) }
+        // For these families belongs(_:to:) only reads raw for tops (e.g. a jacket as top).
+        var seen = Set<String>()
+        let pieces = anchors.flatMap { AnchorParser.pieces($0) }.filter { piece in
+            guard [.top, .dress, .outer, .pants, .skirt].contains(piece.family) else { return false }
+            let key = piece.family == .top ? "top:" + piece.raw : piece.family.rawValue
+            return seen.insert(key).inserted
+        }
         let rule = occasion.map { OccasionBook.rule($0) }
         return items.filter { i in
             guard pieces.contains(where: { FivePipeline.belongs(i, to: $0) }) else { return false }

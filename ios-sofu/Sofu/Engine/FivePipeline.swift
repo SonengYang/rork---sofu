@@ -246,7 +246,7 @@ nonisolated enum FivePipeline {
 
     /// How close a wardrobe item is to the anchor piece. Kind first, then colour, then material and cut.
     static func closeness(_ i: Item, _ p: AnchorPiece, anchor: InspirationAnchor, boost: String? = nil) -> Double {
-        let t = ItemAttrs.text(i)
+        lazy var t = ItemAttrs.text(i)
         var s = 3.0
         if let g = boost, StyleElements.has(i, g) { s += 1.5 }
         for words in p.subtype where words.contains(where: t.contains) { s += 2 }
@@ -256,7 +256,7 @@ nonisolated enum FivePipeline {
         } else {
             s += 1
         }
-        let a = ItemAttrs.resolve(i)
+        lazy var a = ItemAttrs.resolve(i)
         for m in p.materials {
             let hit: Bool
             switch m {
