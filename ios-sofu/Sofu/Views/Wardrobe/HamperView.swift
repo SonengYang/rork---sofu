@@ -5,6 +5,8 @@ struct HamperView: View {
     @Environment(SofuStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var picked: Set<String> = []
+    @State private var dry: Set<String> = []
+    @AppStorage("hamperIntroSeen") private var introSeen = false
     @State private var askExit = false
     @State private var toast: String?
     @State private var tick = 0
@@ -19,10 +21,11 @@ struct HamperView: View {
                         Text("🧺 脏衣篓")
                             .font(.serif(26))
                             .foregroundStyle(Palette.ink)
-                        Text("勾选要送去清洗的衣服。送洗后 48 小时内不会被推荐，到时间自动放回衣橱。")
-                            .font(.system(size: 13))
-                            .foregroundStyle(Palette.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        if !introSeen {
+                            Text("待洗和洗护中的衣物不参与推荐。48 小时后提醒检查，洗好晾干再确认。")
+                                .font(.footnote).foregroundStyle(Palette.secondary)
+                                .onDisappear { introSeen = true }
+                        }
                     }
                     .padding(.top, 20)
 
@@ -44,16 +47,31 @@ struct HamperView: View {
 
                     if !washing.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("洗护中 \(washing.count)")
+                            HStack {
+                                Text("洗护中 \(washing.count)")
+                                Spacer()
+                                Button(dry.isEmpty ? "全选" : "取消选择") {
+                                    dry = dry.isEmpty ? Set(washing.map(\.id)) : []
+                                }
+                            }
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(Palette.secondary)
                             VStack(spacing: 0) {
                                 ForEach(Array(washing.enumerated()), id: \.element.id) { idx, item in
                                     if idx > 0 { Hairline() }
-                                    washingRow(item)
+                                    Button {
+                                        if dry.contains(item.id) { dry.remove(item.id) } else { dry.insert(item.id) }
+                                    } label: { washingRow(item) }
+                                    .buttonStyle(.plain)
                                 }
                             }
                             .card(padding: 0)
+                            if !dry.isEmpty {
+                                Button("已洗好并晾干，可穿（\(dry.count)）") {
+                                    store.confirmDry(dry)
+                                    dry = []
+                                }.buttonStyle(PrimaryButtonStyle())
+                            }
                         }
                     }
                 }
@@ -80,7 +98,7 @@ struct HamperView: View {
         .onAppear {
             let back = store.releaseWashed()
             if !back.isEmpty {
-                toast = "\(back.map { "【\($0.name)】" }.joined(separator: "")) 洗护冷却完毕，已放回衣橱"
+                toast = "\(back.map { "【\($0.name)】" }.joined(separator: "")) 请检查是否已洗好晾干"
             }
         }
         .confirmationDialog("退出后，脏衣篓里的衣服都会放回衣橱", isPresented: $askExit, titleVisibility: .visible) {
@@ -134,7 +152,7 @@ struct HamperView: View {
 
     private func washingRow(_ item: Item) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: "washer")
+            Image(systemName: dry.contains(item.id) ? "checkmark.circle.fill" : "circle")
                 .font(.system(size: 16))
                 .foregroundStyle(Palette.secondary)
                 .frame(width: 22)
@@ -178,7 +196,7 @@ struct HamperView: View {
                     store.confirmHamper(washing: picked)
                     tick += 1
                     picked = []
-                    toast = "已送去清洗 \(n) 件，48 小时后自动放回衣橱"
+                    toast = "已送去清洗 \(n) 件，晾干后请确认"
                     Task {
                         try? await Task.sleep(for: .seconds(1.1))
                         dismiss()
@@ -214,8 +232,7 @@ struct ItemStatusRow: View {
     let item: Item
 
     static func remainText(_ item: Item, now: Date = .now) -> String {
-        let h = Int(((item.washRemaining(at: now) ?? Item.washCooldown) / 3600).rounded(.up))
-        return h <= 0 ? "即将放回衣橱" : "还要 \(h) 小时放回衣橱"
+        item.washRemaining(at: now) == 0 ? "请检查是否已干" : "洗护中，不参与推荐"
     }
 
     var body: some View {
@@ -231,7 +248,9 @@ struct ItemStatusRow: View {
                 action("🧺 丢进脏衣篓") { store.toHamper([item.id]) }
             case .dirty:
                 action("还能再穿") { store.wearAgain([item.id]) }
-            case .washing, .stored:
+            case .washing:
+                action("已洗好并晾干") { store.confirmDry([item.id]) }
+            case .stored:
                 EmptyView()
             }
         }

@@ -1,9 +1,7 @@
 import Foundation
 import UserNotifications
 
-/// 任务四：脏衣篓确认流转与 48 小时洗护冷却。
-/// clean →（丢进脏衣篓 / 脏污满 100）→ dirty →（勾选确认送洗）→ washing →（满 48 小时自动）→ clean
-///                                       dirty →（还能再穿 / 没勾选就退出）→ clean
+/// 48 小时只提醒检查，洗护状态由本人确认。
 extension SofuStore {
 
     var hamperItems: [Item] { owned.filter { $0.status == .dirty } }
@@ -52,25 +50,30 @@ extension SofuStore {
         wearAgain(hamperItems.map(\.id))
     }
 
-    /// 冷却检查：洗护满 48 小时的自动回到干净；没有开始时间的老数据从现在开始计时。返回放回衣橱的单品。
+    /// 保留旧调用入口，仅返回到期提醒。老记录没有开始时间时从现在计时。
     @discardableResult
     func releaseWashed(now: Date = .now) -> [Item] {
-        var back: [Item] = []
-        for i in state.items.indices where state.items[i].status == .washing {
-            guard let t = state.items[i].washStartTime else {
-                state.items[i].washStartTime = now.timeIntervalSince1970
-                continue
-            }
-            if now.timeIntervalSince1970 - t >= Item.washCooldown {
-                state.items[i].status = .clean
-                back.append(state.items[i])
-            }
+        for i in state.items.indices where state.items[i].status == .washing && state.items[i].washStartTime == nil {
+            state.items[i].washStartTime = now.timeIntervalSince1970
         }
-        if !back.isEmpty { logWrite("wash_done \(back.map(\.id).joined(separator: ","))") }
-        return back
+        return washingItems.filter { $0.washRemaining(at: now) == 0 }
     }
 
-    /// 本地推送：冷却结束时提示。没授权就不提示，冷却照样按时间算。
+    func confirmDry(_ ids: Set<String>) {
+        var done: [String] = []
+        for i in state.items.indices where state.items[i].owned && state.items[i].status == .washing && ids.contains(state.items[i].id) {
+            done.append(state.items[i].id)
+            state.items[i].status = .clean
+        }
+        guard !done.isEmpty else { return }
+        cancelWashReminders(done)
+        logWrite("wash_done \(done.joined(separator: ","))")
+    }
+
+    private func cancelWashReminders(_ ids: [String]) {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids.map { "sofu.wash." + $0 })
+    }
+
     private func scheduleWashReminders(_ items: [Item]) {
         guard !items.isEmpty else { return }
         let list = items.map { ($0.id, $0.name, $0.washStartTime ?? Date.now.timeIntervalSince1970) }
@@ -79,9 +82,10 @@ extension SofuStore {
             let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
             guard granted else { return }
             for (id, name, start) in list {
+                guard self.itemsById[id]?.washStartTime == start else { continue }
                 let content = UNMutableNotificationContent()
-                content.title = "洗护完成"
-                content.body = "你的【\(name)】洗护冷却完毕，已放回衣橱。"
+                content.title = "检查洗护进度"
+                content.body = "你的【\(name)】洗好晾干了吗？确认可穿后再放回衣橱。"
                 let fire = max(1, start + Item.washCooldown - Date.now.timeIntervalSince1970)
                 let req = UNNotificationRequest(identifier: "sofu.wash.\(id)", content: content,
                                                 trigger: UNTimeIntervalNotificationTrigger(timeInterval: fire, repeats: false))

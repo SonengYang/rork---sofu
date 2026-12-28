@@ -955,6 +955,9 @@ struct HamperTests {
         #expect(!SofuStore.usable(s.state.items[0], skip: []))
         let back = s.releaseWashed(now: t0.addingTimeInterval(48 * 3600))
         #expect(back.map(\.id) == ["a"])
+        #expect(st(s, "a") == .washing)
+        #expect(!SofuStore.usable(s.state.items[0], skip: []))
+        s.confirmDry(["a"])
         #expect(st(s, "a") == .clean && s.state.items[0].washStartTime == nil)
     }
 

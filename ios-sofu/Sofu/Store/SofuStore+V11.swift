@@ -200,7 +200,7 @@ extension SofuStore {
         let set = Set(ids)
         let all = state.items.filter { set.contains($0.id) }.allSatisfy { $0.stowed == true }
         for i in state.items.indices where set.contains(state.items[i].id) {
-            state.items[i].status = all ? .clean : .stored
+            state.items[i].stowed = all ? nil : true
         }
         return !all
     }
