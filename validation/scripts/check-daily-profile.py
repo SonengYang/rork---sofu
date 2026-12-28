@@ -63,6 +63,33 @@ enum SceneBook { static func marker(_ t:String?)->String? {nil} }
  let restored = try JSONDecoder().decode(AppState.self,from:JSONEncoder().encode(s.state))
  check(restored.packingTrips == [trip] && trip.dates == ["2026-12-31","2027-01-01"],"trip round trip")
  check(trip.usage["shoe"]?.primaryDays == [1,2] && trip.usage["bag"]?.requirement == .optional,"actual IDs across days")
+ var draft = PackingTrip(destination:"测试", start:"2027-01-28", count:14)
+ draft.purpose = "通勤"
+ draft.scenes["2027-01-29"] = "约会"
+ draft.locks["2027-01-29"] = "shoe"
+ draft.goals["2027-01-29"] = .bold
+ s.state.packingTrips = [draft]
+ let draftRead = try JSONDecoder().decode(AppState.self,from:JSONEncoder().encode(s.state))
+ check(draftRead.packingTrips == [draft] && draft.looks.isEmpty && draft.dates.last=="2027-02-10","saved before generate")
+ draft.looks[draft.start] = [primary]
+ draft.reschedule(to:"2027-03-01",days:2)
+ check(draft.activity(draft.start)=="通勤" && draft.activity("2027-03-02")=="约会" && draft.looks.isEmpty,"move trip")
+ check(draft.locks["2027-03-02"]=="shoe" && draft.goals["2027-03-02"] == .bold,"move lock and goal")
+ func piece(_ id:String,_ slot:Slot)->Item {
+    Item(id:id,name:id,slot:slot,color:"#000000",colorName:"黑色",tone:.neutral,isAccent:false,style:[],tags:[],formality:3,minTemp:5,maxTemp:25,owned:true,img:"")
+ }
+ var shirt = piece("shirt",.top)
+ var boot = piece("shoe",.shoes)
+ draft.packed = Set(ids)
+ check(draft.space(in:["shirt":shirt,"shoe":boot]).unknown == 1,"no inferred thickness")
+ shirt.thickness="轻薄"
+ draft.looks[draft.start] = [primary,altLook]
+ let estimate = draft.space(in:["shirt":shirt,"shoe":boot])
+ check(estimate.low==4 && estimate.high==11 && estimate.unknown==0,"exclude spare, no duplicate")
+ draft.departed=true
+ boot.status = .washing
+ draft.reschedule(to:"2027-04-01",days:3)
+ check(draft.start=="2027-03-01" && draft.pool([shirt,boot,piece("other",.top)]) == [shirt],"departed pool")
  let legacy = try JSONDecoder().decode(AppState.self,from:Data("{}".utf8))
  check(legacy.packingTrips.isEmpty,"legacy")
  let logs = ["2026-12-01","2026-12-01","2026-12-02","2026-11-11","2027-01-01"].map { WearLog(date:$0,itemIds:["a","a","wish"]) }

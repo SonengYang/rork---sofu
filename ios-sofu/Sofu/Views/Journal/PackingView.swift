@@ -22,6 +22,9 @@ struct Suitcases: View {
 struct PackingView: View {
     @Environment(SofuStore.self) private var store
     @State var trip: PackingTrip
+    var initialDay: String? = nil
+    @State private var focusDay = ""
+    @State private var saved: PackingTrip?
     @State private var busy = false
     @State private var error = ""
     @State private var job: Task<Void, Never>?
@@ -30,15 +33,47 @@ struct PackingView: View {
     var body: some View {
         Form {
             Section {
-                TextField("目的地城市", text: $trip.destination)
+                TextField("目的地城市", text: Binding(get: { trip.destination }, set: {
+                    trip.destination = $0
+                    trip.forecasts.removeAll()
+                    trip.looks.removeAll()
+                }))
+                Picker("旅行目的", selection: Binding(get: { trip.purpose }, set: { purpose in
+                    trip.purpose = purpose
+                    for day in trip.dates where trip.scenes[day] == nil { trip.looks[day] = nil }
+                })) {
+                    Text("逐日安排").tag(String?.none)
+                    ForEach(DressChain.homeScenes, id: \.key) { scene in Text(scene.label).tag(Optional(scene.key)) }
+                }
                 DatePicker("出发", selection: Binding(get: { DateKey.date(trip.start) ?? DateKey.today },
-                    set: { trip.start = DateKey.string($0) }), displayedComponents: .date)
-                Stepper("共 \(trip.count) 天", value: $trip.count, in: 1...14)
+                    set: { trip.reschedule(to: DateKey.string($0), days: trip.count) }), displayedComponents: .date)
+                Stepper("共 \(trip.count) 天", value: Binding(get: { trip.count }, set: {
+                    trip.reschedule(to: trip.start, days: $0)
+                }), in: 1...14)
                 Text("返程 " + (trip.dates.last ?? ""))
-            }.disabled(trip.departed || !trip.looks.isEmpty || !trip.packed.isEmpty)
-            ForEach(trip.dates, id: \.self) { key in
-                Section(key) {
-                    requirements(key)
+            }.disabled(trip.departed)
+            if !trip.departed {
+                NavigationLink("选择已装箱衣物 · \(trip.packed.count)") {
+                    List(pool) { item in
+                        Toggle(isOn: Binding(get: { trip.packed.contains(item.id) }, set: { on in
+                            if on { trip.packed.insert(item.id) } else { trip.packed.remove(item.id) }
+                        })) {
+                            HStack {
+                                Thumb(ref: item.shownImg, tint: item.color, width: 48, height: 48)
+                                Text(item.colorName + " " + item.name)
+                            }
+                        }
+                    }.navigationTitle("已装箱衣物")
+                }
+            }
+            if let key = trip.dates.contains(focusDay) ? focusDay : trip.dates.first {
+                Section {
+                    Picker("行程日期", selection: Binding(get: { key }, set: { focusDay = $0 })) {
+                        ForEach(trip.dates, id: \.self) { date in
+                            Text(date + (trip.looks[date]?.isEmpty == true ? " · 无搭配" : "")).tag(date)
+                        }
+                    }
+                    requirements(key).disabled(trip.departed && key < store.todayKey)
                     if let weather = trip.forecasts[key] {
                         Text(weather.name + " · " + weather.weatherLine)
                     } else { Text("天气未获取").foregroundStyle(.secondary) }
@@ -58,22 +93,35 @@ struct PackingView: View {
                     }
                 }
             }
-            Section {
-                Button(busy ? "正在安排…" : (trip.departed ? "只用已打包衣物调整" : "生成每日搭配")) {
-                    busy = true
-                    job = Task { await generate() }
-                }.disabled(trip.destination.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                if !error.isEmpty { Text(error) }
-            }
             if !trip.looks.isEmpty || !trip.packed.isEmpty { checklist }
         }
+        .scrollDismissesKeyboard(.interactively)
         .disabled(busy)
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 8) {
+                if !error.isEmpty { Text(error).font(.footnote) }
+                HStack(spacing: 16) {
+                    Button(saved == trip ? "已保存" : "保存行程") { save() }
+                        .frame(minHeight: 48).disabled(saved == trip)
+                    Button(busy ? "正在安排…" : (trip.departed ? "只用已打包衣物调整" : "生成每日搭配")) {
+                        busy = true
+                        job = Task { await generate() }
+                    }.buttonStyle(.borderedProminent).controlSize(.large)
+                }
+            }
+            .disabled(busy || trip.destination.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .frame(maxWidth: .infinity).padding(8).background(.regularMaterial)
+        }
+        .onAppear {
+            if focusDay.isEmpty { focusDay = initialDay ?? trip.start }
+            if saved == nil { saved = store.state.packingTrips.first { $0.id == trip.id } }
+        }
         .navigationTitle("行李箱")
         .onDisappear { job?.cancel() }
     }
 
     @ViewBuilder private func requirements(_ key: String) -> some View {
-        Picker("活动", selection: Binding(get: { trip.scenes[key] ?? "日常休闲" }, set: {
+        Picker("活动", selection: Binding(get: { trip.activity(key) }, set: {
             trip.scenes[key] = $0
             trip.looks[key] = nil
         })) {
@@ -119,7 +167,15 @@ struct PackingView: View {
                     }
                 }.disabled(item?.inRecPool != true && !trip.packed.contains(id))
             }
-            Text("缺少折叠体积，暂不能估算箱型").foregroundStyle(.secondary)
+            let estimate = trip.space(in: store.itemsById)
+            if estimate.high > 0 {
+                Text("可估部分约 \(estimate.low)–\(estimate.high) 升")
+                if estimate.unknown == 0 {
+                    Text(estimate.high <= 25 ? "可试小型登机箱" : estimate.high <= 50 ? "可试中型行李箱" : "建议先试装大箱")
+                }
+                Text("按普通折叠粗估。出发前计必带和已装，出发后只计已装。鞋按每双 3–9 升，未计洗漱用品。").font(.footnote)
+            }
+            if estimate.unknown > 0 { Text("另有 \(estimate.unknown) 件无法估算，请实际试装。") }
             if !trip.departed {
                 Button("已出发，后续只用已打包衣物") { trip.departed = true; save() }
                     .disabled(trip.packed.isEmpty)
@@ -128,6 +184,16 @@ struct PackingView: View {
     }
 
     private func save() {
+        guard !trip.destination.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            error = "请填写目的地再保存"
+            return
+        }
+        guard store.state.packingTrips.first(where: { $0.id == trip.id }) == saved else {
+            error = "行程已变更，请返回重新打开"
+            return
+        }
+        saved = trip
+        error = ""
         if let i = store.state.packingTrips.firstIndex(where: { $0.id == trip.id }) {
             store.state.packingTrips[i] = trip
         } else { store.state.packingTrips.append(trip) }
@@ -144,7 +210,7 @@ struct PackingView: View {
                 try Task.checkCancellation()
                 if trip.departed && key < store.todayKey { continue }
                 next.forecasts[key] = forecasts.first { $0.forDate == key }
-                let scene = trip.scenes[key] ?? "日常休闲"
+                let scene = trip.activity(key)
                 var plan = DayPlan(date: key, occasion: SofuStore.occasion(forPurpose: scene), occasionText: scene, baseItemIds: [])
                 plan.intent = trip.goals[key]
                 plan.lockedItemId = trip.locks[key]
@@ -163,7 +229,6 @@ struct PackingView: View {
             }
             trip = next
             save()
-            error = ""
         } catch { self.error = "未能完成，请重试" }
     }
 }

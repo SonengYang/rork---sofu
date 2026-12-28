@@ -5,6 +5,7 @@ import PhotosUI
 enum JournalRoute: Hashable {
     case day(String)
     case plan(String)
+    case trip(String, String)
 }
 
 struct JournalView: View {
@@ -13,6 +14,7 @@ struct JournalView: View {
     @State private var captureFailed = false
     @State private var month: Date = .now
     @State private var path: [JournalRoute] = []
+    @State private var tripDate: String?
     @State private var addingDate: Date?
 
     private var cal: Calendar {
@@ -45,6 +47,16 @@ struct JournalView: View {
             }
             .background(Palette.canvas)
             .navigationTitle("图鉴")
+            .confirmationDialog("查看这一天", isPresented: Binding(
+                get: { tripDate != nil }, set: { if !$0 { tripDate = nil } }
+            ), presenting: tripDate) { key in
+                ForEach(store.state.packingTrips.filter { $0.dates.contains(key) }) { trip in
+                    Button("行李箱 · " + trip.destination) { path.append(.trip(trip.id, key)) }
+                }
+                Button("查看日历安排") {
+                    if let date = DateKey.date(key) { openDay(key: key, day: date) }
+                }
+            }
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     NavigationLink { JourneyView() } label: { Label("成就", systemImage: "trophy") }
@@ -54,6 +66,10 @@ struct JournalView: View {
             .toolbarTitleDisplayMode(.inlineLarge)
             .navigationDestination(for: JournalRoute.self) { route in
                 switch route {
+                case .trip(let id, let key):
+                    if let trip = store.state.packingTrips.first(where: { $0.id == id }) {
+                        PackingView(trip: trip, initialDay: key)
+                    }
                 case .day(let key): PastDayView(key: key)
                 case .plan(let id): FuturePlanView(planId: id)
                 }
@@ -196,6 +212,11 @@ struct JournalView: View {
     }
 
     private func open(key: String, day: Date) {
+        if store.state.packingTrips.contains(where: { $0.dates.contains(key) }) { tripDate = key }
+        else { openDay(key: key, day: day) }
+    }
+
+    private func openDay(key: String, day: Date) {
         if key > store.todayKey {
             if let p = store.futurePlan(on: key) { path.append(.plan(p.id)) } else { addingDate = day }
         } else {
