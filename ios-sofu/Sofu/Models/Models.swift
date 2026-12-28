@@ -427,6 +427,8 @@ struct FuturePlan: Codable, Hashable, Identifiable {
     var chosen: Int?
     /// The day the outfits were last tuned to the forecast.
     var tunedOn: String?
+    var goals: [DayIntent]?
+    var lockedItemId: String?
 }
 
 extension FuturePlan {
@@ -442,6 +444,8 @@ extension FuturePlan {
         weatherLine = try c.decodeIfPresent(String.self, forKey: .weatherLine)
         chosen = try c.decodeIfPresent(Int.self, forKey: .chosen)
         tunedOn = try c.decodeIfPresent(String.self, forKey: .tunedOn)
+        goals = try c.decodeIfPresent([DayIntent].self, forKey: .goals)
+        lockedItemId = try c.decodeIfPresent(String.self, forKey: .lockedItemId)
     }
 }
 

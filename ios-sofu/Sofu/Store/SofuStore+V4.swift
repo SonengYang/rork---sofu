@@ -38,6 +38,42 @@ extension SofuStore {
         await tuneFuturePlans()
     }
 
+    /// Explicit calendar requirements use the same local five-step runner as tomorrow.
+    func arrangeFuture(_ saved: FuturePlan) async {
+        guard saved.date > todayKey, saved.outfits.isEmpty, futurePlan(on: saved.date) == saved else { return }
+        let stamp = memo("calendarRevision") { UUID() }
+        let plan = DayPlan(date: saved.date, occasion: saved.occasion, occasionText: saved.text,
+                           baseItemIds: [], intent: saved.goals?.first, lockedItemId: saved.lockedItemId)
+        var input = fiveInput(plan)
+        input.items = state.items.filter { $0.inRecPool && !input.avoid.contains($0.id) }
+        input.styleGroup = nil
+        input.lockedItemId = saved.lockedItemId
+        input.secondaryIntents = Array((saved.goals ?? []).dropFirst())
+        input.city = weather(on: saved.date) ?? .unknown
+        input.ctx.coldest = input.city.isUnknown ? nil : input.city.coldest
+        let request = input
+        let run = await Task.detached(priority: .userInitiated) { FivePipeline.run(request) }.value
+        guard !Task.isCancelled, saved.date > todayKey, stamp == memo("calendarRevision", { UUID() }),
+              let i = state.futurePlans.firstIndex(of: saved) else { return }
+        var result = saved
+        let allowed = Set(request.items.map(\.id))
+        var first: [Item] = []
+        for look in run.looks {
+            guard look.ids.allSatisfy(allowed.contains),
+                  saved.lockedItemId.map({ look.ids.contains($0) }) ?? true,
+                  look.items.contains(where: { $0.slot == .shoes }),
+                  look.items.contains(where: { $0.isOnePiece }) ||
+                    (look.items.contains(where: { $0.slot == .top }) && look.items.contains(where: { $0.slot == .bottom })),
+                  first.isEmpty || LegacyStylingShadowRunner.materiallyDifferent(first, look.items) else { continue }
+            result.outfits.append(look.items.map(\.id))
+            first = look.items
+            if result.outfits.count == 2 { break }
+        }
+        result.tryOns = result.outfits.map { _ in nil }
+        result.weatherLine = request.city.isUnknown ? nil : request.city.weatherLine
+        state.futurePlans[i] = result
+    }
+
     static func occasion(forTag tag: String?) -> Occasion {
         switch tag {
         case "见客户": .client
@@ -99,7 +135,7 @@ extension SofuStore {
         if let p = state.plans[todayKey], p.worn || isPicked(p) || p.occasionText == fp.text { return }
         state.plans[todayKey] = DayPlan(date: todayKey, occasion: fp.occasion, occasionText: fp.text,
                                         baseItemIds: fp.outfits[chosen], makeupId: Copywriter.suggestedLook(for: fp.occasion),
-                                        picked: fp.chosen == nil ? nil : true)
+                                        picked: fp.chosen == nil ? nil : true, intent: fp.goals?.first, lockedItemId: fp.lockedItemId)
     }
 
     // MARK: 360°

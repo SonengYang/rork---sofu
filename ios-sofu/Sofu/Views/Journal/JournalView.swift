@@ -451,9 +451,36 @@ struct AddPlanSheet: View {
     @State private var travel = false
     @State private var text = ""
     @State private var tag: String?
+    @State private var goals: [DayIntent] = []
+    @State private var lock: String?
+    @State private var conflict = false
     @State private var working = false
 
-    private static let tags = ["上班", "见客户", "约会", "聚会", "出游", "运动"]
+    private func submit(generate: Bool) {
+        let key = DateKey.string(date)
+        guard key > store.todayKey, store.futurePlan(on: key) == nil else { conflict = true; return }
+        let activity = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if generate && tag == nil && goals.isEmpty && lock == nil && !activity.isEmpty {
+            working = true
+            Task {
+                await store.addFuturePlan(date: date, text: activity, tag: nil)
+                dismiss()
+                onDone(store.futurePlan(on: key)?.id)
+            }
+            return
+        }
+        let scene = tag.map { SofuStore.occasion(forPurpose: $0) } ?? OccasionBook.recognise(activity)?.occasion ?? .casual
+        let saved = FuturePlan(id: UUID().uuidString, date: key, text: activity.isEmpty ? tag ?? "日常休闲" : activity,
+                               occasion: scene, tag: tag, goals: goals, lockedItemId: lock)
+        store.state.futurePlans.append(saved)
+        store.state.futurePlans.sort { $0.date < $1.date }
+        working = true
+        Task {
+            if generate { await store.arrangeFuture(saved) }
+            dismiss()
+            onDone(saved.id)
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -485,20 +512,33 @@ struct AddPlanSheet: View {
                         .padding(14)
                         .card(padding: 0)
 
-                    FlowChips(options: Self.tags, selected: tag) { t in tag = tag == t ? nil : t }
+                    Picker("场合", selection: $tag) {
+                        Text("按活动判断").tag(String?.none)
+                        ForEach(DressChain.homeScenes, id: \.key) { scene in
+                            Text(scene.label).tag(Optional(scene.key))
+                        }
+                    }.pickerStyle(.menu)
+                    DisclosureGroup("感觉 · 可多选") {
+                        ForEach(DressChain.homeGoals, id: \.intent) { goal in
+                            Toggle(goal.label, isOn: Binding(get: { goals.contains(goal.intent) }, set: { on in
+                                if on { goals.append(goal.intent) } else { goals.removeAll { $0 == goal.intent } }
+                            }))
+                        }
+                    }
+                    Picker("指定单品", selection: $lock) {
+                        Text("不限").tag(String?.none)
+                        ForEach(store.state.items.filter { $0.inRecPool }) { item in
+                            Text(item.colorName + " " + item.name).tag(Optional(item.id))
+                        }
+                    }
+                    if conflict { Text("该日已有安排或日期已过，请返回日历查看。") }
                 }
                 .padding(.horizontal, Layout.margin)
                 .padding(.vertical, 16)
             }
+            Button("只保存安排") { submit(generate: false) }.frame(minHeight: 48).disabled(working)
             Button {
-                working = true
-                Task {
-                    await store.addFuturePlan(date: date, text: text, tag: tag)
-                    let id = store.futurePlan(on: DateKey.string(date))?.id
-                    working = false
-                    dismiss()
-                    onDone(id)
-                }
+                submit(generate: true)
             } label: {
                 HStack(spacing: 8) {
                     if working { ProgressView().tint(Palette.canvas) }
@@ -525,6 +565,8 @@ struct FuturePlanView: View {
     @Environment(\.dismiss) private var dismiss
     let planId: String
     @State private var page = 0
+    @State private var arranging = false
+    @State private var attempted = false
 
     var body: some View {
         if let plan = store.state.futurePlans.first(where: { $0.id == planId }) {
@@ -547,10 +589,15 @@ struct FuturePlanView: View {
                 }
 
                 if plan.outfits.isEmpty {
-                    Text("衣橱里的衣服还不够配出一身，先去衣橱加几件。")
-                        .font(.system(size: 15))
-                        .foregroundStyle(Palette.secondary)
-                        .card(padding: 18)
+                    if attempted { Text("暂无符合条件的完整搭配，安排已保留。") }
+                    Button(arranging ? "正在搭配…" : "开始搭配") {
+                        arranging = true
+                        Task {
+                            await store.arrangeFuture(plan)
+                            arranging = false
+                            attempted = true
+                        }
+                    }.disabled(arranging || plan.date <= store.todayKey)
                 } else {
                     TabView(selection: $page) {
                         ForEach(plan.outfits.indices, id: \.self) { i in
