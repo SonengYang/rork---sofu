@@ -18,6 +18,11 @@ struct WardrobeView: View {
     @State private var batchTick = 0
     @State private var showHamper = false
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @State private var opened = false
+    @State private var opening: String?
+    private let folderColumns = Array(repeating: GridItem(.flexible(), spacing: 16), count: 2)
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
 
     var body: some View {
@@ -28,15 +33,16 @@ struct WardrobeView: View {
                     tabs
                     categories
                     if showWishes {
-                        wishGrid
+                        if opened { wishGrid }
+                        else { GapPlanSection { item in tryOn = item } }
                     } else if store.owned.isEmpty {
                         emptyCloset
-                    } else {
+                    } else if opened {
                         ownedGrid
                         stowedSection
                     }
                 }
-                .padding(.horizontal, Layout.margin)
+                .padding(.horizontal, 16)
                 .padding(.bottom, 96)
                 .readableColumn()
             }
@@ -101,11 +107,11 @@ struct WardrobeView: View {
             if !showWishes {
                 let n = store.hamperItems.count
                 Button { showHamper = true } label: {
-                    Text(n > 0 ? "🧺 脏衣篓 \(n)" : "🧺 脏衣篓")
+                    Label(n > 0 ? "洗护 \(n)" : "洗护", systemImage: "washer")
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(n > 0 ? Palette.canvas : Palette.ink)
                         .padding(.horizontal, 12)
-                        .frame(height: 36)
+                        .frame(height: 44)
                         .background(Capsule().fill(n > 0 ? Palette.green : .clear))
                         .overlay(Capsule().strokeBorder(n > 0 ? .clear : Palette.hairline, lineWidth: 1))
                 }
@@ -118,7 +124,7 @@ struct WardrobeView: View {
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(batch ? Palette.green : Palette.ink)
                         .padding(.horizontal, 14)
-                        .frame(height: 36)
+                        .frame(height: 44)
                         .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
                 }
                 .buttonStyle(PressableStyle())
@@ -127,7 +133,7 @@ struct WardrobeView: View {
                 Image(systemName: "link")
                     .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(Palette.ink)
-                    .frame(width: 40, height: 40)
+                    .frame(width: 44, height: 44)
                     .overlay(Circle().strokeBorder(Palette.hairline, lineWidth: 1))
             }
             .accessibilityLabel("粘贴商品链接")
@@ -152,7 +158,7 @@ struct WardrobeView: View {
                 .font(.system(size: 15, weight: on ? .semibold : .regular))
                 .foregroundStyle(on ? Palette.canvas : Palette.ink)
                 .frame(maxWidth: .infinity)
-                .frame(height: 38)
+                .frame(minHeight: 44)
                 .background(Capsule().fill(on ? Palette.green : .clear))
                 .contentShape(Capsule())
         }
@@ -160,59 +166,99 @@ struct WardrobeView: View {
     }
 
     private func folder(_ title: String, items: [Item]) -> some View {
-        let active = title == group
+        let spread = opening == title
         let photos = Array(items.lazy.filter { !$0.shownImg.isEmpty && !$0.shownImg.hasPrefix("symbol:") }.prefix(3))
         return Button {
-            withAnimation(.snappy) { group = title; sub = "" }
+            guard opening == nil else { return }
+            group = title
+            sub = ""
+            if reduceMotion { opened = true }
+            else { withAnimation(.easeOut(duration: 0.18)) { opening = title } }
         } label: {
-            VStack(spacing: 8) {
-                ZStack {
-                    if photos.isEmpty {
-                        Image(systemName: "folder").foregroundStyle(Palette.secondary)
-                    }
-                    ForEach(Array(photos.enumerated()), id: \.element.id) { index, item in
-                        let position = Double(index) - Double(photos.count - 1) / 2
-                        Thumb(ref: item.shownImg, tint: item.color, width: 32, height: 40, radius: 6)
-                            .rotationEffect(.degrees(position * (active ? 12 : 3)))
-                            .offset(x: CGFloat(position) * (active ? 20 : 6))
+            Color.clear.aspectRatio(176.0 / 144, contentMode: .fit)
+                .overlay {
+                    GeometryReader { geo in
+                        let w = geo.size.width
+                        let h = geo.size.height
+                        ZStack(alignment: .bottom) {
+                            ZStack(alignment: .topLeading) {
+                                RoundedRectangle(cornerRadius: 12).frame(width: w * 0.48, height: h * 0.32)
+                                RoundedRectangle(cornerRadius: 16).padding(.top, h * 0.1)
+                            }
+                            .foregroundStyle(reduceTransparency ? Palette.greenTint : Palette.green.opacity(0.22))
+                            ForEach(Array(photos.enumerated()), id: \.element.id) { index, item in
+                                let position = CGFloat(index) - CGFloat(photos.count - 1) / 2
+                                Thumb(ref: item.shownImg, tint: item.color, width: w * 0.34, height: h * 0.56, radius: 8)
+                                    .rotationEffect(.degrees(Double(position) * (spread ? 15 : 6)))
+                                    .offset(x: position * w * (spread ? 0.22 : 0.15), y: -h * (spread ? 0.39 : 0.29))
+                            }
+                            HStack(spacing: 8) {
+                                Text(title).font(.headline)
+                                Spacer(minLength: 0)
+                                Text(items.count.formatted()).font(.subheadline.monospacedDigit())
+                            }
+                            .foregroundStyle(Palette.ink)
+                            .padding(.horizontal, 16)
+                            .frame(width: w, height: max(44, h * 0.48))
+                            .background {
+                                if reduceTransparency { Palette.surface }
+                                else { Rectangle().fill(.regularMaterial) }
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 16))
+                            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Palette.hairline))
+                        }
+                        .frame(width: w, height: h)
                     }
                 }
-                .frame(height: 48)
-                Text("\(title) \(items.count)").font(.caption.weight(.medium))
-                    .foregroundStyle(active ? Palette.green : Palette.ink)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
-            .background(active ? Palette.greenTint : Palette.hairline.opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("\(title) \(items.count)")
     }
 
     private var categories: some View {
-        let groups = Dictionary(grouping: showWishes ? store.wishlist : store.owned.filter { $0.stowed != true }, by: Self.tab(of:))
-        return VStack(alignment: .leading, spacing: 8) {
-            LazyVGrid(columns: columns, spacing: 8) {
-                ForEach(Self.tabsList, id: \.self) { g in
-                    folder(g, items: groups[g] ?? [])
+        VStack(alignment: .leading, spacing: 8) {
+            if opened {
+                Button {
+                    opened = false
+                    sub = ""
+                } label: {
+                    Label("全部分类", systemImage: "chevron.left").frame(minHeight: 44)
                 }
-            }
-            let subs = subOptions
-            if subs.count > 1 {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        subChip("全部", on: sub.isEmpty) { sub = "" }
-                        ForEach(subs, id: \.key) { s in
-                            subChip("\(s.label) \(s.count)", on: sub == s.key) { sub = s.key }
+                .foregroundStyle(Palette.green)
+                Text(group).font(.headline)
+                let subs = subOptions
+                if subs.count > 1 {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            subChip("全部", on: sub.isEmpty) { sub = "" }
+                            ForEach(subs, id: \.key) { s in
+                                subChip("\(s.label) \(s.count)", on: sub == s.key) { sub = s.key }
+                            }
                         }
                     }
+                    .id(group)
+                    .transition(.opacity)
                 }
-                .id(group)
-                .transition(.opacity)
+            } else {
+                let groups = Dictionary(grouping: showWishes ? store.wishlist : store.owned.filter { $0.stowed != true }, by: Self.tab(of:))
+                LazyVGrid(columns: folderColumns, spacing: 32) {
+                    ForEach(Self.tabsList, id: \.self) { title in
+                        folder(title, items: groups[title] ?? [])
+                    }
+                }
             }
+        }
+        .task(id: opening) {
+            guard let target = opening else { return }
+            do { try await Task.sleep(for: .milliseconds(190)) } catch { return }
+            guard opening == target else { return }
+            opened = true
+            opening = nil
         }
         .sensoryFeedback(.selection, trigger: group)
         .sensoryFeedback(.selection, trigger: sub)
-        .onChange(of: showWishes) { sub = "" }
+        .onChange(of: showWishes) { opening = nil; opened = false; sub = "" }
         .onChange(of: subOptions.map(\.key)) { _, keys in
             if !sub.isEmpty, !keys.contains(sub) { sub = "" }
         }
@@ -258,7 +304,7 @@ struct WardrobeView: View {
                 .font(.system(size: 13, weight: on ? .semibold : .regular))
                 .foregroundStyle(on ? Palette.green : Palette.secondary)
                 .padding(.horizontal, 12)
-                .frame(height: 30)
+                .frame(height: 44)
                 .background(Capsule().fill(on ? Palette.greenTint : .clear))
                 .overlay(Capsule().strokeBorder(on ? Palette.green.opacity(0.4) : Palette.hairline))
         }
@@ -277,7 +323,7 @@ struct WardrobeView: View {
 
     private var ownedGrid: some View {
         let list = filtered
-        return LazyVGrid(columns: columns, spacing: 10) {
+        return LazyVGrid(columns: columns, spacing: 8) {
             ForEach(list) { item in
                 ownedCell(item)
             }
@@ -324,7 +370,7 @@ struct WardrobeView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Palette.secondary)
                     .padding(.top, 8)
-                LazyVGrid(columns: columns, spacing: 10) {
+                LazyVGrid(columns: columns, spacing: 8) {
                     ForEach(list) { item in
                         ownedCell(item).opacity(0.6)
                     }
@@ -369,7 +415,7 @@ struct WardrobeView: View {
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Palette.ink)
                 .frame(maxWidth: .infinity)
-                .frame(height: 42)
+                .frame(minHeight: 44)
                 .background(Palette.surface, in: Capsule())
                 .overlay(Capsule().strokeBorder(Palette.hairline))
         }
@@ -398,7 +444,7 @@ struct WardrobeView: View {
             }
             .buttonStyle(PressableStyle())
         } else {
-            LazyVGrid(columns: columns, spacing: 10) {
+            LazyVGrid(columns: columns, spacing: 8) {
                 Button { showAdd = true } label: {
                     VStack(alignment: .leading, spacing: 6) {
                         Palette.surface

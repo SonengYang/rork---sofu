@@ -16,21 +16,22 @@ struct HamperView: View {
         let washing = store.washingItems
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("🧺 脏衣篓")
+                VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("洗护")
                             .font(.serif(26))
                             .foregroundStyle(Palette.ink)
                         if !introSeen {
-                            Text("待洗和洗护中的衣物不参与推荐。48 小时后提醒检查，洗好晾干再确认。")
+                            Text("勾选送洗，洗好晾干后再确认。未完成洗护的衣物暂不推荐。")
                                 .font(.footnote).foregroundStyle(Palette.secondary)
                                 .onDisappear { introSeen = true }
                         }
                     }
-                    .padding(.top, 20)
+                    .padding(.top, 16)
 
+                    Text("待清洗 \(dirty.count)").font(.subheadline.weight(.semibold))
                     if dirty.isEmpty {
-                        Text("脏衣篓是空的。在推荐卡片的“···”菜单或衣橱的批量管理里，可以把衣服丢进来。")
+                        Text("暂无待洗衣物")
                             .font(.system(size: 14))
                             .foregroundStyle(Palette.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -45,13 +46,18 @@ struct HamperView: View {
                         .card(padding: 0)
                     }
 
-                    if !washing.isEmpty {
-                        VStack(alignment: .leading, spacing: 10) {
+                    if washing.isEmpty {
+                        Text("洗护中 0").font(.subheadline.weight(.semibold))
+                    } else {
+                        VStack(alignment: .leading, spacing: 8) {
                             HStack {
                                 Text("洗护中 \(washing.count)")
                                 Spacer()
-                                Button(dry.isEmpty ? "全选" : "取消选择") {
+                                Button {
                                     dry = dry.isEmpty ? Set(washing.map(\.id)) : []
+                                } label: {
+                                    Text(dry.isEmpty ? "全选" : "取消选择")
+                                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                                 }
                             }
                                 .font(.system(size: 13, weight: .semibold))
@@ -62,6 +68,8 @@ struct HamperView: View {
                                     Button {
                                         if dry.contains(item.id) { dry.remove(item.id) } else { dry.insert(item.id) }
                                     } label: { washingRow(item) }
+                                    .accessibilityLabel("\(item.name)，洗护中")
+                                    .accessibilityValue(dry.contains(item.id) ? "已勾选" : "未勾选")
                                     .buttonStyle(.plain)
                                 }
                             }
@@ -75,7 +83,7 @@ struct HamperView: View {
                         }
                     }
                 }
-                .padding(.horizontal, Layout.margin)
+                .padding(.horizontal, 16)
                 .padding(.bottom, 24)
                 .readableColumn()
             }
@@ -112,11 +120,11 @@ struct HamperView: View {
 
     private func dirtyRow(_ item: Item) -> some View {
         let on = picked.contains(item.id)
-        return HStack(spacing: 12) {
+        return HStack(spacing: 8) {
             Button {
                 withAnimation(.snappy) { if on { picked.remove(item.id) } else { picked.insert(item.id) } }
             } label: {
-                HStack(spacing: 12) {
+                HStack(spacing: 8) {
                     Image(systemName: on ? "checkmark.circle.fill" : "circle")
                         .font(.system(size: 22))
                         .foregroundStyle(on ? Palette.green : Palette.secondary)
@@ -141,18 +149,18 @@ struct HamperView: View {
                 Text("还能再穿")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(Palette.green)
-                    .padding(.horizontal, 12)
-                    .frame(height: 32)
+                    .padding(.horizontal, 8)
+                    .frame(minHeight: 44)
                     .overlay(Capsule().strokeBorder(Palette.green.opacity(0.4)))
             }
             .buttonStyle(PressableStyle())
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
     }
 
     private func washingRow(_ item: Item) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             Image(systemName: dry.contains(item.id) ? "checkmark.circle.fill" : "circle")
                 .font(.system(size: 16))
                 .foregroundStyle(Palette.secondary)
@@ -169,18 +177,14 @@ struct HamperView: View {
                 .foregroundStyle(Palette.secondary)
                 .monospacedDigit()
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
     }
 
     private func footer(dirty: [Item]) -> some View {
         VStack(spacing: 8) {
-            if !dirty.isEmpty {
-                Text("未勾选的保留待洗，点“还能再穿”放回衣橱")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Palette.secondary)
-            }
-            HStack(spacing: 10) {
+
+            HStack(spacing: 8) {
                 Button {
                     if dirty.isEmpty { exit() } else { askExit = true }
                 } label: {
@@ -188,7 +192,7 @@ struct HamperView: View {
                         .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(Palette.ink)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 50)
+                        .frame(minHeight: 48)
                         .overlay(Capsule().strokeBorder(Palette.hairline))
                 }
                 .buttonStyle(PressableStyle())
@@ -207,7 +211,7 @@ struct HamperView: View {
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(Palette.canvas)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 50)
+                        .frame(minHeight: 48)
                         .background(Palette.green, in: Capsule())
                 }
                 .buttonStyle(PressableStyle())
@@ -215,10 +219,10 @@ struct HamperView: View {
                 .opacity(picked.isEmpty ? 0.45 : 1)
             }
         }
-        .padding(.horizontal, Layout.margin)
-        .padding(.top, 12)
-        .padding(.bottom, 12)
-        .background(.regularMaterial)
+        .padding(.horizontal, 16)
+        .padding(.top, 16)
+        .padding(.bottom, 16)
+        .background(Palette.surface)
     }
 
     private func exit() {
@@ -237,8 +241,8 @@ struct ItemStatusRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 8) {
                 Text(title).foregroundStyle(Palette.ink)
                 Text(subtitle).font(.system(size: 12)).foregroundStyle(Palette.secondary)
             }
@@ -283,8 +287,8 @@ struct ItemStatusRow: View {
             Text(text)
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(Palette.green)
-                .padding(.horizontal, 12)
-                .frame(height: 32)
+                .padding(.horizontal, 8)
+                .frame(minHeight: 44)
                 .overlay(Capsule().strokeBorder(Palette.green.opacity(0.4)))
         }
         .buttonStyle(PressableStyle())
