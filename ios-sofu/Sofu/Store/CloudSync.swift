@@ -12,6 +12,16 @@ final class CloudSync {
         let name: String
     }
 
+    nonisolated protocol ImageDownloading: Sendable {
+        func download(_ request: ImageRequest) async throws -> Data
+    }
+
+    nonisolated struct VaultDownloader: ImageDownloading {
+        func download(_ request: ImageRequest) async throws -> Data {
+            try await VaultService.getImage(token: request.token, name: request.name)
+        }
+    }
+
     struct Side: Equatable {
         var items: Int
         var logs: Int
@@ -33,7 +43,7 @@ final class CloudSync {
 
     @ObservationIgnored private let store: SofuStore
     @ObservationIgnored private let account: AccountStore
-    @ObservationIgnored private let imageDownloader: @Sendable (ImageRequest) async throws -> Data
+    @ObservationIgnored private let imageDownloader: any ImageDownloading
     @ObservationIgnored private var pushTask: Task<Void, Never>?
     @ObservationIgnored private var applying = false
     @ObservationIgnored private var busy = false
@@ -43,9 +53,7 @@ final class CloudSync {
     init(
         store: SofuStore,
         account: AccountStore,
-        imageDownloader: @escaping @Sendable (ImageRequest) async throws -> Data = { request in
-            try await VaultService.getImage(token: request.token, name: request.name)
-        }
+        imageDownloader: any ImageDownloading = VaultDownloader()
     ) {
         self.store = store
         self.account = account
@@ -297,7 +305,7 @@ final class CloudSync {
         var done = 0
         for name in missing {
             do {
-                let data = try await imageDownloader(ImageRequest(token: token, name: name))
+                let data = try await imageDownloader.download(ImageRequest(token: token, name: name))
                 guard !requireSession || current(uid, token) else { return }
                 try data.write(to: URL.documentsDirectory.appending(path: name), options: .atomic)
             } catch let e as AccountError where e.status == 404 {

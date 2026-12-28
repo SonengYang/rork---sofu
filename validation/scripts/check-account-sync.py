@@ -14,7 +14,8 @@ src+="""
  static func meta(token:String) async throws -> VaultMeta? { states[token]?.meta }
  static func readState(token:String) async throws -> VaultSnapshot? { states[token] }
  static func imageNames(token:String) async throws -> [String] { [] }
- static func getImage(token:String,name:String) async throws -> Data { guard let data=photos[token] else {throw Failure()} ; return data }
+ static var downloads=[(String,String)]()
+ static func getImage(token:String,name:String) async throws -> Data { downloads.append((token,name)); guard let data=photos[token] else {throw Failure()} ; return data }
  static func putImage(token:String,name:String,data:Data) async throws { photos[token]=data }
  static func uploadData(forFile url:URL)->Data? {try? Data(contentsOf:url)}
  static func prune(token:String,keep:[String]) async {}
@@ -80,6 +81,7 @@ src+="""
  try FileManager.default.removeItem(at:url)
  let second=SofuStore(), restore=CloudSync(store:second,account:a)
  second.state.slotRulesVersion=3
+ VaultService.downloads=[]
  VaultService.photos["A"]=nil
  await restore.refresh()
  precondition(second.state.items.isEmpty && restore.lastError != nil && restore.phase == .idle)
@@ -88,6 +90,7 @@ src+="""
  await restore.refresh()
  let decoded=try JSONDecoder().decode(AppState.self,from:Data(contentsOf:SofuStore.fileURL))
  let bytes=try Data(contentsOf:url)
+ precondition(VaultService.downloads.count==2 && VaultService.downloads.allSatisfy{$0.0=="A" && $0.1==file})
  precondition(decoded.items.first?.id=="coat" && decoded.logs.first?.itemIds==["coat"] && decoded.tomorrowStyle=="minimal" && bytes==photo)
  prefs=UserDefaults(suiteName:UUID().uuidString)!
  second.state.items[0].name="local"

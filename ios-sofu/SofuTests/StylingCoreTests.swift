@@ -1497,6 +1497,14 @@ struct StylingCoreTests {
         #expect(restored.pendingPortraitJournalEntryId == nil)
     }
 
+    private actor DownloadSpy: CloudSync.ImageDownloading {
+        private(set) var requests: [CloudSync.ImageRequest] = []
+        func download(_ request: CloudSync.ImageRequest) async throws -> Data {
+            requests.append(request)
+            return Data([0xFF, 0xD8, 0xFF, 0x00])
+        }
+    }
+
     @Test func cloudSyncApplyRestoresDownloadedPhotosAndPreservesConfirmedProfileRevocationsAndEvidence() async throws {
         let store = SofuStore()
         store.state = AppState()
@@ -1550,15 +1558,15 @@ struct StylingCoreTests {
                             deviceId: "remote-device", bytes: CloudSync.encode(remote).count),
             data: CloudSync.encode(remote)
         )
-        let cloud = CloudSync(store: store, account: account, imageDownloader: { request in
-            #expect(request.token == "test-token")
-            let name = request.name
-            #expect(name == downloadedName || name == snapshotName)
-            return Data([0xFF, 0xD8, 0xFF, 0x00])
-        })
+        let spy = DownloadSpy()
+        let cloud = CloudSync(store: store, account: account, imageDownloader: spy)
 
         try await cloud.apply(snapshot, uid: "cloud-restore-test", token: "test-token", showProgress: false)
 
+        let requests = await spy.requests
+        #expect(requests.count == 2)
+        #expect(requests.allSatisfy { $0.token == "test-token" })
+        #expect(Set(requests.map(\.name)) == Set([downloadedName, snapshotName]))
         #expect(store.state.profile.measured == ["height", "bust"])
         #expect(store.state.profile.height == 178)
         #expect(store.state.profile.bust == 96)
@@ -1585,6 +1593,8 @@ struct StylingCoreTests {
         for name in [downloadedName, snapshotName] {
             let url = URL.documentsDirectory.appending(path: name)
             #expect(FileManager.default.fileExists(atPath: url.path()))
+            let bytes = try Data(contentsOf: url)
+            #expect(bytes == Data([0xFF, 0xD8, 0xFF, 0x00]))
             try? FileManager.default.removeItem(at: url)
         }
     }
@@ -2031,7 +2041,7 @@ struct StylingCoreTests {
                 deviceId: "another-device", bytes: data.count),
             data: data
         )
-        let cloud = CloudSync(store: store, account: account, imageDownloader: { _ in Data() })
+        let cloud = CloudSync(store: store, account: account, imageDownloader: DownloadSpy())
 
         try await cloud.apply(snapshot, uid: "cross-device-boundary-test", token: "test-token", showProgress: false)
 
