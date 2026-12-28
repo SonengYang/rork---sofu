@@ -507,7 +507,6 @@ struct TodayView: View {
                     .frame(maxWidth: .infinity, minHeight: 48).card(padding: 8)
             }
         }
-        if let trend = store.state.trends.first { Text("当季 · " + trend).foregroundStyle(.secondary) }
         let tip = store.dailyTip()
         let piece = store.items().first { !$0.shownImg.hasPrefix("symbol:") }
         InspirationBanner(ref: piece?.shownImg ?? "symbol:lightbulb", tint: piece?.color ?? "#E6E2DA",

@@ -5,6 +5,7 @@ root=Path(__file__).resolve().parents[2]/'ios-sofu/Sofu'
 def read(f): return (root/(f+'.swift')).read_text()
 def between(s,a,b): return s[s.index(a):s.index(b,s.index(a))]
 src='\n'.join(read('Models/'+n) for n in ['Models','Models+V11','TasteModels','V8Models'])
+src+='\n'+'enum DateKey'+read('Models/Seed').split('nonisolated enum DateKey')[1]+'\n' + read('Engine/StylingCore/TravelPackingUsage') + read('Models/PackingTrip') + read('Models/WearSummary')
 for name,stop in [('StyleProfileEngine','nonisolated struct StyleTrack'),('Proportion','struct BodyMeasurementEvidence'),('StyleDNA','extension StyleDNA')]:
     src+=read('Engine/'+name).split(stop)[0]+'\n'
 v=read('Engine/VaultService')

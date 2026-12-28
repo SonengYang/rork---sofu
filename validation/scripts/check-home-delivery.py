@@ -16,9 +16,9 @@ code+=model('Models/TasteModels.swift','TasteProfile')+model('Engine/StyleDNA.sw
 code+="""
 struct DayPlan {
  var date:String,occasion:String,occasionText:String?=nil,baseItemIds:[String],makeupId:String
- var picked:Bool?=nil,worn=false,source:String?=nil
+ var picked:Bool?=nil,worn=false,source:String?=nil,intent:String?=nil,lockedItemId:String?=nil
 }
-struct Future { var chosen:Int?; let text="会议",occasion="正式",outfits=[["other"],["chosen"]] }
+struct Future { var chosen:Int?; var goals:[String]?=["sharp","gentle"],lockedItemId:String?="chosen"; let text="会议",occasion="正式",outfits=[["other"],["chosen"]] }
 enum Copywriter { static func suggestedLook(for:String)->String { "" } }
 final class Home {
  var wearTasteUndo:WearTasteUndo?
@@ -61,6 +61,7 @@ final class Home {
     h.plans[h.todayKey]=nil; h.applyChosenFuturePlan()
     await h.autoDailyIfNeeded()
     let chosen=h.plans[h.todayKey]?.baseItemIds==["chosen"] && h.daily==["D"]
+    precondition(h.plans[h.todayKey]?.intent=="sharp" && h.plans[h.todayKey]?.lockedItemId=="chosen")
     let n=Home(); n.displayKey="E"; n.ensurePlan(); await n.autoDailyIfNeeded()
     let waited=n.daily.isEmpty && n.plans["E"]==nil
     n.todayKey="E"; n.ensurePlan(); await n.autoDailyIfNeeded()

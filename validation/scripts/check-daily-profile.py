@@ -5,6 +5,7 @@ root=Path(__file__).resolve().parents[2]/'ios-sofu/Sofu'
 def read(f): return (root/(f+'.swift')).read_text()
 def between(s,a,b): return s[s.index(a):s.index(b,s.index(a))]
 src='\n'.join(read('Models/'+n) for n in ['Models','Models+V11','TasteModels','V8Models'])
+src+='\n'+'enum DateKey'+read('Models/Seed').split('nonisolated enum DateKey')[1]+'\n' + read('Engine/StylingCore/TravelPackingUsage') + read('Models/PackingTrip') + read('Models/WearSummary')
 for name,stop in [('StyleProfileEngine','nonisolated struct StyleTrack'),('Proportion','struct BodyMeasurementEvidence'),('StyleDNA','extension StyleDNA')]:
     src+=read('Engine/'+name).split(stop)[0]+'\n'
 store=read('Store/SofuStore')
@@ -15,7 +16,7 @@ struct OccasionBookRule {var formality=4}
 enum LuckyColor { static func of(_ d:Date)->String {"雾蓝"} }
 enum StyleBook { static let rules="" }
 enum StyleCurator { static func describe(_ i:Item)->String {i.name} }
-enum DateKey { static func string(_ d:Date)->String {"0000"} }
+
 enum SixScore { struct Score { var total=0.0 }; static func score(_ a:[Item],_ b:Int)->Score {Score()} }
 enum SceneBook { static func marker(_ t:String?)->String? {nil} }
 """+between(book,'nonisolated enum DailyStyler','        let schema:')+"""
@@ -28,7 +29,7 @@ enum SceneBook { static func marker(_ t:String?)->String? {nil} }
 """+between(book,'    /// Offline / no-consent','/// "周五')+"""
 @MainActor final class Store {
  var state=AppState(),stylingKey:String?,styleFailed=Set<String>(),today=Date(),displayDate=Date()
- let displayKey="2026-01-01",lucky=""
+ let displayKey=DateKey.string(DateKey.today),lucky=""
  var plan:DayPlan? {state.plans[displayKey]}
  let city=(weatherLine:"",other:"")
  let finishingLimits=(blocked:[String](),reusable:[String]())
@@ -52,10 +53,28 @@ enum SceneBook { static func marker(_ t:String?)->String? {nil} }
  s.state.tryOns[old]="old"
  var failures=0, count=0
  func check(_ ok:Bool,_ label:String){count+=1;if !ok {failures+=1;print("FAIL",label)}}
+ var trip = PackingTrip(destination:"测试", start:"2026-12-31")
+ let primary = Curation(ids:ids,reason:"",finishing:[],byAI:false)
+ let altLook = Curation(ids:ids+["bag"],reason:"",finishing:[],byAI:false)
+ trip.looks = [trip.start:[primary,altLook],"2027-01-01":[primary]]
+ trip.packed = Set(ids)
+ trip.departed = true
+ s.state.packingTrips = [trip]
+ let restored = try JSONDecoder().decode(AppState.self,from:JSONEncoder().encode(s.state))
+ check(restored.packingTrips == [trip] && trip.dates == ["2026-12-31","2027-01-01"],"trip round trip")
+ check(trip.usage["shoe"]?.primaryDays == [1,2] && trip.usage["bag"]?.requirement == .optional,"actual IDs across days")
+ let legacy = try JSONDecoder().decode(AppState.self,from:Data("{}".utf8))
+ check(legacy.packingTrips.isEmpty,"legacy")
+ let logs = ["2026-12-01","2026-12-01","2026-12-02","2026-11-11","2027-01-01"].map { WearLog(date:$0,itemIds:["a","a","wish"]) }
+ let rows = WearSummary.counts(logs,owned:["a"],through:"2026-12-31",month:"2026-12")
+ check(rows.count == 1 && rows.first?.days == 2,"owned item per day")
+ for (key, expected) in [("2026-12-14",false),("2026-12-15",true),("2026-12-31",true),("2027-01-01",false)] {
+    check(WearSummary.reportSeason(DateKey.date(key)!) == expected,key)
+ }
  var pack=AccPack()
  pack.sock="酒红中筒袜；备选深灰中筒袜。"
  s.state.plans[s.displayKey]?.pack=pack
- s.chooseSock(alternate:true,expected:pack,date:"2025-12-31")
+ s.chooseSock(alternate:true,expected:pack,date:DateKey.string(DateKey.add(-1)))
  check(s.tryOnKey(ids)==old,"other day")
  s.chooseSock(alternate:true,expected:pack,date:s.displayKey)
  let alt=s.tryOnKey(ids)
@@ -77,7 +96,7 @@ enum SceneBook { static func marker(_ t:String?)->String? {nil} }
  s.state.plans[s.displayKey]?.picked=true
  check(key != old && s.reusableTryOn(for:key)==nil && s.state.tryOns[old]=="old","stale image")
  s.state.tryOns[key]="cool"
- check(s.reusableTryOn(for:s.tryOnKey(ids,date:"2026-01-02"))=="cool","same profile reuse")
+ check(s.reusableTryOn(for:s.tryOnKey(ids,date:DateKey.string(DateKey.tomorrow)))=="cool","same profile reuse")
  s.state.curatorConsent=true
  await s.styleIfNeeded()
  check(DailyStyler.lastPrompt.contains("脸型方脸") && DailyStyler.lastPrompt.contains("肤色冷暖 cool"),"prompt")
