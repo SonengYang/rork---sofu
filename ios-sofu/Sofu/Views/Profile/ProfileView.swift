@@ -15,22 +15,6 @@ struct ProfileView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     header
                     accountRow
-                    journeyCard
-                    if store.showsRecapEntry {
-                        NavigationLink {
-                            YearRecapView(recap: store.recap(year: Calendar.current.component(.year, from: .now)))
-                        } label: {
-                            HStack {
-                                Text("你的 \(String(Calendar.current.component(.year, from: .now)))")
-                                    .font(.serif(20))
-                                    .foregroundStyle(Palette.ink)
-                                Spacer()
-                                Image(systemName: "chevron.right").font(.system(size: 13)).foregroundStyle(Palette.secondary)
-                            }
-                            .card(padding: 18)
-                        }
-                        .buttonStyle(PressableStyle())
-                    }
                     group {
                         row("身形", icon: "figure.stand") { BodyView() }
                         Hairline()
@@ -196,34 +180,6 @@ struct ProfileView: View {
         .buttonStyle(.plain)
         .card(padding: 0)
         .animation(.easeOut(duration: 0.2), value: account.isSignedIn)
-    }
-
-    private var journeyCard: some View {
-        NavigationLink { JourneyView() } label: {
-            HStack(spacing: 14) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("旅程")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Palette.canvas.opacity(0.7))
-                    Text(store.nextMilestone.map { "下一站：\($0.title)" } ?? "所有里程碑都到了")
-                        .font(.serif(19))
-                        .foregroundStyle(Palette.canvas)
-                    if store.streak > 0 {
-                        Text("已连续记录 \(store.streak) 天")
-                            .font(.system(size: 14))
-                            .foregroundStyle(Palette.canvas.opacity(0.85))
-                    }
-                }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Palette.canvas.opacity(0.8))
-            }
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.green, in: RoundedRectangle(cornerRadius: Layout.radius, style: .continuous))
-        }
-        .buttonStyle(PressableStyle())
     }
 
     private func group<C: View>(@ViewBuilder _ content: () -> C) -> some View {

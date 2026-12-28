@@ -610,8 +610,7 @@ extension SofuStore {
     // MARK: Year recap
 
     var showsRecapEntry: Bool {
-        let c = Calendar.current
-        return c.component(.month, from: .now) == 12 && c.component(.day, from: .now) >= 15 || !state.recaps.isEmpty
+        WearSummary.reportSeason(.now)
     }
 
     func recap(year: Int) -> YearRecap {

@@ -2203,6 +2203,14 @@ final class SofuStore {
         v8 = journalState
     }
 
+    /// Quick capture never replaces another entry or sends the photo for analysis.
+    func recordToday(_ image: UIImage, at date: Date = .now) -> Bool {
+        let key = DateKey.string(date)
+        guard journalEntry(key) == nil, let ref = Self.saveImage(image, prefix: "journal") else { return false }
+        state.journal.append(JournalEntry(id: UUID().uuidString, date: key, img: ref))
+        return true
+    }
+
     func addJournalPhoto(_ image: UIImage, date: Date = .now) {
         let key = DateKey.string(date)
         guard let real = Self.saveImage(image, prefix: "journal") else { return }

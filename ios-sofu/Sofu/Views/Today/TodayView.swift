@@ -494,10 +494,19 @@ struct TodayView: View {
         .buttonStyle(PressableStyle())
     }
 
-    private var dailyTipCard: some View {
+    @ViewBuilder private var dailyTipCard: some View {
+        if !store.eveningMode && store.showsRecapEntry {
+            let year = Calendar(identifier: .gregorian).component(.year, from: Date.now)
+            NavigationLink {
+                YearRecapView(recap: store.recap(year: year))
+            } label: {
+                Label("你的 " + String(year) + " · 年度回顾", systemImage: "book")
+                    .frame(maxWidth: .infinity, minHeight: 48).card(padding: 8)
+            }
+        }
         let tip = store.dailyTip()
         let piece = store.items().first { !$0.shownImg.hasPrefix("symbol:") }
-        return InspirationBanner(ref: piece?.shownImg ?? "symbol:lightbulb", tint: piece?.color ?? "#E6E2DA",
+        InspirationBanner(ref: piece?.shownImg ?? "symbol:lightbulb", tint: piece?.color ?? "#E6E2DA",
                                  title: "今日灵感 · " + tip.title, detail: tip.body)
     }
 

@@ -7,6 +7,11 @@ struct JourneyView: View {
     @Environment(SofuStore.self) private var store
 
     var body: some View {
+        let owned = Set(store.state.items.filter(\.owned).map(\.id))
+        let worn = WearSummary.counts(store.state.logs, owned: owned, through: store.todayKey)
+        let looks = Set(store.state.logs.filter { $0.date <= store.todayKey }.map {
+            Set($0.itemIds).intersection(owned).sorted()
+        }.filter { !$0.isEmpty })
         let list = store.milestoneList
         let notes = Dictionary(store.state.milestones.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         ScrollView {
@@ -28,6 +33,7 @@ struct JourneyView: View {
                 }
                 .card(padding: 16)
 
+                Text("已穿 \(worn.count) / \(owned.count) 件 · 记录过 \(looks.count) 种组合")
                 if let next = store.nextMilestone {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("下一站")

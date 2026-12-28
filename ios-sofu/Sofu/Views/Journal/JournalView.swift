@@ -9,6 +9,8 @@ enum JournalRoute: Hashable {
 
 struct JournalView: View {
     @Environment(SofuStore.self) private var store
+    @State private var capture = false
+    @State private var captureFailed = false
     @State private var month: Date = .now
     @State private var path: [JournalRoute] = []
     @State private var addingDate: Date?
@@ -24,6 +26,14 @@ struct JournalView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
                     calendar
+                    Button {
+                        if store.journalEntry(store.todayKey) == nil { capture = true }
+                        else { path.append(.day(store.todayKey)) }
+                    } label: {
+                        Label(store.journalEntry(store.todayKey) == nil ? "记录一下" : "查看今日记录", systemImage: "camera")
+                            .frame(minHeight: 48)
+                    }
+                    monthlySummary
                     recent
                     Button("添加一天的安排") { addingDate = DateKey.add(1, to: DateKey.today) }
                         .buttonStyle(PrimaryButtonStyle())
@@ -49,6 +59,10 @@ struct JournalView: View {
                 }
             }
         }
+        .fullScreenCover(isPresented: $capture) {
+            CameraSheet { image in captureFailed = !store.recordToday(image) }
+        }
+        .alert("未能保存，请检查当天记录或重试", isPresented: $captureFailed) { Button("好") {} }
         .sheet(item: Binding(
             get: { addingDate.map { PlanDate(date: $0) } },
             set: { addingDate = $0?.date }
@@ -57,6 +71,27 @@ struct JournalView: View {
                 if let planId { path.append(.plan(planId)) }
             }
             .presentationDetents([.large])
+        }
+    }
+
+    @ViewBuilder private var monthlySummary: some View {
+        let owned = Set(store.state.items.filter(\.owned).map(\.id))
+        let monthKey = String(DateKey.string(month).prefix(7))
+        let leaders = WearSummary.counts(store.state.logs, owned: owned, through: store.todayKey, month: monthKey)
+        if !leaders.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("本月常穿").font(.headline)
+                ForEach(Array(leaders.prefix(3)), id: \.id) { row in
+                    if let item = store.itemsById[row.id] {
+                        HStack {
+                            Thumb(ref: item.shownImg, tint: item.color, width: 48, height: 48)
+                            Text(item.name)
+                            Spacer()
+                            Text("\(row.days) 天")
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -329,21 +364,10 @@ struct PastDayView: View {
                     }
                 }
 
-                if !items.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
-                        SectionTitle(text: "这天穿了")
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 10) {
-                                ForEach(items) { it in
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Thumb(ref: it.shownImg, tint: it.color, width: 84, height: 104, radius: 12)
-                                        Text(it.name).font(.system(size: 12)).foregroundStyle(Palette.ink).lineLimit(1)
-                                    }
-                                    .frame(width: 84)
-                                }
-                            }
-                        }
-                    }
+                let prior = Set(store.state.logs.filter { $0.date < key }.flatMap(\.itemIds))
+                let first = items.filter { $0.owned && !prior.contains($0.id) }
+                if !first.isEmpty {
+                    Label("首次记录穿着 · " + first.map(\.name).joined(separator: "、"), systemImage: "sparkles")
                 }
 
                 VStack(alignment: .leading, spacing: 10) {
