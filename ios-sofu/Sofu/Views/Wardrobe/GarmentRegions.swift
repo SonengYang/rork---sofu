@@ -18,7 +18,7 @@ struct GarmentRegions: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text(worn ? "只框选清晰可见的单件，避开脸部和背景。" : "建议平铺 3–6 件，彼此留空。检查分件结果，漏掉的可拖动框选。")
+                    Text(worn ? "根据姿态建议裁剪区域，可能包含多件或身体。请删除不合适的图，在原图上重新框选。" : "建议平铺 3–6 件，彼此留空。检查分件结果，漏掉的可拖动框选。")
                     HStack {
                         Button("拍照") { camera = true }
                         Spacer()
@@ -79,6 +79,8 @@ struct GarmentRegions: View {
             .onChange(of: photo) { _, value in
                 guard let value else { return }
                 busy = true
+                crops = []
+                source = nil
                 Task {
                     guard let data = try? await value.loadTransferable(type: Data.self),
                           let image = ImageCache.downsampled(data) else {
@@ -93,8 +95,13 @@ struct GarmentRegions: View {
     private func prepare(_ image: UIImage) async {
         let normalized = Cutout.normalized(image, maxEdge: 1600)
         crops = []
+        selection = .zero
         source = normalized
-        if !worn { crops = await Cutout.separate(normalized) }
+        if worn {
+            crops = await WornRegions.suggest(normalized)
+        } else {
+            crops = await Cutout.separate(normalized)
+        }
         message = crops.isEmpty ? "请在图上拖动框选单件，或重新拍摄。" : "移除分错或重复的图片，再继续。"
         busy = false
     }
