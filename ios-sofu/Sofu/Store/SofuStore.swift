@@ -506,7 +506,7 @@ final class SofuStore {
     private func syncWornPlans() {
         for (key, plan) in state.plans where plan.worn && key <= todayKey {
             guard !state.logs.contains(where: { $0.date == key }) else { continue }
-            let worn = plan.baseItemIds.compactMap { itemsById[$0] }
+            let worn = items(plan)
             guard !worn.isEmpty else { continue }
             state.logs.append(WearLog(date: key, itemIds: worn.map(\.id), unchanged: plan.overrides.isEmpty))
         }
@@ -524,7 +524,17 @@ final class SofuStore {
                 recordStyleFeedbackSource()
             }
             plan.baseItemIds = withFavorite(plan.baseItemIds, fav: fav)
-            plan.overrides = [:]
+            let wardrobe = itemsById
+            let top = plan.overrides[Slot.top.rawValue].flatMap { wardrobe[$0] }
+            let dress = fav.slot == .top ? fav.isOnePiece :
+                (top?.inRecPool == true && top?.slot == .top ? top?.isOnePiece == true :
+                    plan.baseItemIds.contains { wardrobe[$0]?.isOnePiece == true })
+            plan.overrides = plan.overrides.filter { raw, replacement in
+                guard let item = wardrobe[replacement], item.inRecPool, item.slot.rawValue == raw,
+                      item.slot != fav.slot else { return false }
+                if item.slot == .bottom && dress { return false }
+                return !(fav.slot == .bottom && item.isOnePiece)
+            }
             // Both outfits on offer wear the piece too.
             if var sets = state.choiceSets[key] {
                 for i in sets.indices {
