@@ -36,12 +36,21 @@ struct HomePreflightTests {
         let top = piece("t", .top, "衬衫", "#FFFFFF", "白色")
         let pants = piece("b", .bottom, "西裤", "#111111", "黑色")
         let date = "2026-01-05"
-        let city = City(name: "测试", district: "", low: 18, high: 18, sky: "小雨", wind: 1, forDate: date, humidity: 65)
+        var city = City(name: "测试", district: "", low: 18, high: 18, sky: "小雨", wind: 1, forDate: date, humidity: 65)
         let bag = piece("wish", .bag, "手提包", "#111111", "黑色")
         func looks(_ shoes: Item) -> [[String]] {
             let stylist = Stylist(items: [top, pants, shoes, bag], logs: [], city: city, date: Date())
             return SofuStore.wishLooks(for: bag, stylist: stylist).map { $0.items.map(\.id).sorted() }
         }
+        // rank can relax warmth in its fallback pass, but wishLooks revalidates strictly.
+        let outfit = [top, pants, shoe, bag]
+        #expect(Warmth.veto(outfit, city: city) != nil)
+        #expect(looks(shoe).isEmpty)
+
+        // Keep the rain and suede boots. Only change temperature to isolate shoe availability.
+        city.low = 20
+        city.high = 20
+        #expect(Warmth.veto(outfit, city: city) == nil)
         #expect(looks(shoe) == [["b", "s", "t", "wish"]])
         shoe.status = .washing
         #expect(looks(shoe).isEmpty)
