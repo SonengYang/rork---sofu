@@ -34,6 +34,18 @@ precondition(store.washingItems.map(\.id)==["wet","legacy"])
 precondition(store.owned.filter(\.inRecPool).map(\.id)==["one","two"])
 print("PASS 49h, legacy, batch, repeat, wet")
 """
+e=(root/'Engine/V11Engines.swift').read_text()
+src+=e[e.index('nonisolated enum DirtEngine'):e.index('// MARK: - 缺件池')].replace('nonisolated ','')
+src+="""
+enum Layering {enum Level {case mid}; static func level(_ i:Item)->Level{.mid}}
+func rate(_ kind:String, _ slot: Slot, _ name:String="", hot:Bool=false, inner:Bool=false)->Int? {
+ var item=store.owned[0];item.kind=kind;item.slot=slot;item.name=name;item.isUnderlayerOnly=inner
+ let result = DirtEngine.settle(items:[item],warmest:hot ? 32:18,humidity:nil,text:"")[item.id]
+ return result
+}
+guard rate("shirt",.top)==34, rate("shirt",.top,hot:true)==50, rate("jeans",.bottom,hot:true)==25, rate("knit",.top)==15,rate("hoodie",.top)==20,rate("tee",.top,inner:true)==34, rate("",.top,"文胸")==25,rate("",.acc,"袜子")==100,rate("",.shoes,"运动鞋")==nil,rate("sweatpants",.bottom)==100 else {print("FAIL care");exit(1)}
+print("PASS 10 care cases")
+"""
 with tempfile.TemporaryDirectory() as d:
  p=Path(d)/'main.swift';p.write_text(src)
  raise SystemExit(subprocess.call(['swift','-module-cache-path',d,p]))

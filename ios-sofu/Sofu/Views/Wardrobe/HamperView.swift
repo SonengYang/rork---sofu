@@ -181,7 +181,7 @@ struct HamperView: View {
             }
             HStack(spacing: 10) {
                 Button {
-                    if picked.isEmpty { exit() } else { askExit = true }
+                    if dirty.isEmpty { exit() } else { askExit = true }
                 } label: {
                     Text("退出")
                         .font(.system(size: 16, weight: .medium))

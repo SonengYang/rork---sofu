@@ -50,6 +50,11 @@ nonisolated enum DirtEngine {
         let half = acWords.contains(where: text.contains) && driveWords.contains(where: text.contains)
         var out: [String: Int] = [:]
         for i in items {
+            // 只估算护理时机。环境不代表实际出汗，未知细类继续使用原分层。
+            if let step = careStep(i, hot: hot, active: sport, sheltered: half) {
+                out[i.id] = step
+                continue
+            }
             let l = layer(i)
             guard l != .none else { continue }
             var v = base(l)
@@ -61,6 +66,35 @@ nonisolated enum DirtEngine {
             out[i.id] = v
         }
         return out
+    }
+
+    static func careStep(_ i: Item, hot: Bool, active: Bool, sheltered: Bool) -> Int? {
+        guard i.slot != .shoes, i.slot != .bag else { return nil }
+        let kind = i.unconfirmedAttributes?.contains("kind") == true ? nil : i.kind
+        if ["袜子","内裤","运动衣","运动内衣","运动文胸"].contains(where:i.name.hasSuffix) { return 100 }
+        if i.name.hasSuffix("文胸") { return hot || active ? 34 : 25 }
+        if i.isUnderlayerOnly { return active ? 100 : hot ? 50 : 34 }
+        let exposed = hot && !sheltered
+        switch (i.slot, kind ?? "") {
+        case (.bottom,"sweatpants"): return 100
+        case (.top,"shirt"), (.top,"polo"): return active ? 100 : exposed ? 50 : 34
+        case (.bottom,"jeans"): return active || exposed ? 25 : 10
+        case (.top,"knit"), (.top,"sweater"), (.outer,"cardigan"), (.top,"cardigan"):
+            let wool = i.materialText?.contains("羊") == true
+            return active ? 25 : exposed ? 20 : wool || isThickKnit(i) ? 10 : 15
+        case (.top,"hoodie"), (.outer,"zipHoodie"), (.bottom,"trousers"), (.bottom,"casualPants"),
+             (.bottom,"shorts"), (.bottom,"skirt"), (.bottom,"miniSkirt"), (.bottom,"longSkirt"), (.top,"dress"):
+            return active ? 50 : exposed ? 34 : 20
+        default: return nil
+        }
+    }
+
+    static func careHint(_ i: Item) -> String {
+        let material = i.materialText ?? ""
+        if i.slot == .outer || ["真丝","皮革","羊绒","羽绒"].contains(where:material.contains) { return "先通风，按洗标和实际状况护理" }
+        if i.kind == "jeans" { return "小块污渍可先局部清洁，遵循洗标" }
+        if ["knit","sweater","cardigan"].contains(i.kind ?? "") { return "针织先通风，按材质和洗标护理" }
+        return "按穿着和环境估计，出汗或有污渍时及时按洗标处理"
     }
 
     /// 外套和毛衣 ≥70 出通风角标（仍可推荐）。

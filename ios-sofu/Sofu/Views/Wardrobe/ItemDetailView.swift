@@ -319,24 +319,9 @@ struct ItemDetailView: View {
     }
 
     private func dirtRow(_ item: Item) -> some View {
-        let d = min(100, max(0, item.dirt ?? 0))
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("脏污值").foregroundStyle(Palette.secondary)
-                Spacer()
-                Text("\(d) / 100 · \(ItemBands.dirtText(item))")
-                    .foregroundStyle(Palette.ink)
-                    .monospacedDigit()
-            }
-            .font(.system(size: 15))
-            GeometryReader { g in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Palette.hairline.opacity(0.6))
-                    Capsule().fill(d >= 100 ? Color(hex: 0xB4533C) : d >= 70 ? Color(hex: 0xC98B2E) : Palette.green)
-                        .frame(width: g.size.width * CGFloat(d) / 100)
-                }
-            }
-            .frame(height: 6)
+        VStack(alignment: .leading, spacing: 8) {
+            Text("护理提醒 · " + ItemBands.dirtText(item)).font(.system(size: 15))
+            Text(DirtEngine.careHint(item)).font(.footnote).foregroundStyle(Palette.secondary)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
