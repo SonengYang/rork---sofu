@@ -76,12 +76,16 @@ enum Insights {
     // MARK: Gaps
 
     static func compatibleOutfits(for item: Item, owned: [Item]) -> Int {
-        let tops = owned.filter { $0.slot == .top && !$0.isOnePiece }
-        let bottoms = owned.filter { $0.slot == .bottom }
+        let available = owned.filter { $0.inRecPool && $0.id != item.id }
+        let tops = available.filter { $0.slot == .top && !$0.isOnePiece }
+        let bottoms = available.filter { $0.slot == .bottom }
         // Seasons don't limit pairing: layering makes cross-season outfits work. Closed form, so a
         // wardrobe of 980 pieces costs one pass instead of tops × bottoms.
         let t = tops.count { abs($0.formality - item.formality) <= 1 }
         let b = bottoms.count { abs($0.formality - item.formality) <= 1 }
+        // The proposed separate already fills its own slot.
+        if item.slot == .top && !item.isOnePiece { return b }
+        if item.slot == .bottom { return t }
         return t * b
     }
 
@@ -109,24 +113,25 @@ enum Insights {
     }
 
     static func tryOn(_ item: Item, owned: [Item], profile: Profile) -> TryOn {
-        let tops = owned.filter { $0.slot == .top }
+        let available = owned.filter { $0.inRecPool && $0.id != item.id }
+        let tops = available.filter { $0.slot == .top && (item.slot != .bottom || !$0.isOnePiece) }
         let catches = tops.filter { t in
             abs(t.formality - item.formality) <= 1 &&
             (item.tone == .neutral || t.tone == .neutral || t.tone == item.tone)
         }
         var checks: [String] = []
         if item.slot == .top {
-            let bottoms = owned.filter { $0.slot == .bottom && abs($0.formality - item.formality) <= 1 }
-            checks.append(bottoms.isEmpty ? "衣橱里还没有和它正式度相近的下装" : "能接住衣橱里 \(bottoms.count) 件下装：\(bottoms.prefix(3).map(\.name).joined(separator: "、"))")
+            let bottoms = available.filter { $0.slot == .bottom && abs($0.formality - item.formality) <= 1 }
+            checks.append(bottoms.isEmpty ? "当前没有可搭配的下装" : "能接住衣橱里 \(bottoms.count) 件下装：\(bottoms.prefix(3).map(\.name).joined(separator: "、"))")
         } else if item.slot != .acc {
-            checks.append(catches.isEmpty ? "衣橱里还没有和它正式度相近的上装" : "能接住衣橱里 \(catches.count) 件上装：\(catches.prefix(3).map(\.name).joined(separator: "、"))")
+            checks.append(catches.isEmpty ? "当前没有可搭配的上装" : "能接住衣橱里 \(catches.count) 件上装：\(catches.prefix(3).map(\.name).joined(separator: "、"))")
         }
 
         switch item.slot {
         case .shoes:
             checks.append(item.tags.contains("boots") ? "配直筒裤时裤脚盖住靴口，线条最顺" : "和包选同一个深浅，上下会被串起来")
         case .outer:
-            if let short = owned.first(where: { $0.slot == .outer && $0.tags.contains("short") }), item.tags.contains("long") {
+            if let short = available.first(where: { $0.slot == .outer && $0.tags.contains("short") }), item.tags.contains("long") {
                 checks.append("和\(short.name)长短不同，不要叠穿，二选一")
             } else {
                 checks.append(item.tags.contains("long") ? "配直筒裤或长裙，衣摆盖过臀部，竖线条更修长" : "下装选高腰的，外套下摆刚好落在腰线附近，比例最好")
