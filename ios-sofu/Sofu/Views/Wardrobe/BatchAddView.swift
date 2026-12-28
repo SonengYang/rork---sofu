@@ -3,6 +3,7 @@ import SwiftUI
 /// Batch add: recognise up to 20 album photos (two at a time), confirm the results one by one.
 struct BatchAddView: View {
     let photos: [UIImage]
+    var wishMode = false
 
     @Environment(SofuStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -53,7 +54,7 @@ struct BatchAddView: View {
                                     .font(.system(size: 14, weight: .semibold))
                                     .foregroundStyle(Palette.ink)
                                 Spacer()
-                                Text("已入库 \(savedCount)")
+                                Text("已添加 \(savedCount)")
                                     .font(.system(size: 14).monospacedDigit())
                                     .foregroundStyle(Palette.secondary)
                             }
@@ -84,7 +85,7 @@ struct BatchAddView: View {
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
                     if readyCount > 0 {
-                        Button("把识别好的 \(readyCount) 件放进衣橱") { saveAllReady() }
+                        Button(wishMode ? "加入想买的（\(readyCount)）" : "把识别好的 \(readyCount) 件放进衣橱") { saveAllReady() }
                             .buttonStyle(OutlineButtonStyle())
                     }
                     Button("完成") { cancelAll() }
@@ -109,7 +110,7 @@ struct BatchAddView: View {
             Text("抠好的 \(photos.count) 张单品图会发给 \(AIConfig.providerName)，只用来识别品类、颜色和款式，每张消耗一次识别。可在“我的”里关闭。")
         }
         .sheet(item: $review) { target in
-            BatchReviewSheet(target: target, onSave: { draft in
+            BatchReviewSheet(target: target, wishMode: wishMode, onSave: { draft in
                 saveDraft(target.entryId, draft)
                 review = nil
             }, onDrop: {
@@ -239,7 +240,7 @@ struct BatchAddView: View {
             return manual && draft.name.isEmpty ? "待填写" : draft.name
         case .failed: return "没认出来"
         case .flating: return "平铺图生成中"
-        case .saved: return "已放进衣橱"
+        case .saved: return wishMode ? "已加入想买的" : "已放进衣橱"
         }
     }
 
@@ -255,7 +256,7 @@ struct BatchAddView: View {
             return parts.joined(separator: " · ")
         case .failed(let message): return message
         case .flating: return "AI 在画这件的平铺图"
-        case .saved: return "已放进衣橱，平铺图也画好了"
+        case .saved: return wishMode ? "已加入想买的" : "已放进衣橱，平铺图也画好了"
         }
     }
 
@@ -332,6 +333,11 @@ struct BatchAddView: View {
         default: return
         }
         guard ItemReviewForm.canSubmit(raw, manual: manual) else { return }
+        if wishMode {
+            _ = store.addWish(item, image: entry.cutout ?? entry.original, advice: nil)
+            entries[i].status = .saved
+            return
+        }
         if manual {
             _ = store.addItemReturningId(item, image: entry.cutout ?? entry.original, original: entry.original, recognized: false)
             entries[i].status = .saved
@@ -377,6 +383,7 @@ struct BatchAddView: View {
 /// One item of the batch, checked and saved.
 private struct BatchReviewSheet: View {
     let target: BatchAddView.ReviewTarget
+    let wishMode: Bool
     let onSave: (Item) -> Void
     let onDrop: () -> Void
 
@@ -384,8 +391,9 @@ private struct BatchReviewSheet: View {
     @State private var draft: Item
     @State private var uncertain: [GarmentGuess.Uncertain]
 
-    init(target: BatchAddView.ReviewTarget, onSave: @escaping (Item) -> Void, onDrop: @escaping () -> Void) {
+    init(target: BatchAddView.ReviewTarget, wishMode: Bool, onSave: @escaping (Item) -> Void, onDrop: @escaping () -> Void) {
         self.target = target
+        self.wishMode = wishMode
         self.onSave = onSave
         self.onDrop = onDrop
         _draft = State(initialValue: target.draft)
@@ -426,7 +434,7 @@ private struct BatchReviewSheet: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                Button("确认并入库") {
+                Button(wishMode ? "放进想买的" : "确认并入库") {
                     onSave(draft)
                     dismiss()
                 }

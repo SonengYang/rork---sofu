@@ -104,7 +104,7 @@ struct AddItemSheet: View {
             }
         }
         .fullScreenCover(isPresented: $showBatch) {
-            BatchAddView(photos: batchPhotos)
+            BatchAddView(photos: batchPhotos, wishMode: wishMode)
         }
         .onChange(of: picks) { _, new in
             guard !new.isEmpty else { return }

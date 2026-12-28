@@ -10,6 +10,7 @@ struct WardrobeView: View {
     @State private var sub = ""
     @State private var tryOn: Item?
     @State private var showAdd = false
+    @State private var wishSource = false
     @State private var showPaste = false
     @State private var gapTick = 0
     @State private var batch = false
@@ -22,7 +23,7 @@ struct WardrobeView: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var opened = false
     @State private var opening: String?
-    private let folderColumns = Array(repeating: GridItem(.flexible(), spacing: 16), count: 2)
+    private let folderColumns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 2)
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
 
     var body: some View {
@@ -31,15 +32,17 @@ struct WardrobeView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     header
                     tabs
-                    categories
                     if showWishes {
-                        if opened { wishGrid }
-                        else { GapPlanSection { item in tryOn = item } }
-                    } else if store.owned.isEmpty {
-                        emptyCloset
-                    } else if opened {
+                        wishGrid
+                    } else if batch {
                         ownedGrid
-                        stowedSection
+                    } else {
+                        categories
+                        if store.owned.isEmpty { emptyCloset }
+                        else if opened {
+                            ownedGrid
+                            stowedSection
+                        }
                     }
                 }
                 .padding(.horizontal, 16)
@@ -63,7 +66,7 @@ struct WardrobeView: View {
             }
             .sensoryFeedback(.success, trigger: batchTick)
             .overlay(alignment: .bottomTrailing) {
-                if !batch {
+                if !batch && !showWishes {
                 Button { showAdd = true } label: {
                     Image(systemName: "camera")
                         .font(.system(size: 22, weight: .medium))
@@ -77,6 +80,7 @@ struct WardrobeView: View {
                 }
             }
         }
+        .onChange(of: showWishes) { opening = nil; opened = false; sub = "" }
         .sheet(item: $tryOn) { item in
             TryOnSheet(item: item)
                 .presentationDetents([.large])
@@ -128,15 +132,18 @@ struct WardrobeView: View {
                         .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
                 }
                 .buttonStyle(PressableStyle())
+            } else {
+                NavigationLink {
+                    ScrollView {
+                        VStack(spacing: 16) {
+                            if let suggestion = store.gapSuggestion { gapCard(suggestion) }
+                            GapPlanSection { item in tryOn = item }
+                        }.padding(16)
+                    }.navigationTitle("缺件建议")
+                } label: {
+                    Text("缺件建议").frame(minHeight: 48)
+                }
             }
-            Button { showPaste = true } label: {
-                Image(systemName: "link")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(Palette.ink)
-                    .frame(width: 44, height: 44)
-                    .overlay(Circle().strokeBorder(Palette.hairline, lineWidth: 1))
-            }
-            .accessibilityLabel("粘贴商品链接")
         }
         .padding(.top, 12)
     }
@@ -242,7 +249,7 @@ struct WardrobeView: View {
                 }
             } else {
                 let groups = Dictionary(grouping: showWishes ? store.wishlist : store.owned.filter { $0.stowed != true }, by: Self.tab(of:))
-                LazyVGrid(columns: folderColumns, spacing: 32) {
+                LazyVGrid(columns: folderColumns, spacing: 8) {
                     ForEach(Self.tabsList, id: \.self) { title in
                         folder(title, items: groups[title] ?? [])
                     }
@@ -258,7 +265,6 @@ struct WardrobeView: View {
         }
         .sensoryFeedback(.selection, trigger: group)
         .sensoryFeedback(.selection, trigger: sub)
-        .onChange(of: showWishes) { opening = nil; opened = false; sub = "" }
         .onChange(of: subOptions.map(\.key)) { _, keys in
             if !sub.isEmpty, !keys.contains(sub) { sub = "" }
         }
@@ -322,7 +328,7 @@ struct WardrobeView: View {
     }
 
     private var ownedGrid: some View {
-        let list = filtered
+        let list = batch ? store.owned.sorted { ($0.dirt ?? 0) > ($1.dirt ?? 0) } : filtered
         return LazyVGrid(columns: columns, spacing: 8) {
             ForEach(list) { item in
                 ownedCell(item)
@@ -424,50 +430,25 @@ struct WardrobeView: View {
 
     @ViewBuilder
     private var wishGrid: some View {
-        let list = filtered
-        GapPlanSection { item in tryOn = item }
-            .padding(.bottom, 8)
-        if list.isEmpty {
-            Button { showAdd = true } label: {
-                VStack(spacing: 10) {
-                    Image(systemName: "camera")
-                        .font(.system(size: 24, weight: .light))
-                        .foregroundStyle(Palette.green)
-                    Text("拍一件想买的，先配着看")
-                        .font(.system(size: 14))
-                        .foregroundStyle(Palette.ink)
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 160)
-                .overlay(RoundedRectangle(cornerRadius: Layout.radius, style: .continuous)
-                    .strokeBorder(Palette.hairline, style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
+        LazyVGrid(columns: columns, spacing: 8) {
+            Button { wishSource = true } label: {
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(Palette.surface)
+                    .aspectRatio(3 / 4, contentMode: .fit)
+                    .overlay { Image(systemName: "plus").font(.title2).foregroundStyle(Palette.green) }
             }
-            .buttonStyle(PressableStyle())
-        } else {
-            LazyVGrid(columns: columns, spacing: 8) {
-                Button { showAdd = true } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Palette.surface
-                            .aspectRatio(3 / 4, contentMode: .fit)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .strokeBorder(Palette.hairline, style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
-                            .overlay { Image(systemName: "plus").font(.system(size: 20, weight: .light)).foregroundStyle(Palette.secondary) }
-                        Text("拍一件想买的")
-                            .font(.system(size: 12))
-                            .foregroundStyle(Palette.secondary)
-                            .lineLimit(1)
-                    }
+            .accessibilityLabel("添加想买的")
+            .confirmationDialog("添加想买的", isPresented: $wishSource) {
+                Button("商品截图或手动填写") { showAdd = true }
+                Button("商品链接（可多条）") { showPaste = true }
+                Button("取消", role: .cancel) {}
+            }
+            ForEach(store.wishlist) { item in
+                Button { tryOn = item } label: {
+                    tile(item, badge: item.sizeAdvice.map { "建议 \($0.size)" })
                 }
                 .buttonStyle(PressableStyle())
-                .accessibilityLabel("拍一件想买的")
-                ForEach(list) { item in
-                    Button { tryOn = item } label: {
-                        tile(item, badge: item.sizeAdvice.map { "建议 \($0.size)" })
-                    }
-                    .buttonStyle(PressableStyle())
-                    .accessibilityLabel(item.name)
-                }
+                .accessibilityLabel(item.name)
             }
         }
     }

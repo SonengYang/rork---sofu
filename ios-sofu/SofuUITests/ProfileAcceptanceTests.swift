@@ -116,7 +116,9 @@ final class ProfileAcceptanceTests: XCTestCase {
             XCTFail("未找到可操作的页面元素：\(element)")
         }
         func add(_ name: String, _ category: String, _ color: String, wish: Bool = false) {
-            tap(app.buttons["拍一件"])
+            let entry = app.buttons[wish ? "添加想买的" : "拍一件"]
+            tap(entry)
+            if wish { tap(app.buttons["商品截图或手动填写"]) }
             tap(app.buttons["手动填写"])
             tap(row("品类"))
             tap(app.buttons[category].firstMatch)
@@ -127,7 +129,7 @@ final class ProfileAcceptanceTests: XCTestCase {
             field.typeText(name)
             tap(app.buttons[wish ? "放进想买的" : "确认并入库"])
             if wish { tap(app.buttons["完成"]) }
-            XCTAssertTrue(app.buttons["拍一件"].wait(for: \.isHittable, toEqual: true, timeout: 8))
+            XCTAssertTrue(entry.wait(for: \.isHittable, toEqual: true, timeout: 8))
         }
 
         tap(app.tabBars.buttons["衣橱"])

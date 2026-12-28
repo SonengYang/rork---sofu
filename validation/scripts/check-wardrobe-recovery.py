@@ -24,6 +24,11 @@ enum ItemReviewForm {
 """+(part(add,'    static func canSubmit','    static func needsMetalConfirm'))+"""
 }
 @MainActor class Store {
+    var wishes=[String]()
+    func addWish(_ item:Item,image:String?,advice:String?)->String {
+        wishes.append(item.name+"/"+(image ?? ""))
+        return item.name
+    }
     var saved=[String](), flats=[String]()
     func addItemReturningId(_ item:Item,image:String?,original:String?,recognized:Bool)->String {
         saved.append([item.name,image!,original!,String(recognized)].joined(separator:"/"))
@@ -36,6 +41,7 @@ enum ItemReviewForm {
     private var entries=[Entry]()
     var review:ReviewTarget?
     let store=Store()
+    var wishMode=false
     func pump(){}
 """+part(batch,'    private var readyCount:', '    private func row(')+part(batch,'    private func retry(', '    private func cancelAll()')+"""
     func run() async {
@@ -71,6 +77,16 @@ enum ItemReviewForm {
         review=nil
         retry(failed.id)
         precondition(entries[0].status == .queued)
+        wishMode=true
+        entries=[good,failed]
+        saveAllReady()
+        saveDraft(failed.id,item)
+        saveAllReady()
+        for _ in 0..<20 { await Task.yield() }
+        guard store.saved.count==2, store.wishes.sorted()==["shirt/cutA","shoe/cutB"],store.flats==["shirt"] else {
+            print("FAIL owned",store.saved.count,"wishes",store.wishes.count);exit(1)
+        }
+        print("PASS batch wish destination, manual and recognized")
         print("PASS mixed batch, failure review, bulk isolation, confirmation, single save, original image, manual provenance, retry")
     }
 }
