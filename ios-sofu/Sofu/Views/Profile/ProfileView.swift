@@ -163,6 +163,14 @@ struct ProfileView: View {
     }
 
     /// 登录是可选的：未登录时是一个入口，已登录时显示打码号码。
+    private var signInHint: String {
+        #if DEBUG && SOFU_PRIVATE_PREVIEW
+        return "独立测试账号 · 仅限测试资料"
+        #else
+        return "手机号登录，衣橱跟着账号走，换手机也能找回"
+        #endif
+    }
+
     private var accountRow: some View {
         NavigationLink {
             if account.isSignedIn { AccountView() } else { LoginView() }
@@ -173,7 +181,7 @@ struct ProfileView: View {
                     Text(account.isSignedIn ? "账号" : "登录 / 注册")
                         .font(.system(size: 16))
                         .foregroundStyle(Palette.ink)
-                    Text(account.isSignedIn ? (account.user?.phone ?? "") : "手机号登录，衣橱跟着账号走，换手机也能找回")
+                    Text(account.isSignedIn ? (account.user?.phone ?? "") : signInHint)
                         .font(.system(size: 13))
                         .foregroundStyle(Palette.secondary)
                         .monospacedDigit()

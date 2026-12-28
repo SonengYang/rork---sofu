@@ -104,6 +104,11 @@ nonisolated enum AccountService {
         print("account_request path=\(path) status=\(status)")
         #endif
         guard (200..<300).contains(status) else {
+            #if DEBUG && SOFU_PRIVATE_PREVIEW
+            if status == 404 {
+                throw AccountError(code: "not_deployed", message: "当前后台尚未提供私有测试登录。", retryAfter: nil, status: status)
+            }
+            #endif
             let e = try? JSONDecoder().decode(ErrorReply.self, from: data)
             throw AccountError(
                 code: e?.error ?? "http_\(status)",

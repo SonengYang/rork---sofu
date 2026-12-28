@@ -284,7 +284,7 @@ struct AccountView: View {
                     .font(.serif(28))
                     .foregroundStyle(Palette.ink)
                     .monospacedDigit()
-                if let created = account.user?.createdAt {
+                if let created = account.user?.createdAt, created > 0 {
                     Text("注册于 \(Date(timeIntervalSince1970: created / 1000).formatted(.dateTime.year().month().day()))")
                         .font(.system(size: 14))
                         .foregroundStyle(Palette.secondary)
@@ -302,7 +302,11 @@ struct AccountView: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 Label("只向本机已关联的账号备份衣橱、记录、偏好和照片。", systemImage: "icloud")
+                #if DEBUG && SOFU_PRIVATE_PREVIEW
+                Label("换设备需使用同一测试版本和身份。会话一小时后失效。", systemImage: "clock")
+                #else
                 Label("换手机登录同一个号码，就能找回。", systemImage: "arrow.triangle.2.circlepath")
+                #endif
                 Label("退出登录后停止备份，手机上的内容不变。", systemImage: "iphone")
             }
             .font(.system(size: 15))
@@ -314,6 +318,10 @@ struct AccountView: View {
                 .buttonStyle(OutlineButtonStyle())
                 .disabled(working)
 
+            #if DEBUG && SOFU_PRIVATE_PREVIEW
+            Text("预置账号由测试管理员撤销。退出登录不会删除云端测试资料。")
+                .font(.footnote)
+            #else
             Button {
                 confirmDelete = true
             } label: {
@@ -329,6 +337,7 @@ struct AccountView: View {
             .buttonStyle(.plain)
             .disabled(working)
 
+            #endif
             HStack(spacing: 16) {
                 Link("用户协议", destination: LegalLinks.terms)
                 Link("隐私政策", destination: LegalLinks.privacy)
