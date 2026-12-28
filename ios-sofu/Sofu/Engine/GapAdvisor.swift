@@ -162,7 +162,7 @@ enum GapAdvisor {
             if a.line == "women" && !wearsW { return nil }
             if a.line == "men" && !wearsM { return nil }
             if wishNames.contains(a.name) { return nil }
-            if silenced(a.id, rejections: state.rejections, today: today) { return nil }
+            if silenced(a.id, rejections: state.rejections, times: 1, today: today) { return nil }
             let has = owned.contains { o in
                 o.slot == a.slot && Insights.colourDistance(o.color, a.color) < 70 && abs(o.formality - a.f) <= 1
             }
@@ -184,9 +184,8 @@ enum GapAdvisor {
     }
 
     private static func wrap(_ a: Archetype, n: Int, bridge: Bool) -> Suggestion {
-        let why = bridge
-            ? "离你现在的穿法只差一步：\(a.effect)。和你已有的衣服能配 \(n) 套。"
-            : "顺着你常穿的方向补一件：\(a.effect)。和你已有的衣服能配 \(n) 套。"
+        // Pair counts are eligibility evidence, not a count of validated full looks.
+        let why = a.effect
         return Suggestion(item: make(a), why: why, bridge: bridge)
     }
 
