@@ -23,6 +23,7 @@ enum SessionKeychain {
     static func read() -> String? { token }
 }
 enum Fake {
+    static var probes = [String]()
     static var paths = [String]()
     static var switchAt = ""
     static var status = 200
@@ -36,6 +37,7 @@ enum Fake {
         switch url.lastPathComponent {
         case "status":
             precondition(request.httpBody == nil)
+            probes.append(url.query ?? "")
             reply = status == 200 ? ["ready":true] : ["error":error]
         case "image": reply = ["choices":[["message":["images":[["image_url":["url":"data:image/jpeg;base64,AQ=="]]]]]]]
         case "json": reply = ["choices":[["message":["content":"{}"]]]]
@@ -97,7 +99,7 @@ enum BodyProfileEvidence { static func applyAIObservation(_ info: Int, to profil
         precondition(Imagery.calls.isEmpty && s.portraitMessage?.contains("登录") == true)
         precondition(Fake.paths.isEmpty)
         SessionKeychain.token = "session"
-        for (code,reason,expected) in [(404,"",AIClient.BridgeFailure.unavailable),(503,"disabled",.disabled),(503,"unconfigured",.configuration),(401,"",.login),(403,"",.forbidden),(429,"",.limit),(409,"",.duplicate)] {
+        for (code,reason,expected) in [(404,"",AIClient.BridgeFailure.unavailable),(503,"disabled",.disabled),(503,"images_disabled",.imagesDisabled),(503,"unconfigured",.configuration),(401,"",.login),(403,"",.forbidden),(429,"",.limit),(409,"",.duplicate)] {
             Fake.status = code
             Fake.error = reason
             do {
@@ -105,7 +107,7 @@ enum BodyProfileEvidence { static func applyAIObservation(_ info: Int, to profil
                 fatalError()
             } catch { precondition((error as? AIClient.BridgeFailure) == expected) }
         }
-        precondition(Fake.paths == Array(repeating:"/v1/ai/status",count:7))
+        precondition(Fake.paths == Array(repeating:"/v1/ai/status",count:8))
         Fake.paths = []
         Fake.status = 200
         let data = try! await AIClient.json(name:"portrait",schema:[:],content:[],actionId:"fixture02")
@@ -113,7 +115,8 @@ enum BodyProfileEvidence { static func applyAIObservation(_ info: Int, to profil
         let search = try! await AIClient.search("fixture")
         precondition(data == Data("{}".utf8) && image == Data([1]) && search.first?.title == "test")
         precondition(Fake.paths == ["status","json","status","image","status","search"].map { "/v1/ai/" + $0 })
-        print("PASS 7 bridge errors, 3 response contracts and status-before-upload")
+        precondition(Fake.probes == Array(repeating:"kind=image",count:8) + ["kind=json","kind=image","kind=search"])
+        print("PASS 8 bridge errors, 3 response contracts and status-before-upload")
         let onboarding = Store()
         await onboarding.setBodyPhotos([UIImage()])
         var failures = 0

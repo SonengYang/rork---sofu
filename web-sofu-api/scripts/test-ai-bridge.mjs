@@ -42,13 +42,18 @@ const user=(await desk.verify("13800000002","123456")).body;
 env.SOFU_AI_USER_ID=user.user.id;
 const run=async(kind="status",body={},id="abc00001",token=user.token,settings={})=>{
  const data=JSON.stringify(body);
- const req=new Request("https://local.invalid/v1/ai/"+kind,kind==="status"?{}:{method:"POST",body:data,
+ const req=new Request("https://local.invalid/v1/ai/"+kind,kind.split("?")[0]==="status"?{}:{method:"POST",body:data,
  headers:{"content-length":String(Buffer.byteLength(data)),"content-type":"application/json","idempotency-key":id}});
  return (await bridge(req,{...env,...settings},desk,token)).status;
 };
 let checks=0;
 function check(value,expected){assert.deepEqual(value,expected);checks++;}
 check(await run(),200);
+check(await run("status?kind=image",{},undefined,undefined,{SOFU_AI_DAILY_IMAGES:"0"}),503);
+check(await run("status?kind=json",{},undefined,undefined,{SOFU_AI_DAILY_IMAGES:"0"}),200);
+check(await run("status?kind=unknown"),400);
+check(await run("status?kind=image",{},undefined,review.token),403);
+check(await run("status?kind=image"),200);
 env.TENCENT_SECRET_ID="";
 check(await run(),503);
 env.TENCENT_SECRET_ID="fixture";
@@ -80,11 +85,16 @@ check(await run("search",{...search,query:"x".repeat(5000)}),413);
 check(forwards,0);
 check((await Promise.all([run("image",image),run("image",image)])).sort(),[200,409]);
 check(await run("image",image,"secondimage"),429);
+check(await run("status?kind=image"),429);
+check(await run("status?kind=search"),200);
+check(await run("status?kind=json"),200);
 check(await run("json",json,"json0001"),200);
 check(await run("search",search,"search001"),200);
 check(await run("search",search,"uncertain"),502);
 check(await run("search",search,"uncertain"),409);
 check(await run("json",json,"daylimit"),429);
+check(await run("status?kind=json"),429);
+check(await run("status?kind=search"),429);
 check(forwards,4);
 await desk.logout(user.token);
 check(await run(),401);

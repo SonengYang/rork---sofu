@@ -104,6 +104,7 @@ nonisolated enum AIClient {
         case login = "请先登录索服或重新登录后使用 AI。"
         case sessionChanged = "登录状态已改变，本次结果未使用。请确认当前账号后重试。"
         case unavailable = "当前服务器尚未部署 AI 接口。"
+        case imagesDisabled = "服务器暂未开放图片生成。"
         case disabled = "服务器暂未启用 AI 服务。"
         case configuration = "服务器尚未配置完整的 AI 服务。"
         case forbidden = "此账号或登录方式未获 AI 使用授权。"
@@ -126,7 +127,7 @@ nonisolated enum AIClient {
     private static func send(_ original: URLRequest, kind: String) async throws -> Data {
         guard let token = SessionKeychain.read(), !token.isEmpty else { throw BridgeFailure.login }
         let base = Backend.baseURL + "/v1/ai/"
-        guard let status = URL(string: base + "status"), status.scheme == "https",
+        guard let status = URL(string: base + "status?kind=\(kind)"), status.scheme == "https",
               let url = URL(string: base + kind) else { throw BridgeFailure.configuration }
         var probe = URLRequest(url: status, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
         probe.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -159,6 +160,7 @@ nonisolated enum AIClient {
         case 400: throw BridgeFailure.invalid
         case 503:
             let body = try? JSONSerialization.jsonObject(with: data) as? [String: String]
+            if body?["error"] == "images_disabled" { throw BridgeFailure.imagesDisabled }
             if body?["error"] == "disabled" { throw BridgeFailure.disabled }
             if body?["error"] == "unconfigured" { throw BridgeFailure.configuration }
             fallthrough

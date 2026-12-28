@@ -9,6 +9,7 @@ export interface BridgeEnv {
 }
 type Desk = {
   authorizeAI(token: string): Promise<string>;
+  aiCapacity(image: boolean, calls: number, images: number): Promise<boolean>;
   reserveAI(token: string, id: string, image: boolean, calls: number, images: number): Promise<string>;
 };
 const origin = "https://toolkit.rork.com";
@@ -83,7 +84,13 @@ export async function bridge(req: Request, env: BridgeEnv, desk: Desk, token: st
     if (!user) return error(401,"login");
     if (user === "unconfigured") return error(503,"unconfigured");
     if (!/^u_[a-f0-9]{20}$/.test(user) || user !== env.SOFU_AI_USER_ID) return error(403,"forbidden");
-    if (kind === "status") return Response.json({ready:true},{headers:{"Cache-Control":"no-store"}});
+    if (kind === "status") {
+      const requested = new URL(req.url).searchParams.get("kind");
+      if (requested !== null && !["json","image","search"].includes(requested)) return error(400,"invalid");
+      if (requested === "image" && images === 0) return error(503,"images_disabled");
+      if (!await desk.aiCapacity(requested === "image",calls,images)) return error(429,"limit");
+      return Response.json({ready:true},{headers:{"Cache-Control":"no-store"}});
+    }
     const id = req.headers.get("idempotency-key") || "";
     if (!/^[a-zA-Z0-9_-]{8,96}$/.test(id) || req.headers.get("content-type") !== "application/json" || req.headers.has("content-encoding")) return error(400,"invalid");
     const limit = kind === "search" ? 4096 : 4400000;

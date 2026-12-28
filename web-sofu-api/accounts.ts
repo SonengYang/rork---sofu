@@ -355,6 +355,18 @@ export class AccountDesk extends DurableObject<AccountEnv> {
     return proof.length ? user.id : "blocked";
   }
 
+  private hasCapacity(day: string, image: boolean, calls: number, images: number): boolean {
+    const used = this.ctx.storage.sql.exec(
+      "SELECT count(*) AS n, sum(image) AS pics FROM ai_calls WHERE day = ?", day
+    ).toArray()[0];
+    return Number(used.n) < calls && (!image || Number(used.pics) < images);
+  }
+
+  // Read-only after bridge authorization. POST still reserves atomically, including on races.
+  async aiCapacity(image: boolean, calls: number, images: number): Promise<boolean> {
+    return this.hasCapacity(shanghaiDay(Date.now()), image, calls, images);
+  }
+
   async reserveAI(token: string, id: string, image: boolean, calls: number, images: number): Promise<string> {
     const user = await this.authorizeAI(token);
     if (!user.startsWith("u_") || user !== this.env.SOFU_AI_USER_ID) return "blocked";
@@ -364,8 +376,7 @@ export class AccountDesk extends DurableObject<AccountEnv> {
     const day = shanghaiDay(Date.now());
     return this.ctx.storage.transactionSync(() => {
       if (sql.exec("SELECT 1 FROM ai_calls WHERE request_id = ?", requestHash).toArray().length) return "duplicate";
-      const used = sql.exec("SELECT count(*) AS n, sum(image) AS pics FROM ai_calls WHERE day = ?", day).toArray()[0];
-      if (Number(used.n) >= calls || (image && Number(used.pics) >= images)) return "limit";
+      if (!this.hasCapacity(day, image, calls, images)) return "limit";
       sql.exec("INSERT INTO ai_calls VALUES (?, ?, ?)", requestHash, day, Number(image));
       return "ok";
     });
