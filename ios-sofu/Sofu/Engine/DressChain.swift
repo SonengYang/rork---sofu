@@ -127,7 +127,7 @@ nonisolated enum DressChain {
             input.styleGroup = nil
             input.lockedItemId = nil
             input.excluding = []
-            return FivePipeline.map(a, pool: pools[occ]!, input: input, anyOK: true).0 != nil
+            return FivePipeline.canMap(a, pool: pools[occ]!, input: input)
         }
     }
 }

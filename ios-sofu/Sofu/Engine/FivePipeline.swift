@@ -340,16 +340,14 @@ nonisolated enum FivePipeline {
             }
             return warmer(base, coat: coat, pool: pool, city: city, ref: ref)
         }
-        let coats = pool.filter { $0.slot == .outer }
-            .sorted { ColorScience.ciede2000(ColorScience.lab(hex: $0.color), ref).e00 < ColorScience.ciede2000(ColorScience.lab(hex: $1.color), ref).e00 }
+        let coats = nearest(pool.filter { $0.slot == .outer }, to: ref)
         for c in coats {
             let o = base + [c]
             if Layering.problem(o) == nil, Warmth.veto(o, city: city) == nil { return o }
         }
         // 外套还不够暖：里面再加一件针织（衬衫 + 针织 + 外套）。
         guard base.contains(where: { $0.slot == .top && !$0.isOnePiece }) else { return nil }
-        let knits = pool.filter { $0.slot == .top && !$0.isOnePiece && Warmth.isSweater($0) && !base.contains($0) }
-            .sorted { ColorScience.ciede2000(ColorScience.lab(hex: $0.color), ref).e00 < ColorScience.ciede2000(ColorScience.lab(hex: $1.color), ref).e00 }
+        let knits = nearest(pool.filter { $0.slot == .top && !$0.isOnePiece && Warmth.isSweater($0) && !base.contains($0) }, to: ref)
         for c in coats.prefix(8) {
             for k in knits.prefix(6) {
                 let o = base + [k, c]
@@ -361,10 +359,8 @@ nonisolated enum FivePipeline {
 
     /// 12-13 四改：锚点自带的外套不够暖时，先在里面加一件针织；还不够，再换一件更暖、颜色接近的外套（可同时加针织）。
     static func warmer(_ base: [Item], coat: Item, pool: [Item], city: City, ref: LabColor, keepCoat: Bool = false) -> [Item]? {
-        let dist: (Item) -> Double = { ColorScience.ciede2000(ColorScience.lab(hex: $0.color), ref).e00 }
         let hasKnit = base.contains { $0.slot == .top && Warmth.isSweater($0) }
-        let knits = hasKnit ? [] : pool.filter { $0.slot == .top && !$0.isOnePiece && Warmth.isSweater($0) && !base.contains($0) }
-            .sorted { dist($0) < dist($1) }
+        let knits = hasKnit ? [] : nearest(pool.filter { $0.slot == .top && !$0.isOnePiece && Warmth.isSweater($0) && !base.contains($0) }, to: ref)
         for k in knits.prefix(6) {
             let o = base + [k]
             if Layering.problem(o) == nil, Warmth.veto(o, city: city) == nil { return o }
@@ -374,8 +370,7 @@ nonisolated enum FivePipeline {
             return knits.prefix(6).map { base + [$0] }.first { Layering.problem($0) == nil }
         }
         let rest = base.filter { $0.id != coat.id }
-        let coats = pool.filter { $0.slot == .outer && $0.id != coat.id && Warmth.value($0) > Warmth.value(coat) && !Warmth.isCardigan($0) }
-            .sorted { dist($0) < dist($1) }
+        let coats = nearest(pool.filter { $0.slot == .outer && $0.id != coat.id && Warmth.value($0) > Warmth.value(coat) && !Warmth.isCardigan($0) }, to: ref)
         for c in coats.prefix(8) {
             let o = rest + [c]
             if Layering.problem(o) == nil, Warmth.veto(o, city: city) == nil { return o }
@@ -387,9 +382,26 @@ nonisolated enum FivePipeline {
         return nil
     }
 
+    // Compute each distance once. Sorting remains stable for equally close pieces.
+    static func nearest(_ items: [Item], to ref: LabColor) -> [Item] {
+        guard items.count > 1 else { return items }
+        return items.map { ($0, ColorScience.ciede2000(ColorScience.lab(hex: $0.color), ref).e00) }
+            .sorted { $0.1 < $1.1 }.map { $0.0 }
+    }
+
     /// One anchor → its best passing look, or why it was dropped.
-    /// anyOK：只问“能不能出一套”（衣橱能搭出的锚点），出现第一个不被判死的变体就返回，结果是否为 nil 与完整跑一致。
     static func map(_ anchor: InspirationAnchor, pool: [Item], input: FiveInput, anyOK: Bool = false) -> (FiveLook?, String) {
+        let result = resolve(anchor, pool: pool, input: input, anyOK: anyOK, probe: false)
+        return (result.look, result.message)
+    }
+
+    // Style menu needs only existence. Share every combination and eligibility check with map.
+    static func canMap(_ anchor: InspirationAnchor, pool: [Item], input: FiveInput) -> Bool {
+        resolve(anchor, pool: pool, input: input, anyOK: true, probe: true).eligible
+    }
+
+    private static func resolve(_ anchor: InspirationAnchor, pool: [Item], input: FiveInput,
+                                anyOK: Bool, probe: Bool) -> (look: FiveLook?, message: String, eligible: Bool) {
         let pieces = AnchorParser.pieces(anchor)
         var mains: [(AnchorPiece, [(Item, Double)])] = []
         var optional: [(AnchorPiece, Item)] = []
@@ -402,7 +414,7 @@ nonisolated enum FivePipeline {
         var lockIdx: Int?
         if let l = lockedItem {
             lockIdx = lockSlot(l, pieces: pieces, anchor: anchor)
-            if lockIdx == nil { return (nil, "放不下锁定单品「\(l.name)」") }
+            if lockIdx == nil { return (nil, "放不下锁定单品「\(l.name)」", false) }
         }
         let restPool = lockedItem.map { l in pool.filter { $0.id != l.id } } ?? pool
         let take = lockedItem == nil ? 2 : 3
@@ -417,7 +429,7 @@ nonisolated enum FivePipeline {
                 if m.isEmpty, p.family == .pants || p.family == .skirt || p.family == .shoes {
                     m = matches(p, in: restPool, anchor: anchor, take: take, boost: boost, around: lockedItem, loose: true)
                 }
-                if m.isEmpty { return (nil, "主件「\(p.raw)」衣橱里换不上，放弃") }
+                if m.isEmpty { return (nil, "主件「\(p.raw)」衣橱里换不上，放弃", false) }
                 mains.append((p, m))
             } else if p.family == .outer {
                 let m = matches(p, in: restPool, anchor: anchor, take: take, boost: boost, around: lockedItem)
@@ -475,6 +487,10 @@ nonisolated enum FivePipeline {
             tried += 1
             if input.fatigue, tiring(worn) { lastDrop = "今天想舒服点，跳过高跟/紧身/多层"; continue }
             // 11：配饰不再在这里挂，select 之后单独走决策流。
+            if probe {
+                if SixScore.eligibility(worn, input.ctx).fail == nil { return (nil, "", true) }
+                continue
+            }
             let worn2 = worn
             let r = SixScore.score(worn, input.ctx)
             if let f = r.fail { lastFail = f; continue }
@@ -501,7 +517,7 @@ nonisolated enum FivePipeline {
             look.hints = hints
             look.match = matchDegree(chosen, anchor: anchor, occasion: input.occasion)
             cands.append(look)
-            if anyOK { return (look, "能搭出") }
+            if anyOK { return (look, "能搭出", true) }
             if best == nil || look.rank > best!.rank { best = look }
         }
         // 只推高分：降权/冷门加分只在过线的变体之间调排序，不会让不到 75 分的变体压过过线的。
@@ -515,13 +531,13 @@ nonisolated enum FivePipeline {
                 let near = Array(sortedC.filter { $0.result.total >= sortedC[0].result.total - 6 }.prefix(3))
                 if near.count > 1 {
                     let idx = Int(AnchorRanker.rotation(input.dateKey + "#" + String(input.salt), anchor.id) % UInt64(near.count))
-                    return (near[idx], "试了 \(tried) 个变体，轮换取第 \(idx + 1) 名（\(near[idx].result.points) 分）")
+                    return (near[idx], "试了 \(tried) 个变体，轮换取第 \(idx + 1) 名（\(near[idx].result.points) 分）", true)
                 }
             }
-            return (best, "试了 \(tried) 个变体，最高 \(best.result.points) 分")
+            return (best, "试了 \(tried) 个变体，最高 \(best.result.points) 分", true)
         }
-        if let lastFail { return (nil, "变体全部不及格：\(lastFail)") }
-        return (nil, "变体都穿不上：\(lastDrop ?? "温度不合适")")
+        if let lastFail { return (nil, "变体全部不及格：\(lastFail)", false) }
+        return (nil, "变体都穿不上：\(lastDrop ?? "温度不合适")", false)
     }
 
     /// 任务六：锚点匹配度。主件和外套逐件：0.4 + 0.35×颜色分 + 0.25×子类分；取平均，场景对不上 ×0.85。

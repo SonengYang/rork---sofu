@@ -2514,6 +2514,26 @@ struct BuildableStyleTests {
         return (input, ctx)
     }
 
+    @Test func buildableMatchesFullEligibilityInOrder() {
+        let (input, ctx) = base(Mock.wardrobe(120), male: false)
+        let listed = DressChain.buildable(base: input, chosen: nil, preferred: preferred, ctx: ctx)
+        let expected = DressChain.pool(input.anchors, isMale: input.isMale).filter { anchor in
+            let occasion = DressChain.occasion(for: anchor, chosen: nil, preferred: preferred)
+            guard let context = ctx[occasion] else { return false }
+            var request = input
+            request.occasion = occasion
+            request.ctx = context
+            let rule = OccasionBook.rule(occasion)
+            let pool = input.items.filter { item in
+                !input.avoid.contains(item.id) && item.userDisliked != true &&
+                    FivePipeline.reject(item, rule: rule, city: input.city) == nil
+            }
+            return FivePipeline.map(anchor, pool: pool, input: request, anyOK: true).0 != nil
+        }
+        #expect(!expected.isEmpty)
+        #expect(listed.map(\.id) == expected.map(\.id))
+    }
+
     @Test func emptyWardrobeHasNoStyles() {
         let (b, ctx) = base([], male: false)
         #expect(DressChain.buildable(base: b, chosen: nil, preferred: preferred, ctx: ctx).isEmpty)

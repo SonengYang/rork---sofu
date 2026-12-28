@@ -158,12 +158,18 @@ nonisolated enum SixScore {
 
     // MARK: Score
 
-    static func score(_ outfit: [Item], _ ctx: SixContext) -> SixResult {
+    // Only these two dimensions can veto a look. Both paths use the same checks, in order.
+    static func eligibility(_ outfit: [Item], _ ctx: SixContext) -> (proportion: SixDimScore, scene: SixDimScore, fail: String?) {
         var fail: String?
         let p = proportion(outfit, ctx, fail: &fail)
+        let sc = scene(outfit, ctx, fail: &fail)
+        return (p, sc, fail)
+    }
+
+    static func score(_ outfit: [Item], _ ctx: SixContext) -> SixResult {
+        let (p, sc, fail) = eligibility(outfit, ctx)
         let c = colour(outfit)
         let s = silhouette(outfit, ctx)
-        let sc = scene(outfit, ctx, fail: &fail)
         let b = body(outfit, ctx)
         let d = detail(outfit)
         return SixResult(dims: [p, c, s, sc, b, d], fail: fail)
