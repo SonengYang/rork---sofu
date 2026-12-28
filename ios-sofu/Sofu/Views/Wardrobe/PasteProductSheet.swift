@@ -11,6 +11,7 @@ struct PasteProductSheet: View {
     @State private var error: String?
     @State private var manual: Item?
     @State private var product: SharedProduct?
+    @State private var pageEvidence: ProductPage?
     @State private var draft: Item?
     @State private var brand: BrandEntry?
     @State private var advice: SizeAdvice?
@@ -34,6 +35,7 @@ struct PasteProductSheet: View {
         let url: URL
         let platform: String
         var title = ""
+        var page: ProductPage?
         var item: Item?
         var photo: UIImage?
         var failed: String?
@@ -92,6 +94,7 @@ struct PasteProductSheet: View {
         }
         .sheet(item: $manual) { item in
             ManualWishReview(item: item, picture: batch.first(where: { $0.id.uuidString == item.id })?.photo ?? photo,
+                             details: batch.isEmpty ? pageEvidence?.listedDetails : batch.first(where: { $0.id.uuidString == item.id })?.page?.listedDetails,
                              onConfirm: finishManual)
         }
         .alert("用照片识别尺码表？", isPresented: $askChartConsent) {
@@ -130,7 +133,7 @@ struct PasteProductSheet: View {
                 .lineLimit(3...6)
                 .disabled(reading)
                 .onChange(of: text) { _, _ in
-                    product = nil
+                    product = nil; pageEvidence = nil
                     photo = nil
                     error = nil
                 }
@@ -207,6 +210,9 @@ struct PasteProductSheet: View {
                 Text([brand?.name ?? item.brand, item.colorName, item.slot.label].compactMap { $0 }.joined(separator: " · "))
                     .font(.system(size: 15))
                     .foregroundStyle(Palette.secondary)
+            }
+            if let details = pageEvidence?.listedDetails, !details.isEmpty {
+                Text("网页标注 · " + details).font(.footnote).foregroundStyle(Palette.secondary)
             }
             if let url = product?.url {
                 Button { openProduct(url) } label: {
@@ -388,6 +394,9 @@ struct PasteProductSheet: View {
                             .font(.system(size: 14))
                             .foregroundStyle(Palette.secondary)
                     }
+                    if let details = row.page?.listedDetails, !details.isEmpty {
+                        Text("网页标注 · " + details).font(.footnote).foregroundStyle(Palette.secondary)
+                    }
                     if row.name == nil, row.failed == nil {
                         Text(SharedProduct(url: nil, title: "", platform: row.platform).platformLabel)
                             .font(.system(size: 13))
@@ -428,6 +437,19 @@ struct PasteProductSheet: View {
         }
     }
 
+    private func applyPage(_ page: ProductPage?, to item: inout Item) {
+        if let brand = page?.brand { item.brand = brand }
+        if let fabric = page?.material { item.fabric = fabric }
+        // Keep name, swatch and tone together. Manual drafts still require confirmation.
+        if let color = page?.color {
+            if let c = ItemReviewForm.colorTiers.first(where: { $0.name == color }) {
+                ItemReviewForm.setColor(c, bright: false, on: &item)
+            } else if let c = ItemReviewForm.brights.first(where: { $0.name == color }) {
+                ItemReviewForm.setColor(c, bright: true, on: &item)
+            }
+        }
+    }
+
     private func startManual(_ product: SharedProduct, rowID: UUID? = nil) {
         guard manual == nil, !reading else { return }
         var item = AddItemSheet.manualReviewDraft
@@ -435,6 +457,8 @@ struct PasteProductSheet: View {
         item.owned = false
         item.name = product.title
         item.link = product.url?.absoluteString
+        let page = rowID.flatMap { id in batch.first { $0.id == id }?.page }
+        applyPage(rowID == nil ? pageEvidence : page, to: &item)
         manual = item
     }
 
@@ -502,7 +526,7 @@ struct PasteProductSheet: View {
     }
 
     private func reset() {
-        draft = nil; product = nil; brand = nil; advice = nil
+        draft = nil; product = nil; pageEvidence = nil; brand = nil; advice = nil
         photo = nil; photoItem = nil; chartItem = nil; chartNote = nil; usedChart = false
         error = nil; wishId = nil; outfits = []
     }
@@ -546,8 +570,9 @@ struct PasteProductSheet: View {
         var r = row
         var p = SharedProduct(url: row.url, title: "", platform: row.platform)
         let page = await fetchPage(p)
+        r.page = page
         var title = page?.title ?? ""
-        if title.count < 4, let fetched = await ShareParser.fetchTitle(row.url) { title = fetched }
+        if row.platform != "web", title.count < 4, let fetched = await ShareParser.fetchTitle(row.url) { title = fetched }
         r.title = title
         if let first = page?.images.first, let img = await ProductFetcher.download(first) {
             r.photo = await Cutout.make(img)
@@ -560,6 +585,7 @@ struct PasteProductSheet: View {
         do {
             let guess = try await ProductRecognizer.fromTitle(title, actionId: UUID().uuidString)
             var item = SofuStore.draft(from: guess, product: p)
+            applyPage(page, to: &item)
             if item.name.trimmingCharacters(in: .whitespaces).isEmpty { item.name = item.slot.label }
             r.item = item
         } catch {
@@ -594,7 +620,7 @@ struct PasteProductSheet: View {
     private func recognize() async {
         guard !reading, manual == nil, draft == nil, batch.isEmpty else { return }
         focused = false
-        product = nil
+        product = nil; pageEvidence = nil
         photo = nil
         let links = ShareParser.allLinks(text)
         if links.count >= 2 {
@@ -606,10 +632,11 @@ struct PasteProductSheet: View {
         defer { reading = false }
         var p = ShareParser.parse(text)
         let page = await fetchPage(p)
-        if let page, page.title.count >= 4, page.title.count > p.title.count || p.title.count < 6 {
+        pageEvidence = page
+        if let page, page.title.count >= (p.platform == "web" ? 2 : 4), page.title.count > p.title.count || p.title.count < 6 {
             p.title = page.title
         }
-        if p.title.count < 4, let url = p.url, let fetched = await ShareParser.fetchTitle(url) {
+        if p.platform != "web", p.title.count < 4, let url = p.url, let fetched = await ShareParser.fetchTitle(url) {
             p.title = fetched
         }
         async let picture: UIImage? = {
@@ -624,7 +651,8 @@ struct PasteProductSheet: View {
         }
         do {
             let guess = try await ProductRecognizer.fromTitle(p.title, actionId: UUID().uuidString)
-            let item = SofuStore.draft(from: guess, product: p)
+            var item = SofuStore.draft(from: guess, product: p)
+            applyPage(page, to: &item)
             let b = store.brand(for: item)
             let cut = await picture
             withAnimation(.smooth) {
@@ -673,12 +701,14 @@ struct PasteProductSheet: View {
 private struct ManualWishReview: View {
     @State private var draft: Item
     let picture: UIImage?
+    let details: String?
     let onConfirm: (Item) -> Void
     @Environment(\.dismiss) private var dismiss
 
-    init(item: Item, picture: UIImage?, onConfirm: @escaping (Item) -> Void) {
+    init(item: Item, picture: UIImage?, details: String?, onConfirm: @escaping (Item) -> Void) {
         _draft = State(initialValue: item)
         self.picture = picture
+        self.details = details
         self.onConfirm = onConfirm
     }
 
@@ -687,6 +717,9 @@ private struct ManualWishReview: View {
             ScrollView {
                 if let picture {
                     Image(uiImage: picture).resizable().scaledToFit().frame(height: 140)
+                }
+                if let details, !details.isEmpty {
+                    Text("网页标注 · " + details).font(.footnote).foregroundStyle(Palette.secondary)
                 }
                 ItemReviewForm(draft: $draft).padding()
             }

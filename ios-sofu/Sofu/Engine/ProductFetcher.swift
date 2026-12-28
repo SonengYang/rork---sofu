@@ -8,6 +8,14 @@ nonisolated struct ProductPage: Sendable, Equatable {
     var title: String
     var images: [URL]
     var price: String
+    var brand: String?
+    var color: String?
+    var material: String?
+    var listedSize: String?
+
+    var listedDetails: String {
+        [color, material, listedSize.map { "页面尺码 " + $0 }].compactMap { $0 }.joined(separator: " · ")
+    }
 }
 
 /// Reads product pages. JD: the phone first, then our backend. Other shops: the page's own og tags.
@@ -24,7 +32,8 @@ nonisolated enum ProductFetcher {
         request.timeoutInterval = 9
         request.setValue(mobileUA, forHTTPHeaderField: "User-Agent")
         request.setValue("zh-CN,zh;q=0.9", forHTTPHeaderField: "Accept-Language")
-        guard let (data, response) = try? await URLSession.shared.data(for: request) else { return nil }
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
         return (String(decoding: data.prefix(600_000), as: UTF8.self), response.url ?? url)
     }
 
@@ -78,17 +87,70 @@ nonisolated enum ProductFetcher {
         return ProductPage(title: a.title, images: a.images.compactMap(URL.init(string:)), price: a.price)
     }
 
-    /// Any other shop: og:title / og:image when the page serves them.
+    /// Public metadata only. Do not resolve linked graphs or combine multiple variants.
     static func generic(_ url: URL) async -> ProductPage? {
-        guard let (page, _) = await html(url) else { return nil }
-        let title = cleanTitle(first(#"<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)"#, in: page)
+        guard ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host != nil,
+              url.user == nil, url.password == nil, let (page, final) = await html(url) else { return nil }
+        func text(_ value: Any?) -> String? {
+            guard let s = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !s.isEmpty, s.count <= 300 else { return nil }
+            return s
+        }
+        func attribute(_ name: String, _ tag: String) -> String? {
+            first("\\s" + name + #"\s*=\s*"([^"]*)""#, in: tag)
+                ?? first("\\s" + name + #"\s*=\s*'([^']*)'"#, in: tag)
+        }
+        var meta: [String: String] = [:]
+        for tag in all(#"<meta\s[^>]*>"#, in: page).prefix(256) {
+            guard let key = attribute("property", tag)?.lowercased(), meta[key] == nil,
+                  let value = attribute("content", tag) else { continue }
+            meta[key] = value.replacingOccurrences(of: "&amp;", with: "&")
+        }
+        typealias Object = [String: Any]
+        var products: [Object] = []
+        for script in all(#"(?s)<script\b[^>]*>.*?</script\s*>"#, in: page).prefix(128) {
+            guard let end = script.firstIndex(of: ">"),
+                  attribute("type", String(script[...end]))?.lowercased() == "application/ld+json",
+                  let start = script.lastIndex(of: "<"), start > end,
+                  let json = try? JSONSerialization.jsonObject(with: Data(script[script.index(after: end)..<start].utf8)) else { continue }
+            let roots = json as? [Object] ?? [json as? Object ?? [:]]
+            for node in roots + roots.flatMap({ $0["@graph"] as? [Object] ?? [] }) {
+                let types = node["@type"] as? [String] ?? [node["@type"] as? String ?? ""]
+                if types.contains(where: { ["Product", "https://schema.org/Product", "http://schema.org/Product"].contains($0) }) {
+                    products.append(node)
+                }
+            }
+        }
+        let product = products.count == 1 ? products[0] : [:]
+        let title = cleanTitle(text(product["name"]) ?? text(meta["og:title"])
             ?? first(#"<title[^>]*>([^<]{2,200})</title>"#, in: page) ?? "")
         var images: [URL] = []
-        if var og = first(#"<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)"#, in: page) {
-            if og.hasPrefix("//") { og = "https:" + og }
-            if let u = URL(string: og) { images.append(u) }
+        func image(_ raw: Any?) -> URL? {
+            guard let value = raw as? String, !value.isEmpty,
+                  let u = URL(string: value, relativeTo: final)?.absoluteURL,
+                  u.scheme == "https", u.host != nil, u.user == nil, u.password == nil, u.port == nil else { return nil }
+            return u
         }
-        return title.isEmpty && images.isEmpty ? nil : ProductPage(title: title, images: images, price: "")
+        // Only same-origin images from the new JSON path. Keep existing OG CDN support.
+        let refs = product["image"] as? [Any] ?? [product["image"]].compactMap { $0 }
+        for ref in refs.prefix(8) {
+            let object = ref as? Object
+            if let u = image(object?["contentUrl"] ?? object?["url"] ?? ref), u.host == final.host {
+                images.append(u)
+                break
+            }
+        }
+        if images.isEmpty, let og = image(meta["og:image"]) {
+            // Do not expand cross-host downloads beyond the existing OG path.
+            let legacy = first(#"<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)"#, in: page)
+            if og.host == final.host || image(legacy) == og { images.append(og) }
+        }
+        guard !title.isEmpty || !images.isEmpty else { return nil }
+        let brand = text((product["brand"] as? Object)?["name"]) ?? text(product["brand"])
+        return ProductPage(title: title, images: images, price: "",
+                           brand: brand ?? text(meta["product:brand"]), color: text(product["color"]) ?? text(meta["product:color"]),
+                           material: text(product["material"]) ?? text(meta["product:material"]),
+                           listedSize: text(product["size"]) ?? text(meta["product:size"]))
     }
 
     static func download(_ url: URL) async -> UIImage? {
