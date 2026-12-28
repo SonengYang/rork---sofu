@@ -489,7 +489,7 @@ struct DailyPhotosView: View {
         let photos = store.state.profile.bodyPhotos
         VStack(alignment: .leading, spacing: 16) {
             Text("日常穿搭照 · \(photos.count)/6").font(.headline)
-            Text("建议至少一张清晰正脸和一张全身照，四张不同角度更好。").foregroundStyle(.secondary)
+            Text("请用清晰单人正脸和全身照，建议四个角度。视角不明时按添加顺序补选。").foregroundStyle(.secondary)
             LazyVGrid(columns: cols, spacing: 10) {
                 ForEach(photos, id: \.self) { ref in
                     RefImage(ref: ref)

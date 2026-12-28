@@ -27,6 +27,7 @@ final class Home {
  var skipped=[String:[String]](),plans=["today":DayPlan()],displayKey="today",profile=Profile(),portraitConsent:Bool?=true
  var itemsById=["top":Item(id:"top"),"shoe":Item(id:"shoe"),"alt":Item(id:"alt")]
  var choiceSets=["today":[Curation(ids:["top","shoe"]),Curation(ids:["alt","shoe"])]]
+ var portraitEpoch=UUID()
  var curations=[String:Curation](),personalization=false,stretch:Double?=nil,requests=0,writes=0,learned=0
  var plan:DayPlan? {plans[displayKey]}
  var choices:[Curation] {choiceSets[displayKey] ?? []}
@@ -42,6 +43,7 @@ final class Home {
  func generateTryOn(items:[Item],key:String,occasion:String,pack:String?,stillCurrent:()->Bool = {true}) async {
     requests+=1
     let finishing=finishingSuffix
+    let sourceEpoch=portraitEpoch
     let portraitVersion=profile.portraitVersion,portraitRefs=profile.bodyPhotos
     do {
         let image=1

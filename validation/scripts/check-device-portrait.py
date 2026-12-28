@@ -89,6 +89,18 @@ enum BodyProfileEvidence { static func applyAIObservation(_ info: Int, to profil
 }
 @main struct Check {
     @MainActor static func main() async {
+        var samples = (1...6).map { PhotoSelection(data: Data([UInt8($0)])) }
+        let original = samples.map { $0.data }
+        precondition(PhotoSelection.choose(samples,limit:3,faceFirst:false) == Array(original.prefix(3)))
+        samples[1].ambiguous = true
+        samples[2].face = 0.1
+        samples[4].face = 0.8
+        samples[5].full = 0.95
+        precondition(PhotoSelection.choose(samples,limit:3,faceFirst:false) == [original[5],original[4],original[2]])
+        precondition(PhotoSelection.choose(samples,limit:4,faceFirst:true) == [original[4],original[5],original[2],original[0]])
+        precondition(PhotoSelection.choose([samples[1]],limit:3,faceFirst:true).isEmpty)
+        print("PASS neutral order, late full body, late face, multiple people")
+
         let s = Store()
         _ = try? await AIClient.json(name:"",schema:[:],content:[],actionId:"")
         _ = try? await AIClient.generateImage(prompt:"",images:[],actionId:"")
@@ -186,6 +198,6 @@ enum BodyProfileEvidence { static func applyAIObservation(_ info: Int, to profil
 """
 with tempfile.TemporaryDirectory() as d:
     source = Path(d)/'probe.swift'
-    source.write_text(src)
+    source.write_text((root/'Engine/PhotoSelection.swift').read_text().replace('nonisolated struct','struct')+'\n'+src)
     subprocess.run(['swiftc','-module-cache-path',d+'/cache','-swift-version','5','-parse-as-library',source,'-o',d+'/probe'],check=True)
     subprocess.run([d+'/probe'],check=True)

@@ -1381,10 +1381,10 @@ final class SofuStore {
         }
         guard state.portraitConsent == true else { return }
         let portraitVersion = state.profile.portraitVersion
-        let portraitRefs = Array(state.profile.bodyPhotos.prefix(3))
+        let portraitRefs = Array(state.profile.bodyPhotos.prefix(6))
         let finishing = finishingSuffix
-        let person = portraitRefs.compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
-        guard !person.isEmpty else { return }
+        let sourceEpoch = portraitEpoch
+        let sources = state.profile.bodyPhotos.prefix(6).compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
         // 8.1: layers from the skin out, each with its role, plus the stylist's own wearing note.
         let ordered = Layering.wearOrder(items)
         let idSet = Set(items.map(\.id))
@@ -1398,6 +1398,10 @@ final class SofuStore {
         generatingTryOns.insert(key)
         tryOnFailed.remove(key)
         defer { generatingTryOns.remove(key) }
+        let samples = await PhotoSelection.inspect(sources)
+        guard sourceEpoch == portraitEpoch, state.portraitConsent == true, !Task.isCancelled, stillCurrent(), finishing == finishingSuffix else { return }
+        let person = PhotoSelection.choose(samples, limit: 3, faceFirst: false)
+        guard !person.isEmpty else { tryOnFailed.insert(key); return }
         #if DEBUG
         print("tryon_start key=\(key) pieces=\(pieces.count) setting=\(setting.prefix(60))")
         #endif
@@ -1414,18 +1418,18 @@ final class SofuStore {
                                                             height: state.profile.height, weight: state.profile.weight,
                                                             outfit: items),
                                                           avoid: TryOnDetail.avoid(usedPack))
-            guard stillCurrent(), finishing == finishingSuffix, state.portraitConsent == true,
+            guard sourceEpoch == portraitEpoch, stillCurrent(), finishing == finishingSuffix, state.portraitConsent == true,
                   state.profile.portraitVersion == portraitVersion,
-                  Array(state.profile.bodyPhotos.prefix(3)) == portraitRefs else { return }
+                  Array(state.profile.bodyPhotos.prefix(6)) == portraitRefs else { return }
             let fixed = await ColorCalibrator.calibrateOutfit(image, pieces: Self.calibrationPieces(items))
-            guard stillCurrent(), finishing == finishingSuffix, state.portraitConsent == true,
+            guard sourceEpoch == portraitEpoch, stillCurrent(), finishing == finishingSuffix, state.portraitConsent == true,
                   state.profile.portraitVersion == portraitVersion,
-                  Array(state.profile.bodyPhotos.prefix(3)) == portraitRefs else { return }
+                  Array(state.profile.bodyPhotos.prefix(6)) == portraitRefs else { return }
             guard let ref = Self.saveImage(fixed, prefix: "tryon") else { return }
             state.tryOns[key] = ref
             pruneTryOns()
         } catch {
-            guard stillCurrent(), finishing == finishingSuffix else { return }
+            guard sourceEpoch == portraitEpoch, stillCurrent(), finishing == finishingSuffix else { return }
             tryOnFailed.insert(key)
             #if DEBUG
             print("tryon_failed \(error.localizedDescription)")
@@ -1726,22 +1730,25 @@ final class SofuStore {
 
     func analyzePortrait() async {
         guard state.portraitConsent == true, !analyzingPortrait else { return }
-        let refs = Array(state.profile.bodyPhotos.prefix(4))
+        let refs = Array(state.profile.bodyPhotos.prefix(6))
         let epoch = portraitEpoch
         portraitAnalysisError = nil
-        let photos = refs.compactMap { Self.loadImage($0)?.jpeg(maxEdge: 1024) }
+        analyzingPortrait = true
+        defer { if epoch == portraitEpoch { analyzingPortrait = false } }
+        let sources = refs.compactMap { Self.loadImage($0)?.jpeg(maxEdge: 1024) }
+        let samples = await PhotoSelection.inspect(sources)
+        guard epoch == portraitEpoch, state.portraitConsent == true, !Task.isCancelled else { return }
+        let photos = PhotoSelection.choose(samples, limit: 4, faceFirst: false)
         guard !photos.isEmpty else {
             if !refs.isEmpty { portraitAnalysisError = "照片暂时无法读取，请恢复或重新添加。" }
             return
         }
-        analyzingPortrait = true
-        defer { if epoch == portraitEpoch { analyzingPortrait = false } }
         do {
             let info = try await portraitAnalyzer(Array(photos))
             // Consent may be withdrawn or the portrait replaced while the AI request is in flight.
             guard state.portraitConsent == true,
                   portraitEpoch == epoch,
-                  Array(state.profile.bodyPhotos.prefix(4)) == refs else { return }
+                  Array(state.profile.bodyPhotos.prefix(6)) == refs else { return }
             BodyProfileEvidence.applyAIObservation(info, to: &state.profile)
             #if DEBUG
             print("portrait_analyzed photos=\(photos.count)")

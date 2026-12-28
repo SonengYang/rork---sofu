@@ -330,9 +330,10 @@ extension SofuStore {
         let items = d.itemIds.compactMap { itemsById[$0] }
         guard state.portraitConsent == true else { return }
         let portraitVersion = state.profile.portraitVersion
-        let portraitRefs = Array(state.profile.bodyPhotos.prefix(3))
-        let person = portraitRefs.compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
-        guard !items.isEmpty, !person.isEmpty else { return }
+        let portraitRefs = Array(state.profile.bodyPhotos.prefix(6))
+        let sourceEpoch = portraitEpoch
+        let sources = state.profile.bodyPhotos.prefix(6).compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
+        guard !items.isEmpty else { return }
         let ordered = Layering.wearOrder(items)
         let pieces = ordered.map { Self.tryOnPiece($0, in: ordered) }
         var style = dailyStyle
@@ -341,6 +342,10 @@ extension SofuStore {
         generatingTryOns.insert(key)
         tryOnFailed.remove(key)
         defer { generatingTryOns.remove(key) }
+        let samples = await PhotoSelection.inspect(sources)
+        guard sourceEpoch == portraitEpoch, state.portraitConsent == true, !Task.isCancelled else { return }
+        let person = PhotoSelection.choose(samples, limit: 3, faceFirst: false)
+        guard !person.isEmpty else { tryOnFailed.insert(key); return }
         do {
             let image = try await TryOnGenerator.generate(person: Array(person), pieces: pieces, style: style,
                                                           gender: genderPrompt, setting: Self.setting(.commute),
@@ -348,15 +353,16 @@ extension SofuStore {
                                                           styleChoice: d.hair,
                                                           facialHair: state.profile.portraitInfo?.facialHair,
                                                           details: TryOnDetail.text(items))
-            guard state.portraitConsent == true,
+            guard sourceEpoch == portraitEpoch, state.portraitConsent == true,
                   state.profile.portraitVersion == portraitVersion,
-                  Array(state.profile.bodyPhotos.prefix(3)) == portraitRefs else { return }
+                  Array(state.profile.bodyPhotos.prefix(6)) == portraitRefs else { return }
             let fixed = await ColorCalibrator.calibrateOutfit(image, pieces: Self.calibrationPieces(items))
-            guard state.portraitConsent == true,
+            guard sourceEpoch == portraitEpoch, state.portraitConsent == true,
                   state.profile.portraitVersion == portraitVersion,
-                  Array(state.profile.bodyPhotos.prefix(3)) == portraitRefs else { return }
+                  Array(state.profile.bodyPhotos.prefix(6)) == portraitRefs else { return }
             if let ref = Self.saveImage(fixed, prefix: "tryon") { state.tryOns[key] = ref }
         } catch {
+            guard sourceEpoch == portraitEpoch else { return }
             tryOnFailed.insert(key)
         }
     }
@@ -366,19 +372,25 @@ extension SofuStore {
         guard tryOnReady, state.closeups[key] == nil, !generatingTryOns.contains(key) else { return }
         guard state.portraitConsent == true else { return }
         let portraitVersion = state.profile.portraitVersion
-        let portraitRefs = Array(state.profile.bodyPhotos.prefix(3))
-        let person = portraitRefs.compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
-        guard !person.isEmpty else { return }
+        let portraitRefs = Array(state.profile.bodyPhotos.prefix(6))
+        let sourceEpoch = portraitEpoch
+        let sources = state.profile.bodyPhotos.prefix(6).compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
         generatingTryOns.insert(key)
         tryOnFailed.remove(key)
         defer { generatingTryOns.remove(key) }
+        let samples = await PhotoSelection.inspect(sources)
+        guard sourceEpoch == portraitEpoch, state.portraitConsent == true, !Task.isCancelled else { return }
+        let person = PhotoSelection.choose(samples, limit: 3, faceFirst: true)
+        guard !person.isEmpty else { tryOnFailed.insert(key); return }
         do {
             let img = try await Imagery.closeup(person: Array(person), kind: "hair", text: "\(h.name)：\(h.barber)")
-            guard state.portraitConsent == true,
+            guard sourceEpoch == portraitEpoch, state.portraitConsent == true,
                   state.profile.portraitVersion == portraitVersion,
-                  Array(state.profile.bodyPhotos.prefix(3)) == portraitRefs else { return }
+                  Array(state.profile.bodyPhotos.prefix(6)) == portraitRefs else { return }
+            guard sourceEpoch == portraitEpoch, tryOnReady else { return }
             if let ref = Self.saveImage(img, prefix: "close") { state.closeups[key] = ref }
         } catch {
+            guard sourceEpoch == portraitEpoch else { return }
             tryOnFailed.insert(key)
         }
     }

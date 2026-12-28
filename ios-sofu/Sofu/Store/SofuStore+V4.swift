@@ -200,16 +200,22 @@ extension SofuStore {
     func generateCloseup(_ kind: String) async {
         let key = closeupKey(kind)
         guard tryOnReady, state.closeups[key] == nil, !generatingTryOns.contains(key) else { return }
-        let person = state.profile.bodyPhotos.prefix(3).compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
-        guard !person.isEmpty else { return }
+        let sourceEpoch = portraitEpoch
+        let sources = state.profile.bodyPhotos.prefix(6).compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
         generatingTryOns.insert(key)
         tryOnFailed.remove(key)
         defer { generatingTryOns.remove(key) }
+        let samples = await PhotoSelection.inspect(sources)
+        guard sourceEpoch == portraitEpoch, state.portraitConsent == true, !Task.isCancelled else { return }
+        let person = PhotoSelection.choose(samples, limit: 3, faceFirst: true)
+        guard !person.isEmpty else { tryOnFailed.insert(key); return }
         let text = kind == "hair" ? dailyStyle.hair : dailyStyle.makeup
         do {
             let img = try await Imagery.closeup(person: Array(person), kind: kind, text: text)
+            guard sourceEpoch == portraitEpoch, tryOnReady else { return }
             if let ref = Self.saveImage(img, prefix: "close") { state.closeups[key] = ref }
         } catch {
+            guard sourceEpoch == portraitEpoch else { return }
             tryOnFailed.insert(key)
         }
     }
@@ -226,15 +232,21 @@ extension SofuStore {
     func generateStylePreview(_ text: String) async {
         let key = stylePreviewKey(text)
         guard tryOnReady, state.closeups[key] == nil, !generatingTryOns.contains(key) else { return }
-        let person = state.profile.bodyPhotos.prefix(3).compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
-        guard !person.isEmpty else { return }
+        let sourceEpoch = portraitEpoch
+        let sources = state.profile.bodyPhotos.prefix(6).compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
         generatingTryOns.insert(key)
         tryOnFailed.remove(key)
         defer { generatingTryOns.remove(key) }
+        let samples = await PhotoSelection.inspect(sources)
+        guard sourceEpoch == portraitEpoch, state.portraitConsent == true, !Task.isCancelled else { return }
+        let person = PhotoSelection.choose(samples, limit: 3, faceFirst: true)
+        guard !person.isEmpty else { tryOnFailed.insert(key); return }
         do {
             let img = try await Imagery.closeup(person: Array(person), kind: "hair", text: text)
+            guard sourceEpoch == portraitEpoch, tryOnReady else { return }
             if let ref = Self.saveImage(img, prefix: "close") { state.closeups[key] = ref }
         } catch {
+            guard sourceEpoch == portraitEpoch else { return }
             tryOnFailed.insert(key)
         }
     }
@@ -326,18 +338,21 @@ extension SofuStore {
             return
         }
         let epoch = portraitEpoch
-        let person = state.profile.bodyPhotos.prefix(4).compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
-        guard !person.isEmpty else {
-            portraitMessage = "照片暂时无法读取，请恢复或重新添加后重试。"
-            return
-        }
         drawingPortrait = true
         portraitMessage = nil
         defer { if epoch == portraitEpoch { drawingPortrait = false } }
+        let sources = state.profile.bodyPhotos.prefix(6).compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
+        let samples = await PhotoSelection.inspect(sources)
+        guard epoch == portraitEpoch, tryOnReady, !Task.isCancelled else { return }
+        guard samples.contains(where: { !$0.ambiguous }) else {
+            portraitMessage = sources.isEmpty ? "照片暂时无法读取，请恢复或重新添加后重试。" : "请添加清晰的单人正脸和全身照。"
+            return
+        }
         let targets = portraitRetryBody.map { [$0] } ?? [false, true]
         var failed: [Bool] = []
         var failure = "网络或服务异常"
         for body in targets {
+            let person = PhotoSelection.choose(samples, limit: 4, faceFirst: !body)
             guard epoch == portraitEpoch, tryOnReady else { return }
             do {
                 let image = try await Imagery.portrait(person: person, body: body)
