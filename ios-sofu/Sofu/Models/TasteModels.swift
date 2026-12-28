@@ -72,7 +72,10 @@ nonisolated struct FinishingTip: Codable, Sendable, Hashable, Identifiable {
 
 /// The final pick for one day + occasion (AI curator or rules).
 nonisolated struct Curation: Codable, Sendable, Hashable {
-    var ids: [String]
+    var ids: [String] {
+        didSet { if ids != oldValue { stylingScore = nil } }
+    }
+    var stylingScore: Double? = nil
     var reason: String
     var finishing: [FinishingTip]
     var byAI: Bool

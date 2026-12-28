@@ -69,6 +69,11 @@ extension SofuStore {
     }
 
     var chainLockCandidates: [Item] {
+        #if DEBUG
+        if Self.homePreflightEnabled {
+            return tomorrowLockCandidates + owned.filter { $0.slot == .shoes && $0.inRecPool }
+        }
+        #endif
         // 风格下拉只剩能搭出来的标签，单品仍从这个风格的全部锚点里找能放进去的。
         var anchors = DressChain.anchors(AnchorLibrary.current(), isMale: isMale,
                                          occasion: chainOccasion, style: state.tomorrowStyle)

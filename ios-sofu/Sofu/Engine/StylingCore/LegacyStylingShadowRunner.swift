@@ -185,3 +185,42 @@ extension LegacyStylingShadowRunner {
         return unmatched.isEmpty
     }
 }
+
+extension LegacyStylingShadowRunner {
+    /// Home acceptance path only. Keep engine order and never fill a spare slot with a colour swap.
+    static func homeChoices(from rows: [(choice: Curation, items: [Item], candidate: StylingCandidate,
+                                         evaluation: StylingEvaluation, shoeWarning: String?)]) -> [Curation] {
+        var choices: [Curation] = []
+        var first: [Item] = []
+        for row in rows.prefix(2) {
+            if !first.isEmpty {
+                let slots: [Slot] = [.top, .bottom, .outer]
+                var changedColours = 0
+                var changedShape = false
+                for slot in slots {
+                    let a = first.filter { $0.slot == slot }
+                    let b = row.items.filter { $0.slot == slot }
+                    if a.count != b.count { changedShape = true; break }
+                    for (old, new) in zip(a, b) where old.id != new.id {
+                        let x = LegacyItemAdapter.project(old), y = LegacyItemAdapter.project(new)
+                        if x.role != y.role { changedShape = true }
+                        for (u, v) in [(x.silhouette, y.silhouette), (x.fit, y.fit), (x.length, y.length)] {
+                            if let u, let v, !u.isEmpty, !v.isEmpty, u != v { changedShape = true }
+                        }
+                        if let u = x.colorFamily, let v = y.colorFamily, u != v { changedColours += 1; break }
+                    }
+                }
+                guard changedShape || changedColours >= 2 else { continue }
+            }
+            var choice = row.choice
+            choice.stylingScore = row.evaluation.weightedScore
+            let warnings = [row.shoeWarning].compactMap { $0 } + row.evaluation.findings.map(\.message)
+            for warning in warnings.reversed() where !warning.isEmpty && !choice.reason.contains(warning) {
+                choice.reason = warning + "。" + choice.reason
+            }
+            choices.append(choice)
+            first = row.items
+        }
+        return choices
+    }
+}

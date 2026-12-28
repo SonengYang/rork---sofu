@@ -72,10 +72,8 @@ extension SofuStore {
             }
         }
         // 同条件再生成 = 整套重来，计疲劳
-        if plan.source == source, plan.occasion == occasion, plan.lockedItemId == lockedId,
-           state.choiceSets[curationKey(plan)] != nil {
-            noteRedo(key)
-        }
+        let redo = plan.source == source && plan.occasion == occasion && plan.lockedItemId == lockedId &&
+            state.choiceSets[curationKey(plan)] != nil
         plan.occasion = occasion
         // 12-13 四改：运动/逛街/旅行写进安排文字，帽子和墨镜规则在这几个场景更积极。
         plan.occasionText = ["运动", "逛街", "旅行"].contains(purpose) ? purpose : nil
@@ -85,6 +83,15 @@ extension SofuStore {
         plan.source = source
         plan.picked = false
         plan.overrides = [:]
+        #if DEBUG
+        if !auto && Self.homePreflightEnabled {
+            guard intents.count <= 1, style == nil, !relax else {
+                return "新版验收暂支持一个目的和不限风格，请调整后重试。"
+            }
+            return await previewHome(plan, previous: before, redo: redo)
+        }
+        #endif
+        if redo { noteRedo(key) }
         state.plans[key] = plan
 
         await AnchorLibrary.refreshIfNeeded()
@@ -260,6 +267,57 @@ extension SofuStore {
         if !daily, curations.count < 2 { return "按锚点只搭出 1 套（不拿衣服随便凑第二套），多添几件上衣或下装就能有两套可选。" }
         return nil
     }
+
+    #if DEBUG
+    static var homePreflightEnabled: Bool { ProcessInfo.processInfo.arguments.contains("-SofuHomePreflight") }
+
+    /// Explicit simulator acceptance only. Prepare locally; never publish a partial plan on failure.
+    private func previewHome(_ draft: DayPlan, previous: DayPlan, redo: Bool) async -> String? {
+        let day = draft.date
+        let stale = "条件已变化，请重新开始搭配。"
+        guard displayKey == day, state.plans[day] == previous, !previous.worn else { return stale }
+        var next = draft
+        var input = fiveInput(next)
+        guard input.styleGroup == nil else { return "新版尚不支持指定风格，请取消该条件后重试。" }
+        input.lockedItemId = next.lockedItemId
+        if !state.personalization { input.styleTrack = nil }
+        if weather(on: day) == nil && day != todayKey { input.city = .unknown }
+        next.occasionText = input.occasionText
+        input.intent = next.effectiveIntent
+        let key = curationKey(next)
+        let previousSets = (next.genSets ?? []) + (state.choiceSets[key] ?? []).map { $0.ids }
+        input.excluding.formUnion(previousSets.map { $0.sorted() })
+        // Store clears memoized values on every AppState write, including a competing acceptance.
+        let snapshot = memo("homePreflightRevision") { UUID() }
+        do {
+            let rows = try await LegacyStylingShadowRunner().preflight(
+                plan: next, input: input, profile: state.profile, dna: personalDNA, taste: effectiveTaste,
+                explicitStyleBoundaries: state.userStyleBoundaries, commuteMode: state.commuteMode,
+                commuteLength: state.commuteLength, outdoorTime: state.outdoorTime)
+            guard displayKey == day, state.plans[day] == previous,
+                  snapshot == memo("homePreflightRevision", { UUID() }) else { return stale }
+            var cards = LegacyStylingShadowRunner.homeChoices(from: rows)
+            guard let first = cards.first else { return "当前条件下没有新的完整搭配，已保留原方案。" }
+            for i in cards.indices {
+                cards[i].finishing = FinishingAdvisor.rules(outfit: rows[i].items, occasion: next.occasion,
+                                                          profile: state.profile, look: nil)
+            }
+            next.baseItemIds = first.ids
+            next.solid = true
+            next.pack = nil
+            next.gapAdvice = nil
+            next.styleRelaxed = nil
+            next.genSets = Array((previousSets + cards.map { $0.ids.sorted() }).suffix(20))
+            if redo { noteRedo(day) }
+            state.choiceSets[key] = cards
+            state.plans[day] = next
+            logWrite("tomorrow \(day) \(cards.map { $0.ids.joined(separator: "+") }.joined(separator: " / "))")
+            return nil
+        } catch {
+            return "新版搭配生成失败，已保留原方案，请重试。"
+        }
+    }
+    #endif
 
     /// 近 14 天穿过的整套（罚分用）和单品降权/冷门加分。只算真正穿过或选定过的日子（只生成没穿的不算），
     /// 同一天穿着记录和存档合并，不重复扣。生成、局部重配共用。

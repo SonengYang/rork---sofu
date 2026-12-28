@@ -240,7 +240,9 @@ struct TodayView: View {
                     .padding(.top, 18)
                 }
 
-                if let score = store.outfitScore(items.map(\.id), occasion: plan.occasion) {
+                if let total = store.curation?.stylingScore {
+                    Text("造型评分 · \(Int(total.rounded())) 分")
+                } else if let score = store.outfitScore(items.map(\.id), occasion: plan.occasion) {
                     ScorePanel(score: score, anchorStyle: store.curation?.anchorStyle)
                         .padding(.top, 16)
                 }
@@ -535,7 +537,9 @@ struct TodayView: View {
                     Text("风格已放宽").font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.secondary).padding(.horizontal, 8).padding(.vertical, 3).background(Palette.hairline.opacity(0.5), in: Capsule())
                 }
                 Spacer()
-                if let total = choice.sixTotal {
+                if let styling = choice.stylingScore {
+                    Text("造型评分 · \(Int(styling.rounded())) 分")
+                } else if let total = choice.sixTotal {
                     Text("\(Int(total.rounded())) 分").font(.system(size: 13, weight: .semibold).monospacedDigit()).foregroundStyle(total > 75 ? Palette.green : Palette.secondary)
                 }
             }
@@ -611,7 +615,7 @@ struct TodayView: View {
                 .foregroundStyle(Palette.ink)
                 .lineLimit(5)
                 .fixedSize(horizontal: false, vertical: true)
-            if let score = store.outfitScore(choice.ids, occasion: plan?.occasion ?? .commute) {
+            if choice.stylingScore == nil, let score = store.outfitScore(choice.ids, occasion: plan?.occasion ?? .commute) {
                 ScorePanel(score: score, anchorStyle: choice.anchorStyle)
             }
             if let pack = choice.pack {

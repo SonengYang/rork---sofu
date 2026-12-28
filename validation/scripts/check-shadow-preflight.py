@@ -23,7 +23,9 @@ struct BodyProfileEvidence {
     var descriptionEvidence: (confidence: Double, source: Slot)?
     static func resolve(_ profile: Profile) -> Self { Self() }
 }
-struct DayPlan {
+struct DayPlan: Equatable {
+    var baseItemIds: [String] = []; var genSets: [[String]]?; var solid = false
+    var pack: AccPack?; var gapAdvice: String?; var styleRelaxed: Bool?
     var date: String; var occasion: Occasion; var effectiveIntent: DayIntent?
     var occasionText: String?; var lockedItemId: String?; var worn = false; var rejected: [[String]]?
 }
@@ -40,6 +42,37 @@ for start in ['enum Level:', 'static func level(', 'static func wearOrder(']:
     stubs += extract('Engine/Layering.swift', start, '\n    }') + '\n'
 stubs += '}\n'
 stubs += 'enum TravelAdvisor {\n' + extract('Engine/TravelAdvisor.swift', 'static func isDelicateShoeText(', '\n    }') + '\n}\n'
+# Exercise the same Store publication boundary, with in-memory state and no disk or service.
+stubs += r"""
+enum FinishingAdvisor {
+    static func rules(outfit:[Item], occasion:Occasion, profile:Profile, look:String?) -> [FinishingTip] { [] }
+}
+struct LocalState {
+    var plans: [String:DayPlan] = [:], choiceSets: [String:[Curation]] = [:]
+    var personalization = false, profile = Profile(), userStyleBoundaries: [String] = []
+    var commuteMode: String?, commuteLength: String?, outdoorTime: String?
+}
+final class Home {
+    var state = LocalState()
+    var displayKey: String; var todayKey: String { displayKey }
+    var personalDNA: StyleDNA?, effectiveTaste: TasteProfile?
+    var input: FiveInput
+    var revision = UUID()
+    var invalidate = false
+    init(_ plan: DayPlan, _ input: FiveInput) {
+        self.input = input; displayKey = plan.date; state.plans[plan.date] = plan
+    }
+    func weather(on day:String) -> City? { input.city }
+    func memo(_ key:String, _ make:()->UUID) -> UUID {
+        defer { if invalidate { revision = make() } }
+        return revision
+    }
+    func fiveInput(_ plan:DayPlan) -> FiveInput { input }
+    func noteRedo(_ key:String) {}
+    func logWrite(_ value:String) {}
+"""
+stubs += extract('Store/SofuStore.swift','func curationKey(', '\n    }') + '\n'
+stubs += extract('Store/SofuStore+V10.swift','func previewHome(', '\n    }') + '\n}\n'
 fixture = r"""
 @main struct Check {
     static func main() async throws {
@@ -95,6 +128,13 @@ fixture = r"""
                 precondition(abs(fixed[0].evaluation.weightedScore - 87.87619047619047) < 0.000001)
                 print("fixed",fixed[0].choice.ids,fixed[0].evaluation.weightedScore,fixed[0].choice.reason)
                 precondition(fixed[0].choice.reason.contains("白色衬衫搭配黑色西裤"))
+                var palette = pair
+                var alternate = pair.items[2]
+                alternate.id = "alternate"; alternate.color = "#EEDDBB"; alternate.colorName = "米色"; alternate.fit = nil
+                palette.items.append(alternate)
+                let colourRows = try await runner.preflight(plan:plan,input:palette,profile:profile)
+                let offered = LegacyStylingShadowRunner.homeChoices(from: colourRows)
+                precondition(offered.count == 1, "changing only trouser colour should not fill both Home slots")
                 var blue = pair
                 blue.items[1].color = "#183EBB"; blue.items[1].colorName = "蓝色"
                 blue.items[2].color = "#102050"; blue.items[2].colorName = "藏蓝"
@@ -116,7 +156,28 @@ fixture = r"""
                 let uncertain = try await runner.preflight(plan:plan,input:probe,profile:profile)
                 precondition(uncertain.count == 2)
             }
+            let home = Home(plan,input)
+            home.state.profile = profile
+            home.invalidate = true
+            let stale = await home.previewHome(plan,previous:plan,redo:false)
+            precondition(stale != nil && home.state.choiceSets.isEmpty && home.state.plans[plan.date] == plan)
+            home.invalidate = false
+            let started = await home.previewHome(plan,previous:plan,redo:false)
+            let saved = home.state.plans[plan.date]!
+            let options = home.state.choiceSets[home.curationKey(saved)]!
+            precondition(started == nil && saved.baseItemIds == options[0].ids && !saved.worn)
+            precondition(options.allSatisfy { $0.ids.contains(shoe.id) && $0.reason.contains(shoe.name) })
+            home.input.items[0].status = .washing
+            let unavailable = await home.previewHome(saved,previous:saved,redo:true)
+            precondition(unavailable != nil && home.state.plans[plan.date] == saved && home.state.choiceSets[home.curationKey(saved)] == options)
             let rows = try await runner.preflight(plan:plan,input:input,profile:profile)
+            let cards = LegacyStylingShadowRunner.homeChoices(from: rows)
+            precondition(!cards.isEmpty && cards.count <= 2)
+            for (card,row) in zip(cards,rows) {
+                precondition(card.ids == row.choice.ids && card.stylingScore == row.evaluation.weightedScore && card.sixTotal == nil)
+                precondition(card.reason.contains(row.choice.reason) && card.reason.contains(shoe.name))
+            }
+            print("home",n,cards.map{$0.ids})
             precondition((1...2).contains(rows.count))
             for row in rows {
                 precondition(row.shoeWarning?.contains(shoe.name) == true)
