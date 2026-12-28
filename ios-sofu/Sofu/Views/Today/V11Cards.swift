@@ -96,19 +96,21 @@ struct AccPackCard: View {
                             }
                         }
                         Spacer(minLength: 4)
-                        if !locked {
-                            Button {
-                                withAnimation(.smooth) { store.hideAccessories(choiceIndex: choiceIndex) }
-                            } label: {
-                                Label("不需要", systemImage: "xmark.circle")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(Palette.secondary)
-                                    .padding(.horizontal, 10)
-                                    .frame(height: 30)
-                                    .overlay(Capsule().strokeBorder(Palette.hairline))
+                        let removable = accs.filter { $0.id != store.plan?.lockedItemId && $0.id != store.plan?.favoriteItemId }
+                        if !locked && !removable.isEmpty {
+                            Menu("调整") {
+                                if removable.count > 1 {
+                                    ForEach(removable) { item in
+                                        Button("去掉" + item.name) {
+                                            store.hideAccessories(choiceIndex: choiceIndex, only: item.id, expected: pack)
+                                        }
+                                    }
+                                }
+                                Button(removable.count == accs.count ? "不需要" : "只保留锁定件") {
+                                    store.hideAccessories(choiceIndex: choiceIndex, expected: pack)
+                                }
                             }
-                            .buttonStyle(PressableStyle())
-                            .sensoryFeedback(.impact(weight: .light), trigger: pack.hidden)
+                            .frame(minWidth: 48, minHeight: 48)
                         }
                     }
                 }

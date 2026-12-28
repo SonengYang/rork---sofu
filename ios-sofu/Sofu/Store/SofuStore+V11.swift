@@ -100,16 +100,29 @@ extension SofuStore {
     }
 
     /// 隐藏这套的配饰（存进存档），场景负反馈 +1。choiceIndex 为 nil 时作用在当天定下的那套上。
-    func hideAccessories(choiceIndex: Int? = nil) {
+    func hideAccessories(choiceIndex: Int? = nil, only id: String? = nil, expected: AccPack? = nil) {
         guard var plan = state.plans[displayKey], !plan.worn else { return }
         let key = curationKey(plan)
+        let protected = Set([plan.lockedItemId, plan.favoriteItemId].compactMap { $0 })
+        func remove(from pack: inout AccPack) -> Set<String> {
+            guard expected == nil || expected == pack else { return [] }
+            let removed = Set(pack.accIds.filter { !protected.contains($0) && (id == nil || id == $0) })
+            guard !removed.isEmpty else { return [] }
+            pack.accIds.removeAll { removed.contains($0) }
+            pack.accPrompts = pack.accPrompts?.filter { !removed.contains($0.key) }
+            pack.hidden = pack.accIds.isEmpty
+            pack.line = nil
+            pack.note = nil
+            return removed
+        }
         var scene = plan.occasion.rawValue
         if let idx = choiceIndex {
             guard var sets = state.choiceSets[key], sets.indices.contains(idx), var pack = sets[idx].pack, pack.showsAccCard else { return }
             var c = sets[idx]
             let old = c.ids
-            c.ids.removeAll { pack.accIds.contains($0) }
-            pack.hidden = true
+            let removed = remove(from: &pack)
+            guard !removed.isEmpty else { return }
+            c.ids.removeAll { removed.contains($0) }
             c.pack = pack
             let r = SixScore.score(c.ids.compactMap { itemsById[$0] }, sixContext(occasion: plan.occasion, intent: plan.effectiveIntent))
             c.sixTotal = r.total
@@ -121,9 +134,10 @@ extension SofuStore {
         } else {
             guard var pack = plan.pack, pack.showsAccCard else { return }
             let old = plan.baseItemIds
-            plan.baseItemIds.removeAll { pack.accIds.contains($0) }
-            for (slot, id) in plan.overrides where pack.accIds.contains(id) { plan.overrides[slot] = nil }
-            pack.hidden = true
+            let removed = remove(from: &pack)
+            guard !removed.isEmpty else { return }
+            plan.baseItemIds.removeAll { removed.contains($0) }
+            for (slot, id) in plan.overrides where removed.contains(id) { plan.overrides[slot] = nil }
             plan.pack = pack
             if var cur = state.curations[key], Set(cur.ids) == Set(old) {
                 cur.ids = plan.baseItemIds; cur.pack = pack
@@ -137,6 +151,10 @@ extension SofuStore {
         }
         plan.solid = true
         state.plans[displayKey] = plan
+        guard id == nil, protected.isDisjoint(with: expected?.accIds ?? []) else {
+            logWrite("acc_edit \(plan.date)")
+            return
+        }
         var s = v11
         s.accDeclines[scene, default: 0] += 1
         v11 = s

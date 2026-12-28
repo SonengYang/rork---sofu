@@ -16,6 +16,7 @@ enum LuckyColor { static func of(_ d:Date)->String {"雾蓝"} }
 enum StyleBook { static let rules="" }
 enum StyleCurator { static func describe(_ i:Item)->String {i.name} }
 enum DateKey { static func string(_ d:Date)->String {"0000"} }
+enum SixScore { struct Score { var total=0.0 }; static func score(_ a:[Item],_ b:Int)->Score {Score()} }
 enum SceneBook { static func marker(_ t:String?)->String? {nil} }
 """+between(book,'nonisolated enum DailyStyler','        let schema:')+"""
         lastPrompt=prompt
@@ -33,10 +34,13 @@ enum SceneBook { static func marker(_ t:String?)->String? {nil} }
  let finishingLimits=(blocked:[String](),reusable:[String]())
  func items()->[Item] {[]}
  func noteFinishing(_ s:DailyStyle){notes+=1}
+ var v11=V11State()
+ var itemsById=[String:Item]()
+ func sixContext(occasion:Occasion,intent:DayIntent?)->Int {0}
  var notes=0
  func logWrite(_ msg:String) {}
-"""+between(read('Store/SofuStore+V11'),'    func chooseSock(', '\n    }')+"""
-    }
+"""+between(read('Store/SofuStore+V11'),'    func chooseSock(', '    var accDeclineTotal:' )+"""
+
 """+between(store,'    func curationKey(', '    private var look')+between(store,'    func isPicked(', '    /// The home page')+between(store,'    // MARK: Daily hair','    // MARK: Try-on images')+between(store,'    func tryOnKey(', '    /// Where the picture')+between(read('Store/SofuStore+V8'),'    static func stableHash','    /// Keeps every image')+"""
 }
 @main struct Check {
@@ -93,6 +97,16 @@ enum SceneBook { static func marker(_ t:String?)->String? {nil} }
  DailyStyler.during={}
  await s.styleIfNeeded()
  check(DailyStyler.lastPrompt.contains("肤色冷暖 cool") && !DailyStyler.lastPrompt.contains("脸型圆脸"),"manual only")
+ var attachments=AccPack()
+ attachments.accIds=["locked","other"]
+ attachments.accPrompts=["locked":"keep","other":"drop"]
+ var chosen=DayPlan(date:s.displayKey,occasion:.commute,baseItemIds:ids+attachments.accIds,picked:true)
+ chosen.lockedItemId="locked"
+ chosen.pack=attachments
+ s.state.plans[s.displayKey]=chosen
+ s.hideAccessories()
+ check(s.plan?.baseItemIds==ids+["locked"],"protect locked accessory")
+ check(s.plan?.pack?.accPrompts==["locked":"keep"],"remove only discarded prompt")
  print(count,"checks",failures,"failures")
  if failures>0 {exit(1)}
  }
