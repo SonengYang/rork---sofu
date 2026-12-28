@@ -85,10 +85,10 @@ extension SofuStore {
         plan.overrides = [:]
         #if DEBUG
         if !auto && Self.homePreflightEnabled {
-            guard intents.count <= 1, style == nil, !relax else {
-                return "新版验收暂支持一个目的和不限风格，请调整后重试。"
+            guard intents.count <= 1, !relax else {
+                return "新版验收暂支持一个目的，不能放宽风格。"
             }
-            return await previewHome(plan, previous: before, redo: redo)
+            return await previewHome(plan, previous: before, redo: redo, style: style)
         }
         #endif
         if redo { noteRedo(key) }
@@ -272,13 +272,22 @@ extension SofuStore {
     static var homePreflightEnabled: Bool { ProcessInfo.processInfo.arguments.contains("-SofuHomePreflight") }
 
     /// Explicit simulator acceptance only. Prepare locally; never publish a partial plan on failure.
-    private func previewHome(_ draft: DayPlan, previous: DayPlan, redo: Bool) async -> String? {
+    private func previewHome(_ draft: DayPlan, previous: DayPlan, redo: Bool, style: String? = nil) async -> String? {
         let day = draft.date
         let stale = "条件已变化，请重新开始搭配。"
         guard displayKey == day, state.plans[day] == previous, !previous.worn else { return stale }
         var next = draft
         var input = fiveInput(next)
-        guard input.styleGroup == nil else { return "新版尚不支持指定风格，请取消该条件后重试。" }
+        input.styleGroup = style ?? input.styleGroup
+        // Same hard anchor pool as FivePipeline. Never relax a selected group in acceptance.
+        if let group = input.styleGroup {
+            let male = input.isMale
+            input.anchors = input.anchors.filter { anchor in
+                anchor.genderOK(male: male) && !anchor.isDetail && anchor.inStyleGroup(group) &&
+                    anchor.scene.contains { AnchorRanker.occasions(for: $0).contains(next.occasion) }
+            }
+            guard !input.anchors.isEmpty else { return "当前场合没有匹配该风格的灵感，已保留原方案。" }
+        }
         input.lockedItemId = next.lockedItemId
         if !state.personalization { input.styleTrack = nil }
         if weather(on: day) == nil && day != todayKey { input.city = .unknown }
@@ -290,15 +299,21 @@ extension SofuStore {
         // Store clears memoized values on every AppState write, including a competing acceptance.
         let snapshot = memo("homePreflightRevision") { UUID() }
         do {
-            let rows = try await LegacyStylingShadowRunner().preflight(
+            var rows = try await LegacyStylingShadowRunner().preflight(
                 plan: next, input: input, profile: state.profile, dna: personalDNA, taste: effectiveTaste,
                 explicitStyleBoundaries: state.userStyleBoundaries, commuteMode: state.commuteMode,
                 commuteLength: state.commuteLength, outdoorTime: state.outdoorTime)
             guard displayKey == day, state.plans[day] == previous,
                   snapshot == memo("homePreflightRevision", { UUID() }) else { return stale }
+            if input.styleGroup != nil {
+                // The generator can also explore personal directions with no matching principle.
+                let allowed = Set(input.anchors.map(\.id))
+                rows.removeAll { allowed.isDisjoint(with: $0.candidate.principleIDs) }
+            }
             var cards = LegacyStylingShadowRunner.homeChoices(from: rows)
             guard let first = cards.first else { return "当前条件下没有新的完整搭配，已保留原方案。" }
             for i in cards.indices {
+                if input.styleGroup != nil { cards[i].anchorStyle = rows[i].candidate.styleDirection }
                 cards[i].finishing = FinishingAdvisor.rules(outfit: rows[i].items, occasion: next.occasion,
                                                           profile: state.profile, look: nil)
             }

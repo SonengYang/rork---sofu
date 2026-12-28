@@ -73,6 +73,9 @@ final class Home {
 """
 stubs += extract('Store/SofuStore.swift','func curationKey(', '\n    }') + '\n'
 stubs += extract('Store/SofuStore+V10.swift','func previewHome(', '\n    }') + '\n}\n'
+anchors = (app/'Engine/Anchors.swift').read_text()
+stubs += 'extension InspirationAnchor {\n' + anchors[anchors.index('    var isDetail:'):anchors.index('\n}',anchors.index('    func genderOK('))] + '\n}\n'
+stubs += 'enum AnchorRanker {\n' + extract('Engine/Anchors.swift','static func occasions(', '\n    }') + '\n}\n'
 fixture = r"""
 @main struct Check {
     static func main() async throws {
@@ -155,6 +158,27 @@ fixture = r"""
                 for i in 1...80 { probe.items[i].fit = nil }
                 let uncertain = try await runner.preflight(plan:plan,input:probe,profile:profile)
                 precondition(uncertain.count == 2)
+            }
+            if n == 5 {
+                var styled = input
+                let slots = [AnchorSlot(slot:"top",type:"衬衫",color:"白",fit:""),
+                             AnchorSlot(slot:"bottom",type:"西裤",color:"蓝",fit:"")]
+                styled.anchors = ["极简通勤","复古学院"].map {
+                    InspirationAnchor(id:$0,category:$0,scene:["通勤"],designParams:[:],slots:slots,tips:"")
+                }
+                for (group,expected) in [("极简","极简通勤"),("复古","复古学院")] {
+                    styled.styleGroup = "复古"
+                    let h = Home(plan,styled)
+                    let error = await h.previewHome(plan,previous:plan,redo:false,style:group)
+                    precondition(error == nil, "supported Home style blocked")
+                    let cards = h.state.choiceSets[h.curationKey(plan)]!
+                    precondition(!cards.isEmpty && cards.allSatisfy { $0.anchorStyle == expected && $0.ids.contains(shoe.id) })
+                    print("style",group,cards.map{$0.anchorStyle ?? "-"},cards.map{$0.ids})
+                }
+                styled.anchors[1].scene = ["婚礼"]
+                let mismatch = Home(plan,styled)
+                let unavailable = await mismatch.previewHome(plan,previous:plan,redo:false)
+                precondition(unavailable != nil && mismatch.state.choiceSets.isEmpty && mismatch.state.plans[plan.date] == plan)
             }
             let home = Home(plan,input)
             home.state.profile = profile
