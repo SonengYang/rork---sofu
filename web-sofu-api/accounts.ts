@@ -184,11 +184,7 @@ export class AccountDesk extends DurableObject<AccountEnv> {
     return !!this.env.REVIEW_PHONE && !!this.env.REVIEW_CODE && normalisePhone(this.env.REVIEW_PHONE) === phone;
   }
 
-  /**
-   * testHost：请求打到测试地址（*.rork.live）。测试环境有自己独立的数据，
-   * 短信没开通时把验证码直接返回给 App，用来跑通登录；正式地址永远不会这样。
-   */
-  async requestCode(rawPhone: unknown, ip: string, testHost = false): Promise<AuthResult> {
+  async requestCode(rawPhone: unknown, ip: string): Promise<AuthResult> {
     const phone = normalisePhone(rawPhone);
     if (!phone) return fail(400, "invalid_phone", "请输入 11 位中国大陆手机号。");
     const now = Date.now();
@@ -217,8 +213,7 @@ export class AccountDesk extends DurableObject<AccountEnv> {
       }
     }
 
-    const devEcho = !smsConfigured(this.env) && testHost;
-    if (!smsConfigured(this.env) && !devEcho) {
+    if (!smsConfigured(this.env)) {
       return fail(503, "sms_not_configured", "短信服务还在开通中，暂时收不到验证码。");
     }
 
@@ -235,8 +230,7 @@ export class AccountDesk extends DurableObject<AccountEnv> {
     );
 
     const code = randomCode();
-    const sent = devEcho ? { ok: true, code: "DevEcho", message: "" } : await sendCodeSms(this.env, phone, code);
-    if (devEcho) console.log("auth_code dev_echo=1");
+    const sent = await sendCodeSms(this.env, phone, code);
     if (!sent.ok) {
       // 没发出去：退回这个号码的重发等待和当日次数（IP 计数保留，防刷）。
       if (prev) {
@@ -252,12 +246,12 @@ export class AccountDesk extends DurableObject<AccountEnv> {
 
     const proof = await this.codeHash(phone, code);
     sql.exec("DELETE FROM ai_proofs WHERE expiry < ? OR proof = ?", now, proof);
-    if (!devEcho) sql.exec("INSERT INTO ai_proofs VALUES (?, ?)", proof, now + CODE_TTL_MS);
+    sql.exec("INSERT INTO ai_proofs VALUES (?, ?)", proof, now + CODE_TTL_MS);
     sql.exec("UPDATE codes SET hash = ?, expires_at = ?, attempts = 0 WHERE phone = ?",
       proof, now + CODE_TTL_MS, phone);
     return {
       ok: true, status: 200,
-      body: devEcho ? { ok: true, resendAfter: RESEND_MS / 1000, devCode: code } : { ok: true, resendAfter: RESEND_MS / 1000 },
+      body: { ok: true, resendAfter: RESEND_MS / 1000 },
     };
   }
 
@@ -294,15 +288,17 @@ export class AccountDesk extends DurableObject<AccountEnv> {
       }
       // Old, review and dev-echo sessions cannot spend the AI budget.
       smsVerified = sql.exec("DELETE FROM ai_proofs WHERE proof = ? AND expiry >= ? RETURNING proof", String(row.hash), now).toArray().length === 1;
-      // 一个验证码只能用一次。
+      if (!smsVerified) return fail(400, "code_expired", "请重新获取短信验证码。");
       sql.exec("UPDATE codes SET hash = '', expires_at = 0 WHERE phone = ?", phone);
     }
 
-    let user = sql.exec("SELECT id, phone, created_at FROM users WHERE phone = ?", phone).toArray()[0];
+    // Review sessions never address a real phone account, even if the configured numbers collide.
+    const accountKey = smsVerified ? phone : "review:" + phone;
+    let user = sql.exec("SELECT id, phone, created_at FROM users WHERE phone = ?", accountKey).toArray()[0];
     const isNew = !user;
     if (!user) {
       const id = `u_${randomToken().slice(0, 20)}`;
-      sql.exec("INSERT INTO users (id, phone, created_at, last_login) VALUES (?, ?, ?, ?)", id, phone, now, now);
+      sql.exec("INSERT INTO users (id, phone, created_at, last_login) VALUES (?, ?, ?, ?)", id, accountKey, now, now);
       user = { id, phone, created_at: now };
     } else {
       sql.exec("UPDATE users SET last_login = ? WHERE id = ?", now, String(user.id));
@@ -334,10 +330,17 @@ export class AccountDesk extends DurableObject<AccountEnv> {
       th,
     ).toArray()[0];
     if (!row || Number(row.expires_at) < now) return null;
+    const review = String(row.phone).startsWith("review:");
+    const phone = review ? String(row.phone).slice(7) : String(row.phone);
+    if (review) {
+      if (!this.isReview(phone)) return null;
+    } else if (!sql.exec("SELECT 1 FROM ai_proofs WHERE proof = ? AND expiry >= ?", th, now).toArray().length) {
+      return null;
+    }
     if (Number(row.expires_at) - now < SESSION_TTL_MS - 24 * 3600_000) {
       sql.exec("UPDATE sessions SET expires_at = ? WHERE token_hash = ?", now + SESSION_TTL_MS, th);
     }
-    return { id: String(row.id), phone: String(row.phone), createdAt: Number(row.created_at) };
+    return { id: String(row.id), phone, createdAt: Number(row.created_at) };
   }
 
   async authorizeAI(token: string): Promise<string> {

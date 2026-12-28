@@ -14,7 +14,7 @@ const src=[
  'class DurableObject { constructor(ctx,env){this.ctx=ctx;this.env=env} }',
  read('vault').split('\n').slice(1).join('\n'),
  block(account,'const SESSION_TTL_MS',';'), block(account,'async function sha256Hex'),
- ...['export class AccountDesk','private pepper()', 'private tokenHash(', 'async userForToken('].map(k=>block(account,k,'\n  }')),
+ ...['export class AccountDesk','private isReview(', 'private pepper()', 'private tokenHash(', 'async userForToken('].map(k=>block(account,k,'\n  }')),
  '}', 'const CORS_HEADERS={}',block(index,'function json('),block(index,'function bearer('),
  block(index,'const noStore =',';'), block(index,'async function vaultRoute'),
  'export async function route(request,env,accounts) { const path=new URL(request.url).pathname',
@@ -35,6 +35,7 @@ const ctx=context(), desk=new AccountDesk(ctx,{AUTH_PEPPER:'synthetic-only'})
 const a='a'.repeat(64),a2='c'.repeat(64),b='b'.repeat(64),expired='d'.repeat(64)
 for(const [id,t] of [['A',a],['A',a2],['B',b],['B',expired]]){
  ctx.db.prepare('INSERT OR IGNORE INTO users VALUES(?,?,0,0)').run(id,'fake-'+id)
+ ctx.db.prepare('INSERT INTO ai_proofs VALUES(?,?)').run(await desk.tokenHash(t),Date.now()+86400000)
  ctx.db.prepare('INSERT INTO sessions VALUES(?,?,0,?)').run(await desk.tokenHash(t),id,t===expired?1:Date.now()+86400000)
 }
 const vaults=new Map(),env={VAULTS:{idFromName:id=>id,get(id){

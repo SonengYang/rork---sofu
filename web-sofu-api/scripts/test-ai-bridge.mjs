@@ -26,9 +26,16 @@ globalThis.fetch=async (url,opts)=>{
   if(opts.headers["idempotency-key"].endsWith("uncertain"))throw Error("timeout");
   return Response.json({ok:true});
 };
+db.prepare("INSERT INTO users VALUES(?,?,0,0)").run("real",env.REVIEW_PHONE);
 const review=(await desk.verify(env.REVIEW_PHONE,env.REVIEW_CODE)).body;
-const echo=(await desk.requestCode("13800000001","local",true)).body;
-const dev=(await desk.verify("13800000001",echo.devCode)).body;
+const blocked=await desk.requestCode("13800000001","local",true);
+assert.equal(blocked.status,503);
+assert.equal(blocked.body?.devCode,undefined);
+assert.notEqual(review.user.id,"real");
+assert.equal((await desk.userForToken(review.token)).id,review.user.id);
+const oldToken="a".repeat(64);
+db.prepare("INSERT INTO sessions VALUES(?,?,0,?)").run(await desk.tokenHash(oldToken),"real",Date.now()+60000);
+assert.equal(await desk.userForToken(oldToken),null);
 for(const k of ["SECRET_ID","SECRET_KEY","SMS_SDK_APP_ID","SMS_SIGN_NAME","SMS_TEMPLATE_ID"])env["TENCENT_"+k]="fixture";
 await desk.requestCode("13800000002","local");
 const user=(await desk.verify("13800000002","123456")).body;
@@ -49,7 +56,8 @@ check(await run(undefined,{},undefined,undefined,{SOFU_AI_USER_ID:"u_other"}),40
 check(await run(undefined,{},undefined,undefined,{EXPO_PUBLIC_TOOLKIT_URL:"https://external.invalid"}),503);
 check(await run(undefined,{},undefined,""),401);
 check(await run(undefined,{},undefined,"bad"),401);
-for(const test of [review,dev])check(await run(undefined,{},undefined,test.token,{SOFU_AI_USER_ID:test.user.id}),403);
+check(await run(undefined,{},undefined,review.token,{SOFU_AI_USER_ID:review.user.id}),403);
+check(await run(undefined,{},undefined,oldToken,{SOFU_AI_USER_ID:"real"}),401);
 check(await run(undefined,{},undefined,undefined,{SOFU_AI_ENABLED:undefined}),503);
 check(await run(undefined,{},undefined,undefined,{EXPO_PUBLIC_RORK_TOOLKIT_SECRET_KEY:""}),503);
 check(await run(undefined,{},undefined,undefined,{SOFU_AI_DAILY_IMAGES:undefined}),503);

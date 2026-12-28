@@ -115,8 +115,7 @@ export default {
       if (route === "POST /v1/auth/code") {
         const body = await readBody(request);
         const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
-        const testHost = new URL(request.url).hostname.endsWith(".rork.live");
-        return authReply(await accounts().requestCode(body.phone, ip, testHost));
+        return authReply(await accounts().requestCode(body.phone, ip));
       }
       if (route === "POST /v1/auth/verify") {
         const body = await readBody(request);
