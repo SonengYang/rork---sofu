@@ -90,12 +90,6 @@ struct LoginView: View {
                     .foregroundStyle(Color(hex: 0xA2412F))
                     .fixedSize(horizontal: false, vertical: true)
                     .transition(.opacity)
-            } else if codeSent, let dev = account.devCode {
-                Label("测试模式：短信还没开通，验证码 \(dev) 已自动填入。", systemImage: "hammer")
-                    .font(.system(size: 14))
-                    .foregroundStyle(Palette.green)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .transition(.opacity)
             } else if codeSent {
                 Text("验证码已发到 \(masked)，5 分钟内有效。")
                     .font(.system(size: 14))
@@ -207,7 +201,6 @@ struct LoginView: View {
             resendAt = .now.addingTimeInterval(Double(wait))
             message = nil
             focus = .code
-            if let dev = account.devCode { code = dev }
         } catch let e as AccountError {
             message = e.message
             if let r = e.retryAfter, e.code == "resend_wait" { resendAt = .now.addingTimeInterval(Double(r)) }

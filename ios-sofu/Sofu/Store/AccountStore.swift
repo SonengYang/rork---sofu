@@ -13,8 +13,6 @@ final class AccountStore {
     @ObservationIgnored var onSignIn: ((AccountUser) -> Void)?
     @ObservationIgnored var onSignOut: (() -> Void)?
 
-    /// 测试环境里短信没开通时，后台直接返回的验证码。
-    private(set) var devCode: String?
 
     init() {
         if SessionKeychain.read() != nil,
@@ -43,7 +41,6 @@ final class AccountStore {
 
     func requestCode(phone: String) async throws -> Int {
         let r = try await AccountService.requestCode(phone: phone)
-        devCode = r.devCode
         return r.resendAfter
     }
 
@@ -53,7 +50,6 @@ final class AccountStore {
         let reply = try await AccountService.verify(phone: phone, code: code)
         SessionKeychain.save(reply.token)
         setUser(reply.user)
-        devCode = nil
         onSignIn?(reply.user)
         return reply.isNew
     }

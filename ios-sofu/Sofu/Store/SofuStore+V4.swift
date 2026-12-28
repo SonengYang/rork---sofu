@@ -280,7 +280,7 @@ extension SofuStore {
 
     func regeneratePortrait() async {
         guard tryOnReady, !drawingPortrait else { return }
-        guard AIClient.configured || SessionKeychain.read()?.isEmpty == false else {
+        guard SessionKeychain.read()?.isEmpty == false else {
             portraitMessage = AIClient.BridgeFailure.login.rawValue
             return
         }

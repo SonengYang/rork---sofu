@@ -523,7 +523,7 @@ private struct PortraitActions: View {
         VStack(spacing: 10) {
             if !store.tryOnReady {
                 Text("请先授权并添加日常穿搭照。")
-            } else if !AIClient.configured && !account.isSignedIn {
+            } else if !account.isSignedIn {
                 Text(AIClient.BridgeFailure.login.rawValue)
             } else {
                 if store.analyzingPortrait {
@@ -604,7 +604,7 @@ struct DailyPhotosView: View {
             if saveFailed { Text("照片未保存，请重新添加。") }
             if !photos.isEmpty {
                 NavigationLink("查看我的画像") { PortraitView() }
-                if !AIClient.configured && store.portraitMessage == nil && store.state.profile.portraitFace == nil { Text("照片已保留，新画像待生成。") }
+                if store.portraitMessage == nil && store.state.profile.portraitFace == nil { Text("照片已保留，新画像待生成。") }
                 PortraitActions()
             }
         }

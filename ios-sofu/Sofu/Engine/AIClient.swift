@@ -1,25 +1,13 @@
 import Foundation
 
-/// Shared JSON chat call through Rork's AI gateway, with retry rules:
-/// max 2 retries, honours Retry-After, never retries 401/402/413.
+/// Only the authenticated Sofu API can forward model requests. Never retry a paid payload.
 nonisolated enum AIClient {
-    static var configured: Bool {
-        let key = AIConfig.secretKey
-        guard let url = URLComponents(string: AIConfig.toolkitURL),
-              url.scheme == "https", url.host?.isEmpty == false,
-              url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
-              !key.isEmpty, !["empty", "null", "undefined"].contains(key.lowercased()) else { return false }
-        return key.range(of: #"\A[A-Za-z0-9._~+/-]+=*\z"#, options: .regularExpression) != nil
-    }
-
     /// Sends one request whose answer must match `schema`. Returns the JSON object's bytes.
     /// `content` is an OpenAI-style content array (text and image parts).
     static func json(name: String, schema: [String: Any], content: [[String: Any]],
                      actionId: String, maxTokens: Int = 1600, model: String = AIConfig.visionModel,
                      fallbacks: [String] = AIConfig.visionFallbacks, temperature: Double = 0) async throws -> Data {
-        guard let url = URL(string: "\(AIConfig.toolkitURL)/v2/vercel/v1/chat/completions") else {
-            throw RecognizeError.unavailable
-        }
+        guard let url = URL(string: Backend.baseURL + "/v1/ai/json") else { throw BridgeFailure.configuration }
         let body: [String: Any] = [
             "model": model,
             "max_tokens": maxTokens,
@@ -50,9 +38,7 @@ nonisolated enum AIClient {
 
     /// Image generation through an image-output chat model. Returns the first image's bytes.
     static func generateImage(prompt: String, images: [Data], actionId: String) async throws -> Data {
-        guard let url = URL(string: "\(AIConfig.toolkitURL)/v2/vercel/v1/chat/completions") else {
-            throw RecognizeError.unavailable
-        }
+        guard let url = URL(string: Backend.baseURL + "/v1/ai/image") else { throw BridgeFailure.configuration }
         let content: [[String: Any]] = [text(prompt)] + images.map(image)
         let body: [String: Any] = [
             "model": AIConfig.imageModel,
@@ -82,9 +68,9 @@ nonisolated enum AIClient {
         return bytes
     }
 
-    /// Exa web search through the toolkit proxy. Returns (title, url, text) hits.
+    /// Exa web search through Sofu. Returns (title, url, text) hits.
     static func search(_ query: String, count: Int = 5) async throws -> [(title: String, url: String, text: String)] {
-        guard let url = URL(string: "\(AIConfig.toolkitURL)/v2/exa/search") else { throw RecognizeError.unavailable }
+        guard let url = URL(string: Backend.baseURL + "/v1/ai/search") else { throw BridgeFailure.configuration }
         let body: [String: Any] = [
             "query": query, "type": "lite", "numResults": count,
             "contents": ["text": ["maxCharacters": 1500]],
@@ -115,7 +101,7 @@ nonisolated enum AIClient {
     }
 
     enum BridgeFailure: String, LocalizedError {
-        case login = "此版本未配置直连 AI，请先登录索服或重新登录。"
+        case login = "请先登录索服或重新登录后使用 AI。"
         case sessionChanged = "登录状态已改变，本次结果未使用。请确认当前账号后重试。"
         case unavailable = "当前服务器尚未部署 AI 接口。"
         case disabled = "服务器暂未启用 AI 服务。"
@@ -138,12 +124,6 @@ nonisolated enum AIClient {
     }
 
     private static func send(_ original: URLRequest, kind: String) async throws -> Data {
-        if configured {
-            var direct = original
-            direct.setValue("Bearer \(AIConfig.secretKey)", forHTTPHeaderField: "Authorization")
-            return try await sendWithRetry(direct)
-        }
-        guard AIConfig.secretKey.isEmpty else { throw BridgeFailure.configuration }
         guard let token = SessionKeychain.read(), !token.isEmpty else { throw BridgeFailure.login }
         let base = Backend.baseURL + "/v1/ai/"
         guard let status = URL(string: base + "status"), status.scheme == "https",
@@ -186,54 +166,7 @@ nonisolated enum AIClient {
         }
     }
 
-    private static func sendWithRetry(_ request: URLRequest, maxAttempts: Int = 3) async throws -> Data {
-        for attempt in 0..<maxAttempts {
-            let last = attempt == maxAttempts - 1
-            let data: Data
-            let http: HTTPURLResponse
-            do {
-                let (d, r) = try await URLSession.shared.data(for: request)
-                guard let h = r as? HTTPURLResponse else { throw RecognizeError.network }
-                data = d
-                http = h
-            } catch {
-                if last { throw RecognizeError.network }
-                try await Task.sleep(for: .seconds(backoff(attempt)))
-                continue
-            }
-            switch http.statusCode {
-            case 200...299:
-                return data
-            case 401, 402:
-                throw RecognizeError.unavailable
-            case 413:
-                throw RecognizeError.tooLarge
-            case 429, 500...599:
-                if last { throw http.statusCode == 429 ? RecognizeError.busy : RecognizeError.unavailable }
-                try await Task.sleep(for: .seconds(retryAfter(http) ?? backoff(attempt)))
-            default:
-                #if DEBUG
-                print("ai_request_failed status=\(http.statusCode)")
-                #endif
-                throw RecognizeError.unavailable
-            }
-        }
-        throw RecognizeError.unavailable
-    }
 
-    private static func backoff(_ attempt: Int) -> Double {
-        pow(2.0, Double(attempt)) + Double.random(in: 0...0.5)
-    }
-
-    private static func retryAfter(_ response: HTTPURLResponse) -> Double? {
-        guard let value = response.value(forHTTPHeaderField: "Retry-After") else { return nil }
-        if let seconds = Double(value.trimmingCharacters(in: .whitespaces)) { return max(0, seconds) }
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = TimeZone(identifier: "GMT")
-        f.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
-        return f.date(from: value).map { max(0, $0.timeIntervalSinceNow) }
-    }
 }
 
 /// Shared JSON-schema fragment for the 8 taste coordinates, used by every AI call that reads clothes.

@@ -17,11 +17,4 @@ nonisolated enum AIConfig {
     /// Shown to the user before any photo leaves the phone.
     static let providerName = "Google（Gemini）"
     static let providerPrivacyURL = URL(string: "https://policies.google.com/privacy")!
-
-    static var toolkitURL: String {
-        let value = Config.EXPO_PUBLIC_TOOLKIT_URL
-        return value.isEmpty ? "https://toolkit.rork.com" : value
-    }
-
-    static var secretKey: String { Config.EXPO_PUBLIC_RORK_TOOLKIT_SECRET_KEY }
 }

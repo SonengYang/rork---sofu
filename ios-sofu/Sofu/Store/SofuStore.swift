@@ -1650,9 +1650,9 @@ final class SofuStore {
         state.profile.bodyPhotos = refs
         state.profile.portraitVersion += 1
         portraitMessage = "照片已保留，画像待生成。"
-        onboardingPhotoNotice = "已保存 \(refs.count) 张照片。" + (AIClient.configured || (AIConfig.secretKey.isEmpty && SessionKeychain.read()?.isEmpty == false)
+        onboardingPhotoNotice = "已保存 \(refs.count) 张照片。" + (SessionKeychain.read()?.isEmpty == false
             ? "画像待生成，请到「我的 → 我的画像」点击生成。"
-            : "画像待生成。此版本未配置直连 AI，请登录后到「我的 → 我的画像」使用已授权服务。")
+            : "画像待生成。请登录后到「我的 → 我的画像」使用已授权服务。")
         let epoch = portraitEpoch
         await analyzePortrait()
         guard epoch == portraitEpoch else { return }

@@ -6,6 +6,7 @@ root = Path(__file__).resolve().parents[2] / 'ios-sofu/Sofu'
 store = (root/'Store/SofuStore.swift').read_text()
 draw = (root/'Store/SofuStore+V4.swift').read_text()
 client = (root/'Engine/AIClient.swift').read_text()
+assert not any(word in file.read_text() for file in root.rglob("*.swift") for word in ("AIConfig.secretKey", "toolkit.rork.com", "RORK_TOOLKIT_SECRET_KEY", "devCode"))
 def part(s, a, b):
     i = s.index(a)
     return s[i:s.index(b, i)]
@@ -45,16 +46,9 @@ enum Fake {
     }
 }
 enum AIConfig {
-    static var secretKey = "", toolkitURL = "https://offline.invalid"
     static let visionModel = "", imageModel = "", visionFallbacks = [String](), imageFallbacks = [String]()
 }
-""" + part(client, 'enum AIClient', '    private static func sendWithRetry').replace('URLSession.shared.data', 'Fake.data') + """
-    static func sendWithRetry(_ request: URLRequest) async throws -> Data {
-        precondition(AIConfig.secretKey == "offline-fixture" && request.value(forHTTPHeaderField:"Authorization") == "Bearer offline-fixture")
-        precondition(request.url?.path == "/v2/exa/search")
-        return Data(#"{"results":[]}"#.utf8)
-    }
-}
+""" + part(client, 'enum AIClient', '/// Shared JSON-schema').replace('URLSession.shared.data', 'Fake.data') + """
 struct UIImage { func jpeg(maxEdge: Int) -> Data? { Data([1]) } }
 struct Profile {
     var portraitVersion = 1, bodyPhotos = ["A"]
@@ -94,18 +88,13 @@ enum BodyProfileEvidence { static func applyAIObservation(_ info: Int, to profil
 @main struct Check {
     @MainActor static func main() async {
         let s = Store()
-        for key in ["", " ", "EMPTY", "a b", "$(TOKEN)"] {
-            AIConfig.secretKey = key
-            precondition(!AIClient.configured)
-        }
         _ = try? await AIClient.json(name:"",schema:[:],content:[],actionId:"")
         _ = try? await AIClient.generateImage(prompt:"",images:[],actionId:"")
         _ = try? await AIClient.search("")
         await s.setBodyPhotos([UIImage(),UIImage(),UIImage()])
-        precondition(s.onboardingPhotoNotice?.contains("未配置") == true)
+        precondition(s.onboardingPhotoNotice?.contains("登录") == true)
         await s.regeneratePortrait()
-        precondition(Imagery.calls.isEmpty && s.portraitMessage?.contains("未配置") == true)
-        AIConfig.secretKey = ""
+        precondition(Imagery.calls.isEmpty && s.portraitMessage?.contains("登录") == true)
         precondition(Fake.paths.isEmpty)
         SessionKeychain.token = "session"
         for (code,reason,expected) in [(404,"",AIClient.BridgeFailure.unavailable),(503,"disabled",.disabled),(503,"unconfigured",.configuration),(401,"",.login),(403,"",.forbidden),(429,"",.limit),(409,"",.duplicate)] {
@@ -154,9 +143,12 @@ enum BodyProfileEvidence { static func applyAIObservation(_ info: Int, to profil
         Fake.switchAt = ""
         Fake.paths = []
         SessionKeychain.token = nil
-        AIConfig.secretKey = "offline-fixture"
-        let direct = try! await AIClient.search("direct")
-        precondition(direct.isEmpty && Fake.paths.isEmpty)
+        do {
+            _ = try await AIClient.search("signed out")
+            fatalError("signed-out search succeeded")
+        } catch { precondition(error as? AIClient.BridgeFailure == .login) }
+        precondition(Fake.paths.isEmpty)
+        SessionKeychain.token = "session"
         await s.addBodyPhotos([UIImage()])
         precondition(s.portraitAnalysisError != nil && !s.analyzingPortrait && Imagery.calls.isEmpty)
         Store.saves = []

@@ -27,14 +27,11 @@ nonisolated enum AccountService {
 
     struct CodeReply: Decodable, Sendable {
         var resendAfter: Int
-        /// 只在测试环境、短信没开通时才有。
-        var devCode: String?
 
-        enum CodingKeys: String, CodingKey { case resendAfter, devCode }
+        enum CodingKeys: String, CodingKey { case resendAfter }
         init(from d: Decoder) throws {
             let c = try d.container(keyedBy: CodingKeys.self)
             resendAfter = (try? c.decodeIfPresent(Int.self, forKey: .resendAfter)) ?? 60
-            devCode = try? c.decodeIfPresent(String.self, forKey: .devCode)
         }
     }
     private struct MeReply: Decodable, Sendable { var user: AccountUser }
