@@ -4,6 +4,7 @@ import PhotosUI
 // MARK: - 我的
 
 struct ProfileView: View {
+    @AppStorage("interfaceArt") private var art = InterfaceArt.botanical
     @Environment(SofuStore.self) private var store
     @Environment(AccountStore.self) private var account
     @State private var reminderDenied = false
@@ -41,6 +42,16 @@ struct ProfileView: View {
                     }
                     group {
                         row("买过的尺码", icon: "ruler", detail: store.state.sizeRecords.isEmpty ? nil : "\(store.state.sizeRecords.count) 条") { SizeRecordsView() }
+                        Hairline()
+                        Picker(selection: $art) {
+                            ForEach(InterfaceArt.allCases, id: \.self) { option in
+                                Label(option.rawValue, systemImage: option.mark).tag(option)
+                            }
+                        } label: {
+                            Label("界面主题", systemImage: art.mark)
+                        }
+                        .pickerStyle(.menu)
+                        .frame(minHeight: 48)
                         Hairline()
                         row("每日推荐", icon: "sparkles") { RecommendSettingsView() }
                         Hairline()

@@ -355,12 +355,12 @@ struct TomorrowCoreStrip: View {
     var body: some View {
         let selected = store.state.tomorrowLockedId
         VStack(alignment: .leading, spacing: 10) {
-            Text(title + "选一件让 AI 帮你搭。")
+            Label(title, systemImage: "lock")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Palette.ink)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
-                    tile(on: selected == nil, title: "无（AI 自由发挥）") {
+                    tile(on: selected == nil, title: "不指定") {
                         ZStack {
                             Palette.hairline.opacity(0.4)
                             Image(systemName: "sparkles").font(.system(size: 22)).foregroundStyle(Palette.green)

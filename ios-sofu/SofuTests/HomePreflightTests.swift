@@ -4,6 +4,13 @@ import Testing
 
 @MainActor
 struct HomePreflightTests {
+    @Test func interfaceArtIsIndependentOfOutfitStyle() {
+        let options = InterfaceArt.allCases
+        #expect(options.map(\.rawValue) == ["油画", "浮世绘", "植物手绘", "包豪斯", "法式", "拍立得"])
+        #expect(Set(options.map(\.mark)).count == options.count)
+        #expect(options.allSatisfy { InterfaceArt(rawValue: $0.rawValue) == $0 })
+    }
+
     @Test func manualProfileRoundTrip() throws {
         var p = Profile()
         p.portraitInfo = PortraitInfo(faceShape: "圆脸", hair: "短发", hairLength: "short", body: "", undertone: "warm")

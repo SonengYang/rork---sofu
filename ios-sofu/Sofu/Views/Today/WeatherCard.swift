@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Today's weather where the phone is, and what to wear under the outfit (秋衣秋裤).
 struct WeatherCard: View {
+    @Environment(\.interfaceArt) private var art
     @Environment(SofuStore.self) private var store
     @Environment(\.openURL) private var openURL
     let outfit: [Item]
@@ -20,6 +21,10 @@ struct WeatherCard: View {
         }
         .padding(16)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .background {
+            LinearGradient(colors: [art.accent.opacity(0.18), .clear], startPoint: .topLeading, endPoint: .center)
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+        }
     }
 
     private func weather(_ city: City) -> some View {

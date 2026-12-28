@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct WardrobeView: View {
+    @Environment(\.interfaceArt) private var art
     @Environment(SofuStore.self) private var store
     @State private var showWishes = false
     /// 衣橱第一层：6 个分类（首饰、帽子、眼镜、手表等都归在配饰）。
@@ -191,7 +192,7 @@ struct WardrobeView: View {
                                 RoundedRectangle(cornerRadius: 12).frame(width: w * 0.48, height: h * 0.32)
                                 RoundedRectangle(cornerRadius: 16).padding(.top, h * 0.1)
                             }
-                            .foregroundStyle(reduceTransparency ? Palette.greenTint : Palette.green.opacity(0.22))
+                            .foregroundStyle(reduceTransparency ? Palette.hairline : art.accent.opacity(0.22))
                             ForEach(Array(photos.enumerated()), id: \.element.id) { index, item in
                                 let position = CGFloat(index) - CGFloat(photos.count - 1) / 2
                                 Thumb(ref: item.shownImg, tint: item.color, width: w * 0.34, height: h * 0.56, radius: 8)

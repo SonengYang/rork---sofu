@@ -52,6 +52,7 @@ struct ContentView: View {
 }
 
 struct MainTabs: View {
+    @AppStorage("interfaceArt") private var art = InterfaceArt.botanical
     @Environment(SofuStore.self) private var store
 
     var body: some View {
@@ -61,7 +62,8 @@ struct MainTabs: View {
             Tab("图鉴", systemImage: "book") { JournalView() }
             Tab("我的", systemImage: "person") { ProfileView() }
         }
-        .tint(Palette.green)
+        .environment(\.interfaceArt, art)
+        .tint(art.accent)
         .sheet(item: Binding(
             get: { store.state.pendingMilestone.map(PendingMilestone.init) },
             set: { item in

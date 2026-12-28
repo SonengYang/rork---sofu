@@ -12,7 +12,7 @@ enum Palette {
 }
 
 enum Layout {
-    static let margin: CGFloat = 20
+    static let margin: CGFloat = 16
     static let radius: CGFloat = 16
     static let maxContentWidth: CGFloat = 620
 }
@@ -73,15 +73,17 @@ extension View {
 
 /// The single solid dark button allowed per screen.
 struct PrimaryButtonStyle: ButtonStyle {
-    var filled: Bool = true
+    @Environment(\.interfaceArt) private var art
+    let filled: Bool
+    init(filled: Bool = true) { self.filled = filled }
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 17, weight: .semibold))
+            .font(.headline)
             .frame(maxWidth: .infinity)
-            .frame(height: 52)
-            .foregroundStyle(filled ? Palette.canvas : Palette.green)
+            .frame(minHeight: 48)
+            .foregroundStyle(filled ? Palette.canvas : art.accent)
             .background(
-                Capsule().fill(filled ? Palette.green : Palette.surface)
+                Capsule().fill(filled ? art.accent : Palette.surface)
             )
             .overlay(Capsule().strokeBorder(filled ? .clear : Palette.hairline, lineWidth: 1))
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
@@ -91,8 +93,14 @@ struct PrimaryButtonStyle: ButtonStyle {
 }
 
 struct OutlineButtonStyle: ButtonStyle {
+    @Environment(\.interfaceArt) var art
     func makeBody(configuration: Configuration) -> some View {
-        PrimaryButtonStyle(filled: false).makeBody(configuration: configuration)
+        configuration.label.font(.headline)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .foregroundStyle(art.accent)
+            .background(Palette.surface, in: Capsule())
+            .overlay(Capsule().strokeBorder(Palette.hairline))
+            .opacity(configuration.isPressed ? 0.9 : 1)
     }
 }
 
@@ -123,5 +131,44 @@ struct SectionTitle: View {
             .font(.serif(20))
             .foregroundStyle(Palette.ink)
             .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Presentation only. Never an input to taste learning, outfit selection or image prompts.
+nonisolated enum InterfaceArt: String, CaseIterable, Sendable {
+    case oils = "油画", print = "浮世绘", botanical = "植物手绘"
+    case bauhaus = "包豪斯", french = "法式", instant = "拍立得"
+
+    @MainActor var accent: Color {
+        switch self {
+        case .oils: Color(hex: 0x78412B)
+        case .print: Color(hex: 0x204866)
+        case .botanical: Color(hex: 0x2F4A3F)
+        case .bauhaus: Color(hex: 0x96342B)
+        case .french: Color(hex: 0x743956)
+        case .instant: Color(hex: 0x464857)
+        }
+    }
+
+    var mark: String {
+        switch self {
+        case .oils: "paintbrush"
+        case .print: "water.waves"
+        case .botanical: "leaf"
+        case .bauhaus: "square.on.circle"
+        case .french: "rosette"
+        case .instant: "photo"
+        }
+    }
+}
+
+nonisolated private struct ArtKey: EnvironmentKey {
+    static let defaultValue = InterfaceArt.botanical
+}
+
+extension EnvironmentValues {
+    var interfaceArt: InterfaceArt {
+        get { self[ArtKey.self] }
+        set { self[ArtKey.self] = newValue }
     }
 }
