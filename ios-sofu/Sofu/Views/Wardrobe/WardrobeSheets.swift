@@ -100,6 +100,7 @@ struct TryOnSheet: View {
                             SizeAdviceCard(advice: advice, brandName: brand?.name)
                         }
 
+                        WishLookRows(item: item)
                         if let similar = result.similar {
                             HStack(spacing: 12) {
                                 Thumb(ref: similar.img, tint: similar.color, width: 44, height: 58, radius: 8)
@@ -229,6 +230,24 @@ struct FlowChips: View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 64), spacing: 8)], alignment: .leading, spacing: 8) {
             ForEach(options, id: \.self) { o in
                 ChoiceChip(label: o, on: selected == o) { pick(o) }
+            }
+        }
+    }
+}
+
+struct WishLookRows: View {
+    @Environment(SofuStore.self) private var store
+    let item: Item
+
+    var body: some View {
+        let looks = store.wishOutfits(item: item)
+        if looks.isEmpty {
+            Text("当前可穿单品还配不出完整造型。").foregroundStyle(Palette.secondary)
+        }
+        ForEach(Array(looks.enumerated()), id: \.offset) { _, look in
+            VStack(alignment: .leading, spacing: 8) {
+                Text(look.occasion.rawValue).font(.headline)
+                FlatLay(items: look.items)
             }
         }
     }

@@ -512,6 +512,7 @@ struct WardrobeView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            WishLookRows(item: s.item)
             HStack(spacing: 10) {
                 Button("不需要") {
                     gapTick += 1

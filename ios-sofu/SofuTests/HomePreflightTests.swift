@@ -18,6 +18,28 @@ struct HomePreflightTests {
         #expect(saved.skin == "warm")
     }
 
+    @Test func wishRequiresAvailableShoesAndExactAnchor() {
+        func piece(_ id: String, _ slot: Slot, _ name: String, _ hex: String, _ color: String) -> Item {
+            Item(id: id, name: name, slot: slot, color: hex, colorName: color, tone: .neutral,
+                 isAccent: false, style: ["极简"], tags: [], formality: 3, minTemp: 12,
+                 maxTemp: 28, owned: true, img: "")
+        }
+        var shoe = piece("s", .shoes, "短靴", "#804020", "棕色")
+        shoe.material = "麂皮"
+        let top = piece("t", .top, "衬衫", "#FFFFFF", "白色")
+        let pants = piece("b", .bottom, "西裤", "#111111", "黑色")
+        let date = "2026-01-05"
+        let city = City(name: "测试", district: "", low: 18, high: 18, sky: "小雨", wind: 1, forDate: date, humidity: 65)
+        let bag = piece("wish", .bag, "手提包", "#111111", "黑色")
+        func looks(_ shoes: Item) -> [[String]] {
+            let stylist = Stylist(items: [top, pants, shoes, bag], logs: [], city: city, date: Date())
+            return SofuStore.wishLooks(for: bag, stylist: stylist).map { $0.items.map(\.id).sorted() }
+        }
+        #expect(looks(shoe) == [["b", "s", "t", "wish"]])
+        shoe.status = .washing
+        #expect(looks(shoe).isEmpty)
+    }
+
     @Test func lockedRainLookAndPlanBoundaries() async throws {
         func piece(_ id: String, _ slot: Slot, _ name: String, _ hex: String, _ color: String) -> Item {
             Item(id: id, name: name, slot: slot, color: hex, colorName: color, tone: .neutral,

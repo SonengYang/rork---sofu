@@ -2111,23 +2111,37 @@ final class SofuStore {
     /// Two outfits a wished-for piece makes with the wardrobe; works for a draft not yet saved.
     func wishOutfits(item: Item) -> [(occasion: Occasion, items: [Item])] {
         var wish = item
-        let id = item.id
-        wish.owned = true
-        wish.minTemp = -30
-        wish.maxTemp = 45
-        var pool = state.items.filter { $0.owned && $0.id != id && $0.slot != wish.slot }
+        wish.owned = true // hypothetical only, never mutate inventory
+        guard wish.inRecPool else { return [] }
+        var pool = state.items.filter { $0.inRecPool && $0.id != wish.id && $0.slot != wish.slot }
         if wish.isOnePiece { pool.removeAll { $0.slot == .bottom } }
         pool.append(wish)
-        let map = Dictionary(pool.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let st = Stylist(items: pool, logs: [], city: city, date: today, taste: effectiveTaste, profile: state.profile)
+        return Self.wishLooks(for: wish, stylist: st)
+    }
+
+    static func wishLooks(for wish: Item, stylist: Stylist) -> [(occasion: Occasion, items: [Item])] {
+        let map = Dictionary(stylist.items.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let occasions: [Occasion] = wish.formality >= 4 ? [.client, .date] : [.commute, .party]
         var result: [(occasion: Occasion, items: [Item])] = []
-        var seen: [[String]] = []
-        for o in occasions {
-            let ids = st.recommend(o, excluding: seen).itemIds
-            guard ids.contains(wish.id) else { continue }
-            seen.append(Stylist.signature(ids, items: map))
-            result.append((o, ids.compactMap { map[$0] }))
+        for occasion in occasions {
+            for candidate in stylist.rank(occasion, limit: 12) {
+                var pieces = candidate.itemIds.compactMap { map[$0] }
+                guard pieces.count == candidate.itemIds.count,
+                      pieces.contains(where: { $0.slot == .shoes }),
+                      pieces.contains(where: { $0.slot == .top }),
+                      pieces.contains(where: { $0.slot == .bottom || $0.isOnePiece }) else { continue }
+                // An optional bag or accessory can be omitted by normal daily decoration.
+                if !candidate.itemIds.contains(wish.id) {
+                    guard [.bag, .acc, .outer].contains(wish.slot),
+                          !pieces.contains(where: { $0.slot == wish.slot }) else { continue }
+                    pieces.append(wish)
+                }
+                guard result.first.map({ LegacyStylingShadowRunner.materiallyDifferent($0.items, pieces) }) ?? true,
+                      stylist.validate(pieces, occasion: occasion) != nil else { continue }
+                result.append((occasion, pieces))
+                break
+            }
         }
         return result
     }

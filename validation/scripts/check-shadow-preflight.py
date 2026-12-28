@@ -30,7 +30,14 @@ struct DayPlan: Equatable {
     var occasionText: String?; var lockedItemId: String?; var worn = false; var rejected: [[String]]?
 }
 // Fixtures have one plain top, trousers and at most one jacket.
-enum Stylist {
+struct Stylist {
+    var items: [Item]
+    var rows: [[String]]
+    struct Ranked { let itemIds: [String] }
+    func rank(_ o: Occasion, limit: Int) -> [Ranked] { rows.prefix(limit).map { Ranked(itemIds:$0) } }
+    func validate(_ pieces: [Item], occasion: Occasion) -> Double? {
+        pieces.allSatisfy(\.inRecPool) ? 1 : nil
+    }
     static func opensOver(_ i: Item) -> Bool { false }
     static func isLayerOver(_ i: Item) -> Bool { false }
     static func isSkirt(_ i: Item) -> Bool { false }
@@ -71,6 +78,7 @@ final class Home {
     func noteRedo(_ key:String) {}
     func logWrite(_ value:String) {}
 """
+stubs += extract('Store/SofuStore.swift','static func wishLooks(', '\n    }') + '\n'
 stubs += extract('Store/SofuStore.swift','func curationKey(', '\n    }') + '\n'
 stubs += extract('Store/SofuStore+V10.swift','func previewHome(', '\n    }') + '\n}\n'
 anchors = (app/'Engine/Anchors.swift').read_text()
@@ -88,6 +96,24 @@ fixture = r"""
             }
             var shoe = piece(0,.shoes,"短靴","棕色","#804020")
             shoe.material = "麂皮"
+            if n == 5 {
+                let t = piece(1,.top,"上衣","白色","#FFFFFF")
+                let b = piece(2,.bottom,"裤子","黑色","#111111")
+                let duplicate = piece(3,.top,"另一个名字","白色","#FFFFFF")
+                var coat = piece(4,.outer,"外套","黑色","#111111")
+                let bag = piece(5,.bag,"目标包","棕色","#804020")
+                let ranked = [[t.id,b.id], [t.id,b.id,shoe.id], [duplicate.id,b.id,shoe.id],
+                              [t.id,b.id,coat.id,shoe.id]]
+                func looks(_ outer: Item) -> [[String]] {
+                    Home.wishLooks(for: bag, stylist: Stylist(items:[t,b,duplicate,outer,shoe,bag],rows:ranked))
+                        .map { $0.items.map(\.id) }
+                }
+                let plain = [t.id,b.id,shoe.id,bag.id]
+                precondition(looks(coat) == [plain,[t.id,b.id,coat.id,shoe.id,bag.id]])
+                coat.status = .washing
+                precondition(looks(coat) == [plain])
+                print("PASS wish projection: anchor, no partial or duplicate, shared shoe, washing")
+            }
             if n == 17 { shoe.fitFeedback = "small" }
             var items = [shoe]
             for i in 1..<n {
