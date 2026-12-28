@@ -3,8 +3,8 @@ import SwiftUI
 struct WardrobeView: View {
     @Environment(SofuStore.self) private var store
     @State private var showWishes = false
-    /// 衣橱第一层：7 个分类（首饰、帽子、眼镜、手表等都归在配饰）。
-    static let tabsList = ["上装", "下装", "连衣裙", "外套", "鞋履", "包袋", "配饰"]
+    /// 衣橱第一层：6 个分类（首饰、帽子、眼镜、手表等都归在配饰）。
+    static let tabsList = ["上装", "下装", "外套", "鞋履", "包袋", "配饰"]
     @State private var group = "上装"
     /// Second level: "" all, a GarmentKind / AccKind rawValue, or "other".
     @State private var sub = ""
@@ -18,7 +18,7 @@ struct WardrobeView: View {
     @State private var batchTick = 0
     @State private var showHamper = false
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 3)
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
 
     var body: some View {
         NavigationStack {
@@ -159,15 +159,41 @@ struct WardrobeView: View {
         .buttonStyle(.plain)
     }
 
-    private var categories: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(Self.tabsList, id: \.self) { g in
-                        ChoiceChip(label: g, on: g == group) {
-                            withAnimation(.snappy) { group = g; sub = "" }
-                        }
+    private func folder(_ title: String, items: [Item]) -> some View {
+        let active = title == group
+        let photos = Array(items.lazy.filter { !$0.shownImg.isEmpty && !$0.shownImg.hasPrefix("symbol:") }.prefix(3))
+        return Button {
+            withAnimation(.snappy) { group = title; sub = "" }
+        } label: {
+            VStack(spacing: 8) {
+                ZStack {
+                    if photos.isEmpty {
+                        Image(systemName: "folder").foregroundStyle(Palette.secondary)
                     }
+                    ForEach(Array(photos.enumerated()), id: \.element.id) { index, item in
+                        let position = Double(index) - Double(photos.count - 1) / 2
+                        Thumb(ref: item.shownImg, tint: item.color, width: 32, height: 40, radius: 6)
+                            .rotationEffect(.degrees(position * (active ? 12 : 3)))
+                            .offset(x: CGFloat(position) * (active ? 20 : 6))
+                    }
+                }
+                .frame(height: 48)
+                Text("\(title) \(items.count)").font(.caption.weight(.medium))
+                    .foregroundStyle(active ? Palette.green : Palette.ink)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .background(active ? Palette.greenTint : Palette.hairline.opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var categories: some View {
+        let groups = Dictionary(grouping: showWishes ? store.wishlist : store.owned.filter { $0.stowed != true }, by: Self.tab(of:))
+        return VStack(alignment: .leading, spacing: 8) {
+            LazyVGrid(columns: columns, spacing: 8) {
+                ForEach(Self.tabsList, id: \.self) { g in
+                    folder(g, items: groups[g] ?? [])
                 }
             }
             let subs = subOptions
@@ -199,10 +225,12 @@ struct WardrobeView: View {
 
     static func tab(of i: Item) -> String {
         let c = ItemReviewForm.category(i)
+        if c == "连衣裙" { return "下装" }
         return ["首饰", "帽子", "眼镜", "配饰"].contains(c) ? "配饰" : c
     }
 
     private func subKey(_ i: Item) -> String {
+        if i.isOnePiece { return GarmentKind.dress.rawValue }
         if group == "配饰" { return i.accKind?.rawValue ?? "other" }
         return i.garmentKind?.rawValue ?? "other"
     }
