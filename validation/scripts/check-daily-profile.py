@@ -98,6 +98,30 @@ enum SceneBook { static func marker(_ t:String?)->String? {nil} }
  for (key, expected) in [("2026-12-14",false),("2026-12-15",true),("2026-12-31",true),("2027-01-01",false)] {
     check(WearSummary.reportSeason(DateKey.date(key)!) == expected,key)
  }
+ var history = AppState()
+ var pants = piece("pants",.bottom)
+ shirt.style=["极简","随意"]
+ pants.style=["极简"]
+ history.items=[shirt,pants,boot]
+ history.logs=[WearLog(date:"2026-01-01",itemIds:["shoe"]),
+               WearLog(date:"2026-01-03",itemIds:["shirt","pants"]),
+               WearLog(date:"2026-01-03",itemIds:["shirt","pants"]),
+               WearLog(date:"2026-02-05",itemIds:["pants","shirt"]),
+               WearLog(date:"2026-02-06",itemIds:["pants","missing","shirt"])]
+ func progress() -> WearSummary.Progress { WearSummary.progress(history,through:"2026-03-01",vocabulary:["极简","复古"]) }
+ check(progress().outfits==1 && progress().firstStyles==["极简":"2026-01-03"],"complete known set once")
+ check(progress().returns["2026-02-05"]?.sorted()==["pants","shirt"],"actual 30 day return")
+ history.items[0].unconfirmedAttributes=["style"]
+ check(progress().firstStyles.isEmpty,"unconfirmed garment")
+ history.journalConsent=true
+ history.profile.preferredStyleTags=[StyleTagEvidence(date:"2026-01-03",source:"journal",scene:"work",tags:StyleTagSet(styles:["复古"]),journalEntryID:"entry")]
+ check(progress().firstStyles.isEmpty,"absent photo")
+ history.journal=[JournalEntry(id:"entry",date:"2026-01-03",img:"synthetic")]
+ check(progress().firstStyles["复古"]=="2026-01-03","dated evidence")
+ history.personalization=false
+ check(progress().firstStyles.isEmpty,"opt out")
+ history.logs=[]
+ check(progress().days.isEmpty && progress().outfits==0,"photo only")
  var pack=AccPack()
  pack.sock="酒红中筒袜；备选深灰中筒袜。"
  s.state.plans[s.displayKey]?.pack=pack

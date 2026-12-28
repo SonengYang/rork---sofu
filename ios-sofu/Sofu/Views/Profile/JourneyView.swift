@@ -9,9 +9,7 @@ struct JourneyView: View {
     var body: some View {
         let owned = Set(store.state.items.filter(\.owned).map(\.id))
         let worn = WearSummary.counts(store.state.logs, owned: owned, through: store.todayKey)
-        let looks = Set(store.state.logs.filter { $0.date <= store.todayKey }.map {
-            Set($0.itemIds).intersection(owned).sorted()
-        }.filter { !$0.isEmpty })
+        let progress = WearSummary.progress(store.state, through: store.todayKey, vocabulary: StyleProfileEngine.styles)
         let list = store.milestoneList
         let notes = Dictionary(store.state.milestones.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         ScrollView {
@@ -33,7 +31,21 @@ struct JourneyView: View {
                 }
                 .card(padding: 16)
 
-                Text("已穿 \(worn.count) / \(owned.count) 件 · 记录过 \(looks.count) 种组合")
+                if !worn.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("已穿 \(worn.count) / \(owned.count) 件 · \(progress.outfits) 种完整组合")
+                        ProgressView(value: Double(worn.count), total: Double(owned.count))
+                        if !progress.firstStyles.isEmpty {
+                            Text("风格探索 · \(progress.firstStyles.count) / \(StyleProfileEngine.styles.count)")
+                            Text(progress.firstStyles.keys.sorted().joined(separator: "、"))
+                        }
+                        if let key = progress.returns.keys.max() {
+                            let names = (progress.returns[key] ?? []).sorted().compactMap { store.itemsById[$0]?.name }
+                            Text(key + " · 相隔至少 30 天再次记录 " + names.joined(separator: "、"))
+                                .font(.subheadline)
+                        }
+                    }.card(padding: 16)
+                }
                 if let next = store.nextMilestone {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("下一站")
@@ -95,7 +107,7 @@ struct JourneyView: View {
             .readableColumn()
         }
         .background(Palette.canvas)
-        .navigationTitle("旅程")
+        .navigationTitle("成就")
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -143,7 +155,7 @@ struct MilestoneSheet: View {
                 .padding(14)
                 .card(padding: 0)
             Spacer(minLength: 0)
-            Button("收进旅程") {
+            Button("收进成就") {
                 store.keepMilestone(milestoneId, note: note)
                 dismiss()
             }

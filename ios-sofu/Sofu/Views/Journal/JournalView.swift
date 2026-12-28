@@ -96,7 +96,10 @@ struct JournalView: View {
         let leaders = WearSummary.counts(store.state.logs, owned: owned, through: store.todayKey, month: monthKey)
         if !leaders.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text("本月常穿").font(.headline)
+                let summary = WearSummary.progress(store.state, through: store.todayKey, vocabulary: StyleProfileEngine.styles)
+                let days = summary.days.filter { $0.hasPrefix(monthKey + "-") }.count
+                Text("本月记录 \(days) 天 · 穿过 \(leaders.count) 件").font(.headline)
+                Text("常穿单品").font(.subheadline)
                 ForEach(Array(leaders.prefix(3)), id: \.id) { row in
                     if let item = store.itemsById[row.id] {
                         HStack {
@@ -375,6 +378,15 @@ struct PastDayView: View {
                     }
                 }
 
+                let progress = WearSummary.progress(store.state, through: store.todayKey, vocabulary: StyleProfileEngine.styles)
+                let discoveries = progress.firstStyles.filter { $0.value == key }.keys.sorted()
+                if !discoveries.isEmpty {
+                    Label("首次探索 · " + discoveries.joined(separator: "、"), systemImage: "sparkles")
+                }
+                if let ids = progress.returns[key] {
+                    let names = ids.sorted().compactMap { store.itemsById[$0]?.name }
+                    Label("相隔至少 30 天再次记录 · " + names.joined(separator: "、"), systemImage: "arrow.counterclockwise")
+                }
                 let prior = Set(store.state.logs.filter { $0.date < key }.flatMap(\.itemIds))
                 let first = items.filter { $0.owned && !prior.contains($0.id) }
                 if !first.isEmpty {
