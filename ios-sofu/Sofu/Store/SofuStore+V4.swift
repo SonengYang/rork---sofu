@@ -272,7 +272,12 @@ extension SofuStore {
         if item.brand != state.items[i].brand {
             item.brand = BrandNames.canonical(item.brand, known: state.items.filter { $0.id != item.id }.compactMap(\.brand))
         }
+        let old = state.items[i]
         state.items[i] = item
+        if old.brand != item.brand || old.size != item.size || old.fitFeedback != item.fitFeedback ||
+            old.line != item.line || old.slot != item.slot || old.garmentKind != item.garmentKind {
+            rememberFit(item)
+        }
         ensurePlan()
     }
 

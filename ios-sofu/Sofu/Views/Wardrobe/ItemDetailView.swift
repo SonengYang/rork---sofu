@@ -559,6 +559,14 @@ struct ItemEditSheet: View {
                         ))
                     }
                     field("尺码", $item.size)
+                    if item.owned {
+                        Picker("实际穿着感受", selection: $item.fitFeedback) {
+                            Text("未确认").tag(String?.none)
+                            Text("偏小").tag(Optional("small"))
+                            Text("合身").tag(Optional("fit"))
+                            Text("偏大").tag(Optional("large"))
+                        }
+                    }
                 }
             }
             .scrollContentBackground(.hidden)

@@ -54,7 +54,7 @@ struct TryOnSheet: View {
     let item: Item
     @State private var buying = false
     @State private var boughtSize: String?
-    @State private var feeling = "fit"
+    @State private var feeling: String?
 
     var body: some View {
         let result = Insights.tryOn(item, owned: store.owned, profile: store.state.profile)
@@ -185,7 +185,7 @@ struct TryOnSheet: View {
                     .padding(.top, 4)
                 HStack(spacing: 8) {
                     ForEach([("small", "偏小"), ("fit", "合身"), ("large", "偏大")], id: \.0) { key, label in
-                        ChoiceChip(label: label, on: feeling == key) { feeling = key }
+                        ChoiceChip(label: label, on: feeling == key) { feeling = feeling == key ? nil : key }
                     }
                 }
             }

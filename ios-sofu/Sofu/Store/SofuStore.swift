@@ -2032,6 +2032,7 @@ final class SofuStore {
         item.addedDate = DateKey.string(.now)
         item.brand = canonicalBrand(item.brand)
         state.items.insert(item, at: 0)
+        if item.fitFeedback != nil { rememberFit(item) }
         refreshGapPoolForNewItem(item)
         ensurePlan()
         checkMilestones()
@@ -2162,19 +2163,25 @@ final class SofuStore {
         guard let idx = state.items.firstIndex(where: { $0.id == id }) else { return }
         state.items[idx].owned = true
         markGapBought(itemId: id)
-        let item = state.items[idx]
         if let size, !size.isEmpty {
             state.items[idx].size = size
             state.items[idx].fitFeedback = feeling
-            let line = SizeAdvisor.line(for: item, profile: state.profile)
-            if let category = SizeAdvisor.category(for: item, line: line) {
-                let b = brand(for: item)
-                state.sizeRecords.append(SizeRecord(id: UUID().uuidString, brandId: b?.id, brandName: b?.name ?? item.brand ?? "未知品牌",
-                                                    category: category, line: line, size: size, feeling: feeling ?? "fit",
-                                                    date: DateKey.string(.now)))
-            }
         }
+        rememberFit(state.items[idx])
         ensurePlan()
+    }
+
+    func rememberFit(_ item: Item) {
+        let id = "owned-fit:" + item.id
+        state.sizeRecords.removeAll { $0.id == id }
+        guard item.owned, let feeling = item.fitFeedback, ["small", "fit", "large"].contains(feeling),
+              let size = item.size?.trimmingCharacters(in: .whitespacesAndNewlines), !size.isEmpty,
+              let name = item.brand?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return }
+        let line = SizeAdvisor.line(for: item, profile: state.profile)
+        guard let category = SizeAdvisor.category(for: item, line: line) else { return }
+        let brand = library.findBrand(in: name)
+        state.sizeRecords.append(SizeRecord(id: id, brandId: brand?.id, brandName: brand?.name ?? name,
+            category: category, line: line, size: size, feeling: feeling, date: DateKey.string(.now)))
     }
 
     func addSizeRecord(brand: BrandEntry, category: String, line: String, size: String, feeling: String) {
