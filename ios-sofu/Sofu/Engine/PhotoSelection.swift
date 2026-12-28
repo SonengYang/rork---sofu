@@ -40,8 +40,8 @@ nonisolated struct PhotoSelection: Sendable {
                     let people = poses.results ?? []
                     let heads = faces.results ?? []
                     sample.ambiguous = people.count > 1 || heads.count > 1
-                    if let head = heads.first, let quality = head.faceCaptureQuality?.doubleValue {
-                        sample.face = quality * Double(head.boundingBox.width)
+                    if let head = heads.first, let quality = head.faceCaptureQuality {
+                        sample.face = Double(quality) * Double(head.boundingBox.width)
                     }
                     if let pose = people.first, let points = try? pose.recognizedPoints(.all) {
                         let keys: [VNHumanBodyPoseObservation.JointName] = [.nose,.leftShoulder,.rightShoulder,.leftHip,.rightHip,.leftAnkle,.rightAnkle]
