@@ -24,7 +24,6 @@ struct JournalView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
                     calendar
-                    nextSevenDays
                     recent
                     Button("添加一天的安排") { addingDate = DateKey.add(1, to: DateKey.today) }
                         .buttonStyle(PrimaryButtonStyle())
@@ -36,6 +35,12 @@ struct JournalView: View {
             }
             .background(Palette.canvas)
             .navigationTitle("图鉴")
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    NavigationLink { JourneyView() } label: { Label("成就", systemImage: "trophy") }
+                    NavigationLink { Suitcases() } label: { Label("行李箱", systemImage: "suitcase") }
+                }
+            }
             .toolbarTitleDisplayMode(.inlineLarge)
             .navigationDestination(for: JournalRoute.self) { route in
                 switch route {
@@ -74,7 +79,7 @@ struct JournalView: View {
 
     private var calendar: some View {
         let entries = Dictionary(store.state.journal.map { ($0.date, $0) }, uniquingKeysWith: { _, b in b })
-        let planned = Set(store.state.futurePlans.map(\.date))
+        let planned = Set(store.state.futurePlans.map(\.date)).union(store.state.packingTrips.flatMap(\.dates))
         let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 7)
         return VStack(spacing: 10) {
             HStack {
@@ -129,6 +134,7 @@ struct JournalView: View {
                     }
                 }
                 .frame(width: 34, height: 34)
+                .overlay(Circle().strokeBorder(planned ? Palette.green : .clear, lineWidth: 1))
 
                 if isFuture, let w = store.weather(on: key) {
                     HStack(spacing: 1) {
@@ -166,65 +172,6 @@ struct JournalView: View {
         if let next = cal.date(byAdding: .month, value: n, to: month) {
             withAnimation(.smooth) { month = next }
         }
-    }
-
-    // MARK: Next 7 days
-
-    private var nextSevenDays: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionTitle(text: "接下来 7 天")
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(1...7, id: \.self) { i in
-                        let day = DateKey.add(i, to: DateKey.today)
-                        let key = DateKey.string(day)
-                        let plan = store.futurePlan(on: key)
-                        Button { open(key: key, day: day) } label: {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text(i == 1 ? "明天" : Self.weekday(day))
-                                    .font(.system(size: 13, weight: .medium))
-                                    .foregroundStyle(Palette.secondary)
-                                if let w = store.weather(on: key) {
-                                    HStack(spacing: 4) {
-                                        Image(systemName: WeatherService.symbol(w.sky))
-                                        Text("\(w.low)–\(w.high)°")
-                                    }
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(Palette.ink)
-                                }
-                                Spacer(minLength: 0)
-                                if let plan {
-                                    Text(plan.text)
-                                        .font(.system(size: 14, weight: .medium))
-                                        .foregroundStyle(Palette.green)
-                                        .lineLimit(2)
-                                        .multilineTextAlignment(.leading)
-                                } else {
-                                    Label("安排", systemImage: "plus")
-                                        .font(.system(size: 13))
-                                        .foregroundStyle(Palette.secondary)
-                                }
-                            }
-                            .frame(width: 112, height: 116, alignment: .topLeading)
-                            .padding(12)
-                            .background(plan == nil ? Palette.surface : Palette.greenTint,
-                                        in: RoundedRectangle(cornerRadius: Layout.radius, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: Layout.radius, style: .continuous)
-                                .strokeBorder(Palette.hairline, lineWidth: 1))
-                        }
-                        .buttonStyle(PressableStyle())
-                    }
-                }
-                .padding(.horizontal, Layout.margin)
-            }
-            .padding(.horizontal, -Layout.margin)
-        }
-    }
-
-    static func weekday(_ d: Date) -> String {
-        let names = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
-        let w = Calendar.current.component(.weekday, from: d)
-        return "\(names[w - 1]) \(Calendar.current.component(.day, from: d)) 日"
     }
 
     // MARK: Recent
@@ -477,6 +424,7 @@ struct AddPlanSheet: View {
     let initialDate: Date
     var onDone: (String?) -> Void
     @State private var date: Date = .now
+    @State private var travel = false
     @State private var text = ""
     @State private var tag: String?
     @State private var working = false
@@ -490,13 +438,22 @@ struct AddPlanSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     DatePicker("日期", selection: $date,
-                               in: DateKey.add(1, to: DateKey.today)...DateKey.add(15, to: DateKey.today),
+                               in: DateKey.add(1, to: DateKey.today)...,
                                displayedComponents: .date)
                         .font(.system(size: 16))
                         .tint(Palette.green)
                         .padding(.horizontal, 14)
                         .frame(height: 52)
                         .card(padding: 0)
+
+                    Button { travel = true } label: { Label("旅行 · 安排行李箱", systemImage: "suitcase") }
+                        .frame(minHeight: 44)
+                        .sheet(isPresented: $travel) {
+                            NavigationStack {
+                                Suitcases(start: date)
+                                    .toolbar { Button("完成") { travel = false } }
+                            }
+                        }
 
                     TextField("要去做什么？比如：和朋友去郊外徒步", text: $text, axis: .vertical)
                         .lineLimit(3...6)
@@ -532,10 +489,7 @@ struct AddPlanSheet: View {
         }
         .background(Palette.canvas)
         .onAppear {
-            // The calendar can open on any future day, but the picker only spans 15 days;
-            // clamp so the date the picker shows is the date that gets saved.
-            let lo = DateKey.add(1, to: DateKey.today), hi = DateKey.add(15, to: DateKey.today)
-            date = min(max(initialDate, lo), hi)
+            date = initialDate
         }
     }
 }

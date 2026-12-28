@@ -640,6 +640,7 @@ struct WearTasteUndo: Codable {
 }
 
 struct AppState: Codable {
+    var packingTrips: [PackingTrip] = []
     var onboarded = false
     var items: [Item] = []
     var logs: [WearLog] = []
@@ -740,6 +741,7 @@ struct AppState: Codable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        packingTrips = (try? c.decode([PackingTrip].self, forKey: .packingTrips)) ?? []
         onboarded = try c.decodeIfPresent(Bool.self, forKey: .onboarded) ?? false
         items = try c.decodeIfPresent([Item].self, forKey: .items) ?? []
         logs = try c.decodeIfPresent([WearLog].self, forKey: .logs) ?? []

@@ -1,10 +1,5 @@
 import Foundation
 
-enum TravelPackingRequirement: String, Codable, Hashable, Sendable {
-    case required
-    case optional
-}
-
 enum TravelPackingMissingCertainty: String, Codable, Hashable, Sendable {
     case confirmed
     case unknown

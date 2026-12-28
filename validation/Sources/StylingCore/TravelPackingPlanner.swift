@@ -18,8 +18,7 @@ struct TravelPackingPlanner: Sendable {
 
     private struct AccumulatedItem {
         var garment: StylingGarment
-        var primaryDays: Set<Int> = []
-        var alternativeDays: Set<Int> = []
+        var usage = TravelPackingUsage()
         var evidenceReferences: [String: TravelPackingEvidenceReference] = [:]
     }
 
@@ -104,11 +103,7 @@ struct TravelPackingPlanner: Sendable {
                         throw TravelPackingPlannerError.candidateReferencesUnknownGarment(garmentID)
                     }
                     var entry = accumulated[garmentID] ?? AccumulatedItem(garment: garment)
-                    if isPrimary {
-                        entry.primaryDays.insert(day.dayNumber)
-                    } else {
-                        entry.alternativeDays.insert(day.dayNumber)
-                    }
+                    entry.usage.record(day: day.dayNumber, primary: isPrimary)
                     let garmentReasons = (reasons[candidate.id] ?? []).filter {
                         Self.reasonEvidenceApplies($0, to: garmentID)
                     }
@@ -124,13 +119,13 @@ struct TravelPackingPlanner: Sendable {
         }
 
         let items = accumulated.values.map { entry -> TravelPackingItem in
-            let primaryDays = entry.primaryDays.sorted()
-            let alternativeDays = entry.alternativeDays.sorted()
+            let primaryDays = entry.usage.primaryDays.sorted()
+            let alternativeDays = entry.usage.alternativeDays.sorted()
             return TravelPackingItem(
                 garmentID: entry.garment.id,
                 role: entry.garment.role,
-                requirement: primaryDays.isEmpty ? .optional : .required,
-                plannedDays: Array(entry.primaryDays.union(entry.alternativeDays)).sorted(),
+                requirement: entry.usage.requirement,
+                plannedDays: entry.usage.plannedDays,
                 primaryDays: primaryDays,
                 alternativeDays: alternativeDays,
                 evidenceReferences: entry.evidenceReferences.values.sorted {
