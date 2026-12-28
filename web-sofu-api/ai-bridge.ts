@@ -70,7 +70,7 @@ function payload(kind: string, b: any) {
 }
 
 const error = (status: number, code: string) => Response.json({error:code},{status,headers:{"Cache-Control":"no-store"}});
-export async function bridge(req: Request, env: BridgeEnv, desk: Desk, token: string): Promise<Response> {
+export async function bridge(req: Request, env: BridgeEnv, desk: Desk, token: string, scope: "production" | "preview" = "production"): Promise<Response> {
   try {
     const kind = new URL(req.url).pathname.split("/").pop()!;
     if (!["json","image","search","status"].includes(kind) || req.method !== (kind === "status" ? "GET" : "POST")) return error(404,"not_found");
@@ -83,7 +83,8 @@ export async function bridge(req: Request, env: BridgeEnv, desk: Desk, token: st
     const user = await desk.authorizeAI(token);
     if (!user) return error(401,"login");
     if (user === "unconfigured") return error(503,"unconfigured");
-    if (!/^u_[a-f0-9]{20}$/.test(user) || user !== env.SOFU_AI_USER_ID) return error(403,"forbidden");
+    const allowed = scope === "preview" ? /^preview_[a-f0-9]{32}$/ : /^u_[a-f0-9]{20}$/;
+    if (!allowed.test(user) || user !== env.SOFU_AI_USER_ID) return error(403,"forbidden");
     if (kind === "status") {
       const requested = new URL(req.url).searchParams.get("kind");
       if (requested !== null && !["json","image","search"].includes(requested)) return error(400,"invalid");

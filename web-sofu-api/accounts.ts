@@ -6,6 +6,13 @@ import { DurableObject } from "cloudflare:workers";
 
 export interface AccountEnv {
   ACCOUNTS: DurableObjectNamespace<AccountDesk>;
+  SOFU_PRIVATE_PREVIEW?: string;
+  SOFU_TEST_HOST?: string;
+  SOFU_TEST_A_HASH?: string;
+  SOFU_TEST_B_HASH?: string;
+  SOFU_TEST_AI?: string;
+  SOFU_TEST_CALLS?: string;
+  SOFU_TEST_IMAGES?: string;
   AUTH_PEPPER?: string;
   SOFU_AI_USER_ID?: string;
   TENCENT_SECRET_ID?: string;
@@ -165,6 +172,67 @@ export class AccountDesk extends DurableObject<AccountEnv> {
       sql.exec("CREATE TABLE IF NOT EXISTS ai_calls (request_id TEXT PRIMARY KEY, day TEXT NOT NULL, image INTEGER NOT NULL)");
       sql.exec("CREATE INDEX IF NOT EXISTS ai_day ON ai_calls(day)");
       sql.exec("CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id)");
+    });
+  }
+
+  // Called only on the host-specific preview object. Never insert a phone user or SMS proof.
+  private previewDigest(slot: string): string | undefined {
+    const { SOFU_TEST_A_HASH: a, SOFU_TEST_B_HASH: b } = this.env;
+    if (this.env.SOFU_PRIVATE_PREVIEW !== "true" || !a || !b || a === b ||
+        ![a,b].every(v => /^[0-9a-f]{64}$/.test(v))) return;
+    return slot === "a" ? a : slot === "b" ? b : undefined;
+  }
+
+  async previewLogin(slot: string, credential: string): Promise<AuthResult> {
+    const digest = this.previewDigest(slot);
+    const sql = this.ctx.storage.sql, now = Date.now(), window = Math.floor(now / 600000);
+    const key = "preview-" + (digest ? slot : "invalid");
+    sql.exec("DELETE FROM ip_hits WHERE hour < ?", window);
+    const n = sql.exec("SELECT count FROM ip_hits WHERE ip=? AND hour=?",key,window).toArray()[0];
+    if (Number(n?.count ?? 0) >= 8) return fail(429,"limited","请稍后重试。");
+    sql.exec("INSERT INTO ip_hits VALUES (?,?,1) ON CONFLICT(ip,hour) DO UPDATE SET count=count+1",key,window);
+    if (!digest || !/^[0-9a-f]{64}$/.test(credential) || !safeEqual(await sha256Hex(credential),digest))
+      return fail(401,"invalid","测试身份或凭证无效。");
+    const token = "pt_" + slot + "_" + randomToken();
+    const hash = await this.previewHash(token);
+    const user = await this.previewUser(slot);
+    sql.exec("DELETE FROM sessions WHERE expires_at <= ?",now);
+    sql.exec("INSERT INTO sessions VALUES(?,?,?,?)",hash,user.id,now,now+3600000);
+    return {ok:true,status:200,body:{user,token,isNew:false}};
+  }
+
+  private previewHash(token:string) {
+    return sha256Hex([this.env.SOFU_TEST_HOST,this.previewDigest(token[3]),token].join(":"));
+  }
+
+  private async previewUser(slot:string) {
+    const id = "preview_" + (await sha256Hex(this.env.SOFU_TEST_HOST + ":" + slot)).slice(0,32);
+    return {id,phone:"测试 " + slot.toUpperCase(),createdAt:0};
+  }
+
+  async previewSession(token:string, revoke=false) {
+    if (!/^pt_[ab]_[0-9a-f]{64}$/.test(token) || !this.previewDigest(token[3])) return null;
+    const user = await this.previewUser(token[3]), hash = await this.previewHash(token);
+    const sql = this.ctx.storage.sql;
+    if (!sql.exec("SELECT 1 FROM sessions WHERE token_hash=? AND user_id=? AND expires_at>?",hash,user.id,Date.now()).toArray().length) return null;
+    if (revoke) sql.exec("DELETE FROM sessions WHERE token_hash=?",hash);
+    return user;
+  }
+
+  // One host ledger. Per account at most half the configured global calls (images round up).
+  async previewQuota(token:string, image:boolean, calls:number, images:number, id?:string) {
+    const hash = id ? await sha256Hex("preview:" + token[3] + ":" + id) : "";
+    const user = await this.previewSession(token);
+    if (!user || this.env.SOFU_TEST_AI !== "true") return "blocked";
+    const sql = this.ctx.storage.sql, day = shanghaiDay(Date.now());
+    const prefix = token[3] + ":";
+    return this.ctx.storage.transactionSync(() => {
+      if (id && sql.exec("SELECT 1 FROM ai_calls WHERE request_id=?",prefix+hash).toArray().length) return "duplicate";
+      const used = sql.exec("SELECT count(*) n, sum(image) pics FROM ai_calls WHERE day=? AND substr(request_id,1,2)=?",day,prefix).toArray()[0];
+      if (!this.hasCapacity(day,image,calls,images) || Number(used.n)>=Math.ceil(calls/2) ||
+          (image && Number(used.pics)>=Math.ceil(images/2))) return "limit";
+      if (id) sql.exec("INSERT INTO ai_calls VALUES(?,?,?)",prefix+hash,day,Number(image));
+      return "ok";
     });
   }
 

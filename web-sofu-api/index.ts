@@ -95,6 +95,46 @@ function html(body: string): Response {
   });
 }
 
+// A preview worker never falls through to production authentication or the global account object.
+async function privateRoute(request: Request, path: string, env: Env): Promise<Response> {
+  const host = env.SOFU_TEST_HOST, url = new URL(request.url);
+  const denied = () => json({error:"signed_out",message:"测试会话不可用。"},401,noStore);
+  if (env.SOFU_PRIVATE_PREVIEW !== "true" || !host || !/^[a-z0-9-]+\.rork\.live$/.test(host)
+      || url.origin !== "https://" + host) return denied();
+  const desk = env.ACCOUNTS.get(env.ACCOUNTS.idFromName("preview:" + host));
+  if (path === "/v1/auth/private" && request.method === "POST") {
+    const length = Number(request.headers.get("content-length"));
+    if (!(length > 0 && length <= 256) || request.headers.has("content-encoding")) return denied();
+    const body = await readBody(request);
+    if (typeof body.slot !== "string" || typeof body.credential !== "string") return denied();
+    return authReply(await desk.previewLogin(body.slot,body.credential));
+  }
+  const token = bearer(request);
+  const logout = path === "/v1/auth/logout" && request.method === "POST";
+  const user = await desk.previewSession(token, logout);
+  if (!user) return denied();
+  if (logout) return json({ok:true},200,noStore);
+  if (path === "/v1/auth/me" && request.method === "GET") return json({user},200,noStore);
+  if (path.startsWith('/v1/vault/'))
+    return vaultRoute(request,path,env.VAULTS.get(env.VAULTS.idFromName("preview:"+host+":"+user.id)));
+  if (path.startsWith("/v1/ai/")) {
+    // An internal bridge principal only, never an AccountDesk phone/vault ID.
+    const principal = user.id;
+    const settings: BridgeEnv = {
+      SOFU_AI_ENABLED: env.SOFU_TEST_AI, SOFU_AI_USER_ID: principal,
+      SOFU_AI_DAILY_CALLS: env.SOFU_TEST_CALLS, SOFU_AI_DAILY_IMAGES: env.SOFU_TEST_IMAGES,
+      EXPO_PUBLIC_RORK_TOOLKIT_SECRET_KEY: env.EXPO_PUBLIC_RORK_TOOLKIT_SECRET_KEY,
+      EXPO_PUBLIC_TOOLKIT_URL: env.EXPO_PUBLIC_TOOLKIT_URL
+    };
+    return bridge(request,settings,{
+      authorizeAI: async t => (await desk.previewSession(t))?.id === user.id ? principal : "",
+      aiCapacity: async (image,calls,images) => (await desk.previewQuota(token,image,calls,images)) === "ok",
+      reserveAI: (t,id,image,calls,images) => desk.previewQuota(t,image,calls,images,id)
+    },token,"preview");
+  }
+  return denied();
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     if (request.method === "OPTIONS") {
@@ -102,7 +142,14 @@ export default {
     }
 
     const path = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
-    const desk = () => env.TRENDS.get(env.TRENDS.idFromName("global"));
+    const preview = env.SOFU_PRIVATE_PREVIEW === "true" || !!env.SOFU_TEST_HOST;
+    if (preview && (path.endsWith("/refresh") || (path.startsWith("/v1/anchors") && request.method !== "GET")))
+      return json({error:"disabled"},403,noStore);
+    if (preview &&
+        ["/v1/auth/","/v1/vault/","/v1/ai/"].some(prefix => path.startsWith(prefix))) {
+      return privateRoute(request,path,env);
+    }
+    const desk = () => env.TRENDS.get(env.TRENDS.idFromName(preview ? "preview:" + env.SOFU_TEST_HOST : "global"));
     const accounts = () => env.ACCOUNTS.get(env.ACCOUNTS.idFromName("global"));
 
     if (path.startsWith("/v1/ai/")) {
@@ -185,7 +232,7 @@ export default {
     if (path === "/v1/trends") {
       const d = desk();
       const latest = await d.latest();
-      await d.requestRefresh(false);
+      if (!preview) await d.requestRefresh(false);
       if (!latest) return json({ error: "not_ready" }, 404, { "Cache-Control": "no-store" });
       const tag = `"tr-${latest.createdAt}"`;
       const headers = { "Cache-Control": "public, max-age=3600", ETag: tag };
