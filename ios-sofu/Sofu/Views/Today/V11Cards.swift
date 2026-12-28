@@ -121,8 +121,18 @@ struct AccPackCard: View {
                 if let tr = pack.travel, !tr.isEmpty {
                     tipRow("🚇 出行考量", tr)
                 }
-                if let s = pack.sock, !s.isEmpty {
-                    tipRow("💡 穿搭细节", s)
+                if pack.sockOptions.count == 2, !locked, choiceIndex == nil, store.plan?.pack == pack {
+                    let day = store.displayKey
+                    Menu {
+                        ForEach(Array(pack.sockOptions.enumerated()), id: \.offset) { index, text in
+                            Button(text) { store.chooseSock(alternate: index == 1, expected: pack, date: day) }
+                        }
+                    } label: {
+                        Label(pack.selectedSock ?? "选袜子", systemImage: "chevron.up.chevron.down")
+                            .frame(minHeight: 48)
+                    }
+                } else if let s = locked ? pack.selectedSock : pack.sock, !s.isEmpty {
+                    tipRow("袜子", s)
                 }
                 if let n = pack.note, !n.isEmpty {
                     tipRow("💡 配饰建议", n)

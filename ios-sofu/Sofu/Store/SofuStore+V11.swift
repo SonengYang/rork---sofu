@@ -84,6 +84,21 @@ extension SofuStore {
 
     // MARK: 【ⓧ 不需要】
 
+    func chooseSock(alternate: Bool, expected: AccPack, date: String) {
+        guard date == displayKey, var plan = state.plans[date], !plan.worn,
+              plan.pack == expected, expected.sockOptions.count == 2 else { return }
+        let key = curationKey(plan)
+        var pack = expected
+        pack.alternateSock = alternate ? true : nil
+        plan.pack = pack
+        if state.curations[key]?.ids == plan.baseItemIds { state.curations[key]?.pack = pack }
+        if let i = state.choiceSets[key]?.firstIndex(where: { $0.ids == plan.baseItemIds && $0.pack == expected }) {
+            state.choiceSets[key]?[i].pack = pack
+        }
+        state.plans[date] = plan
+        logWrite("sock \(date)")
+    }
+
     /// 隐藏这套的配饰（存进存档），场景负反馈 +1。choiceIndex 为 nil 时作用在当天定下的那套上。
     func hideAccessories(choiceIndex: Int? = nil) {
         guard var plan = state.plans[displayKey], !plan.worn else { return }

@@ -458,7 +458,7 @@ extension SofuStore {
     // MARK: Step 3 手动试穿（针对某套方案）
 
     func choiceTryOnKey(_ curation: Curation) -> String {
-        tryOnKey(curation.ids, date: displayKey)
+        tryOnKey(curation.ids, date: displayKey, choice: curation)
     }
 
     func choiceTryOnImage(_ curation: Curation) -> UIImage? {

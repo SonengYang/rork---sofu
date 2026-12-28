@@ -34,6 +34,9 @@ enum SceneBook { static func marker(_ t:String?)->String? {nil} }
  func items()->[Item] {[]}
  func noteFinishing(_ s:DailyStyle){notes+=1}
  var notes=0
+ func logWrite(_ msg:String) {}
+"""+between(read('Store/SofuStore+V11'),'    func chooseSock(', '\n    }')+"""
+    }
 """+between(store,'    func curationKey(', '    private var look')+between(store,'    func isPicked(', '    /// The home page')+between(store,'    // MARK: Daily hair','    // MARK: Try-on images')+between(store,'    func tryOnKey(', '    /// Where the picture')+between(read('Store/SofuStore+V8'),'    static func stableHash','    /// Keeps every image')+"""
 }
 @main struct Check {
@@ -45,6 +48,21 @@ enum SceneBook { static func marker(_ t:String?)->String? {nil} }
  s.state.tryOns[old]="old"
  var failures=0, count=0
  func check(_ ok:Bool,_ label:String){count+=1;if !ok {failures+=1;print("FAIL",label)}}
+ var pack=AccPack()
+ pack.sock="酒红中筒袜；备选深灰中筒袜。"
+ s.state.plans[s.displayKey]?.pack=pack
+ s.chooseSock(alternate:true,expected:pack,date:"2025-12-31")
+ check(s.tryOnKey(ids)==old,"other day")
+ s.chooseSock(alternate:true,expected:pack,date:s.displayKey)
+ let alt=s.tryOnKey(ids)
+ let saved=try JSONDecoder().decode(AccPack.self,from:JSONEncoder().encode(s.plan!.pack!))
+ check(saved.selectedSock=="深灰中筒袜。" && alt != old && s.reusableTryOn(for:alt)==nil,"alternate persisted")
+ s.state.plans[s.displayKey]?.worn=true
+ s.chooseSock(alternate:false,expected:saved,date:s.displayKey)
+ check(s.tryOnKey(ids)==alt,"worn protected")
+ s.state.plans[s.displayKey]?.worn=false
+ s.chooseSock(alternate:false,expected:saved,date:s.displayKey)
+ check(s.tryOnKey(ids)==old && s.state.tryOns[old]=="old","restore primary")
  check(s.dailyStyle.makeup.contains("砖红"),"legacy")
  s.state.profile.skinTone="cool"; s.state.profile.faceShapeManual="方脸"
  s.state.profile=try JSONDecoder().decode(Profile.self,from:JSONEncoder().encode(s.state.profile))

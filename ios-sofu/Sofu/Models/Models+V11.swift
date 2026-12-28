@@ -10,6 +10,15 @@ nonisolated struct AccPack: Codable, Sendable, Hashable {
     var note: String?
     /// 💡 穿搭细节：袜类
     var sock: String?
+    var alternateSock: Bool?
+    var sockOptions: [String] {
+        guard let sock, !sock.isEmpty else { return [] }
+        return sock.components(separatedBy: "；备选").filter { !$0.isEmpty }
+    }
+    var selectedSock: String? {
+        let options = sockOptions
+        return alternateSock == true && options.count == 2 ? options[1] : options.first
+    }
     /// 【穿搭技巧】锚点贴士第一句
     var technique: String?
     /// 任务六：技巧来自技巧库时记下 id 和动作标签（留给冲突引擎用）；来自锚点贴士时为 nil。
@@ -44,6 +53,7 @@ nonisolated struct AccPack: Codable, Sendable, Hashable {
         accIds = try c.decodeIfPresent([String].self, forKey: .accIds) ?? []
         line = try c.decodeIfPresent(String.self, forKey: .line)
         note = try c.decodeIfPresent(String.self, forKey: .note)
+        alternateSock = try c.decodeIfPresent(Bool.self, forKey: .alternateSock)
         sock = try c.decodeIfPresent(String.self, forKey: .sock)
         technique = try c.decodeIfPresent(String.self, forKey: .technique)
         techniqueId = try c.decodeIfPresent(String.self, forKey: .techniqueId)

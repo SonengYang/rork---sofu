@@ -25,7 +25,7 @@ nonisolated enum TryOnDetail {
             out.append("Styling technique: \(t).")
         }
         // 复查（12-12）：袋子建议也画进上身图（袋子不入库，不受【不需要】影响）。
-        if let s = pack.sock, let p = sockPrompt(s, items: items) { out.append(p) }
+        if let s = pack.selectedSock, let p = sockPrompt(s, items: items) { out.append(p) }
         if pack.hidden != true, let prompts = pack.accPrompts {
             let ids = Set(items.map(\.id))
             for id in pack.accIds where ids.contains(id) {
@@ -49,6 +49,13 @@ nonisolated enum TryOnDetail {
         let advice = advice.components(separatedBy: "；备选")[0]
         let socks: String
         if advice.contains("隐形") { socks = "no-show invisible socks, ankles bare between the hem and the shoes" }
+        else if advice.contains("低帮短袜") { socks = "low ankle socks matching the shoes" }
+        else if advice.contains("裤同色及膝袜") { socks = "knee-high socks matching the trousers" }
+        else if advice.contains("下装同色连裤厚打底袜") { socks = "thick opaque tights matching the bottoms" }
+        else if advice.contains("下装同色中筒袜") { socks = "mid-calf socks matching the bottoms" }
+        else if advice.contains("米色中筒袜") { socks = "cream mid-calf socks" }
+        else if advice.contains("黑色中筒袜") { socks = "black mid-calf socks" }
+        else if advice.contains("克莱因蓝中筒袜") { socks = "Klein blue mid-calf socks" }
         else if advice.contains("打底袜") { socks = advice.contains("鞋同色") ? "thick opaque tights matching the shoes" : "thick opaque tights covering the legs" }
         else if advice.contains("裸色丝袜") && !advice.contains("黑丝") { socks = "sheer nude stockings" }
         else if advice.contains("黑丝") { socks = "sheer black stockings" }

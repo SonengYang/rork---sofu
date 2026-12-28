@@ -500,7 +500,7 @@ nonisolated enum SockAdvisor {
             if let bag = items.first(where: { $0.slot == .bag && chroma($0) >= 15 }) {
                 return "素色衣服配与包同色的中筒袜" + alternate(bag, "鞋同色中筒袜")
             }
-            return "素色搭配用彩色袜点缀，首选酒红中筒袜；备选克莱因蓝中筒袜。"
+            return "素色搭配用彩色袜点缀，首选酒红中筒袜；备选深灰中筒袜。"
         }
         if isSneaker(shoes), casualish,
            let ref = items.first(where: { $0.slot == .top }) ?? items.first(where: { $0.slot == .bag }) {

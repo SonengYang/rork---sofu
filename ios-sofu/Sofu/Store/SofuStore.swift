@@ -1309,11 +1309,15 @@ final class SofuStore {
 
     /// Keyed by the plan's own date, so an outfit picked the evening before keeps its image past midnight.
     /// 7.8: a day with a written plan (“面试” “约会”) carries its scene in the key, so a new plan draws a new picture.
-    func tryOnKey(_ ids: [String], date: String? = nil, trip: Bool = false) -> String {
+    func tryOnKey(_ ids: [String], date: String? = nil, trip: Bool = false, choice: Curation? = nil) -> String {
         let day = date ?? displayKey
         let text = trip ? state.plans[day]?.trip?.text : state.plans[day]?.occasionText
         let scene = SceneBook.marker(text).map { "s:\($0)|" } ?? ""
-        return "\(day)|\(trip ? "trip|" : "")\(scene)v\(state.profile.portraitVersion)\(finishingSuffix)|\(ids.sorted().joined(separator: ","))"
+        let plan = state.plans[day]
+        let daily = !trip && plan?.baseItemIds.sorted() == ids.sorted() ? plan?.pack : nil
+        let pack = choice == nil ? daily : choice?.pack
+        let socks = pack?.alternateSock == true ? "-sock-" + Self.stableHash(pack?.selectedSock ?? "") : ""
+        return "\(day)|\(trip ? "trip|" : "")\(scene)v\(state.profile.portraitVersion)\(finishingSuffix)\(socks)|\(ids.sorted().joined(separator: ","))"
     }
 
     /// Where the picture is taken: the plan the user wrote for that day, else the occasion's own scene.
@@ -1384,9 +1388,11 @@ final class SofuStore {
         // 8.1: layers from the skin out, each with its role, plus the stylist's own wearing note.
         let ordered = Layering.wearOrder(items)
         let idSet = Set(items.map(\.id))
-        let wearing = choices.first(where: { Set($0.ids) == idSet })?.wear
-        let usedPack = pack ?? choices.first(where: { Set($0.ids) == idSet })?.pack
-            ?? state.plans.values.first(where: { Set($0.baseItemIds) == idSet && $0.pack != nil })?.pack
+        let day = String(key.prefix(10))
+        let matchedPlan = state.plans[day].flatMap { Set($0.baseItemIds) == idSet ? $0 : nil }
+        let matchedChoice = day == displayKey ? choices.first(where: { Set($0.ids) == idSet }) : nil
+        let wearing = matchedChoice?.wear
+        let usedPack = pack ?? matchedPlan?.pack ?? matchedChoice?.pack
         let pieces = ordered.map { Self.tryOnPiece($0, in: ordered) }
         let setting = tryOnSetting(key: key, occasion: occasion)
         generatingTryOns.insert(key)
