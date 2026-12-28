@@ -91,11 +91,11 @@ nonisolated enum Imagery {
     /// The user's portrait: one face, one full-body, lightly retouched.
     static func portrait(person: [Data], body: Bool) async throws -> UIImage {
         let what = body
-            ? "a full-body standing photo, head to shoes in frame, relaxed natural posture, vertical 3:4"
-            : "a head-and-shoulders portrait, looking at the camera, vertical 4:5"
+            ? "a front-facing full-body photo standing naturally upright in a plain white T-shirt and blue jeans, head to shoes in frame, vertical 3:4"
+            : "a front-facing ID-style head-and-shoulders portrait, looking at the camera, vertical 4:5"
         return try await run("""
         Create \(what) of THE SAME PERSON as in the reference photos, wearing simple plain clothes in neutral colours.
-        Keep this exact person's face, features, hair and body proportions. \(retouch) Plain warm off-white backdrop, \
+        Keep this exact person's face, features, hair, complexion and body proportions. Only gently soften blemishes and improve lighting. Never slim the face or body, reshape features or lengthen legs. Plain warm off-white backdrop, \
         soft daylight, no text, no watermark.
         """, person)
     }

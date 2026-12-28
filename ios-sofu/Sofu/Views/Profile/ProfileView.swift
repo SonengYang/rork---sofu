@@ -19,14 +19,8 @@ struct ProfileView: View {
                         row("身形", icon: "figure.stand") { BodyView() }
                         Hairline()
                         row("我的画像", icon: "person.crop.square", detail: store.state.profile.portraitFace == nil ? "未生成" : nil) { PortraitView() }
-                        Hairline()
-                        row("日常穿搭照", icon: "photo.on.rectangle", detail: "\(store.state.profile.bodyPhotos.count) 张") { DailyPhotosView() }
-                        Hairline()
-                        row("你的风格", icon: "wand.and.stars", detail: store.state.styleDNA == nil ? "未分析" : nil) { StyleDNAView() }
                     }
                     group {
-                        row("买过的尺码", icon: "ruler", detail: store.state.sizeRecords.isEmpty ? nil : "\(store.state.sizeRecords.count) 条") { SizeRecordsView() }
-                        Hairline()
                         Picker(selection: $art) {
                             ForEach(InterfaceArt.allCases, id: \.self) { option in
                                 Label(option.rawValue, systemImage: option.mark).tag(option)
@@ -36,8 +30,6 @@ struct ProfileView: View {
                         }
                         .pickerStyle(.menu)
                         .frame(minHeight: 48)
-                        Hairline()
-                        row("每日推荐", icon: "sparkles") { RecommendSettingsView() }
                         Hairline()
                         HStack(spacing: 14) {
                             icon("bell")
@@ -57,46 +49,6 @@ struct ProfileView: View {
                         Hairline()
                         row("关于索服", icon: "info.circle") { AboutView() }
                     }
-                    // 10.0：出行计划 / 今日阅读 / 当季趋势 / 重新推荐从首页移到这里
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("出行计划 · 今日阅读 · 当季")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(Palette.green)
-                        if store.state.futurePlans.isEmpty {
-                            Text("还没有出行计划")
-                                .font(.system(size: 14))
-                                .foregroundStyle(Palette.secondary)
-                        } else {
-                            ForEach(store.state.futurePlans) { fp in
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(fp.text.isEmpty ? fp.tag ?? "出行" : fp.text)
-                                        .font(.system(size: 15, weight: .medium))
-                                        .foregroundStyle(Palette.ink)
-                                    if let w = fp.weatherLine {
-                                        Text(w).font(.system(size: 13)).foregroundStyle(Palette.secondary)
-                                    }
-                                }
-                            }
-                        }
-                        Text(store.todayTip.title)
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(Palette.ink)
-                        Text(store.todayTip.summary)
-                            .font(.system(size: 14))
-                            .foregroundStyle(Palette.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if let trend = store.state.trends.first {
-                            Text("当季 · " + trend)
-                                .font(.system(size: 14))
-                                .foregroundStyle(Palette.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Button("重新推荐") { store.rejectToday() }
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(Palette.green)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .card(padding: 16)
                 }
                 .padding(.horizontal, Layout.margin)
                 .padding(.bottom, 32)
@@ -445,8 +397,6 @@ struct PortraitView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 40)
-                NavigationLink(store.tryOnReady ? "管理日常穿搭照" : "去加日常穿搭照") { DailyPhotosView() }
-                    .buttonStyle(OutlineButtonStyle())
                 if store.tryOnReady {
                     PortraitActions()
                 }
@@ -466,6 +416,7 @@ struct PortraitView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.top, 8)
             }
+            DailyPhotosView()
         }
         .confirmationDialog("删除画像和所有照片？", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("删除", role: .destructive) { store.deletePortraitAndPhotos() }
@@ -536,7 +487,9 @@ struct DailyPhotosView: View {
 
     var body: some View {
         let photos = store.state.profile.bodyPhotos
-        SubPage(title: "日常穿搭照") {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("日常穿搭照 · \(photos.count)/6").font(.headline)
+            Text("建议至少一张清晰正脸和一张全身照，四张不同角度更好。").foregroundStyle(.secondary)
             LazyVGrid(columns: cols, spacing: 10) {
                 ForEach(photos, id: \.self) { ref in
                     RefImage(ref: ref)
@@ -578,9 +531,7 @@ struct DailyPhotosView: View {
             }
             if saveFailed { Text("照片未保存，请重新添加。") }
             if !photos.isEmpty {
-                NavigationLink("查看我的画像") { PortraitView() }
                 if store.portraitMessage == nil && store.state.profile.portraitFace == nil { Text("照片已保留，新画像待生成。") }
-                PortraitActions()
             }
         }
         .alert("用你的照片生成上身图？", isPresented: $askConsent) {
@@ -673,7 +624,7 @@ struct RecommendSettingsView: View {
     @State private var askCurator = false
 
     var body: some View {
-        SubPage(title: "每日推荐") {
+        Group {
             VStack(spacing: 0) {
                 toggle("给我新穿法和缺件建议", isOn: Binding(
                     get: { !store.state.noGuidance },
@@ -720,6 +671,7 @@ struct PrivacyView: View {
 
     var body: some View {
         SubPage(title: "隐私与照片") {
+            RecommendSettingsView()
             VStack(spacing: 0) {
                 toggle("AI 识别衣物", isOn: Binding(
                     get: { store.state.aiConsent == true },
