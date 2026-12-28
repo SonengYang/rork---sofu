@@ -1,0 +1,87 @@
+"""Real Profile/Store, daily finishing prompt and rules. No image or service calls."""
+from pathlib import Path
+import tempfile, subprocess
+root=Path(__file__).resolve().parents[2]/'ios-sofu/Sofu'
+def read(f): return (root/(f+'.swift')).read_text()
+def between(s,a,b): return s[s.index(a):s.index(b,s.index(a))]
+src='\n'.join(read('Models/'+n) for n in ['Models','Models+V11','TasteModels','V8Models'])
+for name,stop in [('StyleProfileEngine','nonisolated struct StyleTrack'),('Proportion','struct BodyMeasurementEvidence'),('StyleDNA','extension StyleDNA')]:
+    src+=read('Engine/'+name).split(stop)[0]+'\n'
+store=read('Store/SofuStore')
+book=read('Engine/StyleBook')
+src+="""
+enum OccasionBook { static func rule(_ o:Occasion)->OccasionBookRule {OccasionBookRule()} }
+struct OccasionBookRule {var formality=4}
+enum LuckyColor { static func of(_ d:Date)->String {"雾蓝"} }
+enum StyleBook { static let rules="" }
+enum StyleCurator { static func describe(_ i:Item)->String {i.name} }
+enum DateKey { static func string(_ d:Date)->String {"0000"} }
+enum SceneBook { static func marker(_ t:String?)->String? {nil} }
+"""+between(book,'nonisolated enum DailyStyler','        let schema:')+"""
+        lastPrompt=prompt
+        during()
+        return DailyStyle(hair:"test",makeup:"saved",accessory:"test",luckyName:"",luckyHex:"",detail:"",byAI:true)
+    }
+    static var lastPrompt=""
+    static var during:()->Void={}
+"""+between(book,'    /// Offline / no-consent','/// "周五')+"""
+@MainActor final class Store {
+ var state=AppState(),stylingKey:String?,styleFailed=Set<String>(),today=Date(),displayDate=Date()
+ let displayKey="2026-01-01",lucky=""
+ var plan:DayPlan? {state.plans[displayKey]}
+ let city=(weatherLine:"",other:"")
+ let finishingLimits=(blocked:[String](),reusable:[String]())
+ func items()->[Item] {[]}
+ func noteFinishing(_ s:DailyStyle){notes+=1}
+ var notes=0
+"""+between(store,'    func curationKey(', '    private var look')+between(store,'    func isPicked(', '    /// The home page')+between(store,'    // MARK: Daily hair','    // MARK: Try-on images')+between(store,'    func tryOnKey(', '    /// Where the picture')+between(read('Store/SofuStore+V8'),'    static func stableHash','    /// Keeps every image')+"""
+}
+@main struct Check {
+ @MainActor static func main() async throws {
+ let s=Store(), ids=["shirt","shoe"]
+ s.state.plans[s.displayKey]=DayPlan(date:s.displayKey,occasion:.commute,baseItemIds:ids,picked:true)
+ s.state.profile.portraitInfo=PortraitInfo(faceShape:"圆脸",hair:"短发",hairLength:"short",body:"test",undertone:"warm")
+ let old=s.tryOnKey(ids)
+ s.state.tryOns[old]="old"
+ var failures=0, count=0
+ func check(_ ok:Bool,_ label:String){count+=1;if !ok {failures+=1;print("FAIL",label)}}
+ check(s.dailyStyle.makeup.contains("砖红"),"legacy")
+ s.state.profile.skinTone="cool"; s.state.profile.faceShapeManual="方脸"
+ s.state.profile=try JSONDecoder().decode(Profile.self,from:JSONEncoder().encode(s.state.profile))
+ check(s.dailyStyle.makeup.contains("玫瑰") && s.dailyStyle.accessory.contains("银色"),"cool rules")
+ let key=s.tryOnKey(ids)
+ s.state.plans[s.displayKey]?.picked=nil
+ check(s.isPicked(s.plan!),"legacy selection")
+ s.state.plans[s.displayKey]?.picked=true
+ check(key != old && s.reusableTryOn(for:key)==nil && s.state.tryOns[old]=="old","stale image")
+ s.state.tryOns[key]="cool"
+ check(s.reusableTryOn(for:s.tryOnKey(ids,date:"2026-01-02"))=="cool","same profile reuse")
+ s.state.curatorConsent=true
+ await s.styleIfNeeded()
+ check(DailyStyler.lastPrompt.contains("脸型方脸") && DailyStyler.lastPrompt.contains("肤色冷暖 cool"),"prompt")
+ check(s.dailyStyle.byAI,"valid save")
+ s.state.profile.reminderOn.toggle()
+ check(s.dailyStyle.byAI && s.tryOnKey(ids)==key,"unrelated")
+ s.state.profile.skinTone="neutral"
+ check(!s.dailyStyle.byAI && s.dailyStyle.makeup.contains("裸粉") && s.dailyStyle.accessory.contains("和包扣同色"),"neutral")
+ DailyStyler.during={s.state.profile.skinTone=nil}
+ await s.styleIfNeeded()
+ check(s.notes==1 && !s.dailyStyle.byAI && s.dailyStyle.makeup.contains("砖红"),"late response")
+ check(s.state.profile.portraitInfo?.faceShape=="圆脸" && s.state.profile.portraitInfo?.undertone=="warm","raw retained")
+ s.state.profile.faceShapeManual=nil
+ check(s.tryOnKey(ids)==old,"clear")
+ s.state.dailyStyles=[:]; s.state.profile.portraitInfo=nil
+ s.state.profile.skinTone="cool"
+ DailyStyler.during={}
+ await s.styleIfNeeded()
+ check(DailyStyler.lastPrompt.contains("肤色冷暖 cool") && !DailyStyler.lastPrompt.contains("脸型圆脸"),"manual only")
+ print(count,"checks",failures,"failures")
+ if failures>0 {exit(1)}
+ }
+}
+"""
+with tempfile.TemporaryDirectory() as d:
+    f=Path(d)/'test.swift'
+    f.write_text(src.replace('nonisolated ',''))
+    subprocess.run(['swiftc','-module-cache-path',d+'/cache','-parse-as-library',str(f),'-o',d+'/test'],check=True)
+    subprocess.run([d+'/test'],check=True)

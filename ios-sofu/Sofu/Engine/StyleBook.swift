@@ -142,7 +142,7 @@ nonisolated enum DailyStyler {
         var occasion: String
         var weather: String
         var gender: String
-        var portrait: PortraitInfo?
+        var portrait: String
         var trends: [String]
         var luckyHint: String
         var avoid: [String] = []
@@ -159,8 +159,7 @@ nonisolated enum DailyStyler {
     }
 
     static func style(_ input: Input) async throws -> DailyStyle {
-        let p = input.portrait
-        let portrait = p.map { "脸型\($0.faceShape)；发型\($0.hair)；身形\($0.body)；肤色冷暖 \($0.undertone)" } ?? "未知"
+        let portrait = input.portrait
         let prompt = """
         你是一位克制、懂行的造型师，给读者写明天出门的收尾建议。先按下面的审美手册判断，再结合读者的情况。
 
@@ -203,7 +202,7 @@ nonisolated enum DailyStyler {
     }
 
     /// Offline / no-consent version from the rules.
-    static func rules(outfit: [Item], occasion: Occasion, profile: Profile, date: Date) -> DailyStyle {
+    @MainActor static func rules(outfit: [Item], occasion: Occasion, profile: Profile, date: Date) -> DailyStyle {
         let formal = OccasionBook.rule(occasion).formality >= 4
         let male = profile.gender == "male"
         let length = profile.portraitInfo?.hairLength ?? profile.hairLength ?? "medium"
@@ -214,7 +213,7 @@ nonisolated enum DailyStyler {
         case ("short", false): "发尾抓一点纹理，别抹太亮"
         default: formal ? "吹顺收到耳后，发尾别翘" : "自然吹干，侧分一点"
         }
-        let undertone = profile.portraitInfo?.undertone ?? profile.skinTone ?? "neutral"
+        let undertone = profile.skin
         let makeup: String
         if male {
             makeup = formal ? "保湿防晒，眉毛理顺，胡子修到同一长度" : "保湿加润唇膏，眉毛用眉刷顺一遍"

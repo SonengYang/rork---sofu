@@ -635,7 +635,12 @@ final class SofuStore {
         if plan.picked == true { return true }
         let key = curationKey(plan)
         if state.choiceSets[key] == nil, state.curations[key] != nil { return true }
-        if state.choiceSets[key] == nil, state.tryOns[tryOnKey(plan.baseItemIds, date: plan.date)] != nil { return true }
+        if state.choiceSets[key] == nil {
+            let current = tryOnKey(plan.baseItemIds, date: plan.date)
+            if state.tryOns[current] != nil { return true }
+            // A legacy picture can prove selection without being shown as a current result.
+            if !finishingSuffix.isEmpty, state.tryOns[current.replacingOccurrences(of: finishingSuffix, with: "")] != nil { return true }
+        }
         return false
     }
 
@@ -1209,15 +1214,42 @@ final class SofuStore {
 
     // MARK: Daily hair, makeup, accessories
 
+    /// Use the same confirmed traits as the profile page. Never replace photo observations.
+    private var dailyPortraitText: String {
+        let p = state.profile
+        var facts: [String] = []
+        if let face = p.faceShapeResolved, !face.isEmpty { facts.append("脸型" + face) }
+        if let info = p.portraitInfo {
+            if !info.hair.isEmpty { facts.append("发型" + info.hair) }
+            if !info.body.isEmpty { facts.append("身形" + info.body) }
+        }
+        let tones = ["warm", "cool", "neutral"]
+        if tones.contains(p.skinTone ?? "") || tones.contains(p.portraitInfo?.undertone ?? "") {
+            facts.append("肤色冷暖 " + p.skin)
+        }
+        return facts.isEmpty ? "未知" : facts.joined(separator: "；")
+    }
+
+    /// Preserve legacy cache keys for profiles without overrides.
+    private var finishingSuffix: String {
+        let p = state.profile
+        guard p.faceShapeManual != nil || ["warm", "cool", "neutral"].contains(p.skinTone ?? "") else { return "" }
+        return "|f:" + Self.stableHash(dailyPortraitText)
+    }
+
+    private func dailyStyleKey(_ plan: DayPlan) -> String {
+        curationKey(plan) + finishingSuffix
+    }
+
     var dailyStyle: DailyStyle {
         guard let plan else {
             return DailyStyler.rules(outfit: [], occasion: .commute, profile: state.profile, date: today)
         }
-        if let saved = state.dailyStyles[curationKey(plan)] { return saved }
+        if let saved = state.dailyStyles[dailyStyleKey(plan)] { return saved }
         return DailyStyler.rules(outfit: items(), occasion: plan.occasion, profile: state.profile, date: displayDate)
     }
 
-    var isStyling: Bool { plan.map { stylingKey == curationKey($0) } ?? false }
+    var isStyling: Bool { plan.map { stylingKey == dailyStyleKey($0) } ?? false }
 
     var genderLabel: String {
         switch state.profile.gender {
@@ -1230,18 +1262,19 @@ final class SofuStore {
     /// AI writes tomorrow's hair, makeup, accessories and lucky colour. Text only; needs curatorConsent.
     func styleIfNeeded() async {
         guard state.curatorConsent == true, let plan, !plan.baseItemIds.isEmpty, isPicked(plan) else { return }
-        let key = curationKey(plan)
+        let key = dailyStyleKey(plan)
         guard state.dailyStyles[key] == nil, stylingKey == nil, !styleFailed.contains(key) else { return }
         let input = DailyStyler.Input(outfit: items().map(StyleCurator.describe),
                                       occasion: plan.occasionText ?? plan.occasion.rawValue,
                                       weather: city.weatherLine, gender: genderLabel,
-                                      portrait: state.profile.portraitInfo, trends: state.trends, luckyHint: lucky,
+                                      portrait: dailyPortraitText, trends: state.trends, luckyHint: lucky,
                                       avoid: finishingLimits.blocked, reuse: finishingLimits.reusable)
         stylingKey = key
         defer { stylingKey = nil }
         do {
             let style = try await DailyStyler.style(input)
-            guard state.curatorConsent == true else { return }
+            guard state.curatorConsent == true, let current = self.plan,
+                  dailyStyleKey(current) == key, dailyPortraitText == input.portrait else { return }
             state.dailyStyles[key] = style
             noteFinishing(style)
             let cutoff = DateKey.string(Date.now.addingTimeInterval(-7 * 86_400))
@@ -1265,7 +1298,7 @@ final class SofuStore {
         let day = date ?? displayKey
         let text = trip ? state.plans[day]?.trip?.text : state.plans[day]?.occasionText
         let scene = SceneBook.marker(text).map { "s:\($0)|" } ?? ""
-        return "\(day)|\(trip ? "trip|" : "")\(scene)v\(state.profile.portraitVersion)|\(ids.sorted().joined(separator: ","))"
+        return "\(day)|\(trip ? "trip|" : "")\(scene)v\(state.profile.portraitVersion)\(finishingSuffix)|\(ids.sorted().joined(separator: ","))"
     }
 
     /// Where the picture is taken: the plan the user wrote for that day, else the occasion's own scene.
@@ -1330,6 +1363,7 @@ final class SofuStore {
         guard state.portraitConsent == true else { return }
         let portraitVersion = state.profile.portraitVersion
         let portraitRefs = Array(state.profile.bodyPhotos.prefix(3))
+        let finishing = finishingSuffix
         let person = portraitRefs.compactMap { Self.loadImage($0)?.jpeg(maxEdge: 896) }
         guard !person.isEmpty else { return }
         // 8.1: layers from the skin out, each with its role, plus the stylist's own wearing note.
@@ -1359,18 +1393,18 @@ final class SofuStore {
                                                             height: state.profile.height, weight: state.profile.weight,
                                                             outfit: items),
                                                           avoid: TryOnDetail.avoid(usedPack))
-            guard stillCurrent(), state.portraitConsent == true,
+            guard stillCurrent(), finishing == finishingSuffix, state.portraitConsent == true,
                   state.profile.portraitVersion == portraitVersion,
                   Array(state.profile.bodyPhotos.prefix(3)) == portraitRefs else { return }
             let fixed = await ColorCalibrator.calibrateOutfit(image, pieces: Self.calibrationPieces(items))
-            guard stillCurrent(), state.portraitConsent == true,
+            guard stillCurrent(), finishing == finishingSuffix, state.portraitConsent == true,
                   state.profile.portraitVersion == portraitVersion,
                   Array(state.profile.bodyPhotos.prefix(3)) == portraitRefs else { return }
             guard let ref = Self.saveImage(fixed, prefix: "tryon") else { return }
             state.tryOns[key] = ref
             pruneTryOns()
         } catch {
-            guard stillCurrent() else { return }
+            guard stillCurrent(), finishing == finishingSuffix else { return }
             tryOnFailed.insert(key)
             #if DEBUG
             print("tryon_failed \(error.localizedDescription)")

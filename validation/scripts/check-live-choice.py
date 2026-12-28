@@ -21,6 +21,7 @@ enum ColorCalibrator {
  static func calibrateOutfit(_ image:Int,pieces:()->Void) async -> Int {pieces();return image}
 }
 final class Home {
+ var finishingSuffix=""
  var state:Home {self}
  var v11:Home {self}
  var skipped=[String:[String]](),plans=["today":DayPlan()],displayKey="today",profile=Profile(),portraitConsent:Bool?=true
@@ -40,6 +41,7 @@ final class Home {
  func pruneTryOns(){writes+=1}
  func generateTryOn(items:[Item],key:String,occasion:String,pack:String?,stillCurrent:()->Bool = {true}) async {
     requests+=1
+    let finishing=finishingSuffix
     let portraitVersion=profile.portraitVersion,portraitRefs=profile.bodyPhotos
     do {
         let image=1
@@ -104,7 +106,15 @@ code+=('    guard await generateChoiceTryOn(choice,index:0,expected:plan) else {
     check(h.writes==1 && h.curations["today"]?.ids==["top","shoe"],"valid")
     let b=Home();b.pickChoice(1)
     check(b.curations["today"]?.ids==["alt","shoe"],"shared shoe")
-    print("15 cases, failures",failures)
+    for mode in ["response","calibration","error"] {
+        let g=Home()
+        g.calibrating=mode=="calibration"
+        g.throwsError=mode=="error"
+        g.during={g.finishingSuffix="changed"}
+        await g.generateTryOn(items:[],key:"active",occasion:"meeting",pack:nil)
+        check(g.writes==0 && g.tryOnFailed.isEmpty,"finishing "+mode)
+    }
+    print("18 cases, failures",failures)
     exit(failures==0 ? 0 : 1)
  }
 }
