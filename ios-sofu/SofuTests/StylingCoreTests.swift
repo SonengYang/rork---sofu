@@ -1550,7 +1550,9 @@ struct StylingCoreTests {
                             deviceId: "remote-device", bytes: CloudSync.encode(remote).count),
             data: CloudSync.encode(remote)
         )
-        let cloud = CloudSync(store: store, account: account, imageDownloader: { _, name in
+        let cloud = CloudSync(store: store, account: account, imageDownloader: { request in
+            #expect(request.token == "test-token")
+            let name = request.name
             #expect(name == downloadedName || name == snapshotName)
             return Data([0xFF, 0xD8, 0xFF, 0x00])
         })
@@ -2029,7 +2031,7 @@ struct StylingCoreTests {
                 deviceId: "another-device", bytes: data.count),
             data: data
         )
-        let cloud = CloudSync(store: store, account: account, imageDownloader: { _, _ in Data() })
+        let cloud = CloudSync(store: store, account: account, imageDownloader: { _ in Data() })
 
         try await cloud.apply(snapshot, uid: "cross-device-boundary-test", token: "test-token", showProgress: false)
 

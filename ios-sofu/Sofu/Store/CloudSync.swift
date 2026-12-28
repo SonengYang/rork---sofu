@@ -7,6 +7,11 @@ import UIKit
 /// 整份状态一个快照，带版本号：两台手机同时改时，以账号里较新的那份为准。
 @Observable
 final class CloudSync {
+    nonisolated struct ImageRequest: Sendable {
+        let token: String
+        let name: String
+    }
+
     struct Side: Equatable {
         var items: Int
         var logs: Int
@@ -28,7 +33,7 @@ final class CloudSync {
 
     @ObservationIgnored private let store: SofuStore
     @ObservationIgnored private let account: AccountStore
-    @ObservationIgnored private let imageDownloader: @Sendable (String, String) async throws -> Data
+    @ObservationIgnored private let imageDownloader: @Sendable (ImageRequest) async throws -> Data
     @ObservationIgnored private var pushTask: Task<Void, Never>?
     @ObservationIgnored private var applying = false
     @ObservationIgnored private var busy = false
@@ -38,8 +43,8 @@ final class CloudSync {
     init(
         store: SofuStore,
         account: AccountStore,
-        imageDownloader: @escaping @Sendable (String, String) async throws -> Data = { token, name in
-            try await VaultService.getImage(token: token, name: name)
+        imageDownloader: @escaping @Sendable (ImageRequest) async throws -> Data = { request in
+            try await VaultService.getImage(token: request.token, name: request.name)
         }
     ) {
         self.store = store
@@ -292,7 +297,7 @@ final class CloudSync {
         var done = 0
         for name in missing {
             do {
-                let data = try await imageDownloader(token, name)
+                let data = try await imageDownloader(ImageRequest(token: token, name: name))
                 guard !requireSession || current(uid, token) else { return }
                 try data.write(to: URL.documentsDirectory.appending(path: name), options: .atomic)
             } catch let e as AccountError where e.status == 404 {
