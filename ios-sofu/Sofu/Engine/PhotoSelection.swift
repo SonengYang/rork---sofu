@@ -35,15 +35,16 @@ nonisolated struct PhotoSelection: Sendable {
                     var sample = Self(data: data)
                     let faces = VNDetectFaceCaptureQualityRequest()
                     let poses = VNDetectHumanBodyPoseRequest()
-                    let handler = VNImageRequestHandler(data: data, options: [:])
-                    guard (try? handler.perform([faces, poses])) != nil else { return sample }
-                    let people = poses.results ?? []
-                    let heads = faces.results ?? []
-                    sample.ambiguous = people.count > 1 || heads.count > 1
-                    if let head = heads.first, let quality = head.faceCaptureQuality {
+                    // A missing pose model must not discard face evidence (or vice versa).
+                    let faceHandler = VNImageRequestHandler(data: data, options: [:])
+                    let poseHandler = VNImageRequestHandler(data: data, options: [:])
+                    let heads = (try? faceHandler.perform([faces])) != nil ? faces.results : nil
+                    let people = (try? poseHandler.perform([poses])) != nil ? poses.results : nil
+                    sample.ambiguous = heads.map { $0.count > 1 } == true || people.map { $0.count > 1 } == true
+                    if let head = heads?.first, let quality = head.faceCaptureQuality {
                         sample.face = Double(quality) * Double(head.boundingBox.width)
                     }
-                    if let pose = people.first, let points = try? pose.recognizedPoints(.all) {
+                    if let pose = people?.first, let points = try? pose.recognizedPoints(.all) {
                         let keys: [VNHumanBodyPoseObservation.JointName] = [.nose,.leftShoulder,.rightShoulder,.leftHip,.rightHip,.leftAnkle,.rightAnkle]
                         let visible = keys.compactMap { points[$0] }
                         if visible.count == keys.count, visible.allSatisfy({ $0.confidence >= 0.5 }),
