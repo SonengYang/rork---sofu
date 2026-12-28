@@ -73,7 +73,7 @@ final class Home {
 # First-use empty routine plan survives addItem. Exercise the actual SwiftUI
 # guard with the App's real wardrobe eligibility and cold-start conditions.
 view=(root/'Views/Today/TodayView.swift').read_text()
-guard=view.split('private func content(_ plan: DayPlan)',1)[1].split('dressInput(worn:',1)[0].rsplit('if ',1)[1].split('{')[0]
+guard=view.split('private func content(_ plan: DayPlan)',1)[1].split('if !store.eveningMode && (plan.worn',1)[0].rsplit('if ',1)[1].split('{')[0]
 def block(file,marker):
     src=(root/file).read_text()
     start=src.index(marker)
@@ -99,6 +99,18 @@ code=code.replace('let h=Home()', """
     if !closet.canStart([]) || !closet.canStart(closet.owned) {exit(1)}
     closet.owned=[Item(slot:.top,isUnderlayerOnly:true),Item(slot:.bottom)]
     precondition(!closet.canDress)
+    let h=Home()""")
+source=(root/'Store/SofuStore.swift').read_text()
+mode=source[source.index('    var eveningMode:'):source.index('    var displayDate:')].replace('Calendar.current.component(.hour, from: .now)','hour').replace('DateKey.string(DateKey.tomorrow)','next')
+code+='struct Screen { var selectedHomeDay:String?, todayKey="D", next="E", hour=10\n'+mode+'}\n'
+code=code.replace('let h=Home()',"""
+    var screen=Screen(selectedHomeDay:"E")
+    guard screen.displayKey=="E" else {print("FAIL morning tomorrow");exit(1)}
+    screen.todayKey="E";screen.next="F";screen.hour=0
+    precondition(screen.displayKey=="E")
+    screen.hour=21;precondition(screen.displayKey=="E")
+    screen.selectedHomeDay=nil;precondition(screen.displayKey=="F")
+    print("PASS morning, midnight, explicit today, evening default")
     let h=Home()""")
 with tempfile.TemporaryDirectory() as d:
     p=Path(d)/'Home.swift'

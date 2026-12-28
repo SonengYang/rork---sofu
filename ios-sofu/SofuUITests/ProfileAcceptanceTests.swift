@@ -103,8 +103,8 @@ final class ProfileAcceptanceTests: XCTestCase {
         #else
         let calendar = Calendar.current
         let day = Date()
-        guard calendar.component(.hour, from: day) < 19 else {
-            throw XCTSkip("请在当地 19 点前执行，避免测试进入明日准备")
+        guard calendar.component(.hour, from: day) < 23 else {
+            throw XCTSkip("请在当地 23 点前执行，避免测试跨午夜")
         }
         continueAfterFailure = false
         firstProfile()
@@ -161,6 +161,7 @@ final class ProfileAcceptanceTests: XCTestCase {
         tap(app.buttons["退出"])
 
         tap(app.tabBars.buttons["今日"])
+        tap(app.segmentedControls.buttons["今日"].firstMatch)
         let scene = app.buttons["日常休闲"]
         reveal(scene)
         tap(scene)

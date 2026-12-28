@@ -71,7 +71,7 @@ struct TodayView: View {
         .sensoryFeedback(.success, trigger: toast) { _, new in new != nil }
         .onAppear { store.ensurePlan(); store.refreshWeeklyCard(); store.pruneChain() }
         // 午夜展示日不变，但“明天”已变成“今天”。只在前台等待下一个分界。
-        .task(id: scenePhase) {
+        .task(id: "\(scenePhase)|\(store.selectedHomeDay ?? "")") {
             guard scenePhase == .active else { return }
             while !Task.isCancelled {
                 let now = Date.now
@@ -80,6 +80,10 @@ struct TodayView: View {
                 let identity = day + "|" + store.displayKey
                 if homeDay != identity {
                     showWorn = false
+                    swapChoiceIndex = nil
+                    showSwap = false
+                    lowMatchAuto = nil
+                    tomorrowError = nil
                     homeDay = identity
                     if store.state.plans[day] == nil { store.applyChosenFuturePlan() }
                     store.ensurePlan()
@@ -147,8 +151,13 @@ struct TodayView: View {
 
             // 任务三：统一输入区（目的、风格、核心单品 + 两个按钮），点按钮才生成。
             if store.canDress && !store.needsColdStart {
-                dressInput(worn: plan.worn)
-                    .padding(.top, 12)
+                if !store.eveningMode && (plan.worn || store.isPicked(plan)) {
+                    DisclosureGroup("搭配需求") { dressInput(worn: plan.worn) }
+                        .padding(.top, 12)
+                } else {
+                    dressInput(worn: plan.worn)
+                        .padding(.top, 12)
+                }
             }
 
             if store.needsColdStart {
@@ -196,6 +205,10 @@ struct TodayView: View {
                 hero(items: items, plan: plan)
                     .padding(.top, 14)
 
+                if let wear = store.curation?.wear, !wear.isEmpty {
+                    Text(wear).font(.subheadline).padding(.top, 8)
+                }
+
                 pieces(items, plan: plan)
                     .padding(.top, 12)
 
@@ -219,14 +232,12 @@ struct TodayView: View {
                     .padding(.top, 8)
                 }
 
-                finishingBar
-                    .padding(.top, 16)
-
-                finishingShots
-                    .padding(.top, 10)
-
-                wardrobeStrip(plan: plan)
-                    .padding(.top, 14)
+                DisclosureGroup("妆发与单品调整") {
+                    finishingBar
+                    finishingShots.padding(.top, 8)
+                    wardrobeStrip(plan: plan).padding(.top, 8)
+                }
+                .padding(.top, 16)
 
                 if plan.date == store.todayKey {
                     Button {
@@ -238,13 +249,6 @@ struct TodayView: View {
                     .buttonStyle(PrimaryButtonStyle())
                     .sensoryFeedback(.success, trigger: plan.worn) { _, new in new }
                     .padding(.top, 18)
-                }
-
-                if let total = store.curation?.stylingScore {
-                    Text("造型评分 · \(Int(total.rounded())) 分")
-                } else if let score = store.outfitScore(items.map(\.id), occasion: plan.occasion) {
-                    ScorePanel(score: score, anchorStyle: store.curation?.anchorStyle)
-                        .padding(.top, 16)
                 }
 
                 reasonBlock(plan: plan)
@@ -318,12 +322,24 @@ struct TodayView: View {
             let selected = store.state.tomorrowPurpose
             let activeGoals = goalDate == store.displayKey ? goals : []
             let columns = [GridItem(.adaptive(minimum: 110), spacing: 6)]
-            Text("\(day)的场景").font(.subheadline.weight(.semibold))
-            LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
-                ForEach(DressChain.homeScenes.indices, id: \.self) { index in
-                    let scene = DressChain.homeScenes[index]
-                    dayChip(scene.label, on: selected == scene.key) {
-                        setHomeScene(selected == scene.key ? nil : scene.key)
+            if store.eveningMode {
+                Menu {
+                    ForEach(DressChain.homeScenes.indices, id: \.self) { index in
+                        let scene = DressChain.homeScenes[index]
+                        Button(scene.label) { setHomeScene(scene.key) }
+                    }
+                    Button("不限场景") { setHomeScene(nil) }
+                } label: {
+                    Label(DressChain.homeScenes.first(where: { $0.key == selected })?.label ?? selected ?? "选择明日场景", systemImage: "chevron.down")
+                }
+            } else {
+                Text("\(day)的场景").font(.subheadline.weight(.semibold))
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
+                    ForEach(DressChain.homeScenes.indices, id: \.self) { index in
+                        let scene = DressChain.homeScenes[index]
+                        dayChip(scene.label, on: selected == scene.key) {
+                            setHomeScene(selected == scene.key ? nil : scene.key)
+                        }
                     }
                 }
             }
@@ -346,7 +362,8 @@ struct TodayView: View {
                     ? "，同分时参考" + activeGoals.dropFirst().map(\.rawValue).joined(separator: "、") : ""))
                     .font(.footnote).foregroundStyle(Palette.secondary)
             }
-            DisclosureGroup("高级需求") {
+            TomorrowCoreStrip(title: "\(day)有特别想穿的吗？")
+            DisclosureGroup("更多需求") {
                 VStack(spacing: 14) {
                     menuRow(title: "具体场合", options: [Self.any] + store.purposeChoices.filter { $0 != "旅行" || selected == "旅行" },
                             selected: Binding(get: { store.state.tomorrowPurpose ?? Self.any },
@@ -358,7 +375,6 @@ struct TodayView: View {
                     menuRow(title: "想要什么风格？", options: [Self.any] + store.styleChoices,
                             selected: Binding(get: { store.state.tomorrowStyle ?? Self.any },
                                               set: { store.state.tomorrowStyle = $0 == Self.any ? nil : $0; store.pruneChain(); store.logWrite("pref_style \(store.displayKey) \($0)") }))
-                    TomorrowCoreStrip(title: "\(day)有特别想穿的吗？")
                     menuRow(title: "怎么出行？", options: [Self.any] + TravelAdvisor.modes,
                             selected: Binding(get: { store.state.commuteMode ?? Self.any },
                                               set: { store.state.commuteMode = $0 == Self.any ? nil : $0 }))
@@ -430,6 +446,7 @@ struct TodayView: View {
         Task {
             let msg = await store.generateDress(auto: auto, key: key, relax: relax, intents: intents)
             withAnimation(.smooth) { generatingTomorrow = false; generatingAuto = false }
+            guard key == store.displayKey else { return }
             if msg == FreeCombinator.lowMatch {
                 lowMatchAuto = auto
             } else if let msg {
@@ -537,11 +554,6 @@ struct TodayView: View {
                     Text("风格已放宽").font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.secondary).padding(.horizontal, 8).padding(.vertical, 3).background(Palette.hairline.opacity(0.5), in: Capsule())
                 }
                 Spacer()
-                if let styling = choice.stylingScore {
-                    Text("造型评分 · \(Int(styling.rounded())) 分")
-                } else if let total = choice.sixTotal {
-                    Text("\(Int(total.rounded())) 分").font(.system(size: 13, weight: .semibold).monospacedDigit()).foregroundStyle(total > 75 ? Palette.green : Palette.secondary)
-                }
             }
             if let img = store.choiceTryOnImage(choice) {
                 Image(uiImage: img).resizable().aspectRatio(contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -592,15 +604,12 @@ struct TodayView: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 10) {
                                 ForEach(cands) { cand in
-                                    let trialIds = choice.ids.filter { $0 != item.id } + [cand.id]
-                                    let pts = store.outfitScore(trialIds, occasion: plan?.occasion ?? .commute)?.points ?? 0
                                     Button {
                                         withAnimation(.smooth) { store.applyChoiceSwap(choiceIndex: index, slot: item.slot, newId: cand.id); swapChoiceIndex = nil }
                                     } label: {
                                         VStack(alignment: .leading, spacing: 4) {
                                             RefImage(ref: cand.shownImg, tint: cand.color).frame(width: 70, height: 88).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                                             Text(cand.name).font(.system(size: 12)).foregroundStyle(Palette.ink).lineLimit(1)
-                                            Text("换后 \(pts) 分").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.green)
                                         }
                                     }
                                     .buttonStyle(PressableStyle())
@@ -615,9 +624,6 @@ struct TodayView: View {
                 .foregroundStyle(Palette.ink)
                 .lineLimit(5)
                 .fixedSize(horizontal: false, vertical: true)
-            if choice.stylingScore == nil, let score = store.outfitScore(choice.ids, occasion: plan?.occasion ?? .commute) {
-                ScorePanel(score: score, anchorStyle: choice.anchorStyle)
-            }
             if let pack = choice.pack {
                 AccPackCard(pack: pack, choiceIndex: index)
             }
@@ -714,11 +720,6 @@ struct TodayView: View {
                             .padding(.horizontal, 7)
                             .padding(.vertical, 2)
                             .background(Palette.greenTint, in: Capsule())
-                        if let total = choice.sixTotal {
-                            Text("\(Int(total.rounded())) 分")
-                                .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(total > 75 ? Palette.green : Palette.secondary)
-                        }
                     }
                 }
                 if let ref = choice.reference, !ref.isEmpty {
@@ -816,11 +817,12 @@ struct TodayView: View {
         let city = store.displayCity
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text(store.eveningMode ? "明日穿搭准备" : "今日穿搭")
-                    .font(.system(size: 22, weight: .bold))
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                Picker("穿搭日期", selection: Binding(get: { store.displayKey }, set: { store.selectedHomeDay = $0 })) {
+                    Text("今日").tag(store.todayKey)
+                    Text("明日").tag(DateKey.string(DateKey.tomorrow))
+                }
+                .pickerStyle(.segmented)
+                .disabled(generatingTomorrow || tryOnLoadingChoice != nil)
                 Spacer(minLength: 8)
                 if !city.isUnknown {
                     Text(city.name)
@@ -907,7 +909,7 @@ struct TodayView: View {
     private func hero(items: [Item], plan: DayPlan) -> some View {
         let key = store.tryOnKey(items.map(\.id))
         if store.tryOnReady {
-            TryOnFrame(key: key, items: items, occasion: plan.occasion, auto: plan.overrides.isEmpty) {
+            TryOnFrame(key: key, items: items, occasion: plan.occasion, auto: false) {
                 FlatLay(items: items)
             }
             .overlay(alignment: .bottomLeading) {
@@ -989,11 +991,6 @@ struct TodayView: View {
                 } else if let curation = store.curation {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(curation.reason)
-                        if let praise = curation.praise, !praise.isEmpty {
-                            Text(praise)
-                                .font(.serif(17))
-                                .foregroundStyle(Palette.green)
-                        }
                     }
                 } else {
                     Text(Copywriter.reason(outfit: store.items(), occasion: plan.occasion, city: store.displayCity, lucky: store.lucky).why)

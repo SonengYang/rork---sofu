@@ -318,10 +318,15 @@ final class SofuStore {
     // MARK: Morning and evening (one outfit a day)
 
     /// After 20:00 the home page shows tomorrow's outfit; past midnight it becomes today's without redrawing.
-    var eveningMode: Bool { Calendar.current.component(.hour, from: .now) >= 20 }
+    var selectedHomeDay: String?
+    var eveningMode: Bool {
+        if selectedHomeDay == todayKey { return false }
+        if selectedHomeDay == DateKey.string(DateKey.tomorrow) { return true }
+        return Calendar.current.component(.hour, from: .now) >= 20
+    }
     var displayKey: String { eveningMode ? DateKey.string(DateKey.tomorrow) : todayKey }
     var displayDate: Date { DateKey.date(displayKey) ?? today }
-    var displayCity: City { weather(on: displayKey) ?? city }
+    var displayCity: City { weather(on: displayKey) ?? (eveningMode ? .unknown : city) }
 
     func ensurePlan() {
         guard state.onboarded else { return }
@@ -332,7 +337,7 @@ final class SofuStore {
     func ensurePlan(for key: String) {
         // 10.0 固化：已有记录只读，不重挑。删衣只影响显示（items 里少一件），不整套重来。
         if state.plans[key] != nil { return }
-        let dayCity = weather(on: key) ?? displayCity
+        let dayCity = weather(on: key) ?? (key == todayKey ? city : .unknown)
         let dayDate = DateKey.date(key) ?? displayDate
         let rec = outfits(for: .commute, weather: dayCity, date: dayDate, count: 1).first
             ?? stylist.recommend(.commute).itemIds
