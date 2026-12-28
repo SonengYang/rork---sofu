@@ -13,6 +13,7 @@ typealias UIImage = String
 struct Item: Equatable {
     var name="", unconfirmedAttributes:[String]?, metal:String?
     var slot:Slot = Slot()
+    var colorName = "白色"
     struct Slot:Equatable { let label="上装" }
 }
 enum GarmentGuess {typealias Uncertain=String}
@@ -24,6 +25,7 @@ enum ItemReviewForm {
 """+(part(add,'    static func canSubmit','    static func needsMetalConfirm'))+"""
 }
 @MainActor class Store {
+    var owned=[Item]()
     var wishes=[String]()
     func addWish(_ item:Item,image:String?,advice:String?)->String {
         wishes.append(item.name+"/"+(image ?? ""))
@@ -42,12 +44,22 @@ enum ItemReviewForm {
     var review:ReviewTarget?
     let store=Store()
     var wishMode=false
+    var drawFlat=false
     func pump(){}
 """+part(batch,'    private var readyCount:', '    private func row(')+part(batch,'    private func retry(', '    private func cancelAll()')+"""
     func run() async {
         let good=Entry(original:"A",cutout:"cutA",status:.ready(draft:Item(name:"shirt"),uncertain:[],seconds:2,manual:false))
         let failed=Entry(original:"B",cutout:"cutB",status:.failed("offline"))
         let blank=Entry(original:"C",status:.ready(draft:AddItemSheet.blankDraft,uncertain:[],seconds:0,manual:true))
+        entries=[good]
+        store.owned=[Item(name:"shirt")]
+        saveAllReady()
+        precondition(store.saved.isEmpty && readyCount == 0)
+        store.owned=[]
+        saveAllReady()
+        precondition(store.saved==["shirt/cutA/A/true"] && store.flats.isEmpty)
+        store.saved=[]
+        drawFlat=true
         entries=[good,failed,blank]
         openReview(failed)
         guard let target=review else {print("FAIL: failed row cannot open manual review; bulk-ready =",readyCount);exit(1)}

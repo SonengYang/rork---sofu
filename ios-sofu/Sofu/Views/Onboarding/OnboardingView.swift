@@ -467,10 +467,7 @@ struct OnboardingView: View {
         store.finishOnboarding(items: [], picks: [], profile: p)
         for shot in shots.reversed() {
             if let cut = shot.cut {
-                let id = store.addItemReturningId(shot.item, image: cut, original: shot.original)
-                if let photo = shot.original {
-                    Task { await store.generateFlat(itemId: id, photo: photo) }
-                }
+                _ = store.addItemReturningId(shot.item, image: cut, original: shot.original)
             } else {
                 store.addItem(shot.item, image: nil, recognized: false)
             }

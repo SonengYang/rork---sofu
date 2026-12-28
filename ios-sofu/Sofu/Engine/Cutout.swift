@@ -15,7 +15,7 @@ nonisolated enum Cutout {
         }.value
     }
 
-    private static func normalized(_ image: UIImage, maxEdge: CGFloat) -> UIImage {
+    static func normalized(_ image: UIImage, maxEdge: CGFloat) -> UIImage {
         let scale = min(1, maxEdge / max(image.size.width, image.size.height))
         let size = CGSize(width: (image.size.width * scale).rounded(), height: (image.size.height * scale).rounded())
         let format = UIGraphicsImageRendererFormat.default()
@@ -42,6 +42,25 @@ nonisolated enum Cutout {
               let masked = try? obs.generateMaskedImage(ofInstances: obs.allInstances, from: handler, croppedToInstancesExtent: true)
         else { return nil }
 
+        return compose(masked)
+    }
+
+    static func separate(_ image: UIImage) async -> [UIImage] {
+        await Task.detached(priority: .userInitiated) {
+            guard let cg = image.cgImage else { return [UIImage]() }
+            let handler = VNImageRequestHandler(cgImage: cg, orientation: .up)
+            let request = VNGenerateForegroundInstanceMaskRequest()
+            do { try handler.perform([request]) } catch { return [] }
+            guard let obs = request.results?.first, (2...20).contains(obs.allInstances.count) else { return [] }
+            return obs.allInstances.compactMap { index -> UIImage? in
+                guard let buffer = try? obs.generateMaskedImage(ofInstances: IndexSet(integer: index),
+                    from: handler, croppedToInstancesExtent: true) else { return nil }
+                return compose(buffer)
+            }
+        }.value
+    }
+
+    private static func compose(_ masked: CVPixelBuffer) -> UIImage? {
         let cut = CIImage(cvPixelBuffer: masked)
         let w = cut.extent.width, h = cut.extent.height
         guard w > 20, h > 20 else { return nil }

@@ -34,6 +34,7 @@ struct BatchAddView: View {
     }
 
     @State private var entries: [Entry] = []
+    @State private var drawFlat = false
     @State private var running = 0
     @State private var askConsent = false
     @State private var review: ReviewTarget?
@@ -84,6 +85,9 @@ struct BatchAddView: View {
             }
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
+                    if !wishMode && readyCount > 0 {
+                        Toggle("另用 AI 生成平铺图（每件消耗额度）", isOn: $drawFlat)
+                    }
                     if readyCount > 0 {
                         Button(wishMode ? "加入想买的（\(readyCount)）" : "把识别好的 \(readyCount) 件放进衣橱") { saveAllReady() }
                             .buttonStyle(OutlineButtonStyle())
@@ -189,6 +193,12 @@ struct BatchAddView: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
+                if case .ready(let draft, _, _, false) = entry.status, let match = possibleMatch(draft) {
+                    HStack {
+                        Thumb(ref: match.shownImg, tint: match.color, width: 32, height: 32)
+                        Text("衣橱有相似单品，请核对").font(.caption)
+                    }
+                }
                 Text(subline(entry.status))
                     .font(.system(size: 13))
                     .foregroundStyle(Palette.secondary)
@@ -343,6 +353,11 @@ struct BatchAddView: View {
             entries[i].status = .saved
             return
         }
+        if !drawFlat {
+            _ = store.addItemReturningId(item, image: entry.cutout ?? entry.original, original: entry.original, recognized: true)
+            entries[i].status = .saved
+            return
+        }
         entries[i].status = .flating
         let cut = entry.cutout
         let original = entry.original
@@ -354,9 +369,16 @@ struct BatchAddView: View {
         }
     }
 
+    private func possibleMatch(_ draft: Item) -> Item? {
+        guard !wishMode, !draft.name.isEmpty, !draft.colorName.isEmpty else { return nil }
+        return store.owned.first {
+            $0.slot == draft.slot && $0.name == draft.name && $0.colorName == draft.colorName
+        }
+    }
+
     private func bulkDraft(_ entry: Entry) -> Item? {
         guard review?.entryId != entry.id, case .ready(let item, _, _, false) = entry.status,
-              ItemReviewForm.canSubmit(item, manual: false) else { return nil }
+              possibleMatch(item) == nil, ItemReviewForm.canSubmit(item, manual: false) else { return nil }
         return item
     }
 
@@ -365,7 +387,7 @@ struct BatchAddView: View {
         let all: [(UUID, Item)] = entries.compactMap { e in
             bulkDraft(e).map { (e.id, $0) }
         }
-        all.forEach { saveDraft($0.0, $0.1) }
+        for (id, item) in all where possibleMatch(item) == nil { saveDraft(id, item) }
     }
 
     private func index(_ id: UUID) -> Array<Entry>.Index? {

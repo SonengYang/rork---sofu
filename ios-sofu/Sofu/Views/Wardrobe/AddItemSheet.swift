@@ -21,6 +21,8 @@ struct AddItemSheet: View {
     @State private var uncertain: [GarmentGuess.Uncertain] = []
     @State private var errorText: String?
     @State private var showCamera = false
+    @State private var splitMode: Bool?
+    @State private var drawFlat = false
     /// 任务八：拍照前先选品类，相机里按品类显示辅助线。
     @State private var captureKind: CaptureGuideKind = .topOuter
     @State private var askConsent = false
@@ -98,6 +100,11 @@ struct AddItemSheet: View {
             }
         }
         .tint(Palette.green)
+        .sheet(isPresented: Binding(get: { splitMode != nil }, set: { if !$0 { splitMode = nil } }), onDismiss: {
+            if !batchPhotos.isEmpty { showBatch = true }
+        }) {
+            GarmentRegions(worn: splitMode == true) { batchPhotos = $0 }
+        }
         .fullScreenCover(isPresented: $showCamera) {
             CameraSheet(title: "拍一件单品", confirmLabel: "用这张", preferFront: false, guide: true, guideKind: captureKind) { shot in
                 got(shot)
@@ -199,12 +206,20 @@ struct AddItemSheet: View {
             .padding(.bottom, 4)
 
             Button { showCamera = true } label: {
-                sourceRow(icon: "camera", title: "拍照")
+                sourceRow(icon: "camera", title: "拍照 · 单件")
             }
             .buttonStyle(PressableStyle())
 
+            if !wishMode && onSave == nil {
+                Button { batchPhotos = []; splitMode = false } label: {
+                    sourceRow(icon: "square.grid.2x2", title: "一张平铺照 · 分件")
+                }
+                Button { batchPhotos = []; splitMode = true } label: {
+                    sourceRow(icon: "person.crop.rectangle", title: "上身照 · 框选衣物")
+                }
+            }
             PhotosPicker(selection: $picks, maxSelectionCount: onSave == nil ? 20 : 1, matching: .images) {
-                sourceRow(icon: "photo.on.rectangle", title: "从相册选")
+                sourceRow(icon: "photo.on.rectangle", title: onSave == nil ? "从相册选 · 可多选" : "从相册选")
             }
             .buttonStyle(PressableStyle())
 
@@ -266,6 +281,9 @@ struct AddItemSheet: View {
 
     private var reviewView: some View {
         VStack(alignment: .leading, spacing: 16) {
+            if recognized && original != nil && onSave == nil {
+                Toggle("另用 AI 生成平铺图（消耗额度）", isOn: $drawFlat)
+            }
             if image != nil {
                 photo(height: 320)
                     .overlay(alignment: .topTrailing) {
@@ -339,6 +357,7 @@ struct AddItemSheet: View {
         uncertain = []
         draft = Self.manualReviewDraft
         image = ui
+        drawFlat = false
         original = ui
         startedAt = .now
         seconds = nil
@@ -389,7 +408,7 @@ struct AddItemSheet: View {
         } else if wishMode {
             if image == nil { item.img = "symbol:\(item.slot.symbol)" }
             let id = store.addWish(item, image: image, advice: nil)
-            if let photo = original, recognized {
+            if let photo = original, recognized, drawFlat {
                 Task { await store.generateFlat(itemId: id, photo: photo) }
             }
             wishOutfits = store.wishOutfits(for: id)
@@ -398,7 +417,7 @@ struct AddItemSheet: View {
             return
         } else if let image {
             let id = store.addItemReturningId(item, image: image, original: original, recognized: recognized)
-            if let photo = original, recognized {
+            if let photo = original, recognized, drawFlat {
                 Task { await store.generateFlat(itemId: id, photo: photo) }
             }
         } else {
