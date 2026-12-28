@@ -29,7 +29,40 @@ struct LoginView: View {
     private var phoneValid: Bool { digits.count == 11 && digits.hasPrefix("1") }
     private var canLogin: Bool { phoneValid && code.count == 6 && !verifying }
 
+    #if DEBUG && SOFU_PRIVATE_PREVIEW
+    @State private var credential = ""
+    #endif
+
     var body: some View {
+        #if DEBUG && SOFU_PRIVATE_PREVIEW
+        SubPage(title: "私有测试") {
+            if let slot = Backend.previewSlot {
+                Text("测试账号 " + slot.uppercased() + " · 仅使用测试资料")
+                SecureField("独立测试凭证", text: $credential)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .disabled(verifying)
+                agreement.disabled(verifying)
+                if let message { Text(message) }
+                Button(verifying ? "正在验证…" : "登录") {
+                    guard agreed, !verifying else { return }
+                    let input = credential
+                    credential = ""
+                    verifying = true
+                    Task {
+                        defer { verifying = false }
+                        do {
+                            try await account.loginToPreview(input)
+                            dismiss()
+                        } catch { message = (error as? AccountError)?.message ?? AccountError.offline.message }
+                    }
+                }
+                .frame(minHeight: 48)
+                .disabled(!agreed || verifying || credential.count != 64)
+            } else {
+                Text("请使用独立的测试应用标识。")
+            }
+        }
+        #else
         SubPage(title: "登录 / 注册") {
             VStack(alignment: .leading, spacing: 8) {
                 Text("用手机号登录")
@@ -119,6 +152,7 @@ struct LoginView: View {
         .sensoryFeedback(.warning, trigger: agreeNudge)
         .sensoryFeedback(.success, trigger: welcome)
         .onAppear { focus = .phone }
+        #endif
     }
 
     private var masked: String {

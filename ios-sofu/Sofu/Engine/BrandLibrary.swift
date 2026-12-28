@@ -2,7 +2,24 @@ import Foundation
 
 /// Where the read-only size library lives. Preview while developing, published for release.
 nonisolated enum Backend {
-    #if DEBUG
+    #if DEBUG && SOFU_PRIVATE_PREVIEW
+    static let previewSlot: String? = {
+        switch Bundle.main.bundleIdentifier {
+        case "app.rork.dojuuirdwahcwtvkk8ilb.preview.a": return "a"
+        case "app.rork.dojuuirdwahcwtvkk8ilb.preview.b": return "b"
+        default: return nil
+        }
+    }()
+    static let baseURL = previewSlot == nil ? "https://invalid.invalid" : "https://dojuuirdwahcwtvkk8ilb-web-sofu-api.rork.live"
+    final class NoRedirect: NSObject, URLSessionTaskDelegate {
+        func urlSession(_ session: URLSession, task: URLSessionTask,
+                        willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest,
+                        completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+            completionHandler(nil)
+        }
+    }
+    #elseif DEBUG
     static let baseURL = "https://dojuuirdwahcwtvkk8ilb-web-sofu-api.rork.live"
     #else
     static let baseURL = "https://sofu-outfit.rork.app"

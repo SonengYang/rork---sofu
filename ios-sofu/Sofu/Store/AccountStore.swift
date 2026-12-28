@@ -54,6 +54,16 @@ final class AccountStore {
         return reply.isNew
     }
 
+    #if DEBUG && SOFU_PRIVATE_PREVIEW
+    func loginToPreview(_ credential: String) async throws {
+        let reply = try await AccountService.previewLogin(credential)
+        SessionKeychain.save(reply.token)
+        guard SessionKeychain.read() == reply.token else { throw AccountError.offline }
+        setUser(reply.user)
+        onSignIn?(reply.user)
+    }
+    #endif
+
     func signOut() async {
         if let token = SessionKeychain.read() { await AccountService.logout(token: token) }
         signOutLocally()

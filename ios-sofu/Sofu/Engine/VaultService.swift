@@ -108,7 +108,11 @@ nonisolated enum VaultService {
         let data: Data
         let response: URLResponse
         do {
+            #if DEBUG && SOFU_PRIVATE_PREVIEW
+            (data, response) = try await URLSession.shared.data(for: req, delegate: Backend.NoRedirect())
+            #else
             (data, response) = try await URLSession.shared.data(for: req)
+            #endif
         } catch {
             throw AccountError.offline
         }

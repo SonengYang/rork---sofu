@@ -50,6 +50,18 @@ nonisolated enum AccountService {
         try await send("POST", "/v1/auth/verify", body: ["phone": phone, "code": code])
     }
 
+    #if DEBUG && SOFU_PRIVATE_PREVIEW
+    static func previewLogin(_ credential: String) async throws -> VerifyReply {
+        guard let slot = Backend.previewSlot else { throw AccountError.offline }
+        let reply: VerifyReply = try await send("POST", "/v1/auth/private",
+                                                body: ["slot": slot, "credential": credential])
+        guard reply.token.hasPrefix("pt_" + slot + "_"), reply.user.id.hasPrefix("preview_") else {
+            throw AccountError(code: "invalid", message: "测试身份不匹配。", retryAfter: nil, status: 401)
+        }
+        return reply
+    }
+    #endif
+
     static func me(token: String) async throws -> AccountUser {
         let r: MeReply = try await send("GET", "/v1/auth/me", token: token)
         return r.user
@@ -79,7 +91,11 @@ nonisolated enum AccountService {
         let data: Data
         let response: URLResponse
         do {
+            #if DEBUG && SOFU_PRIVATE_PREVIEW
+            (data, response) = try await URLSession.shared.data(for: req, delegate: Backend.NoRedirect())
+            #else
             (data, response) = try await URLSession.shared.data(for: req)
+            #endif
         } catch {
             throw AccountError.offline
         }
@@ -106,7 +122,11 @@ nonisolated enum AccountService {
 
 /// 登录令牌只存在钥匙串里，只在本机可用。
 nonisolated enum SessionKeychain {
+    #if DEBUG && SOFU_PRIVATE_PREVIEW
+    private static let service = "app.sofu.preview." + (Backend.previewSlot ?? "disabled")
+    #else
     private static let service = "app.sofu.account"
+    #endif
     private static let account = "session"
 
     private static var query: [String: Any] {

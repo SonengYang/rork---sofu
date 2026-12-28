@@ -1,6 +1,6 @@
-# Sofu 单账号 AI 接入（默认关闭，未上线）
+# Sofu 认证 AI 接入（默认关闭，未上线）
 
-原 Rork 合法直连配置优先。仅空 key 的导出版本读取现有 SessionKeychain，不把服务密钥放进 App。Debug 使用 dojuuirdwahcwtvkk8ilb-web-sofu-api.rork.live，Release 使用 sofu-outfit.rork.app。两端账号与限额独立，不能互用会话。App 先以登录令牌 GET /v1/ai/status，只有返回 200 和 ready=true 才 POST 到同一主机。检查失败不会上传照片。服务器再次鉴权，拒绝重定向，禁用请求体、令牌和上游错误内容日志。网关及托管平台的日志和留存须在启用前单独核验。
+所有当前 iOS 版本仅通过 Sofu 后端使用 SessionKeychain 会话，客户端不读取 Toolkit 密钥。Debug 使用 dojuuirdwahcwtvkk8ilb-web-sofu-api.rork.live，Release 使用 sofu-outfit.rork.app。上线前必须验证两套正式与开发存储是否独立，域名不同无法保证隔离。App 先以登录令牌 GET /v1/ai/status?kind=json、image 或 search，只有返回 200 和 ready=true 才 POST 到同一主机。检查失败不会上传照片。服务器再次鉴权，拒绝重定向，禁用请求体、令牌和上游错误内容日志。网关及托管平台的日志和留存须在启用前单独核验。
 
 | 路由 | 内容 | 固定上游 |
 | --- | --- | --- |
@@ -21,3 +21,11 @@
 旧端口保持 /v1/auth/*、/v1/vault/*、/v1/library、/v1/brands/:id、/v1/product、/v1/anchors、/v1/trends、/v1/looks 和受控刷新。京东页面读取、淘宝网页读取、外部搜索跳转及 Open-Meteo 与 AI 转接独立。链接获取失败不能靠接通 AI 修复。
 
 离线自检使用 Node 24 执行 node web-sofu-api/scripts/test-ai-bridge.mjs，另在仓库根执行 python3 -B validation/scripts/check-device-portrait.py。未包含真实云端、短信、Apple 构建或付费请求。
+
+## 两台设备私有预览（默认关闭，未部署）
+
+1. 先确认托管方允许隔离预览，独立绑定 ACCOUNTS、VAULTS、TRENDS，禁用外部 cron、请求正文记录与自动充值。不得指向生产库。预览会按精确主机隔离账号对象和趋势对象，按主机和预览 UID 分开衣橱。趋势读取不调度刷新。勿在生产配置任何 SOFU_TEST_*。如只能同步默认分支或会产生构建费，先停下确认。
+2. 在受控设备离线分别生成两份独立 32 字节安全随机数，转为小写十六进制字符串。仅把各字符串 64 个 ASCII 字节（无换行）的 SHA-256 小写十六进制摘要配置为后台秘密 SOFU_TEST_A_HASH、SOFU_TEST_B_HASH。原文用独立的安全渠道交给指定测试者。不得写入工程、命令行参数、日志或聊天。SOFU_TEST_HOST 必须为 dojuuirdwahcwtvkk8ilb-web-sofu-api.rork.live，SOFU_PRIVATE_PREVIEW=true。该环境停止提供手机登录。每槽位每十分钟最多八次尝试，会话一小时，退出撤销当前会话，轮换对应摘要撤销该槽位旧令牌，不复用旧凭证。不要将原槽位转交其他人员，其云资料仍然保留。
+3. 仅在隔离 Debug 副本的 App target 加 SOFU_PRIVATE_PREVIEW 与 DEBUG 编译条件，使用原 bundle ID 分别附加 .preview.a 和 .preview.b。各自拥有独立应用容器和钥匙串。只用合成资料。A 在设备一手工录入，确认备份，设备二空白 A 恢复，核对照片、记录与偏好。B 独立录入并备份，检查两端不串。测试冲突、退出、过期和轮换。普通 Release 不包含测试登录。
+4. AI 另行授权后才配置 SOFU_TEST_CALLS、SOFU_TEST_IMAGES（同上限）与 SOFU_TEST_AI=true。每槽位分别最多为各全局日限额的一半向上取整，两个槽位还共享全局上限。正式短信、审核码、正式 AI 开关均不授予测试权限。先核状态，再经许可逐个核对画像分析、本人图、识衣与平铺、商品解析、妆发与试穿。失败不得自动重发。测试结束先关 AI，再停用预览并撤销凭证。保留主机限制直到隔离实例下线。
+5. 离线执行 node web-sofu-api/scripts/test-private-preview.mjs。内存 SQLite 与模拟上游只能验证代码，不能证明真实绑定、合法密钥、网络可达或计费。
