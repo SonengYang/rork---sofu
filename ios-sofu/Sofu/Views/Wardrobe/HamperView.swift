@@ -29,7 +29,17 @@ struct HamperView: View {
                     }
                     .padding(.top, 16)
 
-                    Text("待清洗 \(dirty.count)").font(.subheadline.weight(.semibold))
+                    HStack {
+                        Text("待清洗 \(dirty.count)").font(.subheadline.weight(.semibold))
+                        Spacer()
+                        if !dirty.isEmpty {
+                            let ids = Set(dirty.map(\.id))
+                            Button(picked == ids ? "取消全选" : "全选待洗") {
+                                picked = picked == ids ? [] : ids
+                            }.frame(minHeight: 48)
+                        }
+                    }
+                    .onChange(of: dirty.map(\.id)) { _, ids in picked.formIntersection(ids) }
                     if dirty.isEmpty {
                         Text("暂无待洗衣物")
                             .font(.system(size: 14))

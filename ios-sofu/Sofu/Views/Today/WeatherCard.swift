@@ -18,7 +18,8 @@ struct WeatherCard: View {
                 weather(city)
             }
         }
-        .card(padding: 16)
+        .padding(16)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
     }
 
     private func weather(_ city: City) -> some View {
@@ -40,22 +41,22 @@ struct WeatherCard: View {
                             .foregroundStyle(Palette.ink)
                             .lineLimit(1)
                     }
-                    Text("体感 \(city.coldest)°–\(city.warmest)° · \(sky) · 风 \(city.wind) 级")
-                        .font(.system(size: 13))
-                        .foregroundStyle(Palette.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
+                    Text("\(city.low)°–\(city.high)° · \(city.sky) · 风 \(city.wind) 级")
+                        .font(.body)
+                    if let low = city.feelsLow, let high = city.feelsHigh {
+                        Text("体感 \(low)°–\(high)°").font(.subheadline)
+                    }
+                    if let humidity = city.humidity {
+                        Text("湿度 \(humidity)%").font(.subheadline)
+                    }
                 }
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 0) {
-                    Text("\(city.nowTemp ?? city.feelsLike)°")
-                        .font(.serif(34))
-                        .foregroundStyle(Palette.ink)
-                        .contentTransition(.numericText())
+                    if let current = city.nowTemp {
+                        Text("\(current)°").font(.largeTitle)
+                    }
                     if let f = city.nowFeels {
-                        Text("现在体感 \(f)°")
-                            .font(.system(size: 11))
-                            .foregroundStyle(Palette.secondary)
+                        Text("现在体感 \(f)°").font(.subheadline)
                     }
                 }
             }

@@ -103,6 +103,19 @@ struct TodayView: View {
             // 任务三：首页不再自动出推荐、不自动画图；只在已选定后补发型妆容文字。
             await store.styleIfNeeded()
         }
+        .alert("提示", isPresented: Binding(get: { tomorrowError != nil }, set: { if !$0 { tomorrowError = nil } })) {
+            Button("好", role: .cancel) { tomorrowError = nil }
+        } message: { Text(tomorrowError ?? "") }
+        .confirmationDialog(FreeCombinator.lowMatch,
+                            isPresented: Binding(get: { lowMatchAuto != nil }, set: { if !$0 { lowMatchAuto = nil } }),
+                            titleVisibility: .visible) {
+            Button("放宽风格限制") {
+                let auto = lowMatchAuto ?? false
+                lowMatchAuto = nil
+                runDress(auto: auto, relax: true)
+            }
+            Button("换个场景", role: .cancel) { lowMatchAuto = nil }
+        }
         .sheet(isPresented: $showDirections) {
             DirectionView()
                 .presentationDetents([.large])
@@ -151,7 +164,7 @@ struct TodayView: View {
 
             // 任务三：统一输入区（目的、风格、核心单品 + 两个按钮），点按钮才生成。
             if store.canDress && !store.needsColdStart {
-                if !store.eveningMode && (plan.worn || store.isPicked(plan)) {
+                if showsChoices(plan) || plan.worn || store.isPicked(plan) {
                     DisclosureGroup("搭配需求") { dressInput(worn: plan.worn) }
                         .padding(.top, 12)
                 } else {
@@ -187,8 +200,7 @@ struct TodayView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 16)
                 if !store.eveningMode {
-                    dailyTipCard
-                        .padding(.top, 16)
+                    dailyTipCard.padding(.top, 16)
                     if let weekly = store.weeklyCard {
                         WeeklyInspirationCard(card: weekly)
                             .padding(.top, 12)
@@ -208,6 +220,8 @@ struct TodayView: View {
                 if let wear = store.curation?.wear, !wear.isEmpty {
                     Text(wear).font(.subheadline).padding(.top, 8)
                 }
+
+                if !store.eveningMode { dailyTipCard.padding(.top, 16) }
 
                 pieces(items, plan: plan)
                     .padding(.top, 12)
@@ -251,13 +265,9 @@ struct TodayView: View {
                     .padding(.top, 18)
                 }
 
-                reasonBlock(plan: plan)
-                    .padding(.top, 14)
+                DisclosureGroup("搭配依据") { reasonBlock(plan: plan) }
+                    .padding(.top, 16)
 
-                if !store.eveningMode {
-                    dailyTipCard
-                        .padding(.top, 16)
-                }
                 if !store.eveningMode, let weekly = store.weeklyCard {
                     WeeklyInspirationCard(card: weekly)
                         .padding(.top, 12)
@@ -317,7 +327,7 @@ struct TodayView: View {
 
     private func dressInput(worn: Bool) -> some View {
         let day = store.eveningMode ? "明天" : "今天"
-        let locked = worn || generatingTomorrow
+        let locked = worn || generatingTomorrow || tryOnLoadingChoice != nil
         return VStack(alignment: .leading, spacing: 14) {
             let selected = store.state.tomorrowPurpose
             let activeGoals = goalDate == store.displayKey ? goals : []
@@ -389,7 +399,7 @@ struct TodayView: View {
             Button { runDress(auto: false) } label: {
                 HStack(spacing: 8) {
                     if generatingTomorrow && !generatingAuto { ProgressView().tint(.white) }
-                    Text(generatingTomorrow && !generatingAuto ? "正在搭配…" : "✨ 开始搭配")
+                    Text(generatingTomorrow && !generatingAuto ? "正在搭配…" : "开始搭配")
                 }
             }
             .buttonStyle(PrimaryButtonStyle())
@@ -416,19 +426,7 @@ struct TodayView: View {
         .opacity(worn ? 0.5 : 1)
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(padding: 16)
-        .alert("提示", isPresented: Binding(get: { tomorrowError != nil }, set: { if !$0 { tomorrowError = nil } })) {
-            Button("好", role: .cancel) { tomorrowError = nil }
-        } message: { Text(tomorrowError ?? "") }
-        .confirmationDialog(FreeCombinator.lowMatch,
-                            isPresented: Binding(get: { lowMatchAuto != nil }, set: { if !$0 { lowMatchAuto = nil } }),
-                            titleVisibility: .visible) {
-            Button("放宽风格限制") {
-                let auto = lowMatchAuto ?? false
-                lowMatchAuto = nil
-                runDress(auto: auto, relax: true)
-            }
-            Button("换个场景", role: .cancel) { lowMatchAuto = nil }
-        }
+
     }
 
     private func setHomeScene(_ value: String?) {
@@ -498,46 +496,102 @@ struct TodayView: View {
 
     private var dailyTipCard: some View {
         let tip = store.dailyTip()
-        return VStack(alignment: .leading, spacing: 6) {
-            Text("今日小贴士 · \(tip.kind)")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Palette.green)
-            Text(tip.title)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Palette.ink)
-            Text(tip.body)
-                .font(.system(size: 14))
-                .foregroundStyle(Palette.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card(padding: 16)
+        let piece = store.items().first { !$0.shownImg.hasPrefix("symbol:") }
+        return InspirationBanner(ref: piece?.shownImg ?? "symbol:lightbulb", tint: piece?.color ?? "#E6E2DA",
+                                 title: "今日灵感 · " + tip.title, detail: tip.body)
     }
 
     // MARK: Two outfits to choose from
 
     @State private var pickedIndex = -1
 
+    @State private var visibleLook: Int?
+    @State private var movingLooks = false
+    @State private var reviewingPieces = false
+
     private var choicePicker: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(store.eveningMode ? "明天想穿哪一套？" : "今天想穿哪一套？")
-                .font(.serif(22))
-                .foregroundStyle(Palette.ink)
-            ForEach(Array(store.choices.enumerated()), id: \.offset) { index, choice in
-                if store.liveChoiceItems(choice, index: index, expected: store.plan) != nil {
-                    eveningChoiceCard(choice, index: index)
-                } else {
-                    Text("这套有单品已不可用，请在上方重新搭配。")
-                        .font(.subheadline).foregroundStyle(Palette.secondary)
+        let plan = store.plan
+        let choices = store.choices
+        let valid = choices.indices.filter { store.liveChoiceItems(choices[$0], index: $0, expected: plan) != nil }
+        let indices = Array(valid.prefix(2)).filter { index in
+            guard let first = valid.first, index != first else { return true }
+            return LegacyStylingShadowRunner.materiallyDifferent(
+                choices[first].ids.compactMap { store.itemsById[$0] },
+                choices[index].ids.compactMap { store.itemsById[$0] })
+        }
+        let current = visibleLook.flatMap { indices.contains($0) ? $0 : nil } ?? indices.first
+        return VStack(alignment: .leading, spacing: 8) {
+            if let current {
+                HStack {
+                    Text(store.eveningMode ? "明日造型" : "今日造型").font(.title.bold())
+                    Spacer()
+                    if indices.count > 1 {
+                        Text(current == indices.first ? "01 / 02" : "02 / 02").monospacedDigit()
+                    }
                 }
+                ScrollView(.horizontal) {
+                    HStack(spacing: 16) {
+                        ForEach(indices, id: \.self) { index in
+                            let pieces = choices[index].ids.compactMap { store.itemsById[$0] }
+                            LookCollage(items: pieces)
+                                .accessibilityIdentifier(index == current ? "current-look" : "next-look")
+                                .containerRelativeFrame(.horizontal) { width, _ in
+                                    indices.count > 1 ? width * 0.86 : width
+                                }
+                                .rotationEffect(.degrees(index == current ? 0 : 4))
+                                .id(index)
+                        }
+                    }.scrollTargetLayout()
+                }
+                .scrollIndicators(.hidden)
+                .scrollTargetBehavior(.viewAligned)
+                .scrollPosition(id: $visibleLook, anchor: .center)
+                .onScrollPhaseChange { _, phase in movingLooks = phase != .idle }
+                .onChange(of: choices.map(\.ids)) { _, ids in
+                    if let visibleLook, !ids.indices.contains(visibleLook) { self.visibleLook = nil }
+                    swapChoiceIndex = nil
+                }
+                .onChange(of: current) { reviewingPieces = false; swapChoiceIndex = nil }
+                .onChange(of: store.displayKey) { visibleLook = nil; reviewingPieces = false; movingLooks = false }
+                let choice = choices[current]
+                if let travel = choice.pack?.travel, !travel.isEmpty { Text(travel).font(.subheadline) }
+                if choice.styleRelaxed == true { Text("风格已放宽").font(.subheadline) }
+                HStack(spacing: 16) {
+                    Button("选择这套") {
+                        guard store.liveChoiceItems(choice, index: current, expected: plan) != nil else { return }
+                        pickedIndex = current
+                        store.pickChoice(current)
+                    }
+                    .accessibilityLabel("只选定，不画图")
+                    .buttonStyle(PrimaryButtonStyle())
+                    Button("换一批") { runDress(auto: plan?.source == "auto") }
+                        .frame(minHeight: 48)
+                }
+                .disabled(movingLooks || generatingTomorrow || tryOnLoadingChoice != nil)
+                DisclosureGroup("查看单品与换件", isExpanded: $reviewingPieces) {
+                    eveningChoiceCard(choice, index: current)
+                }
+                .frame(minHeight: 48)
+                .disabled(movingLooks || generatingTomorrow)
+                if let gap = store.gapSuggestion {
+                    NavigationLink {
+                        ScrollView { GapDetail(s: gap).padding(16) }.navigationTitle("缺件建议")
+                    } label: {
+                        InspirationBanner(ref: gap.item.img, tint: gap.item.color, title: gap.item.name, detail: gap.why)
+                    }.buttonStyle(.plain)
+                }
+            } else {
+                Text("这套有单品已不可用，请在上方重新搭配。")
+                    .font(.subheadline).foregroundStyle(Palette.secondary)
             }
         }
+        .onDisappear { movingLooks = false; reviewingPieces = false; visibleLook = nil }
         .sensoryFeedback(.selection, trigger: pickedIndex)
     }
 
     private func eveningChoiceCard(_ choice: Curation, index: Int) -> some View {
         let plan = store.plan
-        let lockedId = plan?.lockedItemId ?? store.state.tomorrowLockedId
+        let lockedId = plan?.lockedItemId
         let outfit = choice.ids.compactMap { store.itemsById[$0] }
         let decidedAcc = Set(choice.pack?.accIds ?? [])
         let main = outfit.filter { !decidedAcc.contains($0.id) }
@@ -558,7 +612,7 @@ struct TodayView: View {
             if let img = store.choiceTryOnImage(choice) {
                 Image(uiImage: img).resizable().aspectRatio(contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             } else if hasStale {
-                Text("已换过单品，效果图需要重新生成")
+                Text("当前方案需要重新生成效果图")
                     .font(.system(size: 13))
                     .foregroundStyle(Palette.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -619,11 +673,8 @@ struct TodayView: View {
                     }
                 }
             }
-            Text(choice.highlight ?? choice.reason)
-                .font(.system(size: 15))
-                .foregroundStyle(Palette.ink)
-                .lineLimit(5)
-                .fixedSize(horizontal: false, vertical: true)
+            if let wear = choice.wear, !wear.isEmpty { Text(wear) }
+            DisclosureGroup("搭配依据") { Text(choice.reason) }
             if let pack = choice.pack {
                 AccPackCard(pack: pack, choiceIndex: index)
             }
@@ -648,24 +699,12 @@ struct TodayView: View {
                     if !store.tryOnReady { toast = "已选定。补一张本人照片后就能生成上身图" }
                 }
             } label: {
-                Text("👗 选择这套并生成上身图")
+                Text(hasImage ? "选用已生成的上身图" : "选定并生成上身图")
             }
             .buttonStyle(PrimaryButtonStyle())
-            .disabled(tryOnLoadingChoice != nil)
-            HStack {
-                if !store.tryOnReady {
-                    Text("还没有本人照片或未授权，只会选定、不画图")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Palette.secondary)
-                }
-                Spacer()
-                Button("只选定，不画图") {
-                    guard store.liveChoiceItems(choice, index: index, expected: plan) == outfit else { return }
-                    withAnimation(.smooth) { pickedIndex = index; store.pickChoice(index) }
-                }
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Palette.secondary)
-                .disabled(tryOnLoadingChoice != nil)
+            .disabled(tryOnLoadingChoice != nil || (!store.tryOnReady && !hasImage))
+            if !store.tryOnReady {
+                Text("补充本人照片并授权后可试穿。").font(.subheadline)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -814,8 +853,7 @@ struct TodayView: View {
     // MARK: Header
 
     private var header: some View {
-        let city = store.displayCity
-        return VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Picker("穿搭日期", selection: Binding(get: { store.displayKey }, set: { store.selectedHomeDay = $0 })) {
                     Text("今日").tag(store.todayKey)
@@ -823,13 +861,6 @@ struct TodayView: View {
                 }
                 .pickerStyle(.segmented)
                 .disabled(generatingTomorrow || tryOnLoadingChoice != nil)
-                Spacer(minLength: 8)
-                if !city.isUnknown {
-                    Text(city.name)
-                        .font(.system(size: 14))
-                        .foregroundStyle(Palette.secondary)
-                        .lineLimit(1)
-                }
             }
             if store.eveningMode {
                 HStack(alignment: .firstTextBaseline) {
@@ -1546,5 +1577,62 @@ struct FlatLay: View {
         }
         .id(main.map(\.id).joined())
         .transition(.opacity)
+    }
+}
+
+private struct LookCollage: View {
+    let items: [Item]
+
+    var body: some View {
+        let major = items.filter { $0.slot != .acc && $0.slot != .bag && $0.slot != .shoes }
+        let details = items.filter { $0.slot == .acc || $0.slot == .bag || $0.slot == .shoes }
+        Palette.surface.aspectRatio(1.05, contentMode: .fit)
+            .overlay {
+                GeometryReader { geo in
+                    let w = geo.size.width
+                    let h = geo.size.height
+                    ForEach(Array(major.enumerated()), id: \.element.id) { i, item in
+                        let x = CGFloat(i) / CGFloat(max(1, major.count - 1))
+                        RefImage(ref: item.shownImg, tint: item.color)
+                            .frame(width: w * 0.43, height: h * 0.58)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .rotationEffect(.degrees(Double(x * 10 - 5)))
+                            .position(x: w * (major.count == 1 ? 0.5 : 0.25 + x * 0.50), y: h * (0.34 + x * 0.09))
+                    }
+                    HStack(spacing: 8) {
+                        ForEach(details) { item in
+                            RefImage(ref: item.shownImg, tint: item.color)
+                                .aspectRatio(1, contentMode: .fit)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                        }
+                    }
+                    .frame(width: w * 0.9, height: h * 0.23)
+                    .position(x: w * 0.5, y: h * 0.84)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(items.map(\.name).joined(separator: "、"))
+    }
+}
+
+private struct InspirationBanner: View {
+    let ref: String
+    let tint: String
+    let title: String
+    let detail: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline)
+            Text(detail).font(.subheadline)
+        }
+        .foregroundStyle(Palette.ink)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.regularMaterial)
+        .padding(.top, 80)
+        .background { RefImage(ref: ref, tint: tint) }
+        .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 }

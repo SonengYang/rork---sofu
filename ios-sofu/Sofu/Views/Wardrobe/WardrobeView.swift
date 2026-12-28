@@ -12,7 +12,6 @@ struct WardrobeView: View {
     @State private var showAdd = false
     @State private var wishSource = false
     @State private var showPaste = false
-    @State private var gapTick = 0
     @State private var batch = false
     @State private var selected: Set<String> = []
     @State private var toast: String?
@@ -136,7 +135,7 @@ struct WardrobeView: View {
                 NavigationLink {
                     ScrollView {
                         VStack(spacing: 16) {
-                            if let suggestion = store.gapSuggestion { gapCard(suggestion) }
+                            if let suggestion = store.gapSuggestion { GapDetail(s: suggestion) }
                             GapPlanSection { item in tryOn = item }
                         }.padding(16)
                     }.navigationTitle("缺件建议")
@@ -493,9 +492,15 @@ struct WardrobeView: View {
         }
     }
 
-    // MARK: Gap
+}
 
-    private func gapCard(_ s: GapAdvisor.Suggestion) -> some View {
+struct GapDetail: View {
+    @Environment(SofuStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var gapTick = 0
+    let s: GapAdvisor.Suggestion
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(s.bridge ? "想试点新的，可以从这件开始" : "衣橱里可以添一件")
                 .font(.system(size: 13, weight: .medium))
@@ -517,19 +522,21 @@ struct WardrobeView: View {
                 Button("不需要") {
                     gapTick += 1
                     withAnimation(.smooth) { store.declineGap(s) }
+                    dismiss()
                 }
                 .font(.system(size: 15))
                 .foregroundStyle(Palette.secondary)
-                .frame(height: 40)
+                .frame(height: 48)
                 .padding(.horizontal, 16)
                 .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
                 Button("加进想买的") {
                     gapTick += 1
                     withAnimation(.smooth) { store.acceptGap(s) }
+                    dismiss()
                 }
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(Palette.green)
-                .frame(height: 40)
+                .frame(height: 48)
                 .padding(.horizontal, 16)
                 .overlay(Capsule().strokeBorder(Palette.green.opacity(0.4), lineWidth: 1))
             }

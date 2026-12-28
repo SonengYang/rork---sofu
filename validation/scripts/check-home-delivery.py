@@ -73,7 +73,7 @@ final class Home {
 # First-use empty routine plan survives addItem. Exercise the actual SwiftUI
 # guard with the App's real wardrobe eligibility and cold-start conditions.
 view=(root/'Views/Today/TodayView.swift').read_text()
-guard=view.split('private func content(_ plan: DayPlan)',1)[1].split('if !store.eveningMode && (plan.worn',1)[0].rsplit('if ',1)[1].split('{')[0]
+guard=view.split('private func content(_ plan: DayPlan)',1)[1].split('if showsChoices(plan) || plan.worn',1)[0].rsplit('if ',1)[1].split('{')[0]
 def block(file,marker):
     src=(root/file).read_text()
     start=src.index(marker)
