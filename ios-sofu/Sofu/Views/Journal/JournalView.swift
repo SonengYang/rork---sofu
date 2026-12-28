@@ -214,18 +214,8 @@ struct JournalView: View {
     private var recent: some View {
         let entries = store.state.journal.filter { $0.date <= store.todayKey }.sorted { $0.date > $1.date }.prefix(6)
         return VStack(alignment: .leading, spacing: 12) {
-            SectionTitle(text: "最近穿过")
-            if entries.isEmpty {
-                Button { path.append(.day(store.todayKey)) } label: {
-                    HStack {
-                        Image(systemName: "camera").foregroundStyle(Palette.green)
-                        Text("拍下今天这身").font(.system(size: 15)).foregroundStyle(Palette.ink)
-                        Spacer()
-                    }
-                    .card(padding: 16)
-                }
-                .buttonStyle(PressableStyle())
-            } else {
+            if !entries.isEmpty {
+                SectionTitle(text: "最近记录")
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 14) {
                     ForEach(Array(entries)) { e in
                         Button { path.append(.day(e.date)) } label: {
@@ -447,7 +437,7 @@ struct AddPlanSheet: View {
     @Environment(\.dismiss) private var dismiss
     let initialDate: Date
     var onDone: (String?) -> Void
-    @State private var date: Date = .now
+    @State private var date: Date = DateKey.tomorrow
     @State private var travel = false
     @State private var text = ""
     @State private var tag: String?

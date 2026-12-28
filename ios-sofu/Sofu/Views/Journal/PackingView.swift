@@ -139,12 +139,11 @@ struct PackingView: View {
         let items = pool
         let stamp = store.memo("packingRevision") { UUID() }
         do {
+            let forecasts = await WeatherService.forecastDays(place: trip.destination)
             for key in trip.dates {
                 try Task.checkCancellation()
-                guard let day = DateKey.date(key) else { continue }
                 if trip.departed && key < store.todayKey { continue }
-                let city = await WeatherService.forecast(place: trip.destination, date: day)
-                next.forecasts[key] = city?.forDate == key ? city : nil
+                next.forecasts[key] = forecasts.first { $0.forDate == key }
                 let scene = trip.scenes[key] ?? "日常休闲"
                 var plan = DayPlan(date: key, occasion: SofuStore.occasion(forPurpose: scene), occasionText: scene, baseItemIds: [])
                 plan.intent = trip.goals[key]

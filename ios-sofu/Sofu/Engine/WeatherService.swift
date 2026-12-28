@@ -207,12 +207,19 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
 
     /// A place name typed by the user ("三亚", "东京") → its weather on `date`.
     static func forecast(place: String, date: Date) async -> City? {
-        guard let q = place.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-              let url = URL(string: "https://geocoding-api.open-meteo.com/v1/search?name=\(q)&count=1&language=zh&format=json"),
-              let (data, _) = try? await URLSession.shared.data(from: url),
-              let hit = (try? JSONDecoder().decode(GeoResult.self, from: data))?.results?.first
-        else { return nil }
-        return try? await forecast(lat: hit.latitude, lon: hit.longitude, name: hit.name, district: "", date: date)
+        let days = await forecastDays(place: place)
+        return days.first { $0.forDate == DateKey.string(date) }
+    }
+
+    static func forecastDays(place: String) async -> [City] {
+        let name = place.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, var parts = URLComponents(string: "https://geocoding-api.open-meteo.com/v1/search") else { return [] }
+        parts.queryItems = [URLQueryItem(name: "name", value: name), URLQueryItem(name: "count", value: "1"),
+                            URLQueryItem(name: "language", value: "zh"), URLQueryItem(name: "format", value: "json")]
+        guard let url = parts.url, let (data, _) = try? await URLSession.shared.data(from: url),
+              let hit = (try? JSONDecoder().decode(GeoResult.self, from: data))?.results?.first,
+              !Task.isCancelled else { return [] }
+        return (try? await forecastDays(lat: hit.latitude, lon: hit.longitude, name: hit.name, district: "")) ?? []
     }
 
     static func sky(_ code: Int) -> String {
