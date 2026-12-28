@@ -23,12 +23,14 @@ enum SessionKeychain {
 }
 enum Fake {
     static var paths = [String]()
+    static var switchAt = ""
     static var status = 200
     static var error = ""
     static func data(for request: URLRequest, delegate: URLSessionTaskDelegate) async throws -> (Data,URLResponse) {
         let url = request.url!
         precondition(url.host == "offline.invalid" && request.value(forHTTPHeaderField:"Authorization") == "Bearer session")
         paths.append(url.path)
+        if switchAt == url.lastPathComponent { SessionKeychain.token = "other" }
         let reply: [String:Any]
         switch url.lastPathComponent {
         case "status":
@@ -123,10 +125,38 @@ enum BodyProfileEvidence { static func applyAIObservation(_ info: Int, to profil
         precondition(data == Data("{}".utf8) && image == Data([1]) && search.first?.title == "test")
         precondition(Fake.paths == ["status","json","status","image","status","search"].map { "/v1/ai/" + $0 })
         print("PASS 7 bridge errors, 3 response contracts and status-before-upload")
+        let onboarding = Store()
+        await onboarding.setBodyPhotos([UIImage()])
+        var failures = 0
+        if onboarding.onboardingPhotoNotice?.contains("请登录") != false {
+            print("FAIL signed-in onboarding requested login")
+            failures += 1
+        }
+        for step in ["status","json","image","search"] {
+            SessionKeychain.token = "session"
+            Fake.switchAt = step
+            Fake.paths = []
+            do {
+                switch step {
+                case "json": _ = try await AIClient.json(name:"portrait",schema:[:],content:[],actionId:"fixture04")
+                case "search": _ = try await AIClient.search("fixture")
+                default: _ = try await AIClient.generateImage(prompt:"fixture",images:[Data([1])],actionId:"fixture05")
+                }
+                failures += 1
+                print("FAIL accepted stale",step)
+            } catch {
+                precondition((error as? AIClient.BridgeFailure) == .sessionChanged)
+            }
+            precondition(Fake.paths.count == (step == "status" ? 1 : 2))
+        }
+        guard failures == 0 else {exit(1)}
+        print("PASS signed-in notice, session change during status and 3 payloads")
+        Fake.switchAt = ""
+        Fake.paths = []
         SessionKeychain.token = nil
         AIConfig.secretKey = "offline-fixture"
         let direct = try! await AIClient.search("direct")
-        precondition(direct.isEmpty && Fake.paths.count == 6)
+        precondition(direct.isEmpty && Fake.paths.isEmpty)
         await s.addBodyPhotos([UIImage()])
         precondition(s.portraitAnalysisError != nil && !s.analyzingPortrait && Imagery.calls.isEmpty)
         Store.saves = []

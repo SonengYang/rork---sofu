@@ -116,6 +116,7 @@ nonisolated enum AIClient {
 
     enum BridgeFailure: String, LocalizedError {
         case login = "此版本未配置直连 AI，请先登录索服或重新登录。"
+        case sessionChanged = "登录状态已改变，本次结果未使用。请确认当前账号后重试。"
         case unavailable = "当前服务器尚未部署 AI 接口。"
         case disabled = "服务器暂未启用 AI 服务。"
         case configuration = "服务器尚未配置完整的 AI 服务。"
@@ -153,11 +154,15 @@ nonisolated enum AIClient {
         guard let reply = try? JSONSerialization.jsonObject(with: ready) as? [String: Bool],
               reply["ready"] == true else { throw BridgeFailure.unavailable }
         try Task.checkCancellation()
-        guard SessionKeychain.read() == token else { throw BridgeFailure.login }
+        guard SessionKeychain.read() == token else { throw BridgeFailure.sessionChanged }
         var request = original
         request.url = url
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        return try await bridgeData(request)
+        let response = try await bridgeData(request)
+        // A previous session's result must not enter the current account's drafts or caches.
+        try Task.checkCancellation()
+        guard SessionKeychain.read() == token else { throw BridgeFailure.sessionChanged }
+        return response
     }
 
     private static func bridgeData(_ request: URLRequest) async throws -> Data {
