@@ -38,6 +38,7 @@ struct TodayView: View {
                         VStack(alignment: .leading, spacing: 12) {
                             header
                             WeatherCard(outfit: [], cityOverride: store.displayCity)
+                            tripLinks(store.displayKey)
                             if store.needsColdStart {
                                 ColdStartCard()
                             } else if store.canDress {
@@ -152,6 +153,17 @@ struct TodayView: View {
         }
     }
 
+    private func tripLinks(_ date: String) -> some View {
+        ForEach(store.state.packingTrips.filter { $0.dates.contains(date) }) { trip in
+            NavigationLink {
+                PackingView(trip: trip, initialDay: date)
+            } label: {
+                Label("行李箱 · " + trip.destination, systemImage: "suitcase")
+                    .frame(minHeight: 48)
+            }
+        }
+    }
+
     @ViewBuilder
     private func content(_ plan: DayPlan) -> some View {
         let items = store.items()
@@ -161,6 +173,7 @@ struct TodayView: View {
 
             WeatherCard(outfit: items, cityOverride: store.displayCity)
                 .padding(.top, 12)
+            tripLinks(plan.date)
 
             // 任务三：统一输入区（目的、风格、核心单品 + 两个按钮），点按钮才生成。
             if store.canDress && !store.needsColdStart {

@@ -86,6 +86,16 @@ struct PackingView: View {
                                 Text("原搭配有不可用单品，请重新安排")
                             } else {
                                 DisclosureGroup((i == 0 ? "首选 · " : "备选 · ") + items.map(\.name).joined(separator: "、")) {
+                                    ForEach(items) { item in
+                                        NavigationLink {
+                                            ItemDetailView(itemId: item.id)
+                                        } label: {
+                                            HStack {
+                                                Thumb(ref: item.shownImg, tint: item.color, width: 48, height: 48)
+                                                Text(item.colorName + " " + item.name)
+                                            }
+                                        }
+                                    }
                                     Text(row.reason)
                                 }
                             }
